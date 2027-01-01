@@ -168,8 +168,8 @@ class ReviewRetrospectiveTest {
         var silent = section.reviewers().stream().filter(row -> BOT.equals(row.botKind()))
                 .findFirst().orElseThrow();
 
-        assertAll(() -> assertEquals(ReportCount.floor(1, 2).over(1, 1), section.coverage(),
-                        "coverage is a floor over the readable reviews"),
+        assertAll(() -> assertEquals(ReportCount.withheld(0, "refused_line").over(0, 1), section.coverage(),
+                        "coverage is withheld with the partial reason"),
                 () -> assertEquals(ReportCount.floor(1, 1), section.plans().getFirst().actionable(),
                         "the actionable findings are a floor"),
                 () -> assertEquals(ReportCount.floor(1, 1), readable.findings(),
@@ -200,6 +200,42 @@ class ReviewRetrospectiveTest {
                         "the readable log names the plan clean"),
                 () -> assertEquals(Deficit.UNASSESSABLE, deficit(section(partial)),
                         "the partial log does not assess the deficit"));
+    }
+
+    @Test
+    @DisplayName("withholds reviewer coverage for a partial participation log with its reason")
+    void coverageOfPartialLog() {
+        var records = List.of(review(1, BOT, State.PARTICIPATED, merged));
+        var requests = List.of(new PullRequest(1, merged, true));
+        var complete = section(QualityFixtures.withReviews(plan, StoreReading.read(ROSTER),
+                StoreReading.read(records), StoreReading.read(requests), StoreReading.read(List.of())));
+        var partial = section(QualityFixtures.withReviews(plan, StoreReading.read(ROSTER),
+                StoreReading.partial(records, "refused_line"), StoreReading.read(requests),
+                StoreReading.read(List.of())));
+
+        assertAll(() -> assertEquals(ReportCount.measured(1, 2, ZeroReason.STARVED).over(1, 1),
+                        complete.coverage(), "the complete log measures reviewer coverage"),
+                () -> assertEquals(ReportCount.withheld(0, "refused_line").over(0, 1), partial.coverage(),
+                        "a partial log withholds coverage with its reason"),
+                () -> assertEquals(Deficit.UNASSESSABLE, deficit(partial),
+                        "a partial log leaves the deficit unassessable"));
+    }
+
+    @Test
+    @DisplayName("counts a review of a superseded pull request for coverage but not for the deficit")
+    void coverageOfSupersededPullRequest() {
+        var superseded = sha();
+        var mergedHead = sha();
+        var roster = new Roster(true, Set.of(BOT, OTHER_BOT), Set.of());
+        var inputs = reviewed(plan, roster, List.of(new PullRequest(1, null, true),
+                        new PullRequest(2, mergedHead, true)),
+                review(1, BOT, State.PARTICIPATED, superseded),
+                review(2, OTHER_BOT, State.PARTICIPATED, mergedHead));
+        var section = section(inputs);
+
+        assertAll(() -> assertEquals(Deficit.CLEAN, deficit(section), "the merged pull request was reviewed"),
+                () -> assertEquals(ReportCount.measured(2, 2, ZeroReason.STARVED).over(1, 1),
+                        section.plans().getFirst().coverage(), "both reviewers count for coverage"));
     }
 
     @Test

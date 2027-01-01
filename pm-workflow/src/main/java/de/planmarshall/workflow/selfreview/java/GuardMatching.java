@@ -62,6 +62,9 @@ final class GuardMatching {
     /** An emptiness after {@code strip}, which is a blankness. */
     private static final String STRIPPED_EMPTY = ". strip ( ) . isEmpty (";
 
+    /** A control character that no Java identifier can hold, before the position of a parameter. */
+    private static final String PARAMETER = "\u0001";
+
     private final List<SourcePair> helpers;
     private final MemberCalls memberCalls;
     private final Map<SourcePair, List<Guard>> atHead = new IdentityHashMap<>();
@@ -424,7 +427,7 @@ final class GuardMatching {
         var value = IntStream.range(0, tokens.size()).mapToObj(index -> {
             var token = tokens.get(index);
             var position = token.kind() == Kind.IDENTIFIER ? parameters.indexOf(token.text()) : -1;
-            return position >= 0 && isVariable(tokens, index) ? "$" + position : token.text();
+            return position >= 0 && isVariable(tokens, index) ? PARAMETER + position : token.text();
         }).collect(Collectors.joining(" "));
         bodyValues.put(member, value);
         return value;

@@ -243,11 +243,18 @@ class UsageSectionTest {
                 HarnessUsage.fromEndpoint(10L, 1L));
         var spend = engine().report(plan.toBuilder().usage(new QualityInputs.Usage(
                 StoreReading.read(List.of(used)), StoreReading.partial(Set.of(), "refused_line"))).build()).spend();
+        var named = engine().report(plan.toBuilder().usage(new QualityInputs.Usage(
+                StoreReading.read(List.of(used)), StoreReading.partial(Set.of(Phase.PHASE_5_EXECUTE),
+                "refused_line"))).build()).spend();
 
         assertAll(() -> assertEquals(Boundary.NOT_KNOWN, phase(spend, Phase.PHASE_5_EXECUTE).boundary(),
                         "a partial set does not close an earlier phase"),
                 () -> assertEquals(Boundary.PROVISIONAL, phase(spend, Phase.PHASE_6_FINALIZE).boundary(),
-                        "the report phase stays provisional"));
+                        "the report phase stays provisional"),
+                () -> assertEquals(Boundary.RE_ENTERED, phase(named, Phase.PHASE_5_EXECUTE).boundary(),
+                        "a partial read keeps a phase it names re_entered"),
+                () -> assertEquals(Boundary.NOT_KNOWN, phase(named, Phase.PHASE_4_PLAN).boundary(),
+                        "a partial read leaves an unnamed phase not known"));
     }
 
     @Test

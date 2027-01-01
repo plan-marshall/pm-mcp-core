@@ -646,6 +646,40 @@ class QualityChainTest {
     }
 
     @Test
+    @DisplayName("withholds the second-reading yield when its ledger was read in part")
+    void secondReadingOverAPartialLedger() {
+        var first = resolved(FindingSourceKind.CODE_REVIEW, Resolution.FIXED).reading(Finding.Reading.FIRST)
+                .filePath("A.java").line(7).build();
+        var second = first.toBuilder().reading(Finding.Reading.SECOND).build();
+        var inputs = withFindings(plan, first, second).toBuilder()
+                .codeReadings(StoreReading.read(2))
+                .findings(StoreReading.partial(List.of(second), "refused_line")).build();
+        var figure = chain(inputs).secondReadingYield();
+
+        assertAll(() -> assertEquals(State.WITHHELD, figure.state(), "a partial ledger cannot publish the yield"),
+                () -> assertNull(figure.value(), "no deduplicated numerator is published"),
+                () -> assertEquals("refused_line", figure.withheldReason(), "the read reason is named"),
+                () -> assertEquals(1L, figure.population(), "the readable committed finding is counted"),
+                () -> assertEquals(0, figure.storesReached(), "the ledger was not reached in full"),
+                () -> assertEquals(1, figure.storesExpected(), "one ledger should have been read"));
+    }
+
+    @Test
+    @DisplayName("keeps the second reading unmeasured over a partial ledger when the count is unread")
+    void unreadCodeReadingsOverAPartialLedger() {
+        var found = resolved(FindingSourceKind.CODE_REVIEW, Resolution.FIXED).reading(Finding.Reading.FIRST).build();
+        var secondReading = chain(plan.toBuilder()
+                .findings(StoreReading.partial(List.of(found), "refused_line"))
+                .codeReadings(StoreReading.missing("no_readings")).build()).secondReadingYield();
+
+        assertAll(() -> assertEquals(State.UNMEASURED, secondReading.state(), "unread code readings stay unmeasured"),
+                () -> assertNull(secondReading.value(), "and no lower bound is made up"),
+                () -> assertEquals(1L, secondReading.population(), "the readable committed finding is counted"),
+                () -> assertEquals(0, secondReading.storesReached(), "the ledger was read in part"),
+                () -> assertEquals(1, secondReading.storesExpected(), "the plan's one ledger is expected"));
+    }
+
+    @Test
     @DisplayName("takes an unreadable ledger for no zero")
     void unreadableLedger() {
         var chain = chain(plan.toBuilder().findings(StoreReading.missing("unreadable")).build());

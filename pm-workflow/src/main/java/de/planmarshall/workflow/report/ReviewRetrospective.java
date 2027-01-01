@@ -190,9 +190,11 @@ class ReviewRetrospective {
     private static PlanRow plan(ReportWindow window, QualityInputs inputs, List<String> enabled) {
         var merged = inputs.reviews().pullRequests().orElse(List.of()).stream()
                 .filter(request -> request.mergedHead() != null).map(QualityInputs.PullRequest::number).toList();
-        var reviewed = enabled.stream().filter(bot -> freshReviews(bot, inputs).stream()
-                .anyMatch(review -> merged.isEmpty() || merged.contains(review.prNumber()))).toList();
-        return PlanRow.builder().planId(inputs.planId()).deficit(deficit(inputs, reviewed))
+        var reviewed = enabled.stream().filter(bot -> !freshReviews(bot, inputs).isEmpty()).toList();
+        var reviewedForDeficit = merged.isEmpty() ? reviewed : reviewed.stream()
+                .filter(bot -> freshReviews(bot, inputs).stream().anyMatch(review -> merged.contains(review.prNumber())))
+                .toList();
+        return PlanRow.builder().planId(inputs.planId()).deficit(deficit(inputs, reviewedForDeficit))
                 .actionable(actionable(inputs, enabled)).coverage(coverage(inputs, enabled, reviewed))
                 .gateVerdict(gates(window, inputs)).build();
     }
@@ -239,7 +241,7 @@ class ReviewRetrospective {
 
     private static ReportCount coverage(QualityInputs inputs, List<String> enabled, List<String> reviewed) {
         var participation = inputs.reviews().participation();
-        var read = participation.content() == null ? 0 : 1;
+        var read = participation.complete() ? 1 : 0;
         var rosterReading = inputs.reviews().roster();
         var roster = rosterReading.content();
         if (roster == null || rosterReading.partial()) {
@@ -252,9 +254,10 @@ class ReviewRetrospective {
         if (enabled.isEmpty()) {
             return ReportCount.withheld(0, Deficit.VACUOUS.wireName()).over(read, 1);
         }
-        var count = participation.partial() ? ReportCount.floor(reviewed.size(), enabled.size())
-                : ReportCount.measured(reviewed.size(), enabled.size(), ZeroReason.STARVED);
-        return count.over(read, 1);
+        if (participation.partial()) {
+            return ReportCount.withheld(0, Objects.requireNonNull(participation.partialReason())).over(read, 1);
+        }
+        return ReportCount.measured(reviewed.size(), enabled.size(), ZeroReason.STARVED).over(read, 1);
     }
 
     /**

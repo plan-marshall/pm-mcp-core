@@ -217,9 +217,26 @@ class GuardConstructs {
             return List.of();
         }
 
-        /** What is compared with {@code null}, unless a connective or a negation makes the condition more. */
+        /**
+         * What is compared with {@code null}, unless a connective or a negation at the level of the comparison makes
+         * the condition more. Operators inside brackets, such as an array index or the arguments of a call, belong to
+         * the expression and not to the condition.
+         */
         private static List<Token> checked(List<Token> expression) {
-            return expression.stream().anyMatch(token -> token.is("&") || token.is("!")) ? List.of() : expression;
+            var depth = 0;
+            for (var token : expression) {
+                if (token.kind() == Kind.SYMBOL) {
+                    depth += switch (token.text()) {
+                        case "(", "[", "{" -> 1;
+                        case ")", "]", "}" -> -1;
+                        default -> 0;
+                    };
+                }
+                if (depth == 0 && (token.is("&") || token.is("!"))) {
+                    return List.of();
+                }
+            }
+            return expression;
         }
 
         private void readCatch(int index, int close) {

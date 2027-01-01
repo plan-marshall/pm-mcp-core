@@ -138,12 +138,22 @@ class SelfReviewRoundTest {
 
     private static final Set<String> TASKS = Set.of("review-requirement", "review-code");
 
+    /** The queue task ids that attribute findings to the review tasks. */
+    private static final Map<String, String> TASK_IDS = Map.of("review-requirement", "qt-0000000000000001",
+            "review-code", "qt-0000000000000002", "review-code:1", "qt-0000000000000003",
+            "review-code:2", "qt-0000000000000004");
+
+    private static Map<String, String> queueTaskIds(Set<String> tasks) {
+        var ids = new HashMap<String, String>();
+        tasks.forEach(task -> ids.put(task, Objects.requireNonNull(TASK_IDS.get(task))));
+        return ids;
+    }
+
     private static RoundClosing closing(@Nullable RoundOutcome verdict, Finding... findings) {
         var verdicts = new HashMap<String, @Nullable RoundOutcome>();
-        verdicts.put("review-requirement", verdict);
-        verdicts.put("review-code", verdict);
-        return new RoundClosing(TASKS, verdicts, null, List.of(findings), List.of(), Set.of(), BASE, HEAD,
-                Instant.EPOCH);
+        TASKS.forEach(task -> verdicts.put(task, verdict));
+        return new RoundClosing(TASKS, queueTaskIds(TASKS), verdicts, null, List.of(findings), List.of(), Set.of(), BASE,
+                HEAD, Instant.EPOCH);
     }
 
     private static Finding finding(@Nullable String path, @Nullable Integer line) {
@@ -1081,8 +1091,8 @@ class SelfReviewRoundTest {
             var verdicts = new HashMap<String, @Nullable RoundOutcome>();
             verdicts.put("review-code", RoundOutcome.CLEAN);
             verdicts.put("review-requirement", null);
-            var closing = new RoundClosing(TASKS, verdicts, null, List.of(), List.of(), Set.of(), BASE, HEAD,
-                    Instant.EPOCH);
+            var closing = new RoundClosing(TASKS, queueTaskIds(TASKS), verdicts, null, List.of(), List.of(), Set.of(),
+                    BASE, HEAD, Instant.EPOCH);
 
             var round = full.close(closing, lines());
 
@@ -1091,7 +1101,7 @@ class SelfReviewRoundTest {
                     () -> assertEquals("not_submitted", round.reason(), "the round names its reason"),
                     () -> assertNull(round.verdict(), "the round never reads as clean"),
                     () -> assertFalse(round.mayClose(), "it does not close the step"),
-                    () -> assertEquals(Outcome.NOT_RUN, full.close(new RoundClosing(Set.of(), Map.of(), null,
+                    () -> assertEquals(Outcome.NOT_RUN, full.close(new RoundClosing(Set.of(), Map.of(), Map.of(), null,
                                     List.of(), List.of(), Set.of(), BASE, HEAD, Instant.EPOCH), lines()).outcome(),
                             "no task is no review"));
         }
@@ -1099,8 +1109,8 @@ class SelfReviewRoundTest {
         @Test
         @DisplayName("as not_run when the verdict of one expected role is missing")
         void missingRole() {
-            var closing = new RoundClosing(TASKS, Map.of("review-code", RoundOutcome.CLEAN), null, List.of(),
-                    List.of(), Set.of(), BASE, HEAD, Instant.EPOCH);
+            var closing = new RoundClosing(TASKS, queueTaskIds(TASKS), Map.of("review-code", RoundOutcome.CLEAN), null,
+                    List.of(), List.of(), Set.of(), BASE, HEAD, Instant.EPOCH);
 
             var round = full.close(closing, lines());
 
@@ -1115,10 +1125,10 @@ class SelfReviewRoundTest {
         @DisplayName("as not_run when one of two code readings is missing, and clean when both are there")
         void bothCodeReadings() {
             var tasks = Set.of("review-requirement", "review-code:1", "review-code:2");
-            var lost = new RoundClosing(tasks, Map.of("review-requirement", RoundOutcome.CLEAN,
+            var lost = new RoundClosing(tasks, queueTaskIds(tasks), Map.of("review-requirement", RoundOutcome.CLEAN,
                             "review-code:2", RoundOutcome.CLEAN), "attempts_spent", List.of(), List.of(), Set.of(), BASE,
                     HEAD, Instant.EPOCH);
-            var both = new RoundClosing(tasks, Map.of("review-requirement", RoundOutcome.CLEAN,
+            var both = new RoundClosing(tasks, queueTaskIds(tasks), Map.of("review-requirement", RoundOutcome.CLEAN,
                             "review-code:1", RoundOutcome.CLEAN, "review-code:2", RoundOutcome.CLEAN), null, List.of(),
                     List.of(), Set.of(), BASE, HEAD, Instant.EPOCH);
 
@@ -1143,8 +1153,8 @@ class SelfReviewRoundTest {
             var notes = List.<String>of();
             var fixCommits = Set.<String>of();
             var thrown = assertThrows(IllegalArgumentException.class,
-                    () -> new RoundClosing(TASKS, verdicts, "Not A Reason", findings, notes, fixCommits, BASE, HEAD,
-                            Instant.EPOCH), "the reason form is refused at hand-in");
+                    () -> new RoundClosing(TASKS, queueTaskIds(TASKS), verdicts, "Not A Reason", findings, notes,
+                            fixCommits, BASE, HEAD, Instant.EPOCH), "the reason form is refused at hand-in");
 
             assertEquals("not a reason: Not A Reason", thrown.getMessage(), "the reason form is named at hand-in");
         }
@@ -1158,8 +1168,19 @@ class SelfReviewRoundTest {
             var fixCommits = Set.<String>of();
 
             var thrown = assertThrows(IllegalArgumentException.class,
-                    () -> new RoundClosing(TASKS, verdicts, null, findings, notes, fixCommits, BASE, HEAD,
-                            Instant.EPOCH), "an unknown task is refused at hand-in");
+                    () -> new RoundClosing(TASKS, queueTaskIds(TASKS), verdicts, null, findings, notes, fixCommits,
+                            BASE, HEAD, Instant.EPOCH), "an unknown task is refused at hand-in");
+
+            assertEquals("unknown task: review-unknown", thrown.getMessage(), "the unknown task is named");
+        }
+
+        @Test
+        @DisplayName("a queue task id for a task the round does not expect is refused")
+        void unknownQueueTaskId() {
+            var ids = Map.of("review-unknown", TASK_IDS.get("review-code"));
+            var thrown = assertThrows(IllegalArgumentException.class,
+                    () -> new RoundClosing(TASKS, ids, Map.of(), null, List.of(), List.of(), Set.of(), BASE, HEAD,
+                            Instant.EPOCH), "an id of an unknown task is refused at hand-in");
 
             assertEquals("unknown task: review-unknown", thrown.getMessage(), "the unknown task is named");
         }
@@ -1180,8 +1201,9 @@ class SelfReviewRoundTest {
         @Test
         @DisplayName("with the reason a review task was closed with, and not as reviewed (the reason is a wire name)")
         void unqualified() {
-            var closing = new RoundClosing(TASKS, Collections.singletonMap("review-code", null), "role_unqualified",
-                    List.of(), List.of(), Set.of(), BASE, HEAD, Instant.EPOCH);
+            var closing = new RoundClosing(TASKS, queueTaskIds(TASKS),
+                    Collections.singletonMap("review-code", null), "role_unqualified", List.of(), List.of(), Set.of(),
+                    BASE, HEAD, Instant.EPOCH);
 
             var round = full.close(closing, lines());
 
@@ -1219,8 +1241,9 @@ class SelfReviewRoundTest {
         @Test
         @DisplayName("a non-blocking finding of a task that submitted findings keeps the round open")
         void nonBlockingFindingKeepsOpen() {
-            var soft = finding("A.java", 2).toBuilder().blocking(false).build();
-            var closing = new RoundClosing(TASKS, Map.of("review-requirement", RoundOutcome.CLEAN,
+            var soft = finding("A.java", 2).toBuilder().blocking(false)
+                    .queueTaskId(TASK_IDS.get("review-code")).build();
+            var closing = new RoundClosing(TASKS, queueTaskIds(TASKS), Map.of("review-requirement", RoundOutcome.CLEAN,
                             "review-code", RoundOutcome.FINDINGS), null, List.of(soft), List.of(), Set.of(), BASE, HEAD,
                     Instant.EPOCH);
 
@@ -1235,9 +1258,10 @@ class SelfReviewRoundTest {
         @Test
         @DisplayName("findings of one task keep the round open when the other submitted none")
         void findingsBesideMissingTask() {
-            var soft = finding("A.java", 2).toBuilder().blocking(false).build();
-            var closing = new RoundClosing(TASKS, Map.of("review-code", RoundOutcome.FINDINGS), "attempts_spent",
-                    List.of(soft), List.of(), Set.of(), BASE, HEAD, Instant.EPOCH);
+            var soft = finding("A.java", 2).toBuilder().blocking(false)
+                    .queueTaskId(TASK_IDS.get("review-code")).build();
+            var closing = new RoundClosing(TASKS, queueTaskIds(TASKS), Map.of("review-code", RoundOutcome.FINDINGS),
+                    "attempts_spent", List.of(soft), List.of(), Set.of(), BASE, HEAD, Instant.EPOCH);
 
             var round = full.close(closing, lines());
 
@@ -1245,6 +1269,38 @@ class SelfReviewRoundTest {
                     () -> assertEquals(Outcome.REVIEWED, round.outcome(), "the findings decide the round"),
                     () -> assertEquals(RoundOutcome.FINDINGS, round.verdict(), "the round stays open"),
                     () -> assertFalse(round.mayClose(), "the round does not close the step"));
+        }
+
+        @Test
+        @DisplayName("a non-blocking finding of no task that submitted findings does not stand in over missing")
+        void nonBlockingFindingOfAnotherTask() {
+            var soft = finding("A.java", 2).toBuilder().blocking(false)
+                    .queueTaskId(TASK_IDS.get("review-requirement")).build();
+            var closing = new RoundClosing(TASKS, queueTaskIds(TASKS), Map.of("review-code", RoundOutcome.FINDINGS),
+                    "attempts_spent", List.of(soft), List.of(), Set.of(), BASE, HEAD, Instant.EPOCH);
+
+            var round = full.close(closing, lines());
+
+            assertAll(
+                    () -> assertEquals(Outcome.NOT_RUN, round.outcome(), "the missing task still leaves no verdict"),
+                    () -> assertEquals("attempts_spent", round.reason(), "the reason the missing task closed with stays"),
+                    () -> assertNull(round.verdict(), "a finding of another task decides nothing"));
+        }
+
+        @Test
+        @DisplayName("a task that says findings without owning one delivered no verdict")
+        void findingsWithoutOwnedFindingBesideAnother() {
+            var soft = finding("A.java", 2).toBuilder().blocking(false)
+                    .queueTaskId(TASK_IDS.get("review-requirement")).build();
+            var closing = new RoundClosing(TASKS, queueTaskIds(TASKS),
+                    Map.of("review-requirement", RoundOutcome.CLEAN_UNVERIFIED, "review-code", RoundOutcome.FINDINGS),
+                    null, List.of(soft), List.of(), Set.of(), BASE, HEAD, Instant.EPOCH);
+
+            var round = full.close(closing, lines());
+
+            assertAll(
+                    () -> assertEquals(Outcome.NOT_RUN, round.outcome(), "the findings task delivered no verdict"),
+                    () -> assertEquals("not_submitted", round.reason(), "the round names the missing verdict"));
         }
 
         @Test
@@ -1274,8 +1330,8 @@ class SelfReviewRoundTest {
         @DisplayName("as not_run when an expected task has no verdict, over uncovered paths too")
         void missingVerdictBeforeNotCovered() {
             var python = open(input(changed("x.py", null, "a = 1\n")));
-            var closing = new RoundClosing(TASKS, Map.of("review-code", RoundOutcome.CLEAN), null, List.of(),
-                    List.of(), Set.of(), BASE, HEAD, Instant.EPOCH);
+            var closing = new RoundClosing(TASKS, queueTaskIds(TASKS), Map.of("review-code", RoundOutcome.CLEAN), null,
+                    List.of(), List.of(), Set.of(), BASE, HEAD, Instant.EPOCH);
 
             var round = python.close(closing, lines());
 
@@ -1290,8 +1346,8 @@ class SelfReviewRoundTest {
         @DisplayName("as findings when a blocking finding decides an uncovered round without all verdicts")
         void findingsDecideOverMissingVerdictAndUncovered() {
             var python = open(input(changed("x.py", null, "a = 1\n")));
-            var closing = new RoundClosing(TASKS, Map.of(), null, List.of(finding("x.py", 1)), List.of(), Set.of(),
-                    BASE, HEAD, Instant.EPOCH);
+            var closing = new RoundClosing(TASKS, queueTaskIds(TASKS), Map.of(), null, List.of(finding("x.py", 1)),
+                    List.of(), Set.of(), BASE, HEAD, Instant.EPOCH);
 
             var round = python.close(closing, lines());
 
@@ -1327,10 +1383,11 @@ class SelfReviewRoundTest {
             var first = full.close(closing(RoundOutcome.FINDINGS, again), lines());
             var second = full.close(closing(RoundOutcome.FINDINGS, again), lines(first));
             var seeded = finding("A.java", 3);
-            var third = full.close(new RoundClosing(TASKS, Map.of("review-requirement", RoundOutcome.CLEAN,
-                            "review-code", RoundOutcome.FINDINGS), null, List.of(again, seeded, finding(null, null)),
-                    List.of("two contradictions"), Set.of(Objects.requireNonNull(seeded.introducedBy()).commitSha()),
-                    BASE, HEAD, Instant.EPOCH), lines(first, second));
+            var third = full.close(new RoundClosing(TASKS, queueTaskIds(TASKS),
+                    Map.of("review-requirement", RoundOutcome.CLEAN, "review-code", RoundOutcome.FINDINGS), null,
+                    List.of(again, seeded, finding(null, null)), List.of("two contradictions"),
+                    Set.of(Objects.requireNonNull(seeded.introducedBy()).commitSha()), BASE, HEAD, Instant.EPOCH),
+                    lines(first, second));
 
             assertAll(
                     () -> assertEquals(List.of(1, 2, 3), List.of(first.round(), second.round(), third.round()),
@@ -1362,7 +1419,7 @@ class SelfReviewRoundTest {
         @DisplayName("with a finding on no file that names a line, and with a note that is too long or empty")
         void storable() {
             var note = "n".repeat(SelfReviewRoundRecord.MAX_NOTE);
-            var closing = new RoundClosing(TASKS, Map.of("review-requirement", RoundOutcome.CLEAN,
+            var closing = new RoundClosing(TASKS, queueTaskIds(TASKS), Map.of("review-requirement", RoundOutcome.CLEAN,
                             "review-code", RoundOutcome.CLEAN), null, List.of(finding(null, 5)),
                     List.of(note + "x", " "), Set.of(), BASE, HEAD, Instant.EPOCH);
 

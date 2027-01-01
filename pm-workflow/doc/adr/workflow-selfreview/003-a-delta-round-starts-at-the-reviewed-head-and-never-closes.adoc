@@ -35,15 +35,18 @@ content and no commit, so it has no ancestors. The step's row in the Normative S
   versions it cannot be told and brings its changed lines. A file the fix deleted brings its whole text as it was at
   the anchor (`lines_at: anchor`).
 * `SelfReviewRound.close` closes the round over the tasks the caller names as expected in
-  `RoundClosing.expectedTasks`, each review role and each reading of the code review as a task of its own. A task whose
-  verdict is missing is a task without a verdict: the round is `not_run` with the reason the task closed with, or
-  `not_submitted`, and closes nothing. That `not_run` takes precedence over `not_covered`; only a blocking finding or a
-  finding of a task that submitted `findings` decides the round as `reviewed` with verdict `findings`. A verdict map
-  key outside `expectedTasks` is refused by `RoundClosing`, where it is handed in.
-* A blocking finding, and a finding of a task that submitted `findings` (blocking or not), decides the round, also
-  where no detector covered the change and also over a missing task; the record keeps naming what was not covered. A
-  finding that blocks nothing, such as a `not_verified` criterion, alone leaves the verdict to the tasks, and a task
-  that says `findings` without raising one submitted nothing.
+  `RoundClosing.expectedTasks`, each review role and each reading of the code review as a task of its own.
+  `RoundClosing.queueTaskIds` maps each expected task key to the queue task id of its task, and a finding whose
+  `queueTaskId` equals that id belongs to the task. A task whose verdict is missing is a task without a verdict: the
+  round is `not_run` with the reason the task closed with, or `not_submitted`, and closes nothing. That `not_run` takes
+  precedence over `not_covered`; only a blocking finding or a finding owned by a task that submitted `findings` decides
+  the round as `reviewed` with verdict `findings`. A verdict or queue task id key outside `expectedTasks` is refused by
+  `RoundClosing`, where it is handed in.
+* A blocking finding, and a finding of a task that submitted `findings` (blocking or not, attributed through
+  `queueTaskIds`), decides the round, also where no detector covered the change and also over a missing task; a finding
+  owned by no such task leaves the missing-task rule, and the record keeps naming what was not covered. A finding that
+  blocks nothing, such as a `not_verified` criterion, alone leaves the verdict to the tasks, and a task that says
+  `findings` without raising one of its own submitted nothing.
 * `SelfReviewRound.close` sets `may_close` for a full round whose combined verdict is `clean` or `clean_unverified`, and
   for no other.
 * A reason handed in outside the form of the record (`[a-z][a-z0-9_]*`) is refused by `RoundClosing`, where it is

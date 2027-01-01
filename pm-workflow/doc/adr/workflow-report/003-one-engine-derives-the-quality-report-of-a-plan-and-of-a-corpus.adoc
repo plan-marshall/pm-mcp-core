@@ -36,11 +36,14 @@ rises when a gate is switched off, and a store nobody could read looks like a cl
   again, the detected domains, the deliverables, whether the plan landed and the roster. The roster keeps "nobody was
   asked" as a value of its own, distinct from an unread roster. A store read in part carries its content and the
   reason; a partial reason without content is refused by the reading's constructor. The figures over it are lower
-  bounds (`floor`). What rests on an unread or partial input is `unmeasured` or not known: the second reading is
-  `unmeasured` (never `one_reading`), an earlier phase's boundary is `not_known` (never `closed`), every registered
-  aspect is `unmeasured` (never left out), the footprint names `deliverables_unread`, the repaired landings of a
-  corpus are `unmeasured` and the coverage is withheld with the reason; none is `0`, `closed`, `one_reading` or left
-  out. The figures over an unread or partial store are lower bounds or withheld, and the instruments that need it are
+  bounds (`floor`) where they can be: the second-reading yield over a partial findings ledger and the reviewer coverage
+  over a partial participation log are withheld with the read reason. What rests on an unread or partial input is
+  `unmeasured` or not known: the second reading is `unmeasured` (never `one_reading`), an earlier phase's boundary is
+  `re_entered` when a readable reading, partial or not, names the phase because that re-entry was read and `not_known`
+  otherwise when that input is unread or partial (never `closed`), every registered aspect is `unmeasured` (never left
+  out), the footprint names `deliverables_unread`, the repaired landings of a corpus are `unmeasured` and the coverage
+  is withheld with the reason; none is `0`, `closed`, `one_reading` or left out. The figures over an unread or partial
+  store are lower bounds or withheld, and the instruments that need it are
   `unmeasured` but show what they know: without the change ledger the footprint has its differences and its coverage,
   and no path is called unplanned; a partial deliverables input yields no deliverable row beside its unread state.
   Without readable step records or a plan instance no step has a presence, and no finding is attributed; a partial
@@ -73,10 +76,13 @@ rises when a gate is switched off, and a store nobody could read looks like a cl
 * An absent review participation log is not an empty one: an absent or unreadable log, a log read in part, and an
   unread or partial roster make the deficit `unassessable`, name no reviewer absent and call no merge a bypass; an
   empty log leaves a required reviewer `required_absent`. A log with a refused line or a torn tail is read in part:
-  its figures are lower bounds and no merge is called a bypass from it. When the plan has a merged pull request, the
-  deficit counts only reviews of that pull request and falls back to all pull requests only when none was merged. A
-  stale review keeps its findings and its yield, but counts neither for the review deficit nor for the reviewer
-  coverage; a required reviewer whose only review is stale is `required_absent`.
+  its deficit is `unassessable`, its reviewer coverage is withheld with the partial reason, its other figures are lower
+  bounds and no merge is called a bypass from it. When the plan has a merged pull request, the deficit counts only
+  reviews of that pull request and falls back to all pull requests only when none was merged; the reviewer coverage
+  counts reviews of every pull request. A stale review keeps its findings and its yield, but counts neither for the
+  review deficit nor for the reviewer coverage; a required reviewer whose only review is stale is `required_absent`.
+* The second-reading yield over a partial findings ledger is withheld with the read reason and never published as a
+  partial numerator, because an unread first-reading finding can remove a second-reading finding.
 * Where the detected domains cannot be read or were read in part, every registered aspect stands as an
   `unmeasured` instrument with that reason, never left out. Where the deliverables cannot be read or were read in
   part, the plan-level footprint reconciliation stands and `deliverables_unread` names why, with no deliverable row,

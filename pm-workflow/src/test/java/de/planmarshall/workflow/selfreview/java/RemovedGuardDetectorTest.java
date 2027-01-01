@@ -1663,6 +1663,23 @@ class RemovedGuardDetectorTest {
     }
 
     @Test
+    @DisplayName("a moved test whose body names a marker-like field is no body-preserving rename")
+    void movedTestWithMarkerShapedField() {
+        // $0 is a valid Java identifier and the collision the parameter encoding must escape.
+        var base = "class FooTest {\n@ParameterizedTest\nvoid checks(String value) {\nassertEquals(\"x\", value);\n}\n}\n";
+        var same = "class BarTest {\n@ParameterizedTest\nvoid checks(String ignored) {\nassertEquals(\"x\", ignored);\n}\n}\n";
+        var changedBody = "class BarTest {\nString $0 = \"x\";\n@ParameterizedTest\nvoid checks(String ignored) {\nassertEquals(\"x\", $0);\n}\n}\n";
+        var moved = new ReviewSurface(List.of(new ChangedContent(PATH, null, base, "class FooTest {\n}\n"),
+                new ChangedContent(OTHER, null, null, same)), List.of());
+        var different = new ReviewSurface(List.of(new ChangedContent(PATH, null, base, "class FooTest {\n}\n"),
+                new ChangedContent(OTHER, null, null, changedBody)), List.of());
+
+        assertAll(() -> assertTrue(detector.detect(moved).isEmpty(), "the renamed parameter keeps the body"),
+                () -> assertEquals(1, detector.detect(different).size(),
+                        "a field named like a marker changes the body"));
+    }
+
+    @Test
     @DisplayName("the search for renamed tests compares once per test and reads each body once")
     void renamedTestsCompareLinearly() {
         var count = 100;
@@ -1698,6 +1715,24 @@ class RemovedGuardDetectorTest {
                 () -> assertTrue(GuardConstructs.of(JavaSource.of(method("if (null == name) throw x;")))
                                 .stream().anyMatch(guard -> guard.kind() == GuardConstructs.GuardKind.NULL_CHECK),
                         "a bare mirrored null check is still one"));
+    }
+
+    @Test
+    @DisplayName("operators inside an array index or a call argument are no part of the null condition")
+    void nullCheckWithOperatorInsideBrackets() {
+        var indexed = method("if (null == slots[index & mask]) throw refused();");
+        var indexedCall = method("Objects.requireNonNull(slots[index & mask]);");
+        var called = method("if (null == check(!ready)) throw refused();");
+        var calledCall = method("Objects.requireNonNull(check(!ready));");
+
+        assertAll(
+                () -> assertTrue(GuardConstructs.of(JavaSource.of(indexed)).stream()
+                                .anyMatch(guard -> guard.kind() == GuardConstructs.GuardKind.NULL_CHECK),
+                        "an operator in the index leaves the null check"),
+                () -> assertTrue(changed(indexed, indexedCall).isEmpty(),
+                        "the required call is the same null check"),
+                () -> assertTrue(changed(called, calledCall).isEmpty(),
+                        "an operator in the argument leaves the null check too"));
     }
 
     @Test

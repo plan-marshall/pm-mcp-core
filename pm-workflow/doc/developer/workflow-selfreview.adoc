@@ -102,10 +102,13 @@ uses the same tokens.
   `RoundClosing.expectedTasks` (each review role and each reading of the code review as one of its own) and answers
   the `SelfReviewRoundRecord` to append to `SelfReviewRoundLog`
   (link:../../../pm-core/doc/developer/core-store.adoc#_the_self_review_rounds[Scope Stores Developer Guide § The
-  Self-Review Rounds]). A missing task is a task without a verdict, so the round is `not_run` and closes nothing unless
-  findings decide it, also where no detector covered the change (`not_run` takes precedence over `not_covered`). A
-  reason outside `[a-z][a-z0-9_]*`, and a verdict map key outside `expectedTasks`, are refused by `RoundClosing` where
-  they are handed in. Its `mayClose` says whether the step is done.
+  Self-Review Rounds]). `RoundClosing.queueTaskIds` names the queue task id of each expected task by its task key; a
+  finding whose `queueTaskId` matches attributes to that task, and only a finding owned by a task that submitted
+  `findings` decides the round over a missing task. A missing task is a task without a verdict, so the round is `not_run`
+  and closes nothing unless a blocking finding or a finding of a task that submitted `findings` decides it, also where no
+  detector covered the change (`not_run` takes precedence over `not_covered`). A reason outside `[a-z][a-z0-9_]*`, and
+  a verdict or queue task id key outside `expectedTasks`, are refused by `RoundClosing` where they are handed in. A task
+  that submits `findings` and owns no finding delivered no verdict. Its `mayClose` says whether the step is done.
 . A delta round includes the reference closure: a file of the footprint that names a changed path or symbol, also a
   path behind an attribute (`{spec}/…`) or with a leading slash. A changed file outside the footprint whose versions are
   not handed is named with its changed lines; handed versions that name other files give it nothing.
@@ -120,13 +123,14 @@ with the total and the number left out. `tested` is `direct`, `via_caller` with 
   only that one closes the step.
 * *A finding that blocks nothing does not decide the round by itself.* A `not_verified` criterion alone leaves the
   verdict to the tasks. The step closes on a full round whose combined verdict is `clean` or `clean_unverified`. A
-  task that submits `findings` keeps the round open, also when none of them blocks, and a round without a verdict is
-  `not_run`. A blocking finding
-  decides also where no detector covered the change; the record keeps naming what was not covered.
+  task that submits `findings` keeps the round open only through a finding it owns, also when none of them blocks, and
+  a round without a verdict is `not_run`. A blocking finding decides also where no detector covered the change; the
+  record keeps naming what was not covered.
 * *A round is `reviewed` only with a verdict of every task it expects.* The expected tasks are handed by the caller,
   each review role and each code reading as a task of its own; a missing task is one without a verdict, and the round
-  is `not_run`, with the reason the task closed with where the caller hands it, unless findings decide it. A missing
-  verdict outranks `not_covered`; only a blocking or submitted finding decides the round as `findings` without it.
+  is `not_run`, with the reason the task closed with where the caller hands it, unless a blocking finding or a finding
+  owned by a task that submitted `findings` decides it. A missing verdict outranks `not_covered`; a task that says
+  `findings` and owns no finding delivered no verdict.
 * *An empty list of consumers is a statement.* An adapter of `ConsumerLookup` whose index is incomplete, or that timed
   out, answers `NotDerived` with the reason and never `Found` with an empty list.
 * *A class no detector knows is said.* When the outline names one, the round stores it as `unknown_target_class`;

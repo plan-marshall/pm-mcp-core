@@ -447,6 +447,9 @@ class QualityChain {
         if (inputs.codeReadings().content() < 2) {
             return withheld(counted, ONE_READING);
         }
+        if (inputs.findings().partial()) {
+            return withheld(counted, Objects.requireNonNull(inputs.findings().partialReason()));
+        }
         var first = ledger(inputs).stream().filter(finding -> finding.reading() == Finding.Reading.FIRST).toList();
         return shares(byProducer, isCounted, finding -> finding.reading() == Finding.Reading.SECOND
                 && first.stream().noneMatch(other -> duplicates(finding, other)), ZeroReason.FIRED);
@@ -514,10 +517,17 @@ class QualityChain {
         return figure(parts, Part::secondReading);
     }
 
-    /** A figure over the findings of all plans, each plan with its one ledger. */
+    /**
+     * A figure over the findings of all plans, each plan with its one ledger. An explicit unmeasured state, such as the
+     * second reading with unread code readings, stays unmeasured over a partial ledger rather than becoming a floor.
+     */
     private static ReportCount figure(List<Part> parts, Function<Part, List<Share>> shares) {
-        return ReportCount.sumByProducer(parts.stream().flatMap(part -> shares.apply(part).stream()).toList())
-                .over((int) parts.stream().filter(Part::isLedgerRead).count(), parts.size());
+        var figure = ReportCount.sumByProducer(parts.stream().flatMap(part -> shares.apply(part).stream()).toList());
+        var reached = (int) parts.stream().filter(Part::isLedgerRead).count();
+        if (figure.state() == ReportCount.State.UNMEASURED) {
+            return figure.toBuilder().storesReached(reached).storesExpected(parts.size()).build();
+        }
+        return figure.over(reached, parts.size());
     }
 
     private static YieldFigures pooled(List<Row> fired, Map<String, List<String>> declared) {
