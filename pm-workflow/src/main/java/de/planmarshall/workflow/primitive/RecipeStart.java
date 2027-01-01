@@ -492,7 +492,7 @@ public class RecipeStart {
 
     private static @Nullable CreationRefused gateRefusal(StartGate.Decision gate) {
         return switch (gate) {
-            case StartGate.Refused(var reason, var file, var detail) -> {
+            case StartGate.Refused(var reason, var file, var detail, _) -> {
                 var refusalDetail = detail != null ? detail : file;
                 yield new CreationRefused(reason, refusalDetail);
             }

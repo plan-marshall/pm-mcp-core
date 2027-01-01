@@ -1,0 +1,53 @@
+= ADR 003: The Refused Start Names a Free Alternative
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2027-01-01
+
+== Context
+
+State Catalogue § `start.ready` says the facts of a plan start carry the derived `plan_id` and whether it is free, and
+verbatim the refusal `plan_id_taken` named only the identifier and where it was found while MCP Tools 01 promises a free
+alternative. A client could only ask the operator to type another name. The candidate must respect the slug grammar (at
+most eight hyphen-separated parts and 64 characters), remain free by the same tests as the first (no live, archived or
+deleted plan, no waiting row of an epic), and never replace a taken name silently.
+
+== Decision
+
+`StartGate.RecheckInput` carries `fixedIdentifier`, whether the identifier cannot be changed (a recipe's, a pull
+request's, an epic row's). On a `plan_id_taken` refusal of a changeable identifier `StartGate.recheck` derives the
+first free alternative: a short number behind the name (`<name>-<n>`, n from 1), shortening the trailing parts and then
+the text so the result stays inside the identifier grammar, and probing `PlanLocationPort` and
+`EpicQueueRowPort.nonTerminalPlanIds` until one is free. The refusal carries it in `Refused.alternative` and names it
+beside the identifier and the cause in `detail`. A fixed identifier, an epic-row start (`fromEpicRow`, the server's own
+start), a recipe identifier (prefix `recipe-`) and an unreadable place get none. `CreateScopeSequence` passes the
+refusal through unchanged; the assembly writes the alternative as the proposal of the entry (`options`) and keeps the
+refusal in `commit_refused` until the next `create`, so a `create` without `plan_slug` takes what is shown.
+
+== Alternatives Considered
+
+1. *Let the client derive and retry alternatives.* _Rejected_: the client reads no store and cannot know which
+   candidates are live, archived, deleted or reserved by a waiting epic row.
+2. *A random suffix.* _Rejected_: a number behind the name stays readable and predictable for the operator, and the
+   port check keeps it free.
+3. *Never shorten a long name.* _Rejected_: a 64-character or eight-part name could take no suffix inside the grammar,
+   so the end of the name gives way.
+
+== Consequences
+
+* A taken name yields a free alternative the grammar accepts, also for an eight-part or 64-character name and when the
+  first alternatives are taken too; a recipe's, a pull request's, an epic row's and an unreadable place yield none.
+* The assembly owns the entry write (options and `commit_refused`) and the route; this repository owns the derivation
+  and the structured `alternative` field.
+
+== Source
+
+* Staged spec `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-128-an-act-names-the-revision-it-was-made-on.md`,
+  deliverable 4
+* link:../../../../doc/specification/state-catalogue/09-bootstrap-and-lessons.adoc#state-start.ready[State Catalogue § `start.ready`]
+* `pm-workflow/src/main/java/de/planmarshall/workflow/primitive/StartGate.java`

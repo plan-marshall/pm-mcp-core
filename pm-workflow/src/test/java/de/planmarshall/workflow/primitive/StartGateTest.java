@@ -13,8 +13,10 @@ import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.nio.file.Path;
@@ -284,17 +286,120 @@ class StartGateTest {
 
     @ParameterizedTest
     @EnumSource(mode = EnumSource.Mode.EXCLUDE, names = "FREE")
-    @DisplayName("Should refuse a taken plan id and name where the id was found")
+    @DisplayName("Should refuse a taken plan id, name where it was found and offer a free alternative")
     void refusesTakenPlanId(PlanLocationPort.Location found) {
         PlanLocationPort location = createMock(PlanLocationPort.class);
         expect(location.locate("plan-gone")).andReturn(found);
+        if (found != PlanLocationPort.Location.UNREADABLE) {
+            expect(location.locate("plan-gone-1")).andReturn(PlanLocationPort.Location.FREE);
+        }
         replay(location);
 
         var taken = refused(StartGate.recheck(recheck().planId("plan-gone").planLocation(location).build()));
 
         verify(location);
-        assertEquals(StartGate.PLAN_ID_TAKEN, taken.reason(), "An id that is not free should be refused");
-        assertEquals("plan-gone: " + found.wireName(), taken.detail(), "The refusal should name the id and the cause");
+        assertAll("the taken id",
+                () -> assertEquals(StartGate.PLAN_ID_TAKEN, taken.reason(), "An id that is not free is refused"),
+                () -> assertEquals(found == PlanLocationPort.Location.UNREADABLE ? null : "plan-gone-1",
+                        taken.alternative(), "A changeable id offers a free alternative unless unreadable"),
+                () -> assertEquals(found == PlanLocationPort.Location.UNREADABLE
+                                ? "plan-gone: unreadable" : "plan-gone: " + found.wireName() + "; free: plan-gone-1",
+                        taken.detail(), "The refusal names the id, cause and alternative"));
+    }
+
+    @Test
+    @DisplayName("A free alternative stays inside the identifier grammar for eight parts and 64 characters")
+    void alternativeStaysInsideTheGrammar() {
+        var eightParts = "a-b-c-d-e-f-g-h";
+        var sixtyFour = "a".repeat(64);
+        PlanLocationPort eightLocation = createMock(PlanLocationPort.class);
+        expect(eightLocation.locate(eightParts)).andReturn(PlanLocationPort.Location.LIVE);
+        expect(eightLocation.locate("a-b-c-d-e-f-g-1")).andReturn(PlanLocationPort.Location.FREE);
+        replay(eightLocation);
+        PlanLocationPort longLocation = createMock(PlanLocationPort.class);
+        expect(longLocation.locate(sixtyFour)).andReturn(PlanLocationPort.Location.ARCHIVED);
+        expect(longLocation.locate("a".repeat(62) + "-1")).andReturn(PlanLocationPort.Location.FREE);
+        replay(longLocation);
+
+        var shortAlt = refused(StartGate.recheck(recheck().planId(eightParts)
+                .planLocation(eightLocation).build())).alternative();
+        var longAlt = refused(StartGate.recheck(recheck().planId(sixtyFour)
+                .planLocation(longLocation).build())).alternative();
+
+        verify(eightLocation, longLocation);
+        assertAll("the alternatives",
+                () -> assertEquals("a-b-c-d-e-f-g-1", shortAlt, "the end of an eight-part name gives way"),
+                () -> assertEquals("a".repeat(62) + "-1", longAlt, "the end of a 64-character name gives way"));
+    }
+
+    @Test
+    @DisplayName("A free alternative skips one that is taken as well, by a plan or a waiting epic row")
+    void alternativeSkipsTakenOnes() {
+        PlanLocationPort location = createMock(PlanLocationPort.class);
+        expect(location.locate("plan-taken")).andReturn(PlanLocationPort.Location.LIVE);
+        expect(location.locate("plan-taken-1")).andReturn(PlanLocationPort.Location.DELETED);
+        expect(location.locate("plan-taken-2")).andReturn(PlanLocationPort.Location.FREE);
+        replay(location);
+        EpicQueueRowPort rows = createMock(EpicQueueRowPort.class);
+        expect(rows.nonTerminalPlanIds()).andStubReturn(Set.of("plan-taken-2", "plan-taken-3"));
+        replay(rows);
+        PlanLocationPort location2 = createMock(PlanLocationPort.class);
+        expect(location2.locate("plan-taken")).andReturn(PlanLocationPort.Location.LIVE);
+        expect(location2.locate("plan-taken-1")).andReturn(PlanLocationPort.Location.DELETED);
+        expect(location2.locate("plan-taken-2")).andReturn(PlanLocationPort.Location.FREE);
+        expect(location2.locate("plan-taken-3")).andReturn(PlanLocationPort.Location.FREE);
+        expect(location2.locate("plan-taken-4")).andReturn(PlanLocationPort.Location.FREE);
+        replay(location2);
+
+        var first = refused(StartGate.recheck(recheck().planId("plan-taken").planLocation(location)
+                .build())).alternative();
+        var second = refused(StartGate.recheck(recheck().planId("plan-taken").planLocation(location2)
+                .epicQueueRows(rows).build())).alternative();
+
+        verify(location, rows, location2);
+        assertAll("the skipped alternatives",
+                () -> assertEquals("plan-taken-2", first, "a deleted plan is skipped as well"),
+                () -> assertEquals("plan-taken-4", second, "a waiting epic row is skipped as well"));
+    }
+
+    @Test
+    @DisplayName("An epic identifier is refused with a free alternative alike")
+    void epicIdentifierGetsAlternative() {
+        PlanLocationPort location = createMock(PlanLocationPort.class);
+        expect(location.locate("epic-taken")).andReturn(PlanLocationPort.Location.LIVE);
+        expect(location.locate("epic-taken-1")).andReturn(PlanLocationPort.Location.FREE);
+        replay(location);
+
+        var taken = refused(StartGate.recheck(recheck().act(Act.START_EPIC).planId("epic-taken")
+                .planLocation(location).build()));
+
+        verify(location);
+        assertAll("the epic identifier",
+                () -> assertEquals(StartGate.PLAN_ID_TAKEN, taken.reason(), "the epic id refusal is plan_id_taken"),
+                () -> assertEquals("epic-taken-1", taken.alternative(), "the epic id gets a free alternative"));
+    }
+
+    @Test
+    @DisplayName("A fixed identifier, an epic row start and an unreadable place offer no alternative")
+    void fixedIdentifiersGetNoAlternative() {
+        PlanLocationPort location = createMock(PlanLocationPort.class);
+        expect(location.locate("plan-taken")).andReturn(PlanLocationPort.Location.LIVE).anyTimes();
+        expect(location.locate("recipe-cleanup-2026-12-31-00-00-00"))
+                .andReturn(PlanLocationPort.Location.LIVE).anyTimes();
+        replay(location);
+
+        var fixed = refused(StartGate.recheck(recheck().planId("plan-taken").fixedIdentifier(true)
+                .planLocation(location).build()));
+        var row = refused(StartGate.recheck(recheck().planId("plan-taken").fromEpicRow(true)
+                .planLocation(location).build()));
+        var recipe = refused(StartGate.recheck(recheck().planId("recipe-cleanup-2026-12-31-00-00-00")
+                .planLocation(location).build()));
+
+        verify(location);
+        assertAll("no alternative",
+                () -> assertNull(fixed.alternative(), "a fixed identifier gets none"),
+                () -> assertNull(row.alternative(), "an epic row start gets none"),
+                () -> assertNull(recipe.alternative(), "a recipe identifier gets none"));
     }
 
     @Test
