@@ -470,7 +470,7 @@ class EpicEndedPlanReactionTest {
 
         @Test
         @DisplayName("that finds a journaled open draft recovers it before reading")
-        void recoveredJournalIsAnOpenDraft() throws Exception {
+        void recoveredJournalIsAnOpenDraft() {
             stage(planA, Status.STAGED, List.of(), FILE_A);
             stage(planB, Status.STAGED, List.of(), FILE_B);
             var open = proposal(List.of(rowOf(committed(planB))), List.of(planA));

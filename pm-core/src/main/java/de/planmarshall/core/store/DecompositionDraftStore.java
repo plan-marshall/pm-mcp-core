@@ -45,6 +45,8 @@ import de.planmarshall.core.text.LedgerTextCheck;
  */
 public final class DecompositionDraftStore {
 
+    private static final String DRAFT_ARGUMENT = "draft";
+
     /** The name of the draft document below the epic's machine directory. */
     public static final String FILE_NAME = "decomposition.json";
 
@@ -109,7 +111,7 @@ public final class DecompositionDraftStore {
      * @throws UncheckedIOException     if the directory or the journal cannot be written
      */
     public DecompositionDraft write(DecompositionDraft draft, long revision) {
-        Objects.requireNonNull(draft, "draft");
+        Objects.requireNonNull(draft, DRAFT_ARGUMENT);
         requireNoHiddenCharacters(draft);
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(scope.lockKey());
@@ -169,7 +171,7 @@ public final class DecompositionDraftStore {
      * @return whether the last deletion of a draft deleted exactly this draft's document
      */
     public boolean committedMatches(DecompositionDraft draft) {
-        Objects.requireNonNull(draft, "draft");
+        Objects.requireNonNull(draft, DRAFT_ARGUMENT);
         var file = committedFile();
         try {
             if (!Files.exists(file)) {
@@ -189,7 +191,7 @@ public final class DecompositionDraftStore {
      * @return whether the last deletion deleted exactly this draft's document and left exactly that ledger
      */
     public boolean committedMatches(DecompositionDraft draft, String ledgerDigest) {
-        Objects.requireNonNull(draft, "draft");
+        Objects.requireNonNull(draft, DRAFT_ARGUMENT);
         Objects.requireNonNull(ledgerDigest, "ledgerDigest");
         var file = committedFile();
         try {
