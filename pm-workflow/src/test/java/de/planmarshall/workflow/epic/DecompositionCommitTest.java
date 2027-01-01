@@ -48,6 +48,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.config.SettingsConflict;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.store.ChatOrigin;
@@ -253,9 +254,9 @@ class DecompositionCommitTest {
         var planA = planId("plan-a");
         var planB = planId("plan-b");
         var draft = firstDraft(planA, planB);
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
 
-        commit(null).commit(draft, view);
+        commit(null).commit(written, view);
 
         var header = headers.read().orElseThrow();
         var rows = queue.list().rows();
@@ -289,8 +290,8 @@ class DecompositionCommitTest {
                 .prerequisites(List.of()).workstreamId("ws-one").doneWhen(ROW_DONE_WHEN).build(), context, AT);
         var draft = assertInstanceOf(DecompositionSubmits.Accepted.class, staged, "the long plan id is staged")
                 .draft();
-        drafts.write(draft);
-        commit(null).commit(draft, view);
+        var written = drafts.write(draft, 0L);
+        commit(null).commit(written, view);
 
         var row = queue.list().rows().getFirst();
         assertAll("the longest plan id",
@@ -320,9 +321,9 @@ class DecompositionCommitTest {
         sections.put(planB, PARSED);
         var draft = draft(intent(), List.of(row(planA, null, FILE_A, origin), row(planB, null, FILE_B, null)),
                 sections, List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of());
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
 
-        commit(null).commit(draft, view);
+        commit(null).commit(written, view);
 
         assertAll("the committed rows' origins",
                 () -> assertEquals(origin, queue.read(planA).orElseThrow().origin(),
@@ -347,9 +348,9 @@ class DecompositionCommitTest {
         sections.put(plain, PARSED);
         var draft = draft(Run.AGAIN, null, List.of(row(fromChat, fromChat, FILE_C, accepted),
                 row(plain, plain, FILE_D, null)), sections, header.workstreams(), List.of());
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
 
-        commit(null).commit(draft, view);
+        commit(null).commit(written, view);
 
         assertAll("the amended rows' origins",
                 () -> assertEquals(accepted, queue.read(fromChat).orElseThrow().origin(),
@@ -372,9 +373,9 @@ class DecompositionCommitTest {
         sections.put(plan, PARSED);
         var draft = draft(Run.AGAIN, null, List.of(row(plan, plan, FILE_A, accepted)), sections,
                 header.workstreams(), List.of());
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
 
-        commit(null).commit(draft, view);
+        commit(null).commit(written, view);
 
         assertEquals(accepted, queue.read(plan).orElseThrow().origin(),
                 "the row with unchanged fields names the chat");
@@ -393,10 +394,10 @@ class DecompositionCommitTest {
         var draft = draft(intent(), List.of(row(added, null, FILE_A, null),
                         row(conflicting, null, FILE_B, CoreGenerators.chatOrigins().next())), sections,
                 List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of());
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
         var commit = commit(null);
 
-        assertThrows(IllegalStateException.class, () -> commit.commit(draft, view),
+        assertThrows(IllegalStateException.class, () -> commit.commit(written, view),
                 "a staged row of another origin is refused");
 
         assertAll("nothing is written before the refusal",
@@ -419,9 +420,9 @@ class DecompositionCommitTest {
                 new Workstream("ws-one", WORKSTREAM_TITLE, 1)), Lifecycle.ACTIVE));
         var draft = draft(Run.AGAIN, null, List.of(row(dependant, dependant, FILE_B)), Map.of(dependant, PARSED),
                 header.workstreams(), List.of());
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
 
-        commit(null).commit(draft, view);
+        commit(null).commit(written, view);
 
         assertNull(queue.read(dependant).orElseThrow().held(), "the hold ends with its edge");
     }
@@ -465,9 +466,9 @@ class DecompositionCommitTest {
         var added = row(newPlan, null, FILE_E);
         var draft = draft(Run.AGAIN, null, List.of(amended, added), sections,
                 headerBefore.workstreams(), List.of(dropped));
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
 
-        commit(null).commit(draft, view);
+        commit(null).commit(written, view);
 
         var rows = queue.list().rows();
         var byId = new LinkedHashMap<String, EpicQueueRow>();
@@ -500,9 +501,9 @@ class DecompositionCommitTest {
                 .build();
         var draft = draft(null, List.of(oldRow), Map.of(planA, PARSED),
                 List.of(new Workstream("ws-new", Generators.letterStrings(5, 30).next(), 2)), List.of());
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
 
-        commit(null).commit(draft, view);
+        commit(null).commit(written, view);
 
         var header = headers.read().orElseThrow();
         assertAll("the merged workstreams",
@@ -527,8 +528,9 @@ class DecompositionCommitTest {
         sections.put(running, RESCOPED);
         var draft = draft(intent(), List.of(row(staged, null, FILE_B)), sections,
                 List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of());
+        var written = drafts.write(draft, 0L);
 
-        assertThrows(IllegalStateException.class, () -> commit(null).commit(draft, view),
+        assertThrows(IllegalStateException.class, () -> commit(null).commit(written, view),
                 "a changed running section is refused");
 
         assertArrayEquals(beforeSpec, Files.readAllBytes(ledgerDirectory.resolve("spec.md")),
@@ -543,8 +545,9 @@ class DecompositionCommitTest {
         var before = ledgerSnapshot();
         var draft = draft(intent(), List.of(row(running, running, FILE_B)),
                 Map.of(running, PARSED), List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of());
+        var written = drafts.write(draft, 0L);
 
-        assertThrows(RuntimeException.class, () -> commit(null).commit(draft, view),
+        assertThrows(RuntimeException.class, () -> commit(null).commit(written, view),
                 "a change to a running row is refused");
 
         assertEquals(before.keySet(), ledgerSnapshot().keySet(), "the ledger files are unchanged");
@@ -554,8 +557,8 @@ class DecompositionCommitTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = Step.class, names = "DRAFT_DELETE", mode = EnumSource.Mode.EXCLUDE)
-    @DisplayName("a crash between each pair of writes resumes to the same ledger")
+    @EnumSource(Step.class)
+    @DisplayName("a crash between each pair of writes, and after the last, resumes to the same ledger")
     void crashResumesToSameLedger(Step crashAt) throws Exception {
         var planA = planId("plan-a");
         var planB = planId("plan-b");
@@ -601,19 +604,19 @@ class DecompositionCommitTest {
         sections.put(dropped, PARSED);
         var draft = draft(intent(), List.of(row(planA, null, FILE_D), row(planB, null, FILE_E)),
                 sections, List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of(dropped));
-        new DecompositionDraftStore(cleanScope, cleanLocks, cleanSink, CLOCK).write(draft);
-        new DecompositionDraftStore(crashScope, crashLocks, crashSink, CLOCK).write(draft);
+        var cleanDraft = new DecompositionDraftStore(cleanScope, cleanLocks, cleanSink, CLOCK).write(draft, 0L);
+        var crashDraft = new DecompositionDraftStore(crashScope, crashLocks, crashSink, CLOCK).write(draft, 0L);
         new DecompositionCommit(cleanLedger, cleanScope, cleanLocks, cleanSink, CLOCK, null, false)
-                .commit(draft, view);
+                .commit(cleanDraft, view);
         var crashed = new DecompositionCommit(crashLedger, crashScope, crashLocks, crashSink, CLOCK, null, false,
                 step -> {
                     if (step == crashAt) {
                         throw new CommitCrash(step);
                     }
                 });
-        assertThrows(CommitCrash.class, () -> crashed.commit(draft, view), "the crash stops the commit");
+        assertThrows(CommitCrash.class, () -> crashed.commit(crashDraft, view), "the crash stops the commit");
         new DecompositionCommit(crashLedger, crashScope, crashLocks, crashSink, CLOCK, null, false)
-                .commit(draft, view);
+                .commit(crashDraft, view);
 
         assertAll("the resumed ledger at " + crashAt,
                 () -> assertSameLedger(cleanLedger, crashLedger),
@@ -631,10 +634,10 @@ class DecompositionCommitTest {
         sections.put(planB, PARSED);
         var draft = draft(intent(), List.of(row(planA, null, FILE_A), row(planB, null, FILE_A)), sections,
                 List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of());
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
         var before = ledgerSnapshot();
 
-        var refusal = assertThrows(IllegalStateException.class, () -> commit(null).commit(draft, view),
+        var refusal = assertThrows(IllegalStateException.class, () -> commit(null).commit(written, view),
                 "the failing surface check refuses the commit");
 
         assertAll("the refused commit",
@@ -670,9 +673,10 @@ class DecompositionCommitTest {
         var planA = planId("plan-a");
         var draft = draft(intent(), List.of(row(planA, null, FILE_A)), Map.of(planA, PARSED),
                 List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of());
+        var written = drafts.write(draft, 0L);
         var commit = new DecompositionCommit(ledgerDirectory, scope, locks, auditSink, CLOCK, null, true);
 
-        var refusal = assertThrows(IllegalStateException.class, () -> commit.commit(draft, view),
+        var refusal = assertThrows(IllegalStateException.class, () -> commit.commit(written, view),
                 "a released project refuses the commit");
 
         assertAll("the released project refusal",
@@ -688,12 +692,38 @@ class DecompositionCommitTest {
         var planA = planId("plan-a");
         var draft = draft(intent(), List.of(row(planA, null, FILE_A)), Map.of(planA, PARSED),
                 List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of());
+        var written = drafts.write(draft, 0L);
         var commit = new DecompositionCommit(ledgerDirectory, scope, locks, auditSink, CLOCK, "released", false);
 
-        var refusal = assertThrows(IllegalStateException.class, () -> commit.commit(draft, view),
+        var refusal = assertThrows(IllegalStateException.class, () -> commit.commit(written, view),
                 "an epic ended in the machine scope refuses the commit");
 
         assertEquals("epic_ended", refusal.getMessage(), "the refusal is epic_ended");
+    }
+
+    @Test
+    @DisplayName("an edit made between the review and the agreement makes the agreement a conflict")
+    void anEditBeforeTheAgreementMakesItAConflict() throws Exception {
+        var planA = planId("plan-a");
+        var draft = draft(intent(), List.of(row(planA, null, FILE_A)), Map.of(planA, PARSED),
+                List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of());
+        var agreed = drafts.write(draft, 0L);
+        var edited = drafts.write(draft(Run.AGAIN, intent(), draft.rows(), draft.sections(), draft.workstreams(),
+                List.of()), agreed.revision());
+        var ledgerBefore = ledgerSnapshot();
+
+        var conflict = assertThrows(SettingsConflict.class, () -> commit(null).commit(agreed, view),
+                "the older agreement is refused conflict");
+
+        assertAll("the conflict",
+                () -> assertEquals(agreed.revision(), conflict.expectedRevision(), "the agreement revision is named"),
+                () -> assertEquals(edited.revision(), conflict.currentRevision(), "the current revision is named"),
+                () -> assertEquals(edited, conflict.currentValue(), "the current draft is carried"),
+                () -> assertEquals(ledgerBefore.keySet(), ledgerSnapshot().keySet(), "no ledger file is created"),
+                () -> assertEquals(Optional.of(edited), drafts.read(), "the current draft stays stored"));
+        for (var path : ledgerBefore.keySet()) {
+            assertArrayEquals(ledgerBefore.get(path), ledgerSnapshot().get(path), "the ledger bytes are unchanged");
+        }
     }
 
     @Test

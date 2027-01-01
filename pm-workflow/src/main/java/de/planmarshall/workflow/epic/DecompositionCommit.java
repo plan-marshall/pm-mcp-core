@@ -21,6 +21,7 @@ import java.util.Optional;
 
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.config.SettingsConflict;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.store.DecompositionDraft;
@@ -181,12 +182,17 @@ public final class DecompositionCommit {
 
     /**
      * Commits the agreed draft to the ledger and deletes the draft last. The whole commit runs under one epic lock
-     * transaction, and the draft must pass every {@link DecompositionChecks} check and the ready condition.
+     * transaction. The revision the operator agreed to is {@code draft.revision()}; the draft is read from the store
+     * itself, and a stored draft of another revision is refused {@link SettingsConflict} with nothing written and the
+     * draft left as it is. A repeated commit whose draft is already deleted and whose ledger holds the agreed draft is
+     * read as done.
      *
-     * @param draft the agreed decomposition draft
+     * @param draft the agreed decomposition draft, naming the revision the operator agreed to
      * @param view  the workspace the declared surfaces resolve against
      * @return the header as written
-     * @throws IllegalStateException if a check fails, the draft is not ready, the epic is ended, or a row is not staged
+     * @throws SettingsConflict     if the stored draft holds another revision than the agreed one
+     * @throws IllegalStateException if a check fails, the draft is not ready, the epic is ended, a row is not staged or
+     *                               no stored draft exists and the ledger does not hold the agreed draft
      * @throws StoreRefusal          if the header or a row is absent or unreadable
      */
     public EpicHeader commit(DecompositionDraft draft, WorkspaceView view) {
@@ -194,30 +200,85 @@ public final class DecompositionCommit {
         Objects.requireNonNull(view, "view");
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(epicLock);
+            var stored = drafts.read();
+            if (stored.isPresent() && stored.get().revision() != draft.revision()) {
+                throw new SettingsConflict(drafts.store(), draft.revision(), stored.get().revision(), stored.get());
+            }
             var current = headers.read().orElseThrow(() -> StoreRefusal.absent(headers.store(),
                     EpicHeader.FORMAT_VERSION));
-            var checks = DecompositionChecks.check(draft,
+            if (stored.isEmpty()) {
+                if (!allApplied(draft, current)) {
+                    throw new IllegalStateException("No saved decomposition draft exists for the commit");
+                }
+                return current;
+            }
+            var agreed = stored.get();
+            var checks = DecompositionChecks.check(agreed,
                     new DecompositionChecks.Context(epicLock.id(), current, queue.list().rows(), view));
             if (!checks.agreeOffered()) {
                 throw new IllegalStateException(DecompositionSubmits.DECOMPOSITION_NOT_READY + ": "
                         + checks.findings());
             }
-            validateRows(draft);
-            validateSections(draft);
+            validateRows(agreed);
+            validateSections(agreed);
             var now = clock.instant();
-            var written = writeHeader(draft);
+            var written = writeHeader(agreed);
             after(Step.HEADER);
-            writeRows(draft, now);
+            writeRows(agreed, now);
             after(Step.QUEUE_ROWS);
-            dropRows(draft, now);
+            dropRows(agreed, now);
             PrerequisiteHolds.lift(queue, now);
             after(Step.DROPPED_ROWS);
-            writeSections(draft);
+            writeSections(agreed);
             after(Step.SECTIONS);
             drafts.delete();
             after(Step.DRAFT_DELETE);
             return written;
         }
+    }
+
+    private boolean allApplied(DecompositionDraft draft, EpicHeader current) {
+        var intent = draft.intent() != null ? draft.intent() : current.intent();
+        if (intent == null || !intent.equals(current.intent())) {
+            return false;
+        }
+        if (!mergedWorkstreams(current.workstreams(), draft.workstreams()).equals(current.workstreams())) {
+            return false;
+        }
+        var expectedLifecycle = current.lifecycle() == EpicHeader.Lifecycle.DECOMPOSING && !draft.rows().isEmpty()
+                ? EpicHeader.Lifecycle.ACTIVE : current.lifecycle();
+        if (current.lifecycle() != expectedLifecycle) {
+            return false;
+        }
+        for (var row : draft.rows()) {
+            var existing = queue.read(row.planId());
+            if (existing.isEmpty()) {
+                return false;
+            }
+            var committed = existing.get();
+            if (row.replaces() == null && differs(committed, row)) {
+                return false;
+            }
+            if (row.replaces() != null && !sameFields(committed, row)) {
+                return false;
+            }
+            if (row.origin() != null && !Objects.equals(committed.origin(), row.origin())) {
+                return false;
+            }
+        }
+        for (var planId : draft.dropped()) {
+            var existing = queue.read(planId);
+            if (existing.isEmpty() || existing.get().status() != EpicQueueRow.Status.RETIRED) {
+                return false;
+            }
+        }
+        var sections = EpicSpec.read(specFile);
+        for (var entry : draft.sections().entrySet()) {
+            if (!entry.getValue().equals(sections.get(entry.getKey()))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private void validateRows(DecompositionDraft draft) {

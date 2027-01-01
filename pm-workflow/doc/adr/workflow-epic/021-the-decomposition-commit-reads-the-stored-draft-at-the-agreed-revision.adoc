@@ -1,0 +1,58 @@
+= ADR 021: The Decomposition Commit Reads the Stored Draft at the Agreed Revision and Resumes After Deletion
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2027-01-01
+
+== Context
+
+Two clients and the drafting role write the decomposition draft `epics/<epic_id>/decomposition.json`
+(link:../../../../pm-core/doc/adr/core-store/185-the-epic-drafts-carry-a-revision-and-refuse-a-stale-write.adoc[ADR
+core-store/185]). Before this decision `DecompositionCommit.commit` checked and wrote the draft handed to it and compared
+no revision, so an edit accepted between the operator's review and the agreement was lost without a word, and the stored
+draft could differ from what the commit wrote. The commit's crash-resumable order (link:009-the-decomposition-commit-is-resumable-and-the-recut-evaluation-splits-the-proposal.adoc[ADR
+009]) requires a repeated commit to end complete after every step, including the last deletion of the draft.
+
+== Decision
+
+`DecompositionCommit.commit(DecompositionDraft, WorkspaceView)` takes the agreed draft, whose `revision` names the
+revision the operator agreed to, and reads the stored draft from `DecompositionDraftStore` under the epic lock.
+
+* A stored draft of another revision is refused with `SettingsConflict` carrying the agreed revision, the current
+  revision and the current draft; nothing is written to the ledger and the stored draft stays.
+* A stored draft of the agreed revision is the one checked and written, not the object handed in.
+* A missing stored draft (the crash after the draft deletion) is read as done when the ledger holds what the agreed
+  draft asks for: the intent, the merged workstreams and the lifecycle; every row's staged fields and chat origin; the
+  dropped rows retired; and every agreed section written in `spec.md`. Otherwise the commit refuses that no saved
+  decomposition draft exists for the commit.
+* All checks of the agreed draft run before the first ledger write; the write order and its crash hooks are unchanged.
+
+== Alternatives Considered
+
+1. *Keep trusting the draft handed in.* _Rejected_: the stored draft may have moved since the operator agreed, which is
+   the race the revision exists to refuse.
+2. *Write a fingerprint of the agreed draft into the ledger for the resume.* _Rejected_: the ledger's own records (the
+   header, the rows with their origin, the retired drops and the sections) already hold what the agreed draft asks for;
+   a second record would need a new schema member and a new crash window.
+3. *Read the draft only while it exists and refuse an absent one.* _Rejected_: the last crash window, after the draft's
+   deletion, would turn a completed commit into an error on repeat.
+
+== Consequences
+
+* An edit of the draft between the review and the agreement makes the agreement a conflict, with the current revision
+  and the current draft, and leaves the ledger untouched.
+* A repeated commit resumes a crash after every step, also after its last, to the same ledger.
+* The commit's caller must pass the draft at the revision it agreed to; the revision is the draft's own member.
+
+== Source
+
+* Staged spec `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-128-an-act-names-the-revision-it-was-made-on.md`,
+  deliverable 2
+* link:../../../../doc/specification/model-work/08-epic-coordination.adoc#decomposition-review[Model Work § The Decomposition Is Reviewed]
+* `pm-workflow/src/main/java/de/planmarshall/workflow/epic/DecompositionCommit.java`
+* link:../../../../pm-core/doc/adr/core-store/185-the-epic-drafts-carry-a-revision-and-refuse-a-stale-write.adoc[ADR core-store/185]
