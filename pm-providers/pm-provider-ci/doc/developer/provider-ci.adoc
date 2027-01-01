@@ -170,9 +170,9 @@ names at the act is a row of the table below. A row's class says who owns the op
 A row whose operation the specification spells as `ci.<name>` cites the section that names it. A row the specification
 names only in prose, never as an operation string, carries that prose act as a file-and-line citation instead; it is a
 list-only name. The guard test reads this table alone and no specification file: it accepts a row by its section link
-or its citation. The pull request that changes the list keeps the specification in step, by step 1 of
-link:../../../../pm-runtime/doc/developer/runtime-guard.adoc#_how_to_add_an_outbound_call[`runtime.guard` § How to add an outbound call]:
-the list and the specification change in the same pull request.
+or its citation. No test compares the list with the specification: the pull request, not a test, keeps the list of the
+`ci.` operations complete. A pull request that changes the list edits the table and the specification in the same
+change.
 
 [cols="1,1,2,4",options="header"]
 |===

@@ -76,7 +76,8 @@ outline had to reuse it for the examined population or record here why the popul
    non-executed exclusion and the same full project-path label rule (`:subprojects:app-core:test` gives
    `subprojects:app-core`).
 ** Jest: each `PASS` suite header, and each `FAIL` suite header whose block did not fail before running a test (never
-   `Test suite failed to run`, empty-suite errors, or a `FAIL` header without executed tests), module = the first
+   `Test suite failed to run`, empty-suite errors, an output block (`● Console`, a warning) alone, or a `FAIL` header
+   without executed tests), module = the first
    non-empty segment of the suite path (`root` when the path carries no directory segment). A suite under `tests/unit/`
    for a footprint module `src` therefore yields the label `tests`, and suites under `packages/a` and `packages/b`
    share the single label `packages`.
@@ -229,6 +230,18 @@ A footprint that mixes build systems stays with the log, as before. The amendmen
 the coincidence of labels every reading of the log has: a command of another build system whose scope names another
 module was refused by its scope before, and is now read by its log. Where that log names a label of the footprint by
 chance, as a Maven module `src` does beside an npm module whose tests lie in `src`, its row is stamped.
+
+== Amendment of 2026-12-30
+
+A `FAIL` suite that wrote to the console and then failed to run counted as examined (the landing analysis of PLAN-AR-35,
+finding L3-1). The `● Console` block set `PendingFailState.sawExecutedTest`, so the following `● Test suite failed to
+run` block did not reject the suite and its module entered the population; a red that stood on the base with another
+cause then got a `baseline_red` row. `PendingFailState` now reads a block through `JestFailureEvidence.isOutput` and
+`Test suite failed to run` before deciding that a test executed: an output block (a console block or a warning) is no
+executed test, a `FAIL` suite whose only other block is `Test suite failed to run` names no module, and a failing test
+that is itself named `Console` still counts. A probe with Jest 30.5.2 on 2026-12-30 printed the console output before
+the `FAIL` header rather than inside the suite block, so the case stays a unit fixture of the parser. No format version
+changes.
 
 == Source
 

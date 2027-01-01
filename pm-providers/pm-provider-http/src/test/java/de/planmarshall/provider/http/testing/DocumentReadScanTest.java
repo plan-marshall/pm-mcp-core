@@ -23,7 +23,8 @@ import org.junit.jupiter.api.Test;
 /**
  * Guards the rule that no test of this module opens a document of the specification: nothing below
  * {@code doc/specification}, {@code doc/plans} or {@code doc/implementation-watch}, nor
- * {@code doc/Traceability.adoc} (ADR 016, <em>Own inputs only</em>).
+ * {@code doc/Traceability.adoc}, {@code doc/Specification.adoc} or {@code doc/ImplementationWatch.adoc}
+ * (ADR 016, <em>Own inputs only</em>).
  * <p>
  * A pull request that changes only those documents skips the build, so a test that read one would fail on
  * {@code main} afterwards. The scan is the shared scanner of the {@code pm-core} {@code tests} JAR

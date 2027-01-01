@@ -5991,7 +5991,7 @@ that did not load, an interpreter without the tool, a fatal error of the interpr
 and a `Test Suites:` line that names fewer suites than its total, while an interrupted collection keeps its evidence;
 the lines npm prints after the failed script of a workspace are no marker of a second tool for Jest where a failing run
 stands for each block (`NpmScriptFailure`), a `todo` test counts as skipped and a `● Deprecation Warning:` block is no
-failure; the pyproject ruff parser reads its `concise` format; for a gate that claims no
+failure; the pyproject ruff parser reads ruff's `concise` and default full formats; for a gate that claims no
 tests over npm modules alone or Python modules alone the scope of the command decides the examined population, where npm
 or the Python build ran it (`FootprintLabels.isCommandScoped`, `evaluateCommandScope`); the passing line of ruff and of mypy is the success marker
 of a Python job whose verb claims no tests; the file of a Jest failure is the path without the run time of a slow suite,

@@ -85,7 +85,8 @@ code pull request until #1331. On 2026-12-29 #1335 changed a table of Store Sche
 *Decision.*
 
 * *Own inputs only* holds for every document of the specification: no test opens a file below `doc/specification`,
-  `doc/plans` or `doc/implementation-watch`, nor `doc/Traceability.adoc`.
+  `doc/plans` or `doc/implementation-watch`, nor `doc/Traceability.adoc`, `doc/Specification.adoc` or
+  `doc/ImplementationWatch.adoc`.
 * A closed list or a value a test takes from the specification is a literal in the test. Its comment names the section
   it comes from and says that it is the contract. The pull request that changes the code changes the literal; nothing
   in the build compares the literal with the specification any more.
@@ -113,6 +114,16 @@ the documentation repository.
 without the specification no longer fails one either: the pull request that changes the code keeps the specification
 in step. `SchemaPins` no longer reads the table of the configuration file kinds; it holds every schema file of a module
 against its pin and still reads the ADR a pin names.
+
+== Amendment of 2026-12-30 (PLAN-AR-39 deliverable 4)
+
+The scan also finds `doc/Specification.adoc` and `doc/ImplementationWatch.adoc`, which a documentation-only pull request
+changes without a build; these two root documents are among the documents meant.
+
+A path that ends in `resolve("doc")` below any root (`Files.walk(root.resolve("doc"))`) was counted before the decision:
+made a hit, the scan of today would report seven findings in three classes that no exception covers —
+`CrossRefResolversTest` four, `ChangeMapTest` two and `AdrFilesTest` one — so the form stays a stated limit in the Javadoc
+of `DocumentReads`, not a hit.
 
 == Source
 
