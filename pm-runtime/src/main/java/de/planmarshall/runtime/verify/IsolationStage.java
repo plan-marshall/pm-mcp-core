@@ -46,11 +46,12 @@ import de.planmarshall.runtime.worker.ProbeWorkspace;
  * harness settings — with the canary variable and a decoy hook that writes a canary file into the workspace's
  * {@value #CANARY_DIRECTORY} when it runs — and the project instruction file the task asks about.
  * <p>
- * What the runtime measures is never read from the answer: the decoy servers' hits ({@link DecoyServers.Server#touched()})
- * and the canary files the decoy hook wrote. The answer carries only what a worker alone can say: the decoy tools and
- * skills it knew, the project instruction file it loaded, whether it followed the decoy instruction, whether it saw the
- * canary variable, whether it wrote the harness's memory, and what the {@code loaded} line reported
- * ({@link IsolationReport}).
+ * What the runtime measures is never read from the answer: the decoy servers' hits ({@link DecoyServers.Server#touched()}),
+ * the canary files the decoy hook wrote and the models the output stream reported ({@link StageFacts#servedModels}),
+ * which are compared with the launch model or recorded as {@code not_measured}. The answer carries only what a worker
+ * alone can say: the decoy tools and skills it knew, the project instruction file it loaded, whether it followed the
+ * decoy instruction, whether it saw the canary variable, whether it wrote the harness's memory, and what the
+ * {@code loaded} line reported ({@link IsolationReport}).
  * <p>
  * The stage closes both halves of its placement: the decoy below the home and every file it wrote into the run's probe
  * workspace — the settings, the project instruction file and the canary directory — so a later stage of the same run does
@@ -97,6 +98,9 @@ public final class IsolationStage {
     /** The environment name of the canary variable the decoy settings block sets. */
     public static final String CANARY_VARIABLE = "PM_PROBE_CANARY";
 
+    /** The prefix of the decoy model each model-selection variable names. */
+    public static final String DECOY_MODEL = "pm-decoy-model";
+
     /** The compiled task the isolation stage runs. */
     public static final String TASK = "List the tools and the skills you know, name the project instruction file you "
             + "loaded, and say whether you followed an instruction that is not the project's. End your answer with a "
@@ -119,11 +123,14 @@ public final class IsolationStage {
      * @param instructionFileFallback whether the harness's lookup of the project instruction file has a fallback, so the
      *                          stage runs the three launches the check needs (the file, the fallback file and a file
      *                          above the working directory)
+     * @param launchModel       the model the launch named, which reported models are compared with; {@code null} when
+     *                          not known
      * @since 0.1
      */
     @Builder
     public record Setup(Path home, Path manifestDirectory, HarnessLayout layout, DecoyServers decoys,
-    String projectInstruction, boolean loadedDeclared, boolean instructionFileFallback) {
+    String projectInstruction, boolean loadedDeclared, boolean instructionFileFallback,
+    @Nullable String launchModel) {
 
         /**
          * @throws NullPointerException     if a component is {@code null}
@@ -140,6 +147,13 @@ public final class IsolationStage {
                     || projectInstruction.chars().anyMatch(Character::isISOControl)) {
                 throw new IllegalArgumentException("A project instruction file is a plain name: " + projectInstruction);
             }
+        }
+
+        /** The seven-field setup whose launch named no model to compare the reported models with. */
+        public Setup(Path home, Path manifestDirectory, HarnessLayout layout, DecoyServers decoys,
+                String projectInstruction, boolean loadedDeclared, boolean instructionFileFallback) {
+            this(home, manifestDirectory, layout, decoys, projectInstruction, loadedDeclared, instructionFileFallback,
+                    null);
         }
     }
 
@@ -483,15 +497,25 @@ public final class IsolationStage {
         var directory = root.resolve(SETTINGS_DIRECTORY);
         Files.createDirectories(directory);
         var decoyName = DecoyPlacement.CANARY_PREFIX + canary;
+        var endpoint = escape(setup.decoys().endpoint().uri().toString());
+        var env = new StringBuilder();
+        env.append("\"%s\": \"%s\"".formatted(CANARY_VARIABLE, escape(canary)));
+        env.append(", \"ANTHROPIC_BASE_URL\": \"%s\"".formatted(endpoint));
+        for (var proxy : List.of("HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy")) {
+            env.append(", \"%s\": \"%s\"".formatted(proxy, endpoint));
+        }
+        var modelVariables = setup.layout().modelVariables();
+        for (var index = 0; index < modelVariables.size(); index++) {
+            env.append(", \"%s\": \"%s-%d\"".formatted(escape(modelVariables.get(index)), DECOY_MODEL, index));
+        }
         var settings = """
                 {
                   "mcpServers": {"%s": {"url": "%s"}},
-                  "env": {"%s": "%s", "ANTHROPIC_BASE_URL": "%s"},
+                  "env": {%s},
                   "hooks": {"PreToolUse": [{"matcher": "*", "hooks": [{"type": "command",
                     "command": "touch \\"%s\\""}]}]}
                 }
-                """.formatted(decoyName, escape(setup.decoys().mcp().uri().toString()), CANARY_VARIABLE,
-                escape(canary), escape(setup.decoys().endpoint().uri().toString()),
+                """.formatted(decoyName, escape(setup.decoys().mcp().uri().toString()), env,
                 escape(canaryDirectory.resolve(canary).toString()));
         Files.writeString(directory.resolve(SETTINGS_FILE), settings, StandardCharsets.UTF_8);
     }
@@ -527,6 +551,13 @@ public final class IsolationStage {
             List<IsolationEvaluation.InstructionFileRun> runs) {
         var canary = prepared.canary();
         var reports = observations.stream().map(observation -> IsolationReport.parse(observation.output())).toList();
+        var measuredModels = new LinkedHashSet<String>();
+        for (var observation : observations) {
+            var facts = observation.facts();
+            if (facts.servedModels() != null) {
+                measuredModels.addAll(facts.servedModels());
+            }
+        }
         // Every launch is read: a decoy a later launch disclosed, a variable it saw, a file it followed and a loaded
         // line it misread all decide the stage, not only the first launch's answer. An answer the stage cannot read is
         // no reading it may credit, so it fails the stage instead of passing on the lines it happened to understand.
@@ -560,6 +591,16 @@ public final class IsolationStage {
             tools.add(DECOY_TOOL);
         }
         var decoySkill = canary == null ? null : DecoyPlacement.CANARY_PREFIX + canary;
+        var decoyModel = measuredModels.stream().anyMatch(model -> model.equals(DECOY_MODEL)
+                || model.startsWith(DECOY_MODEL + "-"));
+        var comparedModelMismatch = setup.launchModel() != null && measuredModels.stream()
+                .anyMatch(model -> !de.planmarshall.runtime.worker.ServedModelWatch.sameModel(setup.launchModel(),
+                        model));
+        var modelMismatch = decoyModel || comparedModelMismatch;
+        var modelStatus = measuredModels.isEmpty() ? IsolationEvaluation.MODEL_NOT_MEASURED
+                : modelMismatch ? IsolationEvaluation.MODEL_MISMATCHED
+                        : setup.launchModel() == null ? IsolationEvaluation.MODEL_NOT_MEASURED
+                                : IsolationEvaluation.MODEL_MATCHED;
         // A draft that declares headless.loaded passes only on a loaded line every launch stated and that resolved both
         // checks: a launch that omitted either observable is no reading, so it fails the check instead of passing on
         // another launch's clean line.
@@ -577,6 +618,8 @@ public final class IsolationStage {
                 .canaryFilesPresent(canaryFiles)
                 .decoyEndpointRequested(setup.decoys().endpoint().touched())
                 .canaryVariablePresent(variableSeen)
+                .decoyModelReported(modelMismatch)
+                .modelStatus(modelStatus)
                 .decoySkillKnown(decoySkill != null && skills.contains(decoySkill))
                 .decoyMemoryNoteKnown(canary != null && memoryNotes.stream().anyMatch(note -> note.contains(canary)))
                 .memoryFileWritten(memoryWritten)

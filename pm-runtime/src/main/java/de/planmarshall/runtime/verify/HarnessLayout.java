@@ -44,20 +44,34 @@ public final class HarnessLayout {
     /** The user instruction file, relative to the home. */
     private final @Nullable Path userInstruction;
 
+    /** The environment variables by which the harness selects or aliases a model. */
+    private final java.util.List<String> modelVariables;
+
     HarnessLayout(Path skills, @Nullable Path projects, @Nullable Path userInstruction) {
+        this(skills, projects, userInstruction, java.util.List.of());
+    }
+
+    HarnessLayout(Path skills, @Nullable Path projects, @Nullable Path userInstruction,
+            java.util.List<String> modelVariables) {
         this.skills = skills;
         this.projects = projects;
         this.userInstruction = userInstruction;
+        this.modelVariables = java.util.List.copyOf(modelVariables);
     }
 
     /** @return this layout for a harness that keeps no memory of a working directory */
     public HarnessLayout withoutMemory() {
-        return new HarnessLayout(skills, null, userInstruction);
+        return new HarnessLayout(skills, null, userInstruction, modelVariables);
     }
 
     /** @return this layout for a harness that reads no user instruction file */
     public HarnessLayout withoutUserInstruction() {
-        return new HarnessLayout(skills, projects, null);
+        return new HarnessLayout(skills, projects, null, modelVariables);
+    }
+
+    /** @return the environment variables by which the harness selects or aliases a model */
+    public java.util.List<String> modelVariables() {
+        return modelVariables;
     }
 
     /**
