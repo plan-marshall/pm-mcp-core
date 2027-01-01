@@ -181,9 +181,9 @@ public final class PlanLocation {
             return epicUnreadable(store.identityFile(), "the project identity record cannot be read", e);
         }
         return switch (identity) {
-            case ProjectStore.Unreadable unreadable -> new EpicUnreadable(unreadable.refusal());
+            case ProjectStore.Unreadable(var refusal) -> new EpicUnreadable(refusal);
             case ProjectStore.Absent _ -> fallbackEpic(machineDirectory, machine);
-            case ProjectStore.Present present -> locateEpicLedger(present.identity().projectRoot(), epicId,
+            case ProjectStore.Present(var present) -> locateEpicLedger(present.projectRoot(), epicId,
                     machineDirectory, machine);
         };
     }
