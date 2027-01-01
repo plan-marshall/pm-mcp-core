@@ -49,7 +49,7 @@ import de.planmarshall.core.store.ProjectEnrolment.WrapperName;
  */
 @Builder
 public record JobRequest(String projectId, String workingDirectory, Set<Path> liveWorktrees, Set<String> modules,
-        Target target, boolean runRepositoryHooks, @Nullable String rootModuleId) {
+Target target, boolean runRepositoryHooks, @Nullable String rootModuleId) {
 
     /**
      * A request whose job runs no repository hook.
