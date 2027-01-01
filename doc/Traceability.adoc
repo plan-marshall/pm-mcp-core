@@ -372,6 +372,22 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/upstream/UpstreamServer
 Documentation (the draining list): link:../pm-runtime/doc/developer/runtime-start.adoc#_the_operator_s_control_of_the_runtime[Runtime Start Developer Guide § The Operator's Control of the Runtime],
 link:../pm-runtime/doc/adr/runtime-start/039-the-draining-list-is-read-from-the-participants-and-announced-at-most-once-a-second.adoc[ADR runtime-start/039]
 
+Implementation (a drain that ends its participants whatever one does, PLAN-CL-129 deliverable 3: a participant whose
+`running()` throws is read like one that cannot be read — the list is incomplete, `PM_RUNTIME-197` names the
+participant, and every phase runs for it and the others at the first read, the watcher and the status; the listener is
+called without the drain's monitor, no announcement begins after the end or a withdrawal while one begun may finish,
+the participants are read outside the lock, and the announcement interval uses a monotonic clock):
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/RuntimeDrain.java[RuntimeDrain],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/DrainParticipant.java[DrainParticipant],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/log/RuntimeLogMessages.java[RuntimeLogMessages]
+
+Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/RuntimeDrainTest.java[RuntimeDrainTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/RuntimeControlTest.java[RuntimeControlTest]
+
+Documentation: link:../pm-runtime/doc/developer/runtime-start.adoc[Runtime Start Developer Guide],
+link:../pm-runtime/doc/adr/runtime-start/039-the-draining-list-is-read-from-the-participants-and-announced-at-most-once-a-second.adoc[ADR runtime-start/039],
+link:../doc/adr/035-the-generic-catch-sweep-narrows-or-records-every-site.adoc[ADR 035]
+
 [#PM-ARCH-8]
 === PM-ARCH-8: Server-Driven Continuation & Connection Independence
 
@@ -1712,6 +1728,18 @@ Documentation: link:../pm-runtime/doc/developer/runtime-question.adoc[The Questi
 link:../pm-runtime/doc/adr/runtime-question/009-the-answer-body-is-one-closed-schema-and-its-reader-derives-the-kind.adoc[ADR runtime-question/009],
 link:../pm-core/doc/developer/core-store.adoc#_question_log[Scope Stores Developer Guide § The Question Log]
 
+Implementation (the answer body's refusals and the whole-body path, PLAN-CL-129 deliverable 6: an unknown member is
+refused at its object's pointer and unreadable or repeated JSON at the body as a whole, so no refusal repeats the
+operator's words even in a member name; a whole body of each question type (`one`, `several`, `value`) goes through
+`AnswerBodyReader` into `DecisionAnswerEndpoint` and its stored record is read back):
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/question/AnswerBodyReader.java[AnswerBodyReader],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/question/DecisionAnswerEndpoint.java[DecisionAnswerEndpoint]
+
+Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/question/AnswerBodyReaderTest.java[AnswerBodyReaderTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/question/DecisionAnswerEndpointTest.java[DecisionAnswerEndpointTest]
+
+Documentation: link:../pm-runtime/doc/developer/runtime-question.adoc[The Question Side of the Operator Decisions Developer Guide]
+
 [#PM-WF-13]
 === PM-WF-13: Finalize Step Ordering Bands, Verdict Currency & Pre-Merge Barrier
 
@@ -2652,6 +2680,42 @@ link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_decomposition_its_chec
 link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_review_commit[§ The Review Commit],
 link:../pm-workflow/doc/developer/workflow-primitive.adoc#_main_types[Primitive Package Developer Guide § Main Types],
 link:../pm-core/doc/adr/core-store/185-the-epic-drafts-carry-a-revision-and-refuse-a-stale-write.adoc[ADR core-store/185],
+link:../pm-workflow/doc/adr/workflow-epic/021-the-decomposition-commit-reads-the-stored-draft-at-the-agreed-revision.adoc[ADR workflow-epic/021],
+link:../pm-workflow/doc/adr/workflow-primitive/003-the-refused-start-names-a-free-alternative.adoc[ADR workflow-primitive/003]
+
+Implementation (the draft revision and commit mark, the epic identifier check and the stored proposed change of
+PM-WF-15, PLAN-CL-129 deliverables 4 to 6: a write of either epic draft names `0` while no draft is stored and any
+other revision is refused `conflict` with the last revision and no draft; `decomposition-committed` says that a commit
+made the deletion and a repeated commit of the same draft is done whatever changed in the ledger since, while a draft
+discarded without a commit is never done and every other agreement to an unstated draft is a conflict; the re-check
+takes the identifier of an epic, refuses a live, archived or deleted plan or epic and a waiting row with a free
+alternative, refuses a plan whose name an epic has without one and counts an unreadable epic place as taken without
+one; `review.json` stores the one `proposed_change` waiting for the operator's answer and each of the three answers
+removes it and raises the revision):
+link:../pm-core/src/main/java/de/planmarshall/core/store/DecompositionDraftStore.java[DecompositionDraftStore],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReviewDraft.java[ReviewDraft],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReviewDraftCodec.java[ReviewDraftCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReviewDraftStore.java[ReviewDraftStore],
+link:../pm-core/src/main/java/de/planmarshall/core/store/PlanLocation.java[PlanLocation],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ProjectLocation.java[ProjectLocation],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/PlanLocationPort.java[PlanLocationPort],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/DecompositionCommit.java[DecompositionCommit],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/ReviewCommit.java[ReviewCommit],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/StartGate.java[StartGate]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/DecompositionDraftStoreTest.java[DecompositionDraftStoreTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ReviewDraftStoreTest.java[ReviewDraftStoreTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ReviewDraftSchemaParityTest.java[ReviewDraftSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/PlanLocationTest.java[PlanLocationTest],
+link:../pm-core/src/test/java/de/planmarshall/core/spi/StartPortsTest.java[StartPortsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/DecompositionCommitTest.java[DecompositionCommitTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/ReviewCommitTest.java[ReviewCommitTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/StartGateTest.java[StartGateTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigFileKindPinTest.java[ConfigFileKindPinTest]
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_review_draft[Scope Stores Developer Guide § The Review Draft],
+link:../pm-core/doc/adr/core-store/185-the-epic-drafts-carry-a-revision-and-refuse-a-stale-write.adoc[ADR core-store/185],
+link:../pm-core/doc/adr/core-store/186-the-review-draft-holds-the-proposed-change.adoc[ADR core-store/186],
 link:../pm-workflow/doc/adr/workflow-epic/021-the-decomposition-commit-reads-the-stored-draft-at-the-agreed-revision.adoc[ADR workflow-epic/021],
 link:../pm-workflow/doc/adr/workflow-primitive/003-the-refused-start-names-a-free-alternative.adoc[ADR workflow-primitive/003]
 
@@ -10255,3 +10319,23 @@ link:../pm-core/doc/developer/core-profile.adoc[Harness Profile Developer Guide]
 link:../pm-runtime/doc/developer/runtime-worker.adoc[Worker Supervision Developer Guide],
 link:../pm-core/doc/adr/core-profile/030-the-events-mapping-names-blocks-and-may-carry-several-kinds.adoc[ADR core-profile/030],
 link:../pm-core/doc/adr/core-queue/007-the-events-mapping-is-projected.adoc[ADR core-queue/007]
+
+Implementation (the linear masking, joined text blocks and measured tool result of PM-WORK-7, PLAN-CL-129
+deliverables 1 and 2: `SecretRedactor.redactTextParts` gets the masked places from the masking passes themselves and
+maps them to the parts, so one part equals `redactText` and a secret split over parts or lines stays masked while the
+text around it stays; `ActivityEventMapper` joins a line's blocks with a newline so a label is not glued to the
+previous block, and measures a tool result's content as the UTF-8 byte length of a text or the canonical JSON length
+of an array or object, never storing or logging the content):
+link:../pm-core/src/main/java/de/planmarshall/core/queue/SecretRedactor.java[SecretRedactor],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/ActivityEventMapper.java[ActivityEventMapper],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/WorkerActivityPump.java[WorkerActivityPump]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/queue/SecretRedactorTest.java[SecretRedactorTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/ActivityEventMapperTest.java[ActivityEventMapperTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerActivityPumpTest.java[WorkerActivityPumpTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/launch/HarnessEventVerificationTest.java[HarnessEventVerificationTest]
+
+Documentation: link:../pm-core/doc/developer/core-queue.adoc[Task Queue Developer Guide],
+link:../pm-runtime/doc/developer/runtime-worker.adoc[Worker Supervision Developer Guide],
+link:../pm-core/doc/adr/core-build/026-the-masked-places-come-from-the-masking-passes.adoc[ADR core-build/026],
+link:../doc/specification/harness-profiles/01-profile-schema.adoc[Harness Profiles Specification § Events]
