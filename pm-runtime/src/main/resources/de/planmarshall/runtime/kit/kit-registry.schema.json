@@ -66,7 +66,7 @@
     },
     "registeredItem": {
       "type": "object",
-      "required": ["kind", "origin", "source", "recorded_at", "licence", "digests", "verdicts", "labels", "provides", "refines", "use", "status", "server"],
+      "required": ["kind", "origin", "source", "recorded_at", "licence", "sends_confirmed", "digests", "verdicts", "labels", "provides", "refines", "use", "status", "server"],
       "additionalProperties": false,
       "properties": {
         "kind": { "enum": ["skill", "server"] },
@@ -75,13 +75,19 @@
         "recorded_at": { "type": "string", "format": "date-time", "description": "When the pin was recorded." },
         "licence": {
           "type": ["object", "null"],
-          "required": ["name", "notice", "reserved_name"],
+          "required": ["name", "notice", "reserved_name", "read_from"],
           "additionalProperties": false,
           "properties": {
             "name": { "type": ["string", "null"] },
             "notice": { "type": ["string", "null"] },
-            "reserved_name": { "type": ["string", "null"], "description": "A name the licence forbids to use." }
+            "reserved_name": { "type": ["string", "null"], "description": "A name the licence forbids to use." },
+            "read_from": { "enum": ["artefact", "source_repository"], "description": "What the licence was read from: the artefact the pin names or only its source repository." }
           }
+        },
+        "sends_confirmed": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "For a remote server only, the digest of the tool list whose parameter names the operator confirmed as sent."
         },
         "digests": {
           "type": "object",
@@ -133,7 +139,7 @@
           "required": ["credential_key", "connect_timeout_seconds", "read_timeout_seconds", "tools"],
           "additionalProperties": false,
           "properties": {
-            "credential_key": { "type": ["string", "null"], "pattern": "^mcp-[a-z][a-z0-9]{0,15}$", "description": "mcp-<server_id> where the server is called with a credential." },
+            "credential_key": { "type": ["string", "null"], "pattern": "^mcp-[a-z][a-z0-9]{1,15}$", "description": "mcp-<server_id> where the server is called with a credential." },
             "connect_timeout_seconds": { "$ref": "#/$defs/timeoutOrNull", "description": "null: 10" },
             "read_timeout_seconds": { "$ref": "#/$defs/timeoutOrNull", "description": "null: 60" },
             "tools": { "type": "array", "items": { "$ref": "#/$defs/tool" } }
