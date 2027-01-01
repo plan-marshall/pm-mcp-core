@@ -16,6 +16,7 @@ import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -224,7 +225,7 @@ class DecisionAnswerEndpointTest {
                         "the record should carry the chosen branch keys"),
                 () -> assertEquals(value, stored.answer().value(),
                         "the record should carry the value of a value question"),
-                () -> assertTrue(stored.decisionId() != null, "the record should name its decision"));
+                () -> assertNotNull(stored.decisionId(), "the record should name its decision"));
     }
 
     @Test

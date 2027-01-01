@@ -62,6 +62,7 @@ public final class PlanLocation {
 
     private static final String STATUS = "mcp/status.json";
     private static final String TOMBSTONE = "deleted.json";
+    private static final String DIRECTORY = "directory";
 
     private final ProjectStore store;
 
@@ -118,68 +119,85 @@ public final class PlanLocation {
      */
     private Answer locateEpic(String epicId) {
         var directory = store.directory(ProjectStore.Directory.EPICS).resolve(epicId);
-        var directoryPresence = presence(directory);
-        if (directoryPresence == Presence.UNDETERMINED) {
-            return epicUnreadable(directory, "the epic directory's existence cannot be determined");
+        var machine = epicMachineState(directory, epicId);
+        var answered = machine.answer();
+        if (answered != null) {
+            return answered;
         }
-        var statusPresent = false;
-        String statusTerminal = null;
-        if (directoryPresence == Presence.PRESENT) {
-            var tombstone = directory.resolve(TOMBSTONE);
-            var tombstonePresence = presence(tombstone);
-            if (tombstonePresence == Presence.UNDETERMINED) {
-                return epicUnreadable(tombstone, "the epic tombstone's existence cannot be determined");
-            }
-            if (tombstonePresence == Presence.PRESENT) {
-                return new EpicDeleted(tombstone);
-            }
-            var statusFile = directory.resolve("status.json");
-            var statusPresence = presence(statusFile);
-            if (statusPresence == Presence.UNDETERMINED) {
-                return epicUnreadable(statusFile, "the epic status's existence cannot be determined");
-            }
-            if (statusPresence == Presence.ABSENT) {
-                return epicUnreadable(directory, "the epic directory holds no status.json");
-            }
-            try {
-                var scope = JournalScope.epic(store.base(), store.projectId(), epicId);
-                var status = new WorkflowStatusStore(scope).read();
-                if (status.isEmpty()) {
-                    return epicUnreadable(statusFile, "the epic status is absent or unreadable");
-                }
-                statusPresent = true;
-                statusTerminal = status.get().terminalReason();
-            } catch (StoreRefusal refusal) {
-                return new EpicUnreadable(refusal);
-            } catch (UncheckedIOException e) {
-                return epicUnreadable(statusFile, "the epic status cannot be read", e);
-            }
-        }
-        return locateEpicLedger(epicId, directory, statusPresent, statusTerminal);
+        return locateEpicLedger(epicId, directory, machine);
     }
 
-    private Answer locateEpicLedger(String epicId, Path machineDirectory, boolean statusPresent,
-            @Nullable String statusTerminal) {
+    private EpicMachineState epicMachineState(Path directory, String epicId) {
+        var directoryPresence = presence(directory);
+        if (directoryPresence == Presence.UNDETERMINED) {
+            return EpicMachineState.answered(
+                    epicUnreadable(directory, "the epic directory's existence cannot be determined"));
+        }
+        if (directoryPresence == Presence.ABSENT) {
+            return EpicMachineState.none();
+        }
+        var tombstone = directory.resolve(TOMBSTONE);
+        var tombstonePresence = presence(tombstone);
+        if (tombstonePresence == Presence.UNDETERMINED) {
+            return EpicMachineState.answered(
+                    epicUnreadable(tombstone, "the epic tombstone's existence cannot be determined"));
+        }
+        if (tombstonePresence == Presence.PRESENT) {
+            return EpicMachineState.answered(new EpicDeleted(tombstone));
+        }
+        return epicStatusState(directory, epicId);
+    }
+
+    private EpicMachineState epicStatusState(Path directory, String epicId) {
+        var statusFile = directory.resolve("status.json");
+        var statusPresence = presence(statusFile);
+        if (statusPresence == Presence.UNDETERMINED) {
+            return EpicMachineState.answered(
+                    epicUnreadable(statusFile, "the epic status's existence cannot be determined"));
+        }
+        if (statusPresence == Presence.ABSENT) {
+            return EpicMachineState.answered(epicUnreadable(directory, "the epic directory holds no status.json"));
+        }
+        try {
+            var scope = JournalScope.epic(store.base(), store.projectId(), epicId);
+            var status = new WorkflowStatusStore(scope).read();
+            if (status.isEmpty()) {
+                return EpicMachineState.answered(
+                        epicUnreadable(statusFile, "the epic status is absent or unreadable"));
+            }
+            return EpicMachineState.status(status.get().terminalReason());
+        } catch (StoreRefusal refusal) {
+            return EpicMachineState.answered(new EpicUnreadable(refusal));
+        } catch (UncheckedIOException e) {
+            return EpicMachineState.answered(epicUnreadable(statusFile, "the epic status cannot be read", e));
+        }
+    }
+
+    private Answer locateEpicLedger(String epicId, Path machineDirectory, EpicMachineState machine) {
         final ProjectStore.IdentityRead identity;
         try {
             identity = store.readIdentity();
         } catch (UncheckedIOException e) {
             return epicUnreadable(store.identityFile(), "the project identity record cannot be read", e);
         }
-        if (identity instanceof ProjectStore.Unreadable unreadable) {
-            return new EpicUnreadable(unreadable.refusal());
-        }
-        if (identity instanceof ProjectStore.Absent) {
-            return fallbackEpic(machineDirectory, statusPresent, statusTerminal);
-        }
-        var root = Path.of(((ProjectStore.Present) identity).identity().projectRoot());
-        var sharedWorktree = root.resolve(".marshall").resolve("local").resolve("worktrees").resolve("_epics");
+        return switch (identity) {
+            case ProjectStore.Unreadable unreadable -> new EpicUnreadable(unreadable.refusal());
+            case ProjectStore.Absent _ -> fallbackEpic(machineDirectory, machine);
+            case ProjectStore.Present present -> locateEpicLedger(present.identity().projectRoot(), epicId,
+                    machineDirectory, machine);
+        };
+    }
+
+    private Answer locateEpicLedger(String projectRoot, String epicId, Path machineDirectory,
+            EpicMachineState machine) {
+        var sharedWorktree = Path.of(projectRoot).resolve(".marshall").resolve("local").resolve("worktrees")
+                .resolve("_epics");
         var sharedPresence = presence(sharedWorktree);
         if (sharedPresence == Presence.UNDETERMINED) {
             return epicUnreadable(sharedWorktree, "the shared epic worktree cannot be read");
         }
         if (sharedPresence == Presence.ABSENT) {
-            return fallbackEpic(machineDirectory, statusPresent, statusTerminal);
+            return fallbackEpic(machineDirectory, machine);
         }
         final EpicLedgerResolver resolver;
         final Path activeDirectory;
@@ -194,38 +212,44 @@ public final class PlanLocation {
             return epicUnreadable(activeDirectory, "the active epic directory's existence cannot be determined");
         }
         if (activePresence == Presence.PRESENT) {
-            var activeHeader = activeDirectory.resolve(EpicHeaderStore.FILE_NAME);
-            var headerPresence = presence(activeHeader);
-            if (headerPresence == Presence.UNDETERMINED) {
-                return epicUnreadable(activeHeader, "the epic header's existence cannot be determined");
-            }
-            if (headerPresence == Presence.ABSENT) {
-                return epicUnreadable(activeDirectory, "the active epic directory holds no header");
-            }
-            try {
-                var content = StoreSnapshot.read(activeHeader).content();
-                if (content.isEmpty()) {
-                    return epicUnreadable(activeHeader, "the epic header is absent or unreadable");
-                }
-                var header = EpicHeaderCodec.read(activeHeader, content.get());
-                if (!header.epicId().equals(epicId)) {
-                    return epicUnreadable(activeHeader, "the active epic directory holds another epic's header");
-                }
-                return new EpicLive(activeDirectory);
-            } catch (StoreRefusal refusal) {
-                return new EpicUnreadable(refusal);
-            } catch (UncheckedIOException e) {
-                return epicUnreadable(activeHeader, "the epic header cannot be read", e);
-            }
+            return locateActiveEpic(activeDirectory, epicId);
         }
+        return locateArchivedEpic(resolver, epicId, machineDirectory, machine);
+    }
+
+    private static Answer locateActiveEpic(Path activeDirectory, String epicId) {
+        var activeHeader = activeDirectory.resolve(EpicHeaderStore.FILE_NAME);
+        var headerPresence = presence(activeHeader);
+        if (headerPresence == Presence.UNDETERMINED) {
+            return epicUnreadable(activeHeader, "the epic header's existence cannot be determined");
+        }
+        if (headerPresence == Presence.ABSENT) {
+            return epicUnreadable(activeDirectory, "the active epic directory holds no header");
+        }
+        try {
+            var content = StoreSnapshot.read(activeHeader).content();
+            if (content.isEmpty()) {
+                return epicUnreadable(activeHeader, "the epic header is absent or unreadable");
+            }
+            var header = EpicHeaderCodec.read(activeHeader, content.get());
+            return header.epicId().equals(epicId) ? new EpicLive(activeDirectory)
+                    : epicUnreadable(activeHeader, "the active epic directory holds another epic's header");
+        } catch (StoreRefusal refusal) {
+            return new EpicUnreadable(refusal);
+        } catch (UncheckedIOException e) {
+            return epicUnreadable(activeHeader, "the epic header cannot be read", e);
+        }
+    }
+
+    private static Answer locateArchivedEpic(EpicLedgerResolver resolver, String epicId, Path machineDirectory,
+            EpicMachineState machine) {
         try {
             return switch (resolver.lookupArchivedDirectory(epicId)) {
                 case EpicLedgerResolver.ArchivedDirectory.Found(var directory) -> new EpicArchived(directory);
-                case EpicLedgerResolver.ArchivedDirectory.Absent _ ->
-                    fallbackEpic(machineDirectory, statusPresent, statusTerminal);
+                case EpicLedgerResolver.ArchivedDirectory.Absent _ -> fallbackEpic(machineDirectory, machine);
                 case EpicLedgerResolver.ArchivedDirectory.Indeterminate(var directory, var reason) ->
-                    epicUnreadable(resolver.archivedRoot().resolve(directory),
-                            "the archived epic header is unreadable: " + reason);
+                        epicUnreadable(resolver.archivedRoot().resolve(directory),
+                                "the archived epic header is unreadable: " + reason);
             };
         } catch (IllegalArgumentException e) {
             return epicUnreadable(resolver.archivedRoot(), "the archived epic ledger is unreadable: "
@@ -241,12 +265,27 @@ public final class PlanLocation {
         return new EpicUnreadable(StoreRefusal.unreadable(path, WorkflowStatusCodec.FORMAT_VERSION, detail, cause));
     }
 
-    private static Answer fallbackEpic(Path machineDirectory, boolean statusPresent,
-            @Nullable String statusTerminal) {
-        if (!statusPresent) {
+    private static Answer fallbackEpic(Path machineDirectory, EpicMachineState machine) {
+        if (!machine.statusPresent()) {
             return new Absent();
         }
-        return statusTerminal == null ? new EpicLive(machineDirectory) : new EpicArchived(machineDirectory);
+        return machine.statusTerminal() == null ? new EpicLive(machineDirectory) : new EpicArchived(machineDirectory);
+    }
+
+    private record EpicMachineState(boolean statusPresent, @Nullable String statusTerminal,
+            @Nullable Answer answer) {
+
+        private static EpicMachineState answered(Answer answer) {
+            return new EpicMachineState(false, null, answer);
+        }
+
+        private static EpicMachineState none() {
+            return new EpicMachineState(false, null, null);
+        }
+
+        private static EpicMachineState status(@Nullable String terminal) {
+            return new EpicMachineState(true, terminal, null);
+        }
     }
 
     /**
@@ -389,7 +428,7 @@ public final class PlanLocation {
 
         /** @throws NullPointerException if the directory is {@code null} */
         public Live {
-            Objects.requireNonNull(directory, "directory");
+            Objects.requireNonNull(directory, DIRECTORY);
         }
     }
 
@@ -403,7 +442,7 @@ public final class PlanLocation {
 
         /** @throws NullPointerException if the directory is {@code null} */
         public Archived {
-            Objects.requireNonNull(directory, "directory");
+            Objects.requireNonNull(directory, DIRECTORY);
         }
     }
 
@@ -478,7 +517,7 @@ public final class PlanLocation {
 
         /** @throws NullPointerException if the directory is {@code null} */
         public EpicLive {
-            Objects.requireNonNull(directory, "directory");
+            Objects.requireNonNull(directory, DIRECTORY);
         }
     }
 
@@ -492,7 +531,7 @@ public final class PlanLocation {
 
         /** @throws NullPointerException if the directory is {@code null} */
         public EpicArchived {
-            Objects.requireNonNull(directory, "directory");
+            Objects.requireNonNull(directory, DIRECTORY);
         }
     }
 

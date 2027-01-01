@@ -434,9 +434,9 @@ public class StartGate {
         if (location == PlanLocationPort.Location.FREE) {
             return null;
         }
+        var waitingIds = epicStart ? waiting : input.epicQueueRows().nonTerminalPlanIds();
         var alternative = location.unreadable() || !epicStart && location.epic() ? null
-                : freeAlternative(identifier, input,
-                epicStart ? waiting : input.epicQueueRows().nonTerminalPlanIds()).orElse(null);
+                : freeAlternative(identifier, input, waitingIds).orElse(null);
         return Refused.builder().reason(PLAN_ID_TAKEN)
                 .detail(takenDetail(identifier, location, alternative)).alternative(alternative).build();
     }

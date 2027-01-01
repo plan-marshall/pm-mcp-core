@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -359,7 +360,7 @@ class DecompositionCommitTest {
         assertAll("the repeated commit of an ended draft",
                 () -> assertTrue(drafts.read().isEmpty(), "no draft is stored after the repeated commit"),
                 () -> assertEquals(current, repeated, "the repeated commit reads the current ledger as done"),
-                () -> assertTrue(repeated.autoStart() != first.autoStart(), "the automatic mode changed since"),
+                () -> assertNotEquals(repeated.autoStart(), first.autoStart(), "the automatic mode changed since"),
                 () -> assertEquals(Status.RUNNING, queue.read(planA).orElseThrow().status(),
                         "the started row stays as it is"),
                 () -> assertEquals(RESCOPED, EpicSpec.read(ledgerDirectory.resolve("spec.md")).get(planA),

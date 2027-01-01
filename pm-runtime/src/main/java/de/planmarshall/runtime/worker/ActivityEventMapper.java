@@ -337,24 +337,23 @@ public final class ActivityEventMapper {
     }
 
     private Optional<String> wholeBlockText(JsonNode elements) {
-        var joined = new StringBuilder();
-        var found = false;
+        var texts = new ArrayList<String>();
         for (var element : elements.elements()) {
-            var kindValue = resolve(element, mapping.blocks().kindPointer()).flatMap(JsonNode::text).orElse(null);
-            for (var kind : mapping.kindsOf(kindValue)) {
-                if (kind == ActivityEntry.Kind.TEXT) {
-                    var text = resolve(element, mapping.kinds().get(kind).textPointer()).flatMap(JsonNode::text);
-                    if (text.isPresent()) {
-                        if (found) {
-                            joined.append('\n');
-                        }
-                        joined.append(text.get());
-                        found = true;
-                    }
-                }
+            texts.addAll(blockTexts(element));
+        }
+        return texts.isEmpty() ? Optional.empty() : Optional.of(String.join("\n", texts));
+    }
+
+    private List<String> blockTexts(JsonNode element) {
+        var kindValue = resolve(element, mapping.blocks().kindPointer()).flatMap(JsonNode::text).orElse(null);
+        var texts = new ArrayList<String>();
+        for (var kind : mapping.kindsOf(kindValue)) {
+            if (kind == ActivityEntry.Kind.TEXT) {
+                resolve(element, mapping.kinds().get(kind).textPointer()).flatMap(JsonNode::text)
+                        .ifPresent(texts::add);
             }
         }
-        return found ? Optional.of(joined.toString()) : Optional.empty();
+        return texts;
     }
 
     private Optional<String> wholeLineText(JsonNode root) {

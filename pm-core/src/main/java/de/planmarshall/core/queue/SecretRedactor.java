@@ -1136,7 +1136,7 @@ public class SecretRedactor {
             var newCursor = 0;
             for (var application : applications) {
                 var edit = application.edit();
-                copyMapping(text, oldCursor, edit.from(), nextStarts, nextEnds, nextMasked, newCursor);
+                copyMapping(oldCursor, edit.from(), nextStarts, nextEnds, nextMasked, newCursor);
                 newCursor += edit.from() - oldCursor;
                 oldCursor = edit.to();
                 var span = spanOf(edit.from(), edit.to());
@@ -1149,14 +1149,14 @@ public class SecretRedactor {
                 }
                 newCursor += replacementLength;
             }
-            copyMapping(text, oldCursor, text.length(), nextStarts, nextEnds, nextMasked, newCursor);
+            copyMapping(oldCursor, text.length(), nextStarts, nextEnds, nextMasked, newCursor);
             text = out.toString();
             starts = nextStarts;
             ends = nextEnds;
             masked = nextMasked;
         }
 
-        private void copyMapping(String source, int from, int to, int[] nextStarts, int[] nextEnds,
+        private void copyMapping(int from, int to, int[] nextStarts, int[] nextEnds,
                 boolean[] nextMasked, int at) {
             if (from >= to) {
                 return;
@@ -1258,63 +1258,86 @@ public class SecretRedactor {
         private List<String> renderParts(List<String> parts) {
             var operations = operations();
             var rendered = new ArrayList<String>(parts.size());
-            var operationIndex = 0;
+            var cursor = new OperationCursor(operations);
             var offset = 0;
-            for (var partIndex = 0; partIndex < parts.size(); partIndex++) {
-                var part = parts.get(partIndex);
-                var partStart = offset;
-                var partEnd = partStart + part.length();
-                var out = new StringBuilder(part.length());
-                var copied = 0;
-                while (operationIndex < operations.size()) {
-                    var operation = operations.get(operationIndex);
-                    if (operation.start() == operation.end()) {
-                        var position = operation.start();
-                        if (position < partStart) {
-                            operationIndex++;
-                            continue;
-                        }
-                        if (position > partEnd) {
-                            break;
-                        }
-                        var local = position - partStart;
-                        if (local > copied) {
-                            out.append(part, copied, local);
-                        }
-                        out.append(REDACTED);
-                        copied = local;
-                        operationIndex++;
-                        continue;
-                    }
-                    if (operation.end() <= partStart) {
-                        operationIndex++;
-                        continue;
-                    }
-                    if (operation.start() >= partEnd) {
-                        break;
-                    }
-                    var from = Math.max(operation.start(), partStart) - partStart;
-                    var to = Math.min(operation.end(), partEnd) - partStart;
-                    if (from < to) {
-                        if (from > copied) {
-                            out.append(part, copied, from);
-                        }
-                        appendMasked(out, part, from, to);
-                        copied = to;
-                    }
-                    if (operation.end() <= partEnd) {
-                        operationIndex++;
-                    } else {
-                        break;
-                    }
-                }
-                if (copied < part.length()) {
-                    out.append(part, copied, part.length());
-                }
-                rendered.add(out.toString());
-                offset = partEnd;
+            for (var part : parts) {
+                rendered.add(renderPart(part, offset, cursor));
+                offset += part.length();
             }
             return List.copyOf(rendered);
+        }
+
+        private static String renderPart(String part, int partStart, OperationCursor cursor) {
+            var partEnd = partStart + part.length();
+            var out = new StringBuilder(part.length());
+            var copied = 0;
+            cursor.skipBefore(partStart);
+            while (cursor.hasNext() && cursor.startsBeforeOrAtEnd(partEnd)) {
+                var operation = cursor.next();
+                var zero = operation.start() == operation.end();
+                var from = Math.max(operation.start(), partStart) - partStart;
+                var to = zero ? from : Math.min(operation.end(), partEnd) - partStart;
+                if (from > copied) {
+                    out.append(part, copied, from);
+                }
+                if (zero) {
+                    out.append(REDACTED);
+                } else {
+                    appendMasked(out, part, from, to);
+                }
+                copied = to;
+                if (!zero && operation.end() > partEnd) {
+                    cursor.previous();
+                    break;
+                }
+            }
+            if (copied < part.length()) {
+                out.append(part, copied, part.length());
+            }
+            return out.toString();
+        }
+
+        /** The linear cursor over the ordered masked operations of the whole text. */
+        private static final class OperationCursor {
+
+            private final List<Span> operations;
+            private int index;
+
+            private OperationCursor(List<Span> operations) {
+                this.operations = operations;
+            }
+
+            private boolean hasNext() {
+                return index < operations.size();
+            }
+
+            private Span next() {
+                return operations.get(index++);
+            }
+
+            private void previous() {
+                index--;
+            }
+
+            private void skipBefore(int partStart) {
+                while (hasNext()) {
+                    var operation = operations.get(index);
+                    var before = operation.start() == operation.end()
+                            ? operation.start() < partStart
+                            : operation.end() <= partStart;
+                    if (!before) {
+                        break;
+                    }
+                    index++;
+                }
+            }
+
+            private boolean startsBeforeOrAtEnd(int partEnd) {
+                var operation = operations.get(index);
+                return operation.start() == operation.end()
+                        ? operation.start() <= partEnd
+                        : operation.start() < partEnd;
+            }
         }
 
         /** One edit of a pass and where its replacement was written in the pass's output. */
