@@ -186,7 +186,7 @@ class ChangeLedgerTest {
         @DisplayName("a build row names the gate it proves")
         void buildRow() {
             var row = ChangeLedgerRecord.builder().kind(Kind.BUILD).worktreeSha(DIGEST).worktreeShaVersion(1)
-                    .gateKind("quality-gate").outcome(Outcome.SUCCEEDED).durationMs(1200L)
+                    .gateKind("quality-gate").buildSystem("maven").outcome(Outcome.SUCCEEDED).durationMs(1200L)
                     .jobId("b-0123456789abcdef").recordedAt(recordedAt).build();
 
             append(row);
@@ -203,7 +203,7 @@ class ChangeLedgerTest {
             var failedTest = Generators.letterStrings(3, 12).next();
             var testFile = new ChangeLedgerRecord.TestFile(testPath, "c".repeat(64));
             var row = ChangeLedgerRecord.builder().kind(Kind.BUILD).worktreeSha(DIGEST).worktreeShaVersion(1)
-                    .gateKind("verify").outcome(Outcome.SUCCEEDED).head(COMMIT)
+                    .gateKind("verify").buildSystem("maven").outcome(Outcome.SUCCEEDED).head(COMMIT)
                     .dirtyPaths(List.of(dirtyPath)).testFiles(List.of(testFile))
                     .failedTests(List.of(failedTest)).recordedAt(recordedAt).build();
 
@@ -224,7 +224,8 @@ class ChangeLedgerTest {
             var baseline = new ChangeLedgerRecord.Baseline("verify", COMMIT, COMMIT,
                     ChangeLedgerRecord.Baseline.ProofSource.CI_BASE_RESULT, DIGEST, List.of(DIGEST));
             var row = ChangeLedgerRecord.builder().kind(Kind.BASELINE_RED).worktreeSha(DIGEST).worktreeShaVersion(1)
-                    .gateKind("verify").outcome(Outcome.FAILED).expect(ChangeLedgerRecord.Expect.RED)
+                    .gateKind("verify").buildSystem("maven").outcome(Outcome.FAILED)
+                    .expect(ChangeLedgerRecord.Expect.RED)
                     .expectResult(ChangeLedgerRecord.ExpectResult.EXPECTED_RED).baseline(baseline)
                     .deliverableId(deliverableId).durationMs(0L).recordedAt(recordedAt).build();
 
@@ -351,7 +352,7 @@ class ChangeLedgerTest {
                     .baseline(new ChangeLedgerRecord.Baseline("verify", COMMIT, COMMIT,
                             ChangeLedgerRecord.Baseline.ProofSource.LOCAL_MERGE_BASE_BUILD, DIGEST, List.of(DIGEST)));
             var mismatchedBaselineGate = ChangeLedgerRecord.builder().kind(Kind.BASELINE_RED).worktreeSha(DIGEST)
-                    .worktreeShaVersion(1).gateKind("verify").recordedAt(recordedAt)
+                    .worktreeShaVersion(1).gateKind("verify").buildSystem("maven").recordedAt(recordedAt)
                     .baseline(new ChangeLedgerRecord.Baseline("compile", COMMIT, COMMIT,
                             ChangeLedgerRecord.Baseline.ProofSource.LOCAL_MERGE_BASE_BUILD, DIGEST, List.of(DIGEST)));
 
@@ -429,7 +430,7 @@ class ChangeLedgerTest {
         private ChangeLedgerRecord buildRow() {
             var testPath = "pm-core/src/test/java/" + Generators.letterStrings(3, 10).next() + ".java";
             return ChangeLedgerRecord.builder().kind(Kind.BUILD).worktreeSha(DIGEST).worktreeShaVersion(1)
-                    .gateKind("verify").outcome(Outcome.SUCCEEDED).head(COMMIT)
+                    .gateKind("verify").buildSystem("maven").outcome(Outcome.SUCCEEDED).head(COMMIT)
                     .dirtyPaths(List.of("dirty-" + Generators.letterStrings(3, 8).next() + ".java"))
                     .testFiles(List.of(new ChangeLedgerRecord.TestFile(testPath, "c".repeat(64))))
                     .failedTests(List.of("failure-" + Generators.letterStrings(3, 8).next()))
@@ -560,6 +561,45 @@ class ChangeLedgerTest {
         }
 
         @Test
+        @DisplayName("a canonical gate row without build_system and a ci_check row with one are refused")
+        @SuppressWarnings("java:S5778")
+        // each assertThrows lambda builds the value under test, by design
+        void buildSystemIsTiedToTheKindOfGate() {
+            var canonicalWithout = ChangeLedgerRecord.builder().kind(Kind.BUILD).worktreeSha(DIGEST)
+                    .worktreeShaVersion(1).gateKind("quality-gate").outcome(Outcome.SUCCEEDED)
+                    .recordedAt(recordedAt);
+            var ciCheckWith = ChangeLedgerRecord.builder().kind(Kind.BUILD).worktreeSha(DIGEST)
+                    .worktreeShaVersion(1).gateKind("ci_check:build").buildSystem("maven")
+                    .outcome(Outcome.SUCCEEDED).recordedAt(recordedAt);
+            var canonicalDocument = withField(document(buildRow()), "gate_kind", "quality-gate");
+            canonicalDocument.put("build_system", null);
+            var ciDocument = withField(document(buildRow()), "gate_kind", "ci_check:build");
+            ciDocument.put("build_system", "maven");
+
+            assertAll("build_system belongs to a canonical gate alone",
+                    () -> assertThrows(IllegalArgumentException.class, canonicalWithout::build,
+                            "the record refuses a canonical gate row without build_system"),
+                    () -> assertThrows(IllegalArgumentException.class, ciCheckWith::build,
+                            "the record refuses a ci_check row with build_system"),
+                    () -> assertThrows(StoreRefusal.class, () -> read(writeDocument(canonicalDocument)),
+                            "the codec refuses a canonical gate row without build_system"),
+                    () -> assertThrows(StoreRefusal.class, () -> read(writeDocument(ciDocument)),
+                            "the codec refuses a ci_check row with build_system"),
+                    () -> assertFalse(schemaErrors(canonicalDocument).isEmpty(),
+                            "the schema refuses a canonical gate row without build_system"),
+                    () -> assertFalse(schemaErrors(ciDocument).isEmpty(),
+                            "the schema refuses a ci_check row with build_system"),
+                    () -> assertEquals(List.of(), schemaErrors(document(buildRow())),
+                            "an unmutated canonical row validates"));
+        }
+
+        private static Map<String, Object> withField(Map<String, Object> document, String name, Object value) {
+            var copy = new LinkedHashMap<>(document);
+            copy.put(name, value);
+            return copy;
+        }
+
+        @Test
         @DisplayName("blank and duplicate paths are refused by record, codec and schema")
         void blankAndDuplicatePathsRefused() {
             var path = "pm-core/src/test/java/" + Generators.letterStrings(3, 10).next() + ".java";
@@ -671,8 +711,8 @@ class ChangeLedgerTest {
         private ChangeLedgerRecord buildRowWith(
                 Consumer<ChangeLedgerRecord.ChangeLedgerRecordBuilder> change) {
             var builder = ChangeLedgerRecord.builder().kind(Kind.BUILD).worktreeSha(DIGEST)
-                    .worktreeShaVersion(1).gateKind("verify").outcome(Outcome.SUCCEEDED).head(COMMIT)
-                    .recordedAt(recordedAt);
+                    .worktreeShaVersion(1).gateKind("verify").buildSystem("maven").outcome(Outcome.SUCCEEDED)
+                    .head(COMMIT).recordedAt(recordedAt);
             change.accept(builder);
             return builder.build();
         }

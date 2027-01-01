@@ -1,0 +1,52 @@
+= ADR core-store/186: A row names its build system
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2027-01-01
+
+== Context
+
+A footprint can hold modules of more than one build system. The change-ledger rows of a gate carried the gate notation
+and the modules of the run, but not the build system that ran it, so a reader could not tell a `maven:quality-gate` row
+from an `npm:quality-gate` row of the same tree, and an empty `modules` could not say which build system's tree it
+covered. The build system is the first part of the job's budget key, and the settlement of the job already reads it
+there (`BuildOutputParser.buildSystem`).
+
+== Decision
+
+* `ChangeLedgerRecord` gains the member `build_system` (the build-system id grammar `[a-z][a-z0-9_-]{0,31}`), written by
+  the codec and declared in `change-ledger-record.schema.json`.
+* A `build` or `baseline_red` row whose `gate_kind` is a canonical build verb carries a non-null `build_system`; a row
+  whose gate is `ci_check:<name>` and every other kind carries `null`. Either mistake is refused by the record, the codec
+  and the schema.
+* `ChangeLedgerRowStep` writes the build system it reads from the budget key of the job; `BaselineRedRow` and
+  `DeliverableBuildFate` take it from their callers. An empty `modules` then means the whole tree of that build system
+  and says nothing about another build system (Store Schemas 04, _Build Rows_, states it).
+* The format version stays 1 (standing rule R13). The schema pin in `ConfigFileKindPinTest` names this ADR and the new
+  digest `417151c29edc74303701428304b92c5aad4ecf06869ae6f4b3bb47dfdbeeac60`.
+
+== Alternatives Considered
+
+Encoding the build system as a prefix of `gate_kind` (for example `maven:quality-gate`): Not taken. The gate names are
+a closed list other readers match, and a prefix would change every reader of the gate.
+
+Deriving the build system at read time from the job that produced the row: Not taken. The ledger rows of the job runtime
+carry no job id, and a reader of the ledger alone must answer which build system's tree a row proves.
+
+== Consequences
+
+* No reader for rows without the member exists (pre-1.0): every writer supplies it for a canonical gate.
+* The assembly's adapter of `plan-marshall-mcp` supplies the build system of each module and the build systems of the
+  project to the freshness gate (`doc/plans/owed-outside.adoc`).
+* One schema change under `format_version: 1`; the pin test names this ADR and the digest above.
+
+== Source
+
+* PLAN-AR-38 deliverable 1
+* link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#_change_ledger_record_change_ledger_jsonl[Store Schemas § Change Ledger Record, Build Rows]
+* `ChangeLedgerRecord.java`, `ChangeLedgerCodec.java`, `change-ledger-record.schema.json`, `ConfigFileKindPinTest.java`
