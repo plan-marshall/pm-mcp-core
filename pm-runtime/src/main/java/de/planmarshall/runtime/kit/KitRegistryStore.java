@@ -249,14 +249,7 @@ public final class KitRegistryStore {
                 return false;
             }
             try {
-                change(registry.revision(), current -> {
-                            var entry = registered(current, id);
-                            if (entry.status().state() == KitStatus.State.REFUSED || !stillChecked.test(entry)) {
-                                throw new Unchanged();
-                            }
-                            return with(current, entry.toBuilder().status(KitStatus.refused(reason)).build());
-                        }, owed == null ? null : transaction -> oweAudit(transaction, owed),
-                        owed == null ? null : this::commitOwedAudit, owed == null ? null : _ -> discardPreparedAudit());
+                refuseChange(registry.revision(), id, reason, stillChecked, owed);
                 return true;
             } catch (SettingsConflict _) {
                 // another writer changed the registry meanwhile: read it again and judge the entry as it stands
@@ -264,6 +257,25 @@ public final class KitRegistryStore {
                 return false;
             }
         }
+    }
+
+    private void refuseChange(long revision, String id, String reason, Predicate<KitItemRecord> stillChecked,
+            @Nullable AuditEvent owed) {
+        if (owed == null) {
+            change(revision, current -> refusedChange(current, id, reason, stillChecked));
+        } else {
+            change(revision, current -> refusedChange(current, id, reason, stillChecked),
+                    transaction -> oweAudit(transaction, owed), this::commitOwedAudit, _ -> discardPreparedAudit());
+        }
+    }
+
+    private static KitRegistryCodec.Document refusedChange(KitRegistry current, String id, String reason,
+            Predicate<KitItemRecord> stillChecked) {
+        var entry = registered(current, id);
+        if (entry.status().state() == KitStatus.State.REFUSED || !stillChecked.test(entry)) {
+            throw new Unchanged();
+        }
+        return with(current, entry.toBuilder().status(KitStatus.refused(reason)).build());
     }
 
     private void oweAudit(LockTransaction transaction, AuditEvent event) {
