@@ -1,0 +1,21 @@
+envelope_version=1
+sender_type=orchestrator
+sender_id=ui-improvements-3-orchestrator
+epic=pm-mcp-core-closure
+kind=finding
+created=2026-12-31T17:03:54Z
+
+Eight open points between the contract of the clients and the engine. Read at pm-mcp-core origin/main `ed954d85c`, plan-marshall-documentation `4b297ca` and pm-mcp-clients `888f12378` on 2026-12-31, by reading only; nothing was run. Filed on the operator's word.
+
+None holds a staged plan of the clients back: they build against their mock runtime and follow the answer.
+
+1. **What the subject of a wait carries.** The contract (`runtime-model/02-local-api-resources.adoc#plan-time` of the documentation) closes the kinds to `task`, `job`, `decision`, `hold`, `pr`, `reviewer`, `plan`, `lease`, `provider`, `state` and `machine`, and `address` is the resource path, an external link or `null`. `PlanTime.Subject` documents `address` as the id of the subject and has the kinds `waiver_request`, `pull_request`, `follow_up`, `condition` and `node`, which the contract does not know. Does the engine change to the contract's form, or does the daemon translate? The clients propose the contract as it stands.
+2. **The revision of a decomposition's draft.** The representation of a state has the `revision` an act must name, and an act against an older one is refused with `conflict` (`hypermedia-format/01-representation-and-link-forms.adoc#operator-representation`). The stored draft (`decomposition-draft.schema.json`) has only `updated_at`, and `DecompositionCommit` compares none. Does an instruction or a check raise a revision, and is a commit against an older one refused? Without it a client can only compare the plans it shows with the ones it last checked.
+3. **`create` of a start without an id.** After `plan_id_taken` the facts name a free alternative. What does a second `create` without `plan_slug` do: take the alternative, or be refused again? Two places also differ on the links of `start.ready`: `phase-workflows/01-planning-phases-1-2.adoc` (No Reuse While Live, Archived, or Staged) has `set_slug (plan_slug)`, `state-catalogue/09-bootstrap-and-lessons.adoc` only `create` with `title?` and `plan_slug?`. The clients build the second form.
+4. **The disposition of a register's item.** `review-draft.schema.json` stores an object with `kind` (`keep`, `drop`, `promote`, `edit`, `move_to_watches`), `null` while undecided. Do the clients get this object as it is? They read words of their own today (`open`, `kept`, `watch`, `dropped`, `promoted`) and would change to the engine's.
+5. **The deliverables and the order of a decomposition's rows.** The clients show the deliverables of a proposed plan and the order of the rows. In the draft the deliverables stand in the section's text only, and the order is the place in the list. Is that meant to stay so?
+6. **`onboard_run` in the representation of a state.** A later run of an aspect uses the states of the first run with `onboard_run: reconfigure` and the current values as the proposal (`state-catalogue/14-machine-onboarding.adoc`). `status.json` has the value; the representation of a state does not name it. How does a client tell a later run from the first, for its words and its way back? The clients propose the member as it is in the store.
+7. **One of two consents.** `catalogue.consent` shows two consents, "each answered on its own" (`state-catalogue/19-onboarding-aspects-models-providers.adoc`), and either can be remembered. The state names the exits `yes` and `no` to the probes only. How does an act say which of the two is answered, and which one is remembered? The clients propose an answer for each consent kind.
+8. **A task of the steward in the setup** (`catalogue.advise`, `roles.propose`). The clients' design shows how long the task has been at work and offers a way to leave it. The representation of the state has no member for the start of the task, and `step_out` is offered on operator waits only. Can the start be served, and is leaving excluded on purpose? If it is, the clients drop it from their design.
+
+What the contract should state is asked in `doc/input_from_clients.adoc` of the documentation, entries S-3 to S-5, P-1 to P-4, R-4, T-3 and M-1 to M-3.

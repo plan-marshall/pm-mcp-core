@@ -130,11 +130,12 @@ strings; the one `OtherPackageManager` check naming pnpm, Yarn or Bun and refusi
 before anything starts; the tests `BuildSystemCommandNamesTest`, `CommandNameLookupTest`, `OtherPackageManagerTest`,
 `PackageManagerRefusalTest`, `PyprojectWrapperArgumentParserTest` (the real pyprojectx wrapper file as a test resource
 of `pm-core`), `TomlSubsetReaderTest` and `PyprojectParserTest`, and the parity test over the shipped templates.
+The chain rule and the ruff full form are built by PLAN-AR-39.
 Remaining:: **Not built by PLAN-AR-37**: the standalone packages in a subfolder (`build.package_templates` with
 `--prefix` and their `prepare`), owned by PLAN-AR-40, and the integration tests over fixture projects in a product
 worktree, with the language-server wait for `prepare`; the language server wait is PLAN-AR-40's. The onboarding that
 calls the lookup, proposes the templates and shows the package manager is owed to `plan-marshall-mcp`
-(`doc/plans/owed-outside.adoc`). The chain rule and the ruff full form are PLAN-AR-39.
+(`doc/plans/owed-outside.adoc`).
 Source:: plan-marshall `_npm_cmd_discover.py` and `_pyproject_cmd_discover.py` compared with `catalogues/build-systems.json`; the wrapper
 `pw` of plan-marshall, its argument parser run alone.
 == A Recipe Is a Workflow

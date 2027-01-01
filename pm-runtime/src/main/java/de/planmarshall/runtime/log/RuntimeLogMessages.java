@@ -1874,6 +1874,18 @@ public final class RuntimeLogMessages {
                 .identifier(195)
                 .template("The files of the working tree '%s' may be somebody's work and are now in '%s'")
                 .build();
+
+        /**
+         * Logged when the listener of the drain could not be told of a changed running list; the list stays
+         * unannounced and is told again on a later poll, and the watcher continues. Names the fault.
+         * <p>
+         * The component is {@code RuntimeDrain}.
+         */
+        public static final LogRecord RUNNING_LIST_ANNOUNCEMENT_FAILED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(196)
+                .template("Announcing a changed running list failed; it is announced again on a later poll: %s")
+                .build();
     }
 
     /** ERROR level messages. */

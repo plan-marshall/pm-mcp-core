@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
-import java.util.Optional;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -66,19 +66,19 @@ class ActivityEventMappingTest {
         assertAll(
                 () -> assertEquals("/type", mapping.kindPointer(),
                         "kind pointer is the JSON pointer /type"),
-                () -> assertEquals(Optional.of(ActivityEntry.Kind.TEXT), mapping.kindOf("assistant"),
+                () -> assertEquals(List.of(ActivityEntry.Kind.TEXT), mapping.kindsOf("assistant"),
                         "assistant matches the text kind"),
-                () -> assertEquals(Optional.of(ActivityEntry.Kind.TOOL_CALL), mapping.kindOf("tool_use"),
+                () -> assertEquals(List.of(ActivityEntry.Kind.TOOL_CALL), mapping.kindsOf("tool_use"),
                         "tool_use matches the tool_call kind"),
-                () -> assertEquals(Optional.of(ActivityEntry.Kind.TOOL_RESULT), mapping.kindOf("tool_result"),
+                () -> assertEquals(List.of(ActivityEntry.Kind.TOOL_RESULT), mapping.kindsOf("tool_result"),
                         "tool_result matches the tool_result kind"),
-                () -> assertEquals(Optional.of(ActivityEntry.Kind.FILE_CHANGED), mapping.kindOf("file"),
+                () -> assertEquals(List.of(ActivityEntry.Kind.FILE_CHANGED), mapping.kindsOf("file"),
                         "a file event maps to the file_changed kind"),
-                () -> assertEquals(Optional.of(ActivityEntry.Kind.TURN), mapping.kindOf("result"),
+                () -> assertEquals(List.of(ActivityEntry.Kind.TURN), mapping.kindsOf("result"),
                         "a result event maps to the turn kind"),
-                () -> assertEquals(Optional.empty(), mapping.kindOf("unknown"),
+                () -> assertEquals(List.of(), mapping.kindsOf("unknown"),
                         "an unknown harness kind yields no kind"),
-                () -> assertEquals(Optional.empty(), mapping.kindOf(null),
+                () -> assertEquals(List.of(), mapping.kindsOf(null),
                         "a null harness kind yields no kind"),
                 () -> assertEquals("/message/content",
                         mapping.kinds().get(ActivityEntry.Kind.TEXT).textPointer(),
@@ -153,10 +153,77 @@ class ActivityEventMappingTest {
                 """.getBytes(StandardCharsets.UTF_8), "events")).orElseThrow();
 
         assertAll("an egress declaration maps nothing",
-                () -> assertEquals(Optional.empty(), mapping.kindOf("egress"),
+                () -> assertEquals(List.of(), mapping.kindsOf("egress"),
                         "a server kind is never mapped from the harness stream"),
                 () -> assertFalse(mapping.kinds().containsKey(ActivityEntry.Kind.EGRESS),
                         "the egress kind is not part of the harness mapping"));
+    }
+
+    @Test
+    @DisplayName("a value matched by two kinds yields both, in the closed order of the kinds")
+    void sharedMatchYieldsBothKindsInOrder() {
+        var mapping = ActivityEventMapping.of(JsonDocument.parse("""
+                {
+                  "kind_pointer": "/type",
+                  "kinds": {
+                    "text": { "match": ["shared"], "text": "/text" },
+                    "tool_call": { "match": ["shared"], "tool": "/tool", "target": [] },
+                    "tool_result": { "match": ["shared"], "size": "/size", "is_error": null },
+                    "file_changed": { "match": ["shared"], "path": "/path" },
+                    "turn": { "match": ["shared"], "stop_reason": null }
+                  }
+                }
+                """.getBytes(StandardCharsets.UTF_8), "events")).orElseThrow();
+
+        assertEquals(List.of(ActivityEntry.Kind.TEXT, ActivityEntry.Kind.TOOL_CALL, ActivityEntry.Kind.TOOL_RESULT,
+                        ActivityEntry.Kind.FILE_CHANGED, ActivityEntry.Kind.TURN), mapping.kindsOf("shared"),
+                "every matching kind is given in the closed order");
+    }
+
+    @Test
+    @DisplayName("a profile without blocks has no blocks member and a profile with it keeps both pointers")
+    void blocksMember() {
+        var withBlocks = ActivityEventMapping.of(JsonDocument.parse("""
+                {
+                  "kind_pointer": "/type",
+                  "blocks": { "pointer": "/message/content", "kind_pointer": "/type" },
+                  "kinds": {
+                    "text": { "match": ["text"], "text": "/text" },
+                    "tool_call": { "match": ["tool_use"], "tool": "/name", "target": [] },
+                    "tool_result": { "match": ["tool_result"], "size": "/size", "is_error": null },
+                    "file_changed": { "match": ["file"], "path": "/path" },
+                    "turn": { "match": ["result"], "stop_reason": null }
+                  }
+                }
+                """.getBytes(StandardCharsets.UTF_8), "events")).orElseThrow();
+
+        assertAll(
+                () -> assertNull(mapping().blocks(), "a profile without the member has no blocks"),
+                () -> assertEquals("/message/content", withBlocks.blocks().pointer(),
+                        "the blocks pointer is the declared one"),
+                () -> assertEquals("/type", withBlocks.blocks().kindPointer(),
+                        "the block kind pointer is the declared one"));
+    }
+
+    @Test
+    @DisplayName("a blocks pointer that is not a JSON pointer is refused")
+    void refusesNonPointerInBlocks() {
+        var document = JsonDocument.parse("""
+                {
+                  "kind_pointer": "/type",
+                  "blocks": { "pointer": "content", "kind_pointer": "/type" },
+                  "kinds": {
+                    "text": { "match": ["text"], "text": "/text" },
+                    "tool_call": { "match": ["tool_use"], "tool": "/name", "target": [] },
+                    "tool_result": { "match": ["tool_result"], "size": "/size", "is_error": null },
+                    "file_changed": { "match": ["file"], "path": "/path" },
+                    "turn": { "match": ["result"], "stop_reason": null }
+                  }
+                }
+                """.getBytes(StandardCharsets.UTF_8), "events");
+
+        assertThrows(IllegalArgumentException.class, () -> ActivityEventMapping.of(document),
+                "a blocks pointer without a slash is refused");
     }
 
     @Test

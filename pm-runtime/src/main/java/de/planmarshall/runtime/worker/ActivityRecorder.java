@@ -9,9 +9,11 @@
  */
 package de.planmarshall.runtime.worker;
 
+import java.io.UncheckedIOException;
 import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -46,6 +48,15 @@ public final class ActivityRecorder {
     private final OffTrackDetector detector;
     private final InstantSource clock;
     private final Map<String, Set<RoleArtifact.OffTrackSignal>> reported = new ConcurrentHashMap<>();
+    private final Map<String, PendingSignals> pendingSignals = new ConcurrentHashMap<>();
+
+    /** The signals detected for an appended entry whose commit could not return because lock cleanup failed. */
+    private record PendingSignals(String generationId, int attempt, List<ActivitySignal> signals) {
+
+        PendingSignals {
+            signals = List.copyOf(signals);
+        }
+    }
 
     /**
      * @param journal  the journal of the task's scope
@@ -94,36 +105,82 @@ public final class ActivityRecorder {
         Objects.requireNonNull(onWritten, "onWritten");
         var facts = tasks.facts(queueTaskId).orElseThrow(() -> new TaskNotOpenException(queueTaskId));
         var at = clock.instant();
-        var written = new ActivityEntry[1];
+        var committed = new ActivityEntry[1];
         var detected = new ArrayList<ActivitySignal>();
         var key = queueTaskId + "#" + facts.attempt();
-        journal.appendNext(queueTaskId, seq -> {
-            written[0] = builder.seq(seq).attempt(facts.attempt()).at(at).build();
-            return written[0];
-        }, entries -> {
-            var raised = EnumSet.noneOf(RoleArtifact.OffTrackSignal.class);
-            raised.addAll(facts.alreadyRaised());
-            raised.addAll(OffTrackDetector.raisedOf(entries, facts.attempt()));
-            raised.addAll(reported.getOrDefault(key, Set.of()));
-            detected.addAll(detector.detect(facts.attempt(), entries, facts.role(), raised, facts.builds()));
-        });
-        var entry = SecretRedactor.redact(written[0]);
-        onWritten.accept(entry);
-        for (var signal : detected) {
+        try {
+            journal.appendNext(queueTaskId,
+                    seq -> builder.seq(seq).attempt(facts.attempt()).at(at).build(),
+                    entries -> {
+                        var raised = EnumSet.noneOf(RoleArtifact.OffTrackSignal.class);
+                        raised.addAll(facts.alreadyRaised());
+                        raised.addAll(OffTrackDetector.raisedOf(entries, facts.attempt()));
+                        raised.addAll(reported.getOrDefault(key, Set.of()));
+                        detected.addAll(detector.detect(facts.attempt(), entries, facts.role(), raised, facts.builds()));
+                    }, entry -> {
+                        committed[0] = entry;
+                        onWritten.accept(entry);
+                    });
+        } catch (UncheckedIOException failure) {
+            if (committed[0] != null && !detected.isEmpty()) {
+                pendingSignals.put(queueTaskId, new PendingSignals(generationId, facts.attempt(), detected));
+            }
+            throw failure;
+        }
+        if (!detected.isEmpty()) {
+            pendingSignals.put(queueTaskId, new PendingSignals(generationId, facts.attempt(), detected));
+            deliverPending(queueTaskId);
+        }
+        return committed[0];
+    }
+
+    /**
+     * Delivers the signals of an entry whose journal commit was followed by a cleanup failure: the entry stands, and
+     * the retry delivers its report instead of losing it. A report that throws keeps its signal and the signals behind
+     * it pending, so a later call delivers the rest without repeating a signal already reported.
+     *
+     * @param queueTaskId the task whose pending report is delivered
+     */
+    void deliverPending(String queueTaskId) {
+        var pending = pendingSignals.get(queueTaskId);
+        if (pending == null) {
+            return;
+        }
+        var remaining = new ArrayList<>(pending.signals());
+        try {
+            while (!remaining.isEmpty()) {
+                report(queueTaskId, pending.generationId(), pending.attempt(), remaining.getFirst());
+                remaining.removeFirst();
+            }
+        } finally {
+            if (remaining.isEmpty()) {
+                pendingSignals.remove(queueTaskId, pending);
+            } else {
+                pendingSignals.put(queueTaskId, new PendingSignals(pending.generationId(), pending.attempt(),
+                        remaining));
+            }
+        }
+    }
+
+    @SuppressWarnings("java:S1181")
+    private void report(String queueTaskId, String generationId, int attempt, ActivitySignal signal) {
+        try {
             protocol.offTrack(WorkerProtocol.OffTrackReport.builder()
                     .generationId(generationId)
                     .queueTaskId(queueTaskId)
-                    .attempt(facts.attempt())
+                    .attempt(attempt)
                     .signal(signal.signal().wireName())
                     .action(signal.action().wireName())
                     .measurement(signal.measurement())
                     .threshold(signal.threshold())
                     .at(clock.instant())
                     .build());
-            reported.computeIfAbsent(key, ignored -> EnumSet.noneOf(RoleArtifact.OffTrackSignal.class))
-                    .add(signal.signal());
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
+        } catch (RuntimeException failure) {
+            throw new OffTrackReportFailure(failure.getMessage(), failure);
         }
-        return entry;
+        reported.computeIfAbsent(queueTaskId + "#" + attempt,
+                ignored -> EnumSet.noneOf(RoleArtifact.OffTrackSignal.class)).add(signal.signal());
     }
 
     /**
@@ -204,15 +261,34 @@ public final class ActivityRecorder {
      */
     public ActivityEntry appendClosed(String queueTaskId, int attempt,
             ActivityEntry.ActivityEntryBuilder builder) {
+        return appendClosed(queueTaskId, attempt, builder, _ -> {
+        });
+    }
+
+    /**
+     * Appends one entry of an attempt whose task closed and tells the caller once the journal holds it, before the
+     * transaction releases its locks.
+     *
+     * @param queueTaskId  the task
+     * @param attempt      the attempt the entry belongs to
+     * @param builder      the entry, without its sequence, attempt and instant
+     * @param onWritten    receives the entry as the journal wrote it
+     * @return the entry as the journal wrote it
+     */
+    public ActivityEntry appendClosed(String queueTaskId, int attempt,
+            ActivityEntry.ActivityEntryBuilder builder, Consumer<ActivityEntry> onWritten) {
         Objects.requireNonNull(queueTaskId, "queueTaskId");
         Objects.requireNonNull(builder, "builder");
+        Objects.requireNonNull(onWritten, "onWritten");
         var at = clock.instant();
-        var written = new ActivityEntry[1];
-        journal.appendNext(queueTaskId, seq -> {
-            written[0] = builder.seq(seq).attempt(attempt).at(at).build();
-            return written[0];
-        });
-        return SecretRedactor.redact(written[0]);
+        var committed = new ActivityEntry[1];
+        journal.appendNext(queueTaskId, seq -> builder.seq(seq).attempt(attempt).at(at).build(),
+                entries -> {
+                }, entry -> {
+                    committed[0] = entry;
+                    onWritten.accept(entry);
+                });
+        return committed[0];
     }
 
     /**
@@ -223,5 +299,6 @@ public final class ActivityRecorder {
      */
     public void forget(String queueTaskId) {
         reported.keySet().removeIf(key -> key.startsWith(queueTaskId + "#"));
+        pendingSignals.remove(queueTaskId);
     }
 }

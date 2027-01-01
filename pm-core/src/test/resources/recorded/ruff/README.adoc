@@ -1,0 +1,7 @@
+= Recorded outputs of ruff 0.17.8
+
+These logs are the output of ruff 0.17.8 on 2026-12-30 for one Python project with two findings in
+`src/main.py` and two in `tests/test_x.py`, run as `uvx ruff@0.17.8 check .` (`ruff-0.17.8-full.log`)
+and `uvx ruff@0.17.8 check . --output-format=concise` (`ruff-0.17.8-concise.log`). Both name the same
+four findings; the full form prints the rule and message on a title line and the location on the
+`--> path:line:column` line below it, as the parser's full-form reader expects.

@@ -346,6 +346,32 @@ link:../pm-runtime/doc/developer/runtime-start.adoc#_the_previous_unit_of_a_fail
 The Previous Unit of a Failed Load],
 link:../pm-runtime/doc/adr/runtime-start/014-previous-service-unit-kept-and-restored.adoc[ADR runtime-start/014]
 
+Implementation (the draining list and its announcement, PLAN-CL-126 deliverable 4: every `DrainParticipant` names what it
+still runs as `DrainParticipant.Running` with its kind (`job`, `task`, `server`), its id and its scope where it has one,
+never a command line or a path; `JobDrainParticipant`, `WorkerDrainParticipant` and `UpstreamServerRegistry` report their
+running jobs, leased tasks and server instances, and an unreadable participant answers empty and holds no drain up;
+`RuntimeLifecycle.Draining` carries the list sorted by kind, scope and id, cut at `MAX_RUNNING` (50) entries with the
+full count `runningTotal` and `runningIncomplete`; `RuntimeDrain` reads the participants and tells its `Listener` of a
+changed list at most once a second while draining and never after the drain's end, and `RuntimeControl` announces
+`runtime.draining` again on that listener):
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/DrainParticipant.java[DrainParticipant],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/JobDrainParticipant.java[JobDrainParticipant],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/WorkerDrainParticipant.java[WorkerDrainParticipant],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/upstream/UpstreamServerRegistry.java[UpstreamServerRegistry],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/RuntimeLifecycle.java[RuntimeLifecycle],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/RuntimeDrain.java[RuntimeDrain],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/RuntimeControl.java[RuntimeControl]
+
+Verified by (the draining list): link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/RuntimeDrainTest.java[RuntimeDrainTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/RuntimeLifecycleTest.java[RuntimeLifecycleTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/RuntimeControlTest.java[RuntimeControlTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/JobDrainParticipantTest.java[JobDrainParticipantTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerDrainParticipantTest.java[WorkerDrainParticipantTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/upstream/UpstreamServerRegistryTest.java[UpstreamServerRegistryTest]
+
+Documentation (the draining list): link:../pm-runtime/doc/developer/runtime-start.adoc#_the_operator_s_control_of_the_runtime[Runtime Start Developer Guide § The Operator's Control of the Runtime],
+link:../pm-runtime/doc/adr/runtime-start/039-the-draining-list-is-read-from-the-participants-and-announced-at-most-once-a-second.adoc[ADR runtime-start/039]
+
 [#PM-ARCH-8]
 === PM-ARCH-8: Server-Driven Continuation & Connection Independence
 
@@ -1664,6 +1690,26 @@ link:../pm-workflow/doc/adr/workflow-decision/001-the-engine-logic-is-pinned-to-
 link:../pm-workflow/doc/adr/workflow-decision/002-the-unit-text-and-wiring-are-the-assemblies.adoc[ADR workflow-decision/002],
 link:../pm-workflow/doc/adr/workflow-decision/003-the-setup-and-the-entry-share-the-plan-path.adoc[ADR workflow-decision/003]
 
+Implementation (the named answer body, PLAN-CL-126 deliverable 3: `AnswerBodyReader` reads the JSON body of
+`question-answer` against `question-answer.schema.json` into the parts of an `AnswerRequest` or into the
+whole-decision `none_fits` or `later`, derives the kind of an answer from its part structure, carries own words on the
+`PartAnswer` for `OwnWordsInterpretation`, and refuses an unknown member, a repeated question, options and a value together, neither
+and no own words, or a body over the bound with the JSON pointer of the member, never repeating the operator's text):
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/question/AnswerBodyReader.java[AnswerBodyReader],
+link:../pm-runtime/src/main/resources/de/planmarshall/runtime/question/question-answer.schema.json[question-answer.schema.json],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/question/AnswerRequest.java[AnswerRequest],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/question/PartAnswer.java[PartAnswer],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/NoneFitsAndLater.java[NoneFitsAndLater],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/OwnWordsInterpretation.java[OwnWordsInterpretation]
+
+Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/question/AnswerBodyReaderTest.java[AnswerBodyReaderTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/question/AnswerRequestTest.java[AnswerRequestTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/ConfigFileKindPinTest.java[ConfigFileKindPinTest]
+
+Documentation: link:../pm-runtime/doc/developer/runtime-question.adoc[The Question Package Developer Guide],
+link:../pm-runtime/doc/adr/runtime-question/009-the-answer-body-is-one-closed-schema-and-its-reader-derives-the-kind.adoc[ADR runtime-question/009],
+link:../pm-core/doc/developer/core-store.adoc#_question_log[Scope Stores Developer Guide § The Question Log]
+
 [#PM-WF-13]
 === PM-WF-13: Finalize Step Ordering Bands, Verdict Currency & Pre-Merge Barrier
 
@@ -2573,6 +2619,25 @@ link:../pm-workflow/doc/adr/workflow-epic/015-the-landing-snapshot-is-a-value-an
 link:../pm-workflow/doc/adr/workflow-epic/014-the-epic-branch-resync-is-a-merge-commit.adoc[ADR workflow-epic/014],
 link:../pm-workflow/doc/adr/workflow-land/001-a-landing-is-stamped-from-the-observed-pull-request.adoc[ADR workflow-land/001],
 link:../pm-core/doc/adr/core-store/129-the-epic-landing-state-is-one-project-level-record-under-the-epics-worktree-lock.adoc[ADR core-store/129]
+
+Implementation (the readings of a register review and the registration a landing submit calls, PLAN-CL-126 deliverable
+5: the reading of a register's review takes `disposition_origin` from `ReviewDraft.Item.origin()` (`ChatOrigin`),
+`draft` from the promoted item's `ReviewDraft.Item.disposition().row()` (`DraftedRow`, named by
+`ReviewDraft.Item.itemId()`), and `read_back` from `ReviewDraft.ProposedChange` (`ReviewDraft.propose`, the item id, the
+previous and proposed disposition, whose rewritten text is the proposed edit's statement and rules);
+`EpicRegisters.submit` accepts the supplied origin `LANDING` with the plan id, the same registration as
+`submit:register_item`. The `submit_landing` integration that reads its findings and watches and calls that method,
+with the semantic landing analysis and downstream impact judgment, is owed to `plan-marshall-mcp`; this repository
+holds no `submit_landing` unit and no link registration of its own for it):
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReviewDraft.java[ReviewDraft],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicRegisters.java[EpicRegisters],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicRegisterItem.java[EpicRegisterItem]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/ReviewDraftStoreTest.java[ReviewDraftStoreTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicRegistersTest.java[EpicRegistersTest]
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc[Scope Stores Developer Guide § Review Drafts],
+link:../pm-workflow/doc/developer/workflow-epic.adoc[The Epic Package Developer Guide]
 
 [#PM-WF-16]
 === PM-WF-16: Reusable Compound Sub-Workflows & Config-Driven Git Commit/Push
@@ -3969,6 +4034,27 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/speech/SpeechProviderCl
 Documentation: link:../pm-runtime/doc/developer/runtime-job.adoc#_speech_jobs_local_transcription_and_the_provider[Job Runtime Developer Guide § Speech Jobs, Local Transcription and the Provider],
 link:../pm-runtime/doc/adr/runtime-job/030-the-speech-job-budget-and-provider-destination.adoc[ADR runtime-job/030],
 link:../pm-runtime/doc/adr/runtime-job/038-the-speech-call-names-its-model-and-the-model-is-verified.adoc[ADR runtime-job/038]
+
+Implementation (the place of a reply piece and the chat-id check reading, PLAN-CL-126 deliverable 4:
+`ChatReply.Events.delta` carries `offset`, the length of the text announced before the piece in UTF-16 code units, so
+the pieces laid at their offsets give the whole reply text; `ChatRecordStore.withOpenChat` checks a message's `chat_id`
+under the record's lock and runs the supplied action inside that lock, so a route can refuse a different chat with
+`409` `conflict` before recording a turn. The `message` route with that answer, the `can_propose_revision` response
+member (from `RevisionWindow.contains(planStatus)` and the routed role of `ChatRouting.route(subject)`) and their
+wiring are owed to `plan-marshall-mcp`):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/chat/ChatReply.java[ChatReply],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ChatRecordStore.java[ChatRecordStore],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/RevisionWindow.java[RevisionWindow],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/chat/ChatRouting.java[ChatRouting]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/ChatReplyTest.java[ChatReplyTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/ChatReplyMaskingTest.java[ChatReplyMaskingTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ChatRecordStoreTest.java[ChatRecordStoreTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/RevisionWindowTest.java[RevisionWindowTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/ChatRoutingTest.java[ChatRoutingTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-chat.adoc[The Chat Engine Developer Guide],
+link:../pm-workflow/doc/adr/workflow-chat/003-the-reply-streams-through-a-carry-over-masking-window-and-is-bounded-to-64-kib.adoc[ADR workflow-chat/003]
 
 [#PM-WF-25]
 === PM-WF-25: Plan Behaviour Axes & Plan Overrides
@@ -5960,7 +6046,7 @@ that did not load, an interpreter without the tool, a fatal error of the interpr
 and a `Test Suites:` line that names fewer suites than its total, while an interrupted collection keeps its evidence;
 the lines npm prints after the failed script of a workspace are no marker of a second tool for Jest where a failing run
 stands for each block (`NpmScriptFailure`), a `todo` test counts as skipped and a `● Deprecation Warning:` block is no
-failure; the pyproject ruff parser reads its `concise` format; for a gate that claims no
+failure; the pyproject ruff parser reads ruff's `concise` and default full formats; for a gate that claims no
 tests over npm modules alone or Python modules alone the scope of the command decides the examined population, where npm
 or the Python build ran it (`FootprintLabels.isCommandScoped`, `evaluateCommandScope`); the passing line of ruff and of mypy is the success marker
 of a Python job whose verb claims no tests; the file of a Jest failure is the path without the run time of a slow suite,
@@ -6302,6 +6388,17 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/ReleaseLookupTest.j
 
 Documentation: link:../pm-runtime/doc/developer/runtime-kit.adoc[The Kit's Stores and Fetches Developer Guide],
 link:../pm-runtime/doc/adr/runtime-kit/006-a-failing-credential-store-is-its-own-outcome.adoc[ADR runtime-kit/006]
+
+Implementation (the growing redactor takes nothing back, PLAN-CL-126 deliverable 1: the filled copy
+`SecretRedactor.withoutMaskedBefore` keeps the line ends of a filled key block, so an open credential nested behind a
+flag reads open in `openSpans` as it does in the text and `redactGrowing` only ever extends what it announced):
+link:../pm-core/src/main/java/de/planmarshall/core/queue/SecretRedactor.java[SecretRedactor]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/queue/SecretRedactorTest.java[SecretRedactorTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/BuildLogBoundsTest.java[BuildLogBoundsTest]
+
+Documentation: link:../pm-core/doc/developer/core-queue.adoc[Task Queue Developer Guide],
+link:../pm-core/doc/adr/core-build/009-the-redactor-shapes-the-diagnostic-redaction-and-the-input-bounds.adoc[ADR core-build/009]
 
 == link:../../plan-marshall-documentation/doc/requirements/08-security.adoc[Security]
 
@@ -10065,3 +10162,32 @@ Documentation (the `model_differs` entry): link:../pm-core/doc/developer/core-qu
 link:../pm-runtime/doc/developer/runtime-worker.adoc[Worker Developer Guide] (§ The Model That Answered),
 link:../pm-core/doc/adr/core-queue/011-the-served-model-change-is-a-server-entry.adoc[ADR core-queue/011],
 link:../pm-runtime/doc/adr/runtime-worker/023-the-served-model-is-watched-per-attempt.adoc[ADR runtime-worker/023]
+
+Implementation (the blocks of a line and several activities, PLAN-CL-126 deliverable 2: `ActivityEventMapping` gains the
+optional `blocks` member (`pointer` to an array in a line, `kind_pointer` relative to one element); a kind value in
+`match` may select several kinds in the closed order `text`, `tool_call`, `tool_result`, `file_changed`, `turn`;
+`ActivityEventMapper.map` answers a list bounded per line with `wholeText` joining a line's text blocks and
+`changedPaths` its changed paths; `WorkerActivityPump` appends a line's entries in order, resumes behind the last
+written entry after a failed append, feeds a chat reply each text once and observes the worktree once per line;
+`HarnessEventVerification` reads the list):
+link:../pm-core/src/main/java/de/planmarshall/core/queue/ActivityEventMapping.java[ActivityEventMapping],
+link:../pm-core/src/main/java/de/planmarshall/core/profile/ProfileValidator.java[ProfileValidator],
+link:../pm-core/src/main/resources/de/planmarshall/core/profile/harness-profile-v1.schema.json[harness-profile-v1.schema.json],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/ActivityEventMapper.java[ActivityEventMapper],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/WorkerActivityPump.java[WorkerActivityPump],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/HarnessEventVerification.java[HarnessEventVerification]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/queue/ActivityEventMappingTest.java[ActivityEventMappingTest],
+link:../pm-core/src/test/java/de/planmarshall/core/profile/ProfileValidatorTest.java[ProfileValidatorTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigFileKindPinTest.java[ConfigFileKindPinTest],
+link:../pm-core/src/test/java/de/planmarshall/core/profile/HarnessProfileSchemaParityTest.java[HarnessProfileSchemaParityTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/ActivityEventMapperTest.java[ActivityEventMapperTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerActivityPumpTest.java[WorkerActivityPumpTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/FileChangeObserverTest.java[FileChangeObserverTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/launch/HarnessEventVerificationTest.java[HarnessEventVerificationTest]
+
+Documentation (the blocks of a line): link:../pm-core/doc/developer/core-queue.adoc[Task Queue Developer Guide],
+link:../pm-core/doc/developer/core-profile.adoc[Harness Profile Developer Guide],
+link:../pm-runtime/doc/developer/runtime-worker.adoc[Worker Supervision Developer Guide],
+link:../pm-core/doc/adr/core-profile/030-the-events-mapping-names-blocks-and-may-carry-several-kinds.adoc[ADR core-profile/030],
+link:../pm-core/doc/adr/core-queue/007-the-events-mapping-is-projected.adoc[ADR core-queue/007]

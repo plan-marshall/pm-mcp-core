@@ -374,6 +374,23 @@ class BuildLogBoundsTest {
     }
 
     /**
+     * The tail of a coloured log keeps fifty lines for every seed (PLAN-CL-126 deliverable 1(f)): a generated line
+     * carries 20 to 60 letters, so the fifty kept lines stay below {@link UnparsedEvidence#MAX_BYTES} and the byte bound
+     * never cuts a whole line out of the excerpt. Contract: the line shape of {@link #colouredLogOf}.
+     */
+    @Test
+    @DisplayName("the tail of a coloured log keeps fifty lines for a thousand seeds")
+    void colouredLogKeepsFiftyLinesForAThousandSeeds() {
+        for (var seed = 0; seed < 1_000; seed++) {
+            var log = colouredLogOf(60 * LONGEST_LINE);
+            var evidence = UnparsedEvidence.of("plan-one", new JobId("b-0123456789abcdef"), log);
+
+            assertEquals(UnparsedEvidence.MAX_LINES, evidence.excerpt().lines().count(),
+                    "the excerpt of the coloured log keeps fifty lines");
+        }
+    }
+
+    /**
      * A log of exactly {@code length} ASCII characters, every line a generated text in an SGR colour pair and with one
      * carriage-return frame before it, so both full-length passes of the evidence (the escape strip and the frame
      * reduction) copy the whole log. Contract literals: the SGR escapes {@code ESC[31m} and {@code ESC[0m}.
@@ -384,7 +401,7 @@ class BuildLogBoundsTest {
         // feed at exactly the length. A cut at a fixed length could fall behind a carriage return and leave an empty
         // last line.
         while (length - log.length() > 2 * LONGEST_LINE) {
-            appendColouredLine(log, Generators.letterStrings(20, 120).next());
+            appendColouredLine(log, Generators.letterStrings(20, 60).next());
         }
         var frame = Generators.letterStrings(4, 16).next();
         var body = length - log.length() - frame.length() - LINE_OVERHEAD;
@@ -396,7 +413,7 @@ class BuildLogBoundsTest {
     /** The carriage return, the two SGR escapes and the line feed of a coloured line. */
     private static final int LINE_OVERHEAD = 1 + 5 + 4 + 1;
 
-    private static final int LONGEST_LINE = 16 + 120 + LINE_OVERHEAD;
+    private static final int LONGEST_LINE = 16 + 60 + LINE_OVERHEAD;
 
     private static void appendColouredLine(StringBuilder log, String body) {
         log.append(Generators.letterStrings(4, 16).next()).append('\r')

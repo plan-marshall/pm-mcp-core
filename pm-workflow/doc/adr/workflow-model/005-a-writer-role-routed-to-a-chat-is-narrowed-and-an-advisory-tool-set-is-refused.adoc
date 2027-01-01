@@ -70,7 +70,8 @@ a chat and that the chat is offered disabled with that reason; it names the rule
   `tool_set_advisory` is answered only where the harness has the class, its tool set is not `ENFORCED` and the
   platform confines no job.
 * *The reason is in the specification.* `tool_set_advisory` is the fourth closed value of `chat_disabled_reason` in
-  the State Catalogue (§ Routing); `ChatRoutingTest` holds the enum against that sentence.
+  the State Catalogue (§ Routing); `ChatRoutingTest` holds the four closed values as literals, naming the section, and
+  compares them with the enum.
 * *The tool set is narrowed by name.* A chat's worker gets of the role's harness tools only those on the closed list
   `RoleValidation.READING_HARNESS_TOOLS` (ADR `runtime-launch/018`, amendment). Where a harness enforces its tool
   set, a writer role's `Write`, `Edit` and `Bash` therefore do not reach the chat, also where the platform confines

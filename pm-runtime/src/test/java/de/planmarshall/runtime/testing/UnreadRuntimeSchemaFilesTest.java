@@ -76,7 +76,8 @@ class UnreadRuntimeSchemaFilesTest {
             BASE + "/kit/kit-epic-selection.schema.json",
             BASE + "/kit/kit-registry.schema.json",
             BASE + "/kit/kit-vocabulary.schema.json",
-            BASE + "/lsp/language-server-v1.schema.json");
+            BASE + "/lsp/language-server-v1.schema.json",
+            BASE + "/question/question-answer.schema.json");
 
     /**
      * The test classes that may name an unread schema file, as paths below {@code src/test/java}: this class lists
