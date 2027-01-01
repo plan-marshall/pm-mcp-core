@@ -179,6 +179,36 @@ class KitIntakeTakeBackTest {
         }
 
         @Test
+        @DisplayName("a failed replacement after a shipped override puts back the refused override")
+        void refusedOverrideIsRestoredAfterFailedReplacement() {
+            var shippedId = id("sh");
+            var job = "browser:" + word();
+            var fitting = recorded.toBuilder().provides(job).build();
+            fixture.shipped.add(KitItemFixtures.shipped(shippedId, job));
+            fixture.registry.update(fitting, fixture.registry.read().revision());
+            fixture.registry.replace(shippedId, serverId, fixture.registry.read().revision());
+            fixture.registry.refuse(serverId, "level_1", entry -> true);
+            var zId = id("z");
+            var zRequest = KitIntakeRequest.builder().itemId(zId).kind(KitItemKind.SERVER).origin(KitOrigin.MACHINE)
+                    .sourceKind(KitSourceKind.REMOTE).location(address).credential(next).build();
+            var waiting = proposed(intake.add(zRequest));
+            var confirmation = fixture.confirmation(LABELS, job).toBuilder().replaces(shippedId).build();
+
+            var step = intake.confirm(waiting, confirmation);
+
+            assertAll("The refused override on the take-back",
+                    () -> assertEquals("credential_store_failed", refusal(step).reason(),
+                            "the credential failure is reported"),
+                    () -> assertEquals(ShippedOverride.replacedBy(shippedId, serverId),
+                            fixture.registry.read().document().shipped().get(shippedId),
+                            "the previous override is restored"),
+                    () -> assertFalse(fixture.registry.read().registered().containsKey(zId),
+                            "the failed replacement is removed"),
+                    () -> assertEquals(KitStatus.refused("level_1"), entry().status(),
+                            "the refused replacement stays refused"));
+        }
+
+        @Test
         @DisplayName("the old credential is gone before the registry names another destination, and back if that fails")
         void oldCredentialNeverUnderANewDestination() {
             var waiting = proposed(intake.add(at(elsewhere())));
