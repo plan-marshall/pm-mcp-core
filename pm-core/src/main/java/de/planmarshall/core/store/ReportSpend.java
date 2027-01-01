@@ -57,7 +57,9 @@ List<SpendClassRow> perSpendClass, List<StepRow> perStep) {
         /** The phase was entered more than once. */
         RE_ENTERED("re_entered"),
         /** The phase was still running. */
-        PROVISIONAL("provisional");
+        PROVISIONAL("provisional"),
+        /** Whether the phase was entered again could not be read. */
+        NOT_KNOWN("not_known");
 
         private final String wireName;
 

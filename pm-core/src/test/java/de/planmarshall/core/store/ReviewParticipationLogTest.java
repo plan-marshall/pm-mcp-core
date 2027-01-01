@@ -40,11 +40,13 @@ import de.planmarshall.core.findings.ReviewParticipationCodec;
 import de.planmarshall.core.findings.ReviewParticipationRecord;
 import de.planmarshall.core.findings.ReviewParticipationRecord.State;
 import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.store.ReviewParticipationLog.Lines;
+import de.planmarshall.core.store.ReviewParticipationLog.ReadState;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The review participation of a plan (PM-WF-13, PM-IMPL-2): a versioned log whose current record of a key is the last
- * readable line. The file name and the torn and refused JSONL lines are wire contracts.
+ * readable line. The file name, the read states and the torn and refused JSONL lines are wire contracts.
  */
 @EnableGeneratorController
 @DisplayName("The log of the review participation")
@@ -110,7 +112,8 @@ class ReviewParticipationLogTest {
         assertAll(() -> assertEquals(5, lines.entries().size(), "every change is a line of its own"),
                 () -> assertEquals(List.of(done, others.get(0), others.get(1), others.get(2)), lines.current(),
                         "the pull request, the round and the bot are the key"),
-                () -> assertTrue(lines.complete(), "every line of it was read"));
+                () -> assertEquals(ReadState.PRESENT_COMPLETE, lines.state(), "every line of it was read"),
+                () -> assertTrue(lines.complete(), "a complete log is complete"));
     }
 
     @Test
@@ -147,7 +150,7 @@ class ReviewParticipationLogTest {
     }
 
     @Test
-    @DisplayName("a refused line and a torn tail leave the readable record current and the log incomplete")
+    @DisplayName("a refused line and a torn tail leave the readable record current and the log read in part")
     void unreadableLines() throws Exception {
         var first = CoreGenerators.reviewParticipationRecords().next();
         append(first);
@@ -158,10 +161,12 @@ class ReviewParticipationLogTest {
         var torn = log.read();
 
         assertAll(() -> assertEquals(List.of(first), refused.current(), "the readable line stays the current one"),
+                () -> assertEquals(ReadState.PRESENT_PARTIAL, refused.state(), "a refused line is a part read"),
                 () -> assertFalse(refused.complete(), "a refused line can be a later record"),
                 () -> assertEquals(List.of(first), torn.current(), "a torn tail is no record"),
+                () -> assertEquals(ReadState.PRESENT_PARTIAL, torn.state(), "a torn tail is a part read"),
                 () -> assertFalse(torn.complete(), "a torn tail can be a later record"),
-                () -> assertFalse(new ReviewParticipationLog.Lines(List.of(), 0L).complete(),
+                () -> assertFalse(new Lines(List.of(), 0L, ReadState.PRESENT_PARTIAL).complete(),
                         "a torn tail alone is unread as well"));
     }
 
@@ -177,14 +182,27 @@ class ReviewParticipationLogTest {
 
         assertAll(() -> assertEquals(List.of(first), torn.current(), "the line before it is read"),
                 () -> assertEquals(end, torn.tornTailOffset(), "the tail begins behind the last line"),
+                () -> assertEquals(ReadState.PRESENT_PARTIAL, torn.state(), "the log is read in part"),
                 () -> assertFalse(torn.complete(), "the tail can be a later record"));
     }
 
     @Test
-    @DisplayName("a plan without a log has no participation, and that is a complete answer")
-    void withoutLog() {
-        assertEquals(new ReviewParticipationLog.Lines(List.of(), null), log.read(), "there is nothing to read");
-        assertTrue(log.read().complete(), "nothing is missing from no log");
+    @DisplayName("a plan without a log has no participation, which is not the same as an empty log")
+    void withoutLog() throws Exception {
+        var absent = log.read();
+        Files.write(log.store(), new byte[0]);
+
+        var empty = log.read();
+
+        assertAll(() -> assertEquals(new Lines(List.of(), null, ReadState.ABSENT), absent,
+                        "there is no file to read"),
+                () -> assertEquals(ReadState.ABSENT, absent.state(), "an absent log says so"),
+                () -> assertFalse(absent.complete(), "nothing read is not a complete answer"),
+                () -> assertEquals(new Lines(List.of(), null, ReadState.EMPTY), empty,
+                        "an empty file is a log with no line"),
+                () -> assertEquals(ReadState.EMPTY, empty.state(), "an empty log is told apart"),
+                () -> assertTrue(empty.complete(), "an empty log was read whole"),
+                () -> assertEquals(List.of(), empty.current(), "and it holds no record"));
     }
 
     @Test

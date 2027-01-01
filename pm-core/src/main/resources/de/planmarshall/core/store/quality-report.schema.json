@@ -348,7 +348,11 @@
               "total_tokens": { "$ref": "#/$defs/count" },
               "tokens_in": { "$ref": "#/$defs/count" },
               "tokens_out": { "$ref": "#/$defs/count" },
-              "boundary": { "type": "string", "enum": ["closed", "re_entered", "provisional"] }
+              "boundary": {
+                "type": "string",
+                "enum": ["closed", "re_entered", "provisional", "not_known"],
+                "description": "not_known when the phases entered again could not be read."
+              }
             }
           }
         },
@@ -544,9 +548,13 @@
     },
     "review_retrospective": {
       "oneOf": [{"$ref": "#/$defs/reviews"}, {"type": "null"}],
-      "description": "Null when no plan of the report has a pull request."
+      "description": "Null when every plan of the report has no review section: no plan has a pull request (no_pull_request), or no plan's pull requests could be read (the reason is in review_missing)."
     },
-    "review_missing": { "type": "array", "items": { "$ref": "#/$defs/missing" }, "description": "The plans without a review section." },
+    "review_missing": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/missing" },
+      "description": "The plans without a review section, each with why: no pull request or unreadable pull requests."
+    },
     "footprint": {
       "type": "array",
       "items": {
@@ -564,7 +572,8 @@
           "coverage",
           "unplanned",
           "quality_gate_autofix_paths",
-          "deliverables"
+          "deliverables",
+          "deliverables_unread"
         ],
         "additionalProperties": false,
         "properties": {
@@ -596,6 +605,10 @@
                 "modify_shortfall": { "type": "array", "items": { "type": "string" } }
               }
             }
+          },
+          "deliverables_unread": {
+            "type": ["string", "null"],
+            "description": "Why the deliverables of the plan could not be read; null when they were."
           }
         }
       },

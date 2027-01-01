@@ -58,16 +58,30 @@ read (PM-WF-30; Phase Workflows § Post-Run Quality Report;
 link:../adr/workflow-report/003-one-engine-derives-the-quality-report-of-a-plan-and-of-a-corpus.adoc[ADR 003]). It gates
 nothing and fails for no unreadable store.
 
-* `QualityInputs` — the records of one plan. A store is a `StoreReading`: its content, or the reason there is none.
+* `QualityInputs` — the records of one plan. Every input that comes from a store is a `StoreReading`: its content, the
+  reason there is none, or content read in part with the reason (`StoreReading.partial`). That includes the six inputs
+  that were plain before: the number of code readings, the phases entered again, the detected domains, the deliverables,
+  whether the plan landed and the roster. `Roster.neverAsked()` keeps "nobody was asked" as a value of its own, distinct
+  from an unread roster. What rests on an unread input is `unmeasured` or not known: the second reading is `unmeasured`,
+  a phase's boundary is `not_known`, every registered aspect is `unmeasured`, the footprint names
+  `deliverables_unread`, the repaired landings of a corpus are `unmeasured`, and coverage is withheld with the reason.
   `versions` names the version of a step, a reviewer or an aspect with the instant it began. `presenceMissing` says why
   nothing can be told about the steps.
 * `ReportWindow` — the finding-filing steps, derived from what the registered steps declare, and the window that ends with
   the report's own step. `inside` leaves out what an archive holds beyond that end; the engine calls it first. `isBeforeReview` tells the gates
   a review stands behind.
 * `QualityChain` — a row per step with its presence, the coverage, the yield, the second reading and the escape distance.
+  A step whose only firing ended `waived` did not run; one that ended `failed` did. Omitted or unread code readings leave
+  the second reading `unmeasured`, never withheld as `one_reading`.
 * `StepVersion` — the version of a step with those of the reviewers that took part in it, and how figures over several of
   them are told apart.
-* `ReviewRetrospective`, `FootprintSection`, `UsageSection` — the other sections.
+* `ReviewRetrospective` — an absent or unreadable participation log and an unread roster make the deficit `unassessable`,
+  name no reviewer absent and call no merge a bypass; an empty log leaves a required reviewer `required_absent`. A log
+  read in part publishes its figures as lower bounds. A stale review keeps its findings and its yield, but counts
+  neither for the deficit nor for the reviewer coverage.
+* `FootprintSection` — when the deliverables cannot be read the plan-level reconciliation stands and
+  `deliverables_unread` names why, never an empty list taken for none. `UsageSection` — the boundary of an earlier phase
+  is `not_known` when the phases entered again could not be read, never `closed`.
 * `Instrument`, `RetrospectiveAspectInstrument`, `InstrumentCensus` — what each instrument declares, the extension point of
   a domain, and the count of all of them.
 * `CorpusFold` — puts the examined plans into one `QualityReportRecord`.

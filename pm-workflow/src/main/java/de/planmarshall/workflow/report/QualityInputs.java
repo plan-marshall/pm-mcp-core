@@ -51,9 +51,9 @@ import de.planmarshall.workflow.plan.PlanInstanceHeader;
  */
 @Builder(toBuilder = true)
 public record QualityInputs(String planId, Instant measuredUntil, StoreReading<List<PlanInstanceHeader>> instances,
-StoreReading<Map<String, StepRecord>> steps, StoreReading<List<Finding>> findings, int codeReadings,
-Footprint footprint, Reviews reviews, Usage usage, Landing landing, Set<String> detectedDomains,
-Map<String, List<ProducerVersion>> versions) {
+StoreReading<Map<String, StepRecord>> steps, StoreReading<List<Finding>> findings,
+StoreReading<Integer> codeReadings, Footprint footprint, Reviews reviews, Usage usage, Landing landing,
+StoreReading<Set<String>> detectedDomains, Map<String, List<ProducerVersion>> versions) {
 
     /** The version of a producer the caller handed none for. */
     public static final String UNSTATED = "unstated";
@@ -71,13 +71,19 @@ Map<String, List<ProducerVersion>> versions) {
         Objects.requireNonNull(instances, "instances");
         Objects.requireNonNull(steps, "steps");
         Objects.requireNonNull(findings, "findings");
+        Objects.requireNonNull(codeReadings, "codeReadings");
         Objects.requireNonNull(footprint, "footprint");
         Objects.requireNonNull(reviews, "reviews");
         Objects.requireNonNull(usage, "usage");
         Objects.requireNonNull(landing, "landing");
-        detectedDomains = Set.copyOf(detectedDomains);
+        Objects.requireNonNull(detectedDomains, "detectedDomains");
+        Objects.requireNonNull(versions, "versions");
+        if (detectedDomains.content() != null) {
+            detectedDomains = new StoreReading<>(Set.copyOf(detectedDomains.content()), null,
+                    detectedDomains.partialReason());
+        }
         versions = Map.copyOf(versions);
-        if (codeReadings < 0) {
+        if (codeReadings.content() != null && codeReadings.content() < 0) {
             throw new IllegalArgumentException("a plan runs no negative number of readings");
         }
     }
@@ -114,30 +120,36 @@ Map<String, List<ProducerVersion>> versions) {
      * @param deliverables the expected modifications of each deliverable
      */
     public record Footprint(StoreReading<ReferencesRecord> references,
-    StoreReading<List<ChangeLedgerRecord>> changeLedger, List<DeliverableScope> deliverables) {
+    StoreReading<List<ChangeLedgerRecord>> changeLedger, StoreReading<List<DeliverableScope>> deliverables) {
 
         /** @throws NullPointerException if a component is {@code null} */
         public Footprint {
             Objects.requireNonNull(references, "references");
             Objects.requireNonNull(changeLedger, "changeLedger");
-            deliverables = List.copyOf(deliverables);
+            Objects.requireNonNull(deliverables, "deliverables");
+            if (deliverables.content() != null) {
+                deliverables = new StoreReading<>(List.copyOf(deliverables.content()), null,
+                        deliverables.partialReason());
+            }
         }
     }
 
     /**
      * What the review section is derived from.
      *
-     * @param roster        the reviewers bound at the composition of the plan; {@code null} when nobody was asked
+     * @param roster        the reviewers bound at the composition of the plan; a reading of
+     *                      {@link Roster#neverAsked()} when nobody was asked
      * @param participation the participation records
      * @param pullRequests  every pull request of the plan, a superseded one too
      * @param waivers       the consumed waivers of the plan
      */
     @Builder
-    public record Reviews(@Nullable Roster roster, StoreReading<List<ReviewParticipationRecord>> participation,
+    public record Reviews(StoreReading<Roster> roster, StoreReading<List<ReviewParticipationRecord>> participation,
     StoreReading<List<PullRequest>> pullRequests, StoreReading<List<WaiverConsumptionRecord>> waivers) {
 
         /** @throws NullPointerException if a required component is {@code null} */
         public Reviews {
+            Objects.requireNonNull(roster, "roster");
             Objects.requireNonNull(participation, "participation");
             Objects.requireNonNull(pullRequests, "pullRequests");
             Objects.requireNonNull(waivers, "waivers");
@@ -147,19 +159,39 @@ Map<String, List<ProducerVersion>> versions) {
     /**
      * The reviewers a team enabled.
      *
+     * @param asked    whether a team was asked for its roster
      * @param required those a merge needs
      * @param optional the others
      */
-    public record Roster(Set<String> required, Set<String> optional) {
+    public record Roster(boolean asked, Set<String> required, Set<String> optional) {
+
+        /**
+         * @param required those a merge needs
+         * @param optional the others
+         */
+        public Roster(Set<String> required, Set<String> optional) {
+            this(true, required, optional);
+        }
 
         /** @throws NullPointerException if a set is {@code null} */
         public Roster {
             required = Set.copyOf(required);
             optional = Set.copyOf(optional);
+            if (!asked && (!required.isEmpty() || !optional.isEmpty())) {
+                throw new IllegalArgumentException("nobody was asked for a reviewer");
+            }
+        }
+
+        /** @return the value of a roster nobody was asked for */
+        public static Roster neverAsked() {
+            return new Roster(false, Set.of(), Set.of());
         }
 
         /** @return every enabled reviewer, the required ones first, each group in alphabetical order */
         List<String> enabled() {
+            if (!asked) {
+                return List.of();
+            }
             var others = optional.stream().filter(bot -> !required.contains(bot)).sorted();
             return Stream.concat(required.stream().sorted(), others).toList();
         }
@@ -181,12 +213,15 @@ Map<String, List<ProducerVersion>> versions) {
      * @param rows      the usage rows of the tasks, written at the end of every job
      * @param reEntered the phases the plan entered more than once
      */
-    public record Usage(StoreReading<List<MetricsRow>> rows, Set<MetricsRow.Phase> reEntered) {
+    public record Usage(StoreReading<List<MetricsRow>> rows, StoreReading<Set<MetricsRow.Phase>> reEntered) {
 
         /** @throws NullPointerException if a component is {@code null} */
         public Usage {
             Objects.requireNonNull(rows, "rows");
-            reEntered = Set.copyOf(reEntered);
+            Objects.requireNonNull(reEntered, "reEntered");
+            if (reEntered.content() != null) {
+                reEntered = new StoreReading<>(Set.copyOf(reEntered.content()), null, reEntered.partialReason());
+            }
         }
     }
 
@@ -196,7 +231,12 @@ Map<String, List<ProducerVersion>> versions) {
      * @param landed  whether it landed
      * @param repairs the landed plan whose work it repairs; {@code null} when it names none
      */
-    public record Landing(boolean landed, @Nullable String repairs) {
+    public record Landing(StoreReading<Boolean> landed, @Nullable String repairs) {
+
+        /** @throws NullPointerException if a component is {@code null} */
+        public Landing {
+            Objects.requireNonNull(landed, "landed");
+        }
     }
 
     /**
