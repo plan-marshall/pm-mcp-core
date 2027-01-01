@@ -2392,4 +2392,10 @@ Items whose recipient repository has no package for them. The operator names the
 |The operator's act that opens the intake of a refused item, which clears the need `kit_refused` named by `KitNeedsOperator`; the producer is in `pm-runtime` package `runtime.kit`
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
+
+|The `ecosystems.consent` state that asks `scan_toolchains`
+|PLAN-KIT-21 deliverable 5(a) (ADR `core-config/022`)
+|The state `ecosystems.consent` that asks the onboarding consent `scan_toolchains` (the kind is `ConsentKind.SCAN_TOOLCHAINS`, plain `yes` and remembered for the machine); the state catalogue of the machine onboarding owes the unit here
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
 |===

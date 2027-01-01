@@ -26,13 +26,16 @@ import java.util.Optional;
  * A consent covers its kind and never a wider one, so a remembered {@link #SCAN_HARNESSES} runs no login or model probe.
  * <p>
  * A {@link #standing() standing} kind allows no action of a state but something the runtime does later, for as long as
- * the entry is stored: a method of transcription, or workers and builds without enforced egress. It is offered with
- * {@code yes_remember} and {@code no} only, and an automatic onboarding run never lists it.
+ * the entry is stored: a method of transcription, workers and builds without enforced egress, or an unattended update
+ * or release upgrade. It is offered with {@code yes_remember} and {@code no} only, and an automatic onboarding run never
+ * lists it.
  *
  * @since 0.1
  */
 public enum ConsentKind {
 
+    /** Look for the toolchains of the release's ecosystems and run their version probes. */
+    SCAN_TOOLCHAINS("scan_toolchains", Remembered.MACHINE),
     /** Look for the executables of the profiles' harnesses and run their version probe. */
     SCAN_HARNESSES("scan_harnesses", Remembered.MACHINE),
     /** Download the makers' icons of the found harnesses once, through the runtime. */
@@ -71,7 +74,17 @@ public enum ConsentKind {
      * Let a worker's shell and a build reach every host on a machine that cannot enforce egress (Job Runtime § Worker
      * Egress). With {@code no} the worker or the job stays refused {@code egress_unenforced}.
      */
-    ACCEPT_UNENFORCED_EGRESS("accept_unenforced_egress", Remembered.MACHINE);
+    ACCEPT_UNENFORCED_EGRESS("accept_unenforced_egress", Remembered.MACHINE),
+    /** Replace a registered skill of the origin {@code machine} by an update whose intake raised nothing. */
+    UPDATE_KIT_SKILL("update_kit_skill", Remembered.MACHINE),
+    /** Replace a registered MCP server by an update whose intake raised nothing. */
+    UPDATE_KIT_SERVER("update_kit_server", Remembered.MACHINE),
+    /** Replace a registered skill of the origin {@code project:<project_id>} by an update whose intake raised nothing. */
+    UPDATE_PROJECT_SKILL("update_project_skill", Remembered.PROJECT),
+    /** Upgrade to a newer release the update check found, as soon as no job and no task runs. */
+    INSTALL_RELEASE("install_release", Remembered.MACHINE),
+    /** Ask the recorded release source of every item for a newer release, at most once a day. */
+    CHECK_KIT_UPDATES("check_kit_updates", Remembered.MACHINE);
 
     /** How long a remembered consent lasts. */
     public enum Remembered {
@@ -121,7 +134,9 @@ public enum ConsentKind {
      *         {@code yes_remember} and {@code no} only, so {@link ConsentGate} refuses a {@code yes} for it
      */
     public boolean standing() {
-        return this == TRANSCRIBE_BROWSER || this == TRANSCRIBE_PROVIDER || this == ACCEPT_UNENFORCED_EGRESS;
+        return this == TRANSCRIBE_BROWSER || this == TRANSCRIBE_PROVIDER || this == ACCEPT_UNENFORCED_EGRESS
+                || this == UPDATE_KIT_SKILL || this == UPDATE_KIT_SERVER || this == UPDATE_PROJECT_SKILL
+                || this == INSTALL_RELEASE || this == CHECK_KIT_UPDATES;
     }
 
     /**

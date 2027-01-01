@@ -532,6 +532,18 @@ glyph of a mark are not unique.
 Tests: `ProjectMarkProposalTest`, `EpicMarkProposalTest`, `IdentityMarkRulesTest`; design decision
 link:../adr/core-config/018-the-identity-mark-proposal-and-its-closed-sets.adoc[ADR core-config/018].
 
+== Consents to Updates and the Toolchain Scan
+
+`ConsentKind` holds the five consents to updates — `update_kit_skill`, `update_kit_server`, `update_project_skill`,
+`install_release` and `check_kit_updates` — beside the onboarding consent `scan_toolchains`. The five update kinds are
+standing: `ConsentGate` offers them with `yes_remember` and `no` only and `listedByAutoRun()` excludes them, and
+`update_project_skill` is remembered for a project. `scan_toolchains` takes a plain `yes`, is remembered for the
+machine and is listed by `auto_run`. The schema `consents.schema.json` carries all six values and the `project_id`
+rule of `update_project_skill`; link:../adr/core-config/021-the-update-consents-are-standing-consents-of-their-own.adoc[ADR
+core-config/021] and
+link:../adr/core-config/022-scan-toolchains-is-a-machine-onboarding-consent.adoc[ADR core-config/022] record the
+decisions.
+
 == The Null Contract of This Package
 
 A field, a parameter and a record component of this package carry `@Nullable` where the state may be absent; `Optional`

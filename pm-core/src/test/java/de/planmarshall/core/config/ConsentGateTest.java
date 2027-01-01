@@ -158,7 +158,7 @@ class ConsentGateTest {
                         CoreGenerators.lowerCaseWords(4, 10).next(),
                         "https://" + CoreGenerators.lowerCaseWords(4, 10).next() + ".example"),
                 NOW, Consent.Channel.CLI, null))
-                : remembered(kind, "", List.of());
+                : remembered(kind, kind.projectScoped() ? PROJECT : "", List.of());
 
         var again = gate.answer(request, ConsentGate.Answer.YES_REMEMBER, Consent.Channel.CLI, null);
 

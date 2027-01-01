@@ -201,6 +201,11 @@ import de.planmarshall.core.testing.assertions.SchemaPins.Pin;
  * list {@code continuation.fallback_reason} in place under {@code format_version: 1} per standing rule R13 — decided by
  * ADR {@code pm-core/doc/adr/core-queue/016-a-held-task-withdrawn-by-a-revision-falls-back-with-plan-revised.adoc},
  * for PLAN-CL-114 deliverable 2.</li>
+ * <li>{@code de/planmarshall/core/config/consents.schema.json}: adds the five consents to updates and the onboarding
+ * consent {@code scan_toolchains} in place under {@code format_version: 1} per standing rule R13 — decided by ADRs
+ * {@code pm-core/doc/adr/core-config/021-the-update-consents-are-standing-consents-of-their-own.adoc} and
+ * {@code pm-core/doc/adr/core-config/022-scan-toolchains-is-a-machine-onboarding-consent.adoc}, for PLAN-KIT-21
+ * deliverables 1 and 5(a), which the pin names since.</li>
  * <li>{@code de/planmarshall/core/architecture/enriched.schema.json}, {@code de/planmarshall/core/config/consents.schema.json},
  * {@code de/planmarshall/core/store/chat-turn.schema.json} and the status list of
  * {@code de/planmarshall/core/store/queue-row.schema.json}: the ADR their pins below name decided the change.</li>
@@ -246,8 +251,8 @@ class ConfigFileKindPinTest {
                         "33ff52bb47cf4685ee3725c36cf14c40e413e2b2c828de9d65f9efb10fe1da05"));
         pins.put("de/planmarshall/core/config/consents.schema.json",
                 Pin.changed(
-                        "pm-core/doc/adr/core-config/019-unenforced-egress-is-accepted-by-a-standing-consent-read-at-every-start.adoc",
-                        "65037e470995dbfe389649b2769a24a81161917742d4f64fc7e4373bbf24c71b"));
+                        "pm-core/doc/adr/core-config/022-scan-toolchains-is-a-machine-onboarding-consent.adoc",
+                        "11f2ec7ed531516c86be8147dd186d8f8505921e0cbb5882f09470cb8757d361"));
         pins.put("de/planmarshall/core/config/local-config.schema.json",
                 Pin.changed("pm-core/doc/adr/core-config/016-an-absent-kit-is-not-an-empty-kit.adoc",
                         "1ebc9309af6921c31d9c2251c1556ceeb444e28c1a3fe3cc60a6f9f9b7904ff6"));

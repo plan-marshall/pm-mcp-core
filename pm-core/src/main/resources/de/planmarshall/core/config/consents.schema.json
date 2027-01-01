@@ -16,7 +16,7 @@
         "required": ["kind", "granted_at", "channel"],
         "additionalProperties": false,
         "properties": {
-          "kind": { "type": "string", "enum": ["scan_harnesses", "fetch_icons", "probe_harness_login", "probe_harness_models", "model_advice", "check_credential_store", "scan_providers", "verify_providers", "inspect_checkout", "run_checkout_scripts", "model_cost", "check_updates", "scan_speech_model", "transcribe_browser", "transcribe_provider", "accept_unenforced_egress"], "description": "The rememberable kinds; verify_harness_profile and auto_run are never stored. accept_unenforced_egress is remembered for the machine: while it is stored, workers and build or project script jobs start on a machine that cannot enforce egress and record egress: unenforced." },
+          "kind": { "type": "string", "enum": ["scan_toolchains", "scan_harnesses", "fetch_icons", "probe_harness_login", "probe_harness_models", "model_advice", "check_credential_store", "scan_providers", "verify_providers", "inspect_checkout", "run_checkout_scripts", "model_cost", "check_updates", "scan_speech_model", "transcribe_browser", "transcribe_provider", "accept_unenforced_egress", "update_kit_skill", "update_kit_server", "update_project_skill", "install_release", "check_kit_updates"], "description": "The rememberable kinds; verify_harness_profile and auto_run are never stored. accept_unenforced_egress is remembered for the machine: while it is stored, workers and build or project script jobs start on a machine that cannot enforce egress and record egress: unenforced. update_kit_skill, update_kit_server, update_project_skill, install_release and check_kit_updates are the consents to updates, each standing and offered with yes_remember and no only." },
           "provider": {
             "type": "object",
             "additionalProperties": false,
@@ -27,7 +27,7 @@
               "base_url": { "type": "string", "format": "uri", "pattern": "^https://[^/@]+/?$" }
             }
           },
-          "project_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$", "description": "Required for inspect_checkout, run_checkout_scripts, and model_cost; absent for every other kind." },
+          "project_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$", "description": "Required for inspect_checkout, run_checkout_scripts, model_cost and update_project_skill; absent for every other kind." },
           "scripts": {
             "type": "array",
             "description": "run_checkout_scripts only: each covered script.",
@@ -46,7 +46,7 @@
           "device_id": { "type": ["string", "null"], "pattern": "^dev-[0-9a-f]{12}$", "description": "The paired device for channel web; null for cli." }
         },
         "allOf": [
-          { "if": { "properties": { "kind": { "enum": ["inspect_checkout", "run_checkout_scripts", "model_cost"] } } }, "then": { "required": ["project_id"] }, "else": { "not": { "required": ["project_id"] } } },
+          { "if": { "properties": { "kind": { "enum": ["inspect_checkout", "run_checkout_scripts", "model_cost", "update_project_skill"] } } }, "then": { "required": ["project_id"] }, "else": { "not": { "required": ["project_id"] } } },
           { "if": { "properties": { "kind": { "const": "run_checkout_scripts" } } }, "then": { "required": ["scripts"] }, "else": { "not": { "required": ["scripts"] } } },
           { "if": { "properties": { "kind": { "const": "transcribe_provider" } } }, "then": { "required": ["provider"] }, "else": { "not": { "required": ["provider"] } } }
         ]
