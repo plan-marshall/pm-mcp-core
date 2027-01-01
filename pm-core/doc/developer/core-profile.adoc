@@ -718,3 +718,16 @@ template for every shipped profile `ShippedProfiles.read()` returns and fails on
 Invariant 5). The test over the product's own templates, the serving of the rendered bytes with their `_meta` digest, and
 the wiring of the renderer into the launch prompt are `plan-marshall-mcp` (`worker-surface-tools`,
 `job-runtime-wiring`).
+
+== Helper Executables and the Cache Home
+
+`headless.helpers` names the programs a harness starts itself, each with its `name`, the home-relative `paths` the
+harness keeps or looks for it in, and a `variable` with the `host_tool` it is rendered to; `headless.cache_home` names
+the variable by which the harness takes a cache directory of its own. Both members are admitted and optional, so an
+absent `helpers` is read as an empty list and an absent `cache_home` as `null` (ADR
+`core-profile/031`). `ProfileValidator` refuses a helper path that equals, contains or lies inside a
+`writable_paths` entry, a variable with a credential form or one the job environment or another member of the launch
+already sets, a `variable` without a `host_tool` and the reverse, and a repeated helper name; the cache home's
+variable obeys the same job-environment, credential and uniqueness rules. `ProfileValidatorTest` proves each refusal with
+its pointer and the valid pair, and `ShippedProfilesTest` proves that the shipped profiles still load without the
+members.

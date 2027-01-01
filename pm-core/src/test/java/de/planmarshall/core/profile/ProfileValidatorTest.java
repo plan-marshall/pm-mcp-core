@@ -1183,4 +1183,126 @@ class ProfileValidatorTest {
                         "oversized document is profile invalid"),
                 () -> assertEquals("", refusal.pointer(), "no pointer for an unread document"));
     }
+
+    @Nested
+    @DisplayName("helper executables and cache home")
+    class Helpers {
+
+        @Test
+        @DisplayName("a valid pair of members passes and an absent pair is read as empty")
+        void validPairPasses() {
+            var document = ProfileFixtures.valid()
+                    .set("/headless/helpers", List.of(helper("rg", List.of("~/.cache/acme/bin"), "ACME_RIPGREP_PATH",
+                            "rg")))
+                    .set("/headless/cache_home", mapOf("variable", "ACME_CACHE_HOME"))
+                    .bytes();
+
+            assertAll(
+                    () -> assertDoesNotThrow(() -> ProfileValidator.validate(document, DOCUMENT,
+                            ProfileRules.none()), "a valid helper and cache home pass"),
+                    () -> assertDoesNotThrow(() -> ProfileValidator.validate(ProfileFixtures.validBytes(), DOCUMENT,
+                            ProfileRules.none()), "an absent pair is read as empty and null"));
+        }
+
+        @Test
+        @DisplayName("each helper refusal names the pointer of its entry")
+        void helperRefusalsNameTheirPointer() {
+            var writable = ProfileFixtures.valid().set("/headless/writable_paths",
+                    List.of("~/.cache/acme/state")).bytes();
+            var equal = ProfileFixtures.valid()
+                    .set("/headless/writable_paths", List.of("~/.cache/acme/state"))
+                    .set("/headless/helpers", List.of(helper("rg", List.of("~/.cache/acme/state"), null, null)))
+                    .bytes();
+            var containing = ProfileFixtures.valid()
+                    .set("/headless/writable_paths", List.of("~/.cache/acme/state"))
+                    .set("/headless/helpers", List.of(helper("rg", List.of("~/.cache/acme"), null, null)))
+                    .bytes();
+            var inside = ProfileFixtures.valid()
+                    .set("/headless/writable_paths", List.of("~/.cache/acme/state"))
+                    .set("/headless/helpers", List.of(helper("rg", List.of("~/.cache/acme/state/bin"), null, null)))
+                    .bytes();
+            var credential = ProfileFixtures.valid()
+                    .set("/headless/helpers", List.of(helper("rg", List.of("~/.cache/acme/bin"), "ACME_TOKEN",
+                            "rg")))
+                    .bytes();
+            var jobEnv = ProfileFixtures.valid()
+                    .set("/headless/helpers", List.of(helper("rg", List.of("~/.cache/acme/bin"), "PATH", "rg")))
+                    .bytes();
+            var otherMember = ProfileFixtures.valid().set("/headless/env", mapOf("ACME_RIPGREP_PATH", "1"))
+                    .set("/headless/helpers", List.of(helper("rg", List.of("~/.cache/acme/bin"), "ACME_RIPGREP_PATH",
+                            "rg")))
+                    .bytes();
+            var variableOnly = ProfileFixtures.valid()
+                    .set("/headless/helpers", List.of(helper("rg", List.of("~/.cache/acme/bin"), "ACME_RIPGREP_PATH",
+                            null)))
+                    .bytes();
+            var hostToolOnly = ProfileFixtures.valid()
+                    .set("/headless/helpers", List.of(helper("rg", List.of("~/.cache/acme/bin"), null, "rg")))
+                    .bytes();
+            var repeated = ProfileFixtures.valid()
+                    .set("/headless/helpers", List.of(helper("rg", List.of("~/.cache/acme/a"), null, null),
+                            helper("rg", List.of("~/.cache/acme/b"), null, null)))
+                    .bytes();
+            var cacheCredential = ProfileFixtures.valid()
+                    .set("/headless/cache_home", mapOf("variable", "ACME_SECRET"))
+                    .bytes();
+            var cacheOther = ProfileFixtures.valid().set("/headless/data_home",
+                    mapOf("variable", "ACME_HOME", "login_file", "acme/auth.json"))
+                    .set("/headless/cache_home", mapOf("variable", "ACME_HOME"))
+                    .bytes();
+            var rules = ProfileRules.none();
+
+            assertAll(
+                    () -> assertEquals("/headless/helpers/0/paths/0", pointerOf(equal, rules),
+                            "a helper path equal to a writable path names the entry"),
+                    () -> assertEquals("/headless/helpers/0/paths/0", pointerOf(containing, rules),
+                            "a helper path containing a writable path names the entry"),
+                    () -> assertEquals("/headless/helpers/0/paths/0", pointerOf(inside, rules),
+                            "a helper path inside a writable path names the entry"),
+                    () -> assertEquals("/headless/helpers/0/variable", pointerOf(credential, rules),
+                            "a credential-shaped helper variable names the variable"),
+                    () -> assertEquals("/headless/helpers/0/variable", pointerOf(jobEnv, rules),
+                            "a job environment variable names the variable"),
+                    () -> assertEquals("/headless/helpers/0/variable", pointerOf(otherMember, rules),
+                            "a variable another member sets names the variable"),
+                    () -> assertEquals("/headless/helpers/0/host_tool", pointerOf(variableOnly, rules),
+                            "a variable without host_tool names host_tool"),
+                    () -> assertEquals("/headless/helpers/0/variable", pointerOf(hostToolOnly, rules),
+                            "a host_tool without variable names variable"),
+                    () -> assertEquals("/headless/helpers/1/name", pointerOf(repeated, rules),
+                            "a repeated helper name names the second entry"),
+                    () -> assertEquals("/headless/cache_home/variable", pointerOf(cacheCredential, rules),
+                            "a credential-shaped cache variable names the variable"),
+                    () -> assertEquals("/headless/cache_home/variable", pointerOf(cacheOther, rules),
+                            "a cache variable another member sets names the variable"));
+            assertDoesNotThrow(() -> ProfileValidator.validate(writable, DOCUMENT, rules),
+                    "the writable fixture itself is valid");
+        }
+
+        @Test
+        @DisplayName("a writable parent of a helper path is refused at the helper path")
+        void writablePathContainingHelperRefused() {
+            var document = ProfileFixtures.valid()
+                    .set("/headless/writable_paths", List.of("~/.cache/acme/bin"))
+                    .set("/headless/helpers", List.of(helper("rg", List.of("~/.cache/acme"), null, null)))
+                    .bytes();
+
+            assertEquals("/headless/helpers/0/paths/0", pointerOf(document, ProfileRules.none()),
+                    "a writable path inside the helper path is refused");
+        }
+
+        private static String pointerOf(byte[] document, ProfileRules rules) {
+            return assertThrows(ProfileRefusal.class, () -> ProfileValidator.validate(document, DOCUMENT, rules),
+                    "the fixture profile is refused").pointer();
+        }
+
+        private static Map<String, Object> helper(String name, List<String> paths, String variable, String hostTool) {
+            var helper = new LinkedHashMap<String, Object>();
+            helper.put("name", name);
+            helper.put("paths", new ArrayList<>(paths));
+            helper.put("variable", variable);
+            helper.put("host_tool", hostTool);
+            return helper;
+        }
+    }
 }
