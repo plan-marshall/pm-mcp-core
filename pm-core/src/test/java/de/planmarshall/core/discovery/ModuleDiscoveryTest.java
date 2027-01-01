@@ -21,9 +21,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -87,6 +89,30 @@ class ModuleDiscoveryTest {
                         "a collided root receives the suffix discovery assigns"),
                 () -> assertEquals("module-", ModuleDiscovery.rootModuleId("", Set.of()),
                         "an empty name derives the module id prefix"));
+    }
+
+    @Test
+    @DisplayName("the root module id agrees with discovery for colliding names")
+    void rootModuleIdAgreesWithDiscovery(@TempDir Path outer) throws Exception {
+        var first = Files.createDirectories(outer.resolve("first"));
+        DiscoveryFixtures.file(first, "package.json",
+                "{ \"name\": \"dup-x-078d078d\", \"workspaces\": [\"packages/*\"] }");
+        DiscoveryFixtures.file(first, "packages/x/package.json", "{ \"name\": \"@dup/x\" }");
+        DiscoveryFixtures.file(first, "packages/y/package.json", "{ \"name\": \"dup-x\" }");
+        var second = Files.createDirectories(outer.resolve("second"));
+        DiscoveryFixtures.file(second, "package.json", "{ \"name\": \"app\", \"workspaces\": [\"packages/*\"] }");
+        DiscoveryFixtures.file(second, "packages/x/package.json", "{ \"name\": \"app-6c86edd0\" }");
+        var firstModules = discover(first).modules().stream().map(module -> module.moduleId())
+                .collect(Collectors.toSet());
+        var secondModules = discover(second).modules().stream().map(module -> module.moduleId())
+                .collect(Collectors.toSet());
+
+        assertAll(
+                () -> assertEquals("dup-x-078d078d-6c86edd0",
+                        ModuleDiscovery.rootModuleId("dup-x-078d078d", firstModules),
+                        "the first root id matches discovery's suffixed root"),
+                () -> assertEquals("app", ModuleDiscovery.rootModuleId("app", secondModules),
+                        "the second root id keeps its base without collision"));
     }
 
     private static String mavenPom(String artifactId, String packaging) {

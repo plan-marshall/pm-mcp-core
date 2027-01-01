@@ -38,6 +38,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Predicate;
+import java.util.regex.Pattern;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
@@ -86,6 +87,8 @@ public final class ModuleDiscovery {
     static final String MAIN_JAVA = "src/main/java";
     static final String TEST_JAVA = "src/test/java";
     private static final String ROOT = ".";
+
+    private static final Pattern SUFFIXED_ID = Pattern.compile(".+-[0-9a-f]{8}");
 
     private static final DiscoveryParsers COMPILED_PARSERS = DiscoveryParsers.compiled();
 
@@ -227,7 +230,7 @@ public final class ModuleDiscovery {
         Objects.requireNonNull(packageName, "packageName");
         Objects.requireNonNull(moduleIds, "moduleIds");
         var base = sanitize(packageName);
-        if (!moduleIds.contains(base)) {
+        if (!moduleIds.contains(base) || !SUFFIXED_ID.matcher(base).matches()) {
             return base;
         }
         for (var counter = 1; counter <= moduleIds.size() + 1; counter++) {

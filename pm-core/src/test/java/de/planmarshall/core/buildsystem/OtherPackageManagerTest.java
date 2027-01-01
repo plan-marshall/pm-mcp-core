@@ -758,94 +758,39 @@ class OtherPackageManagerTest {
                 "the manager field answers its bounded name or fallback");
     }
 
-    @Test
-    @DisplayName("a blank workspace pattern matches no member")
-    void blankWorkspacePatternMatchesNoMember(@TempDir Path root) throws Exception {
-        Files.writeString(root.resolve("package.json"), "{\"workspaces\":[\"  \"]}");
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("patternEdgeCases")
+    @DisplayName("a workspace pattern edge case answers the expected inspection")
+    void workspacePatternEdgeCases(String scenario, String rootPackageJson, Inspection expected,
+            @TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("package.json"), rootPackageJson);
         Files.writeString(root.resolve("pnpm-lock.yaml"), "");
         var child = Files.createDirectories(root.resolve("packages/child"));
         Files.writeString(child.resolve("package.json"), "{}");
 
-        assertEquals(new Npm(), OtherPackageManager.inspectInWorkspace(child, root),
-                "a blank workspace pattern leaves the member npm's");
+        assertEquals(expected, OtherPackageManager.inspectInWorkspace(child, root),
+                "the pattern edge case answers the expected inspection");
     }
 
-    @Test
-    @DisplayName("a dot workspace pattern normalizes to empty and matches no member")
-    void dotWorkspacePatternMatchesNoMember(@TempDir Path root) throws Exception {
-        Files.writeString(root.resolve("package.json"), "{\"workspaces\":[\"./\"]}");
-        Files.writeString(root.resolve("pnpm-lock.yaml"), "");
-        var child = Files.createDirectories(root.resolve("packages/child"));
-        Files.writeString(child.resolve("package.json"), "{}");
-
-        assertEquals(new Npm(), OtherPackageManager.inspectInWorkspace(child, root),
-                "a dot workspace pattern leaves the member npm's");
-    }
-
-    @Test
-    @DisplayName("a workspace pattern with a trailing slash and question mark matches")
-    void trailingSlashAndQuestionMarkMatch(@TempDir Path root) throws Exception {
-        Files.writeString(root.resolve("package.json"), "{\"workspaces\":[\"packages/chil?/\"]}");
-        Files.writeString(root.resolve("pnpm-lock.yaml"), "");
-        var child = Files.createDirectories(root.resolve("packages/child"));
-        Files.writeString(child.resolve("package.json"), "{}");
-
-        assertEquals(new Other("pnpm"), OtherPackageManager.inspectInWorkspace(child, root),
-                "the trailing slash and wildcard pattern matches the member");
-    }
-
-    @Test
-    @DisplayName("a backslash workspace pattern is normalized to a slash")
-    void backslashWorkspacePatternMatches(@TempDir Path root) throws Exception {
-        Files.writeString(root.resolve("package.json"), "{\"workspaces\":[\"packages\\\\child\"]}");
-        Files.writeString(root.resolve("pnpm-lock.yaml"), "");
-        var child = Files.createDirectories(root.resolve("packages/child"));
-        Files.writeString(child.resolve("package.json"), "{}");
-
-        assertEquals(new Other("pnpm"), OtherPackageManager.inspectInWorkspace(child, root),
-                "the backslash workspace pattern matches the member");
-    }
-
-    @Test
-    @DisplayName("a workspace pattern with an unclosed brace is taken literally")
-    void unclosedBraceWorkspacePatternIsLiteral(@TempDir Path root) throws Exception {
-        Files.writeString(root.resolve("package.json"), "{\"workspaces\":[\"packages/{child\"]}");
-        Files.writeString(root.resolve("pnpm-lock.yaml"), "");
-        var child = Files.createDirectories(root.resolve("packages/child"));
-        Files.writeString(child.resolve("package.json"), "{}");
-
-        assertEquals(new Npm(), OtherPackageManager.inspectInWorkspace(child, root),
-                "an unclosed brace workspace pattern matches no member");
-    }
-
-    @Test
-    @DisplayName("a workspace pattern beyond the expansion bound is unchecked")
-    void workspacePatternBeyondExpansionBoundIsUnchecked(@TempDir Path root) throws Exception {
-        Files.writeString(root.resolve("pnpm-lock.yaml"), "");
-        var pattern = "{a,b}".repeat(9);
-        Files.writeString(root.resolve("package.json"), "{\"workspaces\":[\"" + pattern + "\"]}");
-        var child = Files.createDirectories(root.resolve("packages/child"));
-        Files.writeString(child.resolve("package.json"), "{}");
-
-        var inspection = assertInstanceOf(Unchecked.class, OtherPackageManager.inspectInWorkspace(child, root),
-                "a pattern beyond the expansion bound is unchecked");
-
-        assertTrue(inspection.reason().contains("too complex"),
-                "the reason names the complex workspace pattern");
-    }
-
-    @Test
-    @DisplayName("a workspace beyond the aggregate expansion budget is unchecked")
-    void workspaceBeyondAggregateExpansionBudgetIsUnchecked(@TempDir Path root) throws Exception {
-        Files.writeString(root.resolve("pnpm-lock.yaml"), "");
-        var pattern = "{a,b}".repeat(8);
-        Files.writeString(root.resolve("package.json"), "{\"workspaces\":[\"" + pattern + "\",\"" + pattern
-                + "\",\"" + pattern + "\"]}");
-        var child = Files.createDirectories(root.resolve("packages/child"));
-        Files.writeString(child.resolve("package.json"), "{}");
-
-        assertInstanceOf(Unchecked.class, OtherPackageManager.inspectInWorkspace(child, root),
-                "an aggregate expansion overflow cannot be checked");
+    private static Stream<Arguments> patternEdgeCases() {
+        var expansion = "{a,b}".repeat(8);
+        var tooComplex = new Unchecked("package.json workspace pattern is too complex to check");
+        return Stream.of(
+                Arguments.of("a blank workspace pattern matches no member",
+                        "{\"workspaces\":[\"  \"]}", new Npm()),
+                Arguments.of("a dot workspace pattern normalizes to empty and matches no member",
+                        "{\"workspaces\":[\"./\"]}", new Npm()),
+                Arguments.of("a workspace pattern with a trailing slash and question mark matches",
+                        "{\"workspaces\":[\"packages/chil?/\"]}", new Other("pnpm")),
+                Arguments.of("a backslash workspace pattern is normalized to a slash",
+                        "{\"workspaces\":[\"packages\\\\child\"]}", new Other("pnpm")),
+                Arguments.of("a workspace pattern with an unclosed brace is taken literally",
+                        "{\"workspaces\":[\"packages/{child\"]}", new Npm()),
+                Arguments.of("a workspace pattern beyond the expansion bound is unchecked",
+                        "{\"workspaces\":[\"" + "{a,b}".repeat(9) + "\"]}", tooComplex),
+                Arguments.of("a workspace beyond the aggregate expansion budget is unchecked",
+                        "{\"workspaces\":[\"" + expansion + "\",\"" + expansion + "\",\"" + expansion + "\"]}",
+                        tooComplex));
     }
 
     @Test

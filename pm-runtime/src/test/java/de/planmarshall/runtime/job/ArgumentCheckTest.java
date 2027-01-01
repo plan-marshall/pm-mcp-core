@@ -735,12 +735,23 @@ class ArgumentCheckTest {
         @Test
         @DisplayName("a collided root identity is told apart from a member with the same name")
         void collidedRootIdentityIsToldApartFromMember() throws Exception {
-            Files.writeString(fixture.root.resolve("package.json"), "{\"name\":\"dup-x-078d078d\"}");
-            var modules = Set.of("dup-x", "dup-x-078d078d", "dup-x-078d078d-6c86edd0");
+            assertCollidedRootToldApart("dup-x-078d078d", "dup-x-078d078d", "dup-x-078d078d-6c86edd0",
+                    Set.of("dup-x", "dup-x-078d078d", "dup-x-078d078d-6c86edd0"));
+        }
+
+        @Test
+        @DisplayName("a member named like the root collision suffix keeps its group")
+        void memberNamedLikeRootCollisionSuffixKeepsGroup() throws Exception {
+            assertCollidedRootToldApart("app", "app-6c86edd0", "app", Set.of("app", "app-6c86edd0"));
+        }
+
+        private void assertCollidedRootToldApart(String rootName, String memberId, String rootId,
+                Set<String> modules) throws Exception {
+            Files.writeString(fixture.root.resolve("package.json"), "{\"name\":\"" + rootName + "\"}");
             var rootRequest = new JobRequest(fixture.project, fixture.root.toString(), Set.of(fixture.worktree),
-                    modules, new HostToolBuild("module-tests", "dup-x-078d078d-6c86edd0"));
+                    modules, new HostToolBuild("module-tests", rootId));
             var memberRequest = new JobRequest(fixture.project, fixture.root.toString(), Set.of(fixture.worktree),
-                    modules, new HostToolBuild("module-tests", "dup-x-078d078d"));
+                    modules, new HostToolBuild("module-tests", memberId));
 
             var root = passedNpm(rootRequest);
             var member = passedNpm(memberRequest);
@@ -748,7 +759,7 @@ class ArgumentCheckTest {
             assertAll(
                     () -> assertEquals(List.of("run", "test"), root.arguments(),
                             "the collided root omits the workspace group"),
-                    () -> assertEquals(List.of("run", "test", "--workspace", "dup-x-078d078d"),
+                    () -> assertEquals(List.of("run", "test", "--workspace", memberId),
                             member.arguments(), "the member with the same name keeps its group"));
         }
 
