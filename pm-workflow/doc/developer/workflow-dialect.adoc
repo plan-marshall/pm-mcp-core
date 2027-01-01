@@ -13,7 +13,7 @@ Package `de.planmarshall.workflow.dialect` states the workflow language of the p
 workflow core `de.cuioss:workflow-core` (link:../../../doc/adr/038-pm-workflow-stands-on-the-shared-workflow-core.adoc[ADR 038]).
 The core reads, prints and verifies a unit text for any dialect; the dialect names the words, clauses, step kinds,
 guard atoms and actions of one language. With the plan dialect the core reads every unit of the test resources;
-the one difference from the parser of the product is named under xref:#gaps[A Unit of Another Format].
+the pinned acceptance difference from the parser of the product is named under xref:#gaps[A Unit of Another Format].
 
 The package reads only. No caller of the product uses it: the parser, printer and verifier of the product
 (link:workflow-dsl.adoc[Workflow DSL], link:workflow-verify.adoc[Workflow Verify]) stay in force beside it. It is the
@@ -413,7 +413,7 @@ own fields; the typed frontmatter of the tree is the one `UnitFrontmatterReader`
 [#gaps]
 === A Unit of Another Format
 
-One difference from the parser of the product stays. A unit whose header names a format other than 1 is refused by the
+One pinned acceptance difference from the parser of the product stays. A unit whose header names a format other than 1 is refused by the
 core in any case: the dialect answers through `OtherFormat`, with the rule `plan.format-outdated` for an older and
 `plan.format-newer` for a newer format. The parser of the product reads a newer format and refuses an older one as
 `STRUCTURE`; `UnitValidation` decides the two formats from the number it read. `PlanUnitReaderTest` pins the
