@@ -48,11 +48,14 @@ when the source's origin has a credential entry, its `Authorization`, and no bod
 |`ArchiveFetchRefusal` |The typed refusals of the download: `digest_mismatch`, `too_large`, `timed_out`,
 `redirect_refused`, `unreachable` and `time_bound_invalid`. Each leaves nothing behind in the destination directory.
 
-|`ReleaseLookup` |The lookup on `kit check`: read-only, one request to the source's host with a same-origin redirect followed at most once and no request to another host (a cross-origin redirect is refused), sending only the transfer and writing nothing. It serves the release of an archive or
+|`ReleaseLookup` |The lookup on `kit check`: one request to the source's host with a same-origin redirect followed at most once and no request to another host (a cross-origin redirect is refused), sending only the transfer and writing nothing itself. It serves the release of an archive or
 release-asset source only; the lookup of a commit of a git source is a bounded operation of kind `git` and belongs to
 the providers epic. It reports a newer release, one published after the recorded pin, or none, with the age of the
-recorded pin; a failed lookup is `unreachable`, `malformed_response` or `time_bound_invalid`, never "no newer release"
-(ADR-019).
+recorded pin and the optional `pin` (`url` on the host of the recorded source and `sha256`, otherwise
+`malformed_response`); a failed lookup is `unreachable`, `malformed_response` or `time_bound_invalid`, never "no newer
+release" (ADR-019). `KitIntake.check()` records `update_available` with the pin of a newer release through
+`KitRegistryStore.changeStatus`, re-reads where the registry moved meanwhile and leaves a `refused` item as it is
+(ADR runtime-kit/024).
 
 |`SourceCredential` |The origin rule over the existing `runtime.credentials` `SecretStore`: a target URL carries the
 credential of the entry whose origin equals the target's origin, and no credential otherwise. The secret is read from
@@ -63,8 +66,14 @@ the plan adds no new store. A store that fails is the outcome `Lookup.StoreFaile
 as the JVM's default: an `https` address goes through `https_proxy` unless its host is one of `no_proxy`. It opens no
 connection.
 
-|`KitItemRecord` |One item of the registry with its `KitSource`, `KitOrigin`, `KitLicence`, `KitVerdicts`, `KitStatus` and,
-for a server, `KitServer`. It refuses members that contradict each other with a `KitRefusal`.
+|`KitItemRecord` |One item of the registry with its `KitSource`, `KitOrigin`, `KitLicence`, `KitVerdicts`, `KitStatus`,
+for a remote server its `sends_confirmed` digest and, for a server, `KitServer`. It refuses members that contradict each
+other with a `KitRefusal`. The licence states `read_from` (`LicenceReadFrom` in `core.kit`); a `server_id` has two to
+sixteen characters (ADRs runtime-kit/025 to 027).
+
+|`KitCallSends` |What a call to a remote server sends: the host of its URL and, per tool, the names of the parameters of
+its input schema with the required ones marked, derived from the schemas alone; `admitsUnnamed` marks a schema that
+admits members it does not name. `namesUnchanged` is the pure rule of an unattended update (ADR runtime-kit/026).
 
 |`KitRegistryStore` |The store of `kit/registry.json`. It answers and returns a `KitRegistry`: the recorded items under the
 items of the release.

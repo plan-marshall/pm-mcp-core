@@ -242,6 +242,11 @@ another member keeps the skipped provider keys byte for byte, and the operator's
 `providers` member without them. See
 link:../adr/runtime-config/011-the-transcription-value-and-provider-findings.adoc[ADR runtime-config/011].
 
+The settings remember and withdraw the standing consent `check_kit_updates` like every other consent: `facts()` lists
+the remembered entry and offers `withdraw:check_kit_updates`, `withdrawOffer` and `removeConsent` read and remove it
+from `consents.json` through `ConsentStore`. The state `settings.kit-check-consent` that asks it is owed to
+`plan-marshall-mcp`.
+
 == Specification Tracing
 
 * Specification: link:{spec}/store-schemas/12-machine-stores.adoc#machine-config[Store Schemas § Machine Configuration

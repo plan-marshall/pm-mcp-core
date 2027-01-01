@@ -186,8 +186,10 @@ dropped tool a project has switched on, an item a role assignment names, a `refu
 A second rest on the same pin starts no intake. The consent `update_kit_skill` updates no server and no project
 skill, `update_project_skill` of one project updates no skill of another, and a withdrawn consent makes the next
 update wait. Matched control: without a remembered consent the same clean update waits in `kit-intake.confirm`.
-Remaining:: Open: the unattended update, its consents, the lookup under `check_kit_updates`, the member `pin` of
-the release document and the report are not built.
+Remaining:: PLAN-KIT-21 built the five consents to updates (`ConsentKind`), the member `pin` of the release document
+with the `update_available` write of `kit check`, `read_from` of the licence, `sends_confirmed` and the rule
+`KitCallSends.namesUnchanged`. Open: the unattended update, the lookup under `check_kit_updates` and the report, which
+are PLAN-KIT-24, and the units of `plan-marshall-mcp`.
 Source:: design review.
 
 == Local Server Templates
