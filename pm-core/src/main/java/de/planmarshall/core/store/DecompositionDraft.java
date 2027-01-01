@@ -48,7 +48,7 @@ import de.planmarshall.core.store.EpicQueueRow.DeclaredSurface;
  * @param updatedAt       the draft's last write
  * @since 0.1
  */
-@Builder
+@Builder(toBuilder = true)
 public record DecompositionDraft(int formatVersion, long revision, Run run, @Nullable String instruction,
 @Nullable EpicIntent intent, List<Row> rows, Map<String, String> sections, List<Workstream> workstreams,
 List<String> dropped, List<String> operatorDropped, Instant updatedAt) {
