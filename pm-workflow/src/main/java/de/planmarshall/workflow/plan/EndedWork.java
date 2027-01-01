@@ -254,8 +254,9 @@ public final class EndedWork {
                 case PlanLocation.Live(_) -> {
                     // a live plan is no entry of the archive list
                 }
-                case PlanLocation.Absent() -> {
-                    // an absent plan is no entry of the archive list
+                case PlanLocation.Absent(), PlanLocation.EpicLive _, PlanLocation.EpicArchived _,
+                        PlanLocation.EpicDeleted _, PlanLocation.EpicUnreadable _ -> {
+                    // an absent plan is no entry of the archive list; an epic-owned id is no plan either
                 }
             }
         }
