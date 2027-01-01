@@ -516,7 +516,7 @@ public class OtherPackageManager {
         var path = new ArrayList<String>();
         relative.forEach(part -> path.add(part.toString()));
         var matched = false;
-        var expansionBudget = new int[] {MAX_TOTAL_PATTERN_EXPANSIONS};
+        var expansionBudget = new int[]{MAX_TOTAL_PATTERN_EXPANSIONS};
         for (var raw : globs) {
             if (raw != null && !raw.isBlank()) {
                 var pattern = raw.strip();
