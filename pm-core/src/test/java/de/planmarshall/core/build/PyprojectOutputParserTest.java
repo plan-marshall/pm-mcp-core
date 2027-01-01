@@ -430,6 +430,30 @@ class PyprojectOutputParserTest extends ParsedBuildPortedTest {
     }
 
     @Test
+    @DisplayName("a rule name without a hyphen is read in both forms")
+    void ruleNameWithoutHyphenIsRead() {
+        ParsedBuild concise = PyprojectOutputParser.parse("""
+                src/main.py:1:1: print: `print` found
+                src/main.py:2:1: assert: `assert` found
+                Found 2 errors.
+                """);
+        ParsedBuild full = PyprojectOutputParser.parse("""
+                print: `print` found
+                 --> src/main.py:1:1
+                assert: `assert` found
+                 --> src/main.py:2:1
+                Found 2 errors.
+                """);
+
+        assertAll("rule names without a hyphen",
+                () -> assertEquals(List.of("src/main.py:1:1", "src/main.py:2:1"), places(concise),
+                        "the concise form reads both rule names"),
+                () -> assertEquals(places(concise), places(full), "the full form reads the same places"),
+                () -> assertTrue(concise.everyFailureFiled(), "the concise count agrees"),
+                () -> assertTrue(full.everyFailureFiled(), "the full count agrees"));
+    }
+
+    @Test
     @DisplayName("a source excerpt line is never read as a concise ruff row")
     void excerptLineIsNeverAConciseRow() {
         ParsedBuild build = PyprojectOutputParser.parse("""

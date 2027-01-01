@@ -211,6 +211,20 @@ class DeliverableBuildFateTest {
         assertEquals(1, buildRows().size(), "No second row is written");
     }
 
+    @Test
+    @DisplayName("a fallback row is owed when one required module's latest row carries another outcome")
+    void fallbackRowOwedForMixedLatestOutcomes() {
+        var first = ExecuteTestData.text();
+        var second = ExecuteTestData.text();
+        var given = input(Outcome.FAILED).modules(List.of(first, second)).build();
+        append(row(given.worktreeSha(), Outcome.FAILED).modules(List.of(first)).build());
+        append(row(given.worktreeSha(), Outcome.SUCCEEDED).modules(List.of(second)).build());
+
+        settle(given);
+
+        assertEquals(3, buildRows().size(), "the failed job owes its own row");
+    }
+
     @ParameterizedTest(name = "a scope that ends {0} without a build is {1}")
     // succeeded, indeterminate and refused are the end states the build scope decides without a job
     @CsvSource({"succeeded,GREEN", "indeterminate,INDETERMINATE", "refused,INDETERMINATE"})

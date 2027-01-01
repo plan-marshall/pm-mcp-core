@@ -94,7 +94,7 @@ public class PyprojectOutputParser {
     private static final Pattern MYPY_DETECT = Pattern.compile("\\.pyi?:\\d+(?::\\d+)?: error:");
 
     /** A ruff title: a rule code such as {@code F401}, or a rule name with its colon such as {@code unused-import:}. */
-    private static final String RUFF_TITLE_TOKEN = "(?:[A-Z]+\\d+|[a-z][a-z0-9]*(?:-[a-z0-9]+)+:)";
+    private static final String RUFF_TITLE_TOKEN = "(?:[A-Z]+\\d+|[a-z][a-z0-9-]*:)";
 
     /** A ruff place: a Python source or stub file, or the project file the rule reads its configuration from. */
     private static final String RUFF_PATH = "(?:.+\\.pyi?|(?:.*/)?pyproject\\.toml)";
@@ -432,7 +432,7 @@ public class PyprojectOutputParser {
             }
             String title = index > 0 ? lines.get(index - 1).strip() : "";
             var titleMatcher = RUFF_TITLE.matcher(title);
-            if (!titleMatcher.matches()) {
+            if (!titleMatcher.matches() || !isRuffTitleToken(titleMatcher.group(1))) {
                 unrecognized = true;
                 continue;
             }
@@ -461,7 +461,7 @@ public class PyprojectOutputParser {
             return null;
         }
         var matcher = RUFF.matcher(line);
-        if (!matcher.matches()) {
+        if (!matcher.matches() || !isRuffTitleToken(matcher.group(4))) {
             return null;
         }
         Integer lineNumber = integer(matcher.group(2));
@@ -539,6 +539,29 @@ public class PyprojectOutputParser {
     private static boolean isRuffFile(String file) {
         return file.endsWith(".py") || file.endsWith(".pyi") || "pyproject.toml".equals(file)
                 || file.endsWith("/pyproject.toml");
+    }
+
+    /**
+     * Whether the regex-matched title token is a rule name a ruff title carries: a rule code, or a lowercase rule name
+     * with its colon. {@code error:} is the mypy diagnostic prefix, not a ruff title.
+     */
+    private static boolean isRuffTitleToken(String token) {
+        if (!token.endsWith(":")) {
+            return true;
+        }
+        String name = token.substring(0, token.length() - 1);
+        if ("error".equals(name) || name.isEmpty() || name.startsWith("-") || name.endsWith("-")
+                || name.contains("--")) {
+            return false;
+        }
+        for (int index = 0; index < name.length(); index++) {
+            char character = name.charAt(index);
+            if (!(character >= 'a' && character <= 'z' || character >= '0' && character <= '9'
+                    || character == '-')) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

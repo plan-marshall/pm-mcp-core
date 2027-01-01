@@ -216,6 +216,6 @@ public class DeliverableBuildFate {
                 .toList();
         var latest = GateRows.latestRows(rows, input.gateKind(), input.worktreeSha(), required,
                 Set.of(Objects.requireNonNull(input.buildSystem(), "buildSystem")));
-        return latest.map(found -> found.stream().noneMatch(row -> row.outcome() == jobOutcome)).orElse(true);
+        return latest.map(found -> found.stream().anyMatch(row -> row.outcome() != jobOutcome)).orElse(true);
     }
 }

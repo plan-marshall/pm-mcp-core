@@ -377,6 +377,34 @@ class FreshnessGateTest {
     }
 
     @Test
+    @DisplayName("a baseline_red proof of one build system makes the other build system's missing job named")
+    void baselineProofOfOneBuildSystemNamesTheOtherMissingJob() {
+        var sha = sha256();
+        var mavenModule = name("ma");
+        var npmModule = name("mb");
+        var proof = BaselineRedRow.row(BaselineRedRow.RowSpec.builder()
+                        .gateKind(QUALITY_GATE).worktreeSha(sha).modules(List.of(mavenModule))
+                        .buildSystem("maven").mergeBase(sha1()).baseCommit(sha1())
+                        .proofSource(ProofSource.CI_BASE_RESULT).recordedAt(randomInstant()).build(),
+                List.of(new Diagnostic(name("s") + "/" + name("c") + ".java", Generators.integers(1, 5000).next(),
+                        null, CoreGenerators.lowerCaseWords(2, 6).next(), Category.COMPILATION_ERROR, Severity.ERROR,
+                        null)), List.of());
+        var required = Map.of(QUALITY_GATE, Set.of(new GateJobs.RequiredModule(mavenModule, "maven"),
+                new GateJobs.RequiredModule(npmModule, "npm")));
+        var input = baseInput(List.of(proof), sha).requiredModules(required)
+                .buildSystems(Set.of("maven", "npm")).build();
+
+        var verdict = FreshnessGate.evaluate(input);
+
+        assertAll("the missing job beside a proof",
+                () -> assertEquals(Status.STALE, verdict.status(), "the npm module lacks its row"),
+                () -> assertEquals(Reason.MISSING_MODULE_BUILD, verdict.reason(), "the reason names missing module"),
+                () -> assertEquals("npm", verdict.missingJob().buildSystem(), "the missing job names npm"),
+                () -> assertEquals(Set.of(npmModule), verdict.missingJob().modules(),
+                        "the missing job names its module"));
+    }
+
+    @Test
     @DisplayName("a later red of the gate makes it stale, a red of a module the plan did not change does not")
     void laterRedOfTheGateAndRedOfAnotherModule() {
         var sha = sha256();

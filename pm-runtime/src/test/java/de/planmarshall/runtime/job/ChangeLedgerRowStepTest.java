@@ -2779,9 +2779,10 @@ class ChangeLedgerRowStepTest {
     @DisplayName("two jobs of one gate at one tree each keep their row")
     void twoJobsOfOneGateKeepTheirRows() {
         var tree = digest();
-        var mavenInput = inputBuilder(passingBuild()).worktreeSha(tree)
+        var shared = derived();
+        var mavenInput = inputBuilder(passingBuild()).worktreeSha(tree).derived(shared)
                 .footprintModules(List.of(ModuleInput.maven("mod/core", "Core Engine"))).build();
-        var npmInput = inputBuilder(passingBuild()).worktreeSha(tree)
+        var npmInput = inputBuilder(passingBuild()).worktreeSha(tree).derived(shared)
                 .footprintModules(List.of(ModuleInput.jest("web", "src/app.test.ts"))).build();
         seedRunningJob();
 

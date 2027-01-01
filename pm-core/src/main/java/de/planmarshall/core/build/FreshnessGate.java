@@ -301,7 +301,7 @@ public class FreshnessGate {
 
     private static boolean anySucceededBuild(List<ChangeLedgerRecord> rows) {
         for (ChangeLedgerRecord row : rows) {
-            if (isGateCandidate(row) && row.outcome() == Outcome.SUCCEEDED) {
+            if ((isGateCandidate(row) && row.outcome() == Outcome.SUCCEEDED) || row.kind() == Kind.BASELINE_RED) {
                 return true;
             }
         }

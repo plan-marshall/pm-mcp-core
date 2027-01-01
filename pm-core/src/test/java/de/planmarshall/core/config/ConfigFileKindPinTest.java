@@ -320,7 +320,7 @@ class ConfigFileKindPinTest {
                         "c0e94cc54d6019fe929a66f5dba8297d7fd3fad3a454aaba392fa308f00a0356"));
         pins.put("de/planmarshall/core/store/change-ledger-record.schema.json",
                 Pin.changed("pm-core/doc/adr/core-store/186-a-row-names-its-build-system.adoc",
-                        "417151c29edc74303701428304b92c5aad4ecf06869ae6f4b3bb47dfdbeeac60"));
+                        "110dd487b3f485d24f29e5d705c112a62236a59e7e3140851e5280f942bf5f25"));
         pins.put("de/planmarshall/core/store/chat-record.schema.json",
                 Pin.changed("pm-core/doc/adr/core-store/112-the-chat-record-is-one-file-per-subject-at-the-transcripts-location.adoc",
                         "aa445f4b50079d20934a49c7206e0afeb42b91570673866cb4568062eb6adea7"));

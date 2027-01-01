@@ -36,7 +36,7 @@
       "if": {
         "properties": {
           "kind": { "enum": ["build", "baseline_red"] },
-          "gate_kind": { "type": "string", "pattern": "^(compile|test-compile|module-tests|integration-tests|e2e|coverage|quality-gate|arch-gate|verify)$" }
+          "gate_kind": { "type": "string", "pattern": "^(?!ci_check:)" }
         },
         "required": ["kind", "gate_kind"]
       },

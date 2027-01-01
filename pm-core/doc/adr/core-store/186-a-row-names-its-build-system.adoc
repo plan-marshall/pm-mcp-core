@@ -28,7 +28,7 @@ there (`BuildOutputParser.buildSystem`).
   `DeliverableBuildFate` take it from their callers. An empty `modules` then means the whole tree of that build system
   and says nothing about another build system (Store Schemas 04, _Build Rows_, states it).
 * The format version stays 1 (standing rule R13). The schema pin in `ConfigFileKindPinTest` names this ADR and the new
-  digest `417151c29edc74303701428304b92c5aad4ecf06869ae6f4b3bb47dfdbeeac60`.
+  digest `110dd487b3f485d24f29e5d705c112a62236a59e7e3140851e5280f942bf5f25`.
 
 == Alternatives Considered
 

@@ -65,7 +65,7 @@ could not tell the build systems apart (ADR `core-store/186`).
 
 * PLAN-AR-38 deliverables 1 to 6
 * link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#_gate_honesty_verification[Job Runtime § Gate Honesty Verification, items 1 to 3]
-* link:../../../../doc/specification/phase-workflows/03-q-gate-and-execute.adoc#worktree-freshness-gate[Phase Workflows § Worktree Freshness Gate]
+* link:../../../../doc/specification/phase-workflows/03-q-gate-and-execute.adoc#build-neutral-since-build[Phase Workflows § Worktree Freshness Gate]
 * link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#_change_ledger_record_change_ledger_jsonl[Store Schemas § Change Ledger Record, Build Rows]
 * `GateJobs.java`, `FreshnessGate.java`, `FreshnessVerdict.java`, `ChangeLedgerRowStep.java`, `GateRows.java`,
   `DeliverableBuildFate.java`, `VerifySweepVerdict.java`, `PyprojectOutputParser.java`

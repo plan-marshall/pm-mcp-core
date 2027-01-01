@@ -216,6 +216,22 @@ class BuildLogBoundsTest {
     }
 
     @Test
+    @DisplayName("a long hyphenated ruff rule name parses normally and returns inside the bound")
+    void boundsALongHyphenatedRuffRuleName() {
+        var ruleName = "a" + "-a".repeat(3000);
+        var line = "src/main.py:1:1: " + ruleName + ": message";
+
+        var parsed = assertTimeoutPreemptively(HOSTILE_BOUND,
+                () -> PyprojectOutputParser.parse(line + "\n"),
+                "a long hyphenated rule name is parsed inside the bound");
+
+        assertAll("the long hyphenated rule name",
+                () -> assertEquals(1, parsed.diagnostics().size(), "the row files one diagnostic"),
+                () -> assertEquals("src/main.py", parsed.diagnostics().getFirst().file(),
+                        "the rule name row names its file"));
+    }
+
+    @Test
     @DisplayName("a hostile pytest summary line returns inside the bound")
     void boundsThePytestSummaryPattern() {
         var hostile = fit("passed ", LONG_LINE);

@@ -68,8 +68,9 @@ class GateRowsTest {
         var systems = Set.of("maven", "npm");
 
         assertAll("the two parts of the gate",
-                () -> assertTrue(GateRows.latestRows(List.of(mavenRow, npmRow), GATE, sha, required, systems)
-                        .isPresent(), "both rows together cover the footprint"),
+                () -> assertEquals(Set.of(mavenRow, npmRow),
+                        Set.copyOf(GateRows.latestRows(List.of(mavenRow, npmRow), GATE, sha, required, systems)
+                                .orElseThrow()), "both rows together are returned"),
                 () -> assertFalse(GateRows.latestRows(List.of(mavenRow), GATE, sha, required, systems)
                         .isPresent(), "the maven row alone does not cover the npm module"),
                 () -> assertFalse(GateRows.latestRows(List.of(npmRow), GATE, sha, required, systems)
