@@ -363,8 +363,11 @@ link:../../../pm-runtime/doc/adr/runtime-job/016-the-npm-passing-summary-is-the-
   the start of their line, where Jest indents the title of a failing test). Jest prints the console block of a passing
   suite too when a run has several suites (recorded with Jest 30.5.2), so such a run keeps the status `SUCCESS` and its
   success marker, and a red is compared with the base without what its tests wrote. The examined population reads the
-  same rule (`JestFailureEvidence.isOutput`): an output block is no executed test, so a `FAIL` suite whose only other
-  block is `Test suite failed to run` names no module, while a failing test that is itself named `Console` stays one.
+  same rule (`JestFailureEvidence.isOutput`): an output block is no executed test. A `FAIL` suite that carries a
+  `Test suite failed to run` block names no module, also where its tests ran before an `afterAll` threw: Jest 30.5.2
+  prints `● Console` and then `● Test suite failed to run` inside one suite in that case, and such a suite counts as
+  not examined although its tests ran (recorded in `ChangeLedgerRowStepTest`; ADR `core-build/019`, amendment of
+  2027-01-01). A failing test that is itself named `Console` stays one.
 * *TAP* — each `not ok N - <name>` line is a `TEST_FAILURE`; the YAML block that follows supplies `error`, `location` and
   `stack`, and without a block the test's own name is the message. The `# tests` / `# pass` / `# fail` / `# skipped`
   block supplies the counts. The plan is checked per run: a run starts at every line that starts with `TAP version`, and
@@ -387,10 +390,17 @@ link:../../../pm-runtime/doc/adr/runtime-job/016-the-npm-passing-summary-is-the-
   (the original's real log `npm-tap-test-real.log` of the fixture `npm-tap-success` prints `1..4` beside `# tests 5`). An indented (subtest) plan line or test point
   is not read, and a run without a top-level plan line announced no plan, so it finished it.
 * *pyproject* — the log is scanned for mypy (`path:line: error: message`, including a `.pyi` stub path and a
-  `path:line:column:` run), ruff (`path:line:column: CODE message`, and its default full form whose `CODE message` title
-  line is followed by `--> path:line:column`) and pytest (`FAILED` and collection/setup `ERROR`
-  short-summary lines), each tool independently, and the diagnostics are combined in that order — a multi-tool log is
-  grouped by tool, not sorted by line. A pytest failure or error resolves its `FAILURES` or `ERRORS` block by the node id
+  `path:line:column:` run), ruff and pytest (`FAILED` and collection/setup `ERROR` short-summary lines), each tool
+  independently, and the diagnostics are combined in that order — a multi-tool log is grouped by tool, not sorted by
+  line. The rows of ruff are read in its `concise` format (`path:line:column: CODE message`) and in its default full
+  format, whose title line is followed by `--> path:line:column`; a title is read when it starts with a rule code such
+  as `F401` or with a name and its colon, as `invalid-syntax: …` for a syntax error and the rule name ruff prints under
+  `preview = true` (`unused-import: [*] …`). A place is read in a `.py` file, a `.pyi` stub and `pyproject.toml`, in
+  both forms; a source-excerpt line (`12 | …`) is never a concise row; and a `-->` place whose title the parser does not
+  know takes the completeness evidence away (`everyFailureFiled` is `false`), because `ruff -q` prints no count that
+  would show the gap. The two forms can differ in the message: `F811` names the second place in the concise form alone.
+  The full-form place is parsed in linear time, so a hostile line of `-->` and blanks answers inside the bound
+  (link:../adr/core-build/026-a-gate-may-consist-of-several-jobs.adoc[ADR `core-build/026`]). A pytest failure or error resolves its `FAILURES` or `ERRORS` block by the node id
   the summary line names, takes the deepest `path.py:NN` frame of the block's traceback as its location (ignoring
   captured-output sections), and — for a collection error whose summary line carries no message tail — the exception line
   of the block's `E` gutter. A trailing `@<group>` of a pytest-xdist node id is stripped before the block is looked up, and
@@ -727,9 +737,9 @@ lines and non-`SKIPPED` reactor summary rows when the log carries compiler or su
 `clean`, `validate`, and no-compile `package -DskipTests` runs yield `Unknown` instead of passing a footprint; project
 names may carry punctuation and packaging lines are skipped), Gradle's executed `compile…`, `test`, and `…Test` tasks
 (excluding `NO-SOURCE`, `SKIPPED`, and `clean…` tasks, keeping multi-segment paths such as `a:core` and `b:core`
-distinct, with `-x test` runs certifying compilation only), Jest's `PASS` headers and `FAIL` headers that actually
-executed tests (excluding `Test suite failed to run`, empty-suite crashes and output blocks such as `● Console` and the
-warnings), and pyproject's mypy, ruff, and pytest
+distinct, with `-x test` runs certifying compilation only), Jest's `PASS` headers and `FAIL` headers that executed tests
+and carry no `Test suite failed to run` block (also where its tests ran before an `afterAll` threw), no empty-suite
+crash and no output block such as `● Console` and the warnings, and pyproject's mypy, ruff, and pytest
 paths (including verbose `PASSED` and per-file progress lines, derived via `SkippedTest.moduleOf` so `tests/unit/` yields
 `tests` and `packages/a` beside `packages/b` share `packages`). A quiet/summary-only pytest run (`4 passed in 0.09s`,
 emitting no file paths) can never pass `PopulationCheck` because `pytest` prints no paths and leaves `ExaminedPopulation`
@@ -753,12 +763,13 @@ population, and returns `UNKNOWN` whenever `population` is `Unknown`.
 ==== The scope of the command
 
 For one kind of run the log is not asked at all (ADR `core-build/019`, amendments of 2026-12-27 and 2026-12-28; the
-operator's decision of 2026-12-26). A gate that claims no tests — every gate that is not `module-tests`, `verify`,
-`coverage`, `integration-tests` or `e2e` (`test` is no canonical verb) — examined what its command was scoped to
-(`FootprintLabels.evaluateCommandScope`) where the build system that ran it is the one of the footprint
-(`FootprintLabels.isCommandScoped`): npm over modules that are all of the npm family, or `pyproject` over modules that
-are all of the Python family. The step reads the build system from the budget key of the job
-(`BuildOutputParser.buildSystem`). Then:
+operator's decision of 2026-12-26). The step asks a run for the footprint modules of its own build system only
+(`FootprintLabels.BuildFamily.buildSystem`); a run of npm is not asked for the Maven modules of the footprint. A gate
+that claims no tests — every gate that is not `module-tests`, `verify`, `coverage`, `integration-tests` or `e2e`
+(`test` is no canonical verb) — examined what its command was scoped to (`FootprintLabels.evaluateCommandScope`) where
+the build system that ran it is the one of those footprint modules (`FootprintLabels.isCommandScoped`): npm over
+modules that are all of the npm family, or `pyproject` over modules that are all of the Python family. The step reads
+the build system from the budget key of the job (`BuildOutputParser.buildSystem`). Then:
 
 * a command that names no module covers every module of the footprint;
 * the scope is compared with the module paths as they stand: a footprint with a path that starts or ends with a blank is
@@ -774,18 +785,20 @@ module whose label comes from its test path, so the log of a project's npm or Py
 cover its footprint: a passing run got no fresh row and a red that stood on the base no `baseline_red` row. Such a
 gate runs one command over the tree or over one module, and the adapter knows which (`GateInput.selection`), so the
 scope is the better evidence. The modules are compared by their paths, as the scope and the row name them, and not by
-the labels a log would print. The log is read by `PopulationCheck` for a gate that claims tests, for a footprint with a
-Maven or a Gradle module, whose logs name their modules, for a footprint of both families, where one command cannot have
-covered both, for an empty footprint, and for the command of any other build system. A `maven:quality-gate` over a
-footprint of npm modules looked at none of them, whatever its scope says: where its log names other modules or none, a
-passing run gets no fresh row and a red no `baseline_red` one. The same holds for a build system no catalogue knows.
-The check compares labels and not families, so one case stays open, as it was before the scope decided anything: a log
-that names a label of the footprint by coincidence passes, as the `src` of mypy (`src/main.py`) does beside an npm module
-whose tests lie in `src`.
+the labels a log would print. The log is read by `PopulationCheck` for a gate that claims tests, for a footprint module
+of the run's own build system that is Maven or Gradle, whose logs name their modules, for an empty footprint of that
+build system, and for the command of any other build system. A run whose build system has no module in the footprint
+gets its row where its log names an examined module, or for a gate without tests of npm or Python by the scope of its
+command; a `maven:quality-gate` over a footprint without a Maven module is read by its log and no longer withheld for
+another build system's modules (ADR `core-build/019`, amendment of 2027-01-01). The check compares labels and not
+families, so one case stays open, as it was before the scope decided anything: a log that names a label of the
+footprint by coincidence passes, as the `src` of mypy (`src/main.py`) does beside an npm module whose tests lie in
+`src`.
 
 One limit is accepted: the command is trusted to have looked at what it names. What the project's own `lint` script or
 the configuration of a tool leaves out is not seen: a script that lints one folder (`eslint src`), an `ignores` entry of
-ESLint, an `exclude` of `tsconfig.json`, of mypy or of ruff. Such a gate still covers the whole footprint by this rule.
+ESLint, an `exclude` of `tsconfig.json`, of mypy or of ruff. Such a gate still covers the footprint modules of its own
+build system by this rule.
 
 === The gate scope
 
@@ -1016,17 +1029,24 @@ The table is deliberately narrow: an entry that would hide a worker-created file
 
 `FreshnessGate` evaluates whether recorded `change-ledger.jsonl` build rows stay `FRESH` for the live `worktree_sha`
 and path changes (link:../adr/core-build/020-the-build-neutral-freshness-gate-and-build-row-members.adoc[ADR 020]).
-When `buildNotNecessary` holds, the verdict is `EXEMPT`. When `worktree_sha` matches live, a notation is `FRESH`
-(`worktree_sha_match`); on mismatch it stays `FRESH` (`build_neutral_since_build`) only when every path across
-`diffPathsSinceHead ∪ dirtyPathsNow ∪ latest.dirtyPaths()` routes as `BuildClass.NONE` through `RoutePrecedence`, and
-otherwise returns `STALE` (`tree_modified_since_build` naming the modifying paths, while `last_build_failed` and other
-stale reasons keep precedence) or `UNDECIDABLE` (`worktree_sha_unavailable`). `BuildRowMembers` derives the build row's
-`head`, `dirty_paths`, `test_files`, and `failed_tests` in build-tool-neutral form. The module scope of a `build` or
-`baseline_red` row is closed by default: `FreshnessGate.Input.requiredModules` is mandatory, a notation with no
-entry requires whole-tree evidence (the same as an entry with an empty set), and a module-scoped row never satisfies
-it. The gate never falls back to an older whole-tree success when a newer module-scoped success does not cover the
-required footprint: it answers `MISSING_MODULE_BUILD`. That reverse direction is the intended fail-closed answer, because a
-newer narrower success cannot be read as proof for a wider footprint.
+When `buildNotNecessary` holds, the verdict is `EXEMPT`. `GateJobs.jobs(requiredModules, buildSystems)` names the jobs of
+a gate from the required modules (each with its build system) and the project's build systems: one job per build system,
+and for a whole-tree requirement one whole-tree job of every build system the caller names (none named is not fresh).
+The gate and its caller read the same function. For each job the gate reads the latest row of that gate and build
+system that covers the module (a module-scoped row covers its modules, a whole-tree row every module of its build
+system); a later red row that covers it wins, and a row of another build system or another module changes nothing for
+it. The gate is fresh when every required module is, and each row is checked against the live tree by itself. When
+`worktree_sha` matches live, a job is `FRESH` (`worktree_sha_match`); on mismatch it stays `FRESH`
+(`build_neutral_since_build`) only when every path across `diffPathsSinceHead ∪ dirtyPathsNow ∪ latest.dirtyPaths()`
+routes as `BuildClass.NONE` through `RoutePrecedence`, and otherwise returns `STALE` (`tree_modified_since_build` naming
+the modifying paths, while `last_build_failed` and other stale reasons keep precedence) or `UNDECIDABLE`
+(`worktree_sha_unavailable`). One `baseline_red` row among the jobs makes the basis `baseline_red`. A missing row is
+`MISSING_MODULE_BUILD` with its `missingJob` naming the build system and the modules without a row. `BuildRowMembers`
+derives the build row's `head`, `dirty_paths`, `test_files`, and `failed_tests` in build-tool-neutral form. The module
+scope of a `build` or `baseline_red` row is closed by default: `FreshnessGate.Input.requiredModules` is mandatory, a
+notation with no entry requires whole-tree evidence (the same as an entry with no required module), and a module-scoped
+row never satisfies it. `GateJobs` and `FreshnessGate` are recorded in
+link:../adr/core-build/026-a-gate-may-consist-of-several-jobs.adoc[ADR `core-build/026`].
 
 === Failure Gathering and the Unknown Tail Parser
 
@@ -1060,9 +1080,10 @@ coverage entry; an unclaimed path requires none, and `scripts/tool.sh` therefore
 suffix counts are built once per join and the second row beside `README.md` (`docs/README.md`) stays ambiguous and
 `file_not_reported` when both require coverage. A
 documentation-only change derives with no uncovered lines; an unreported source file stays `file_not_reported`.
-`FreshnessGate` reads the build row's `modules` scope: a module-scoped row satisfies only a required footprint it
-covers, a whole-tree row every footprint. The Gradle examined label, the skipped-test module label and the footprint
-label share one rule, the full project path with the leading colon removed (`:a:core:test` gives `a:core`).
+`FreshnessGate` reads the build row's `modules` scope within its build system: a module-scoped row satisfies only a
+required footprint of that build system it covers, a whole-tree row every footprint of that build system. The Gradle
+examined label, the skipped-test module label and the footprint label share one rule, the full project path with the
+leading colon removed (`:a:core:test` gives `a:core`).
 
 `SideStateFilter.filter(ignoredPaths, moduleDirectories)` records the ignored paths that match no entry of
 `ArtifactPatternTable` and lie outside the root `.marshall/` store; `target`, `node_modules` and the caches drop as a
@@ -1240,12 +1261,16 @@ parser does not know can stand beside the old one the base explains. A builder t
   (`!!! Interrupted: 1 error during collection !!!`) keeps the evidence, because pytest counts and files each file it
   could not collect and ran no test at all. That is the limit of this rule: the tests of the files that were collected
   did not run either, and the log names none of them.
-  The rows of ruff are read in its `concise` format (`--output-format=concise`, `path:line:column: CODE message`) and in
-  its default full format, whose title line `CODE message` (the fixable marker `[*]` included) is followed by the
-  `--> path:line:column` line; both forms file the same located finding with its file, line, column and message
-  (recorded with ruff 0.17.8, `recorded/ruff` beside the tests). The `pyproject` record ships no template: every Python
-  command is a project alias now, run by `pw`, and the project's alias decides the ruff options. A project alias gets a
-  red with located findings in either format.
+  The rows of ruff are read in its `concise` format (`--output-format=concise`, `path:line:column: TITLE message`) and
+  in its default full format, whose title line (the fixable marker `[*]` included) is followed by the
+  `--> path:line:column` line; a title is a rule code such as `F401` or a name with its colon, as `invalid-syntax:` for
+  a syntax error and the preview rule names (`unused-import:`), and a place may be a `.py` file, a `.pyi` stub or
+  `pyproject.toml` (recorded with ruff 0.17.8, `recorded/ruff` beside the tests). Both forms file a located finding with
+  its file, line, column and message, though the two forms can differ in the message: `F811` names the second place in
+  the concise form alone. A source-excerpt line (`12 | …`) is never a concise row, and a `-->` place whose title the
+  parser does not know takes the completeness evidence away, because `ruff -q` prints no count that would show the gap.
+  The `pyproject` record ships no template: every Python command is a project alias now, run by `pw`, and the project's
+  alias decides the ruff options. A project alias gets a red with located findings in either format.
 * *TAP and npm's own error blocks* leave it `false`. A TAP `not ok` can be a suite, so the count of the tests and the
   number of the lines do not compare, and npm states no number of errors.
 
@@ -1333,9 +1358,10 @@ failure the base explains is taken for the base's.
 * *A command that never ran and that no line names.* `npm --silent` prints no command line, npm 12 prints none with a
   log level below `notice` (`--loglevel=warn`), and neither does a chain in the command of a Python project, so a chain
   there is not seen. A script that stops at its first failure without a chain shows none either: a `pretest` or `prelint`
-  script that failed, and likewise a `posttest` or `postlint` script (the `post…` scripts of npm run around the called
-  script without a chain line of their own), `run-s` of `npm-run-all`, a shell script the command starts, and a stop in the shell's other words
-  (`jest || exit 1; tsc --noEmit`, `set -e; jest; tsc --noEmit`). npm 12 prints the same command line once only, so where
+  script that failed, `run-s` of `npm-run-all`, a shell script the command starts, and a stop in the shell's other words
+  (`jest || exit 1; tsc --noEmit`, `set -e; jest; tsc --noEmit`). A `post…` script (a `posttest` or `postlint` script of
+  npm) that runs prints its command line like any script; what is unseen is a `post…` script that never ran because the
+  script before it failed. npm 12 prints the same command line once only, so where
   two workspaces have the same chain the second one is not seen.
 * *A link that runs the tool under another name.* In `react-scripts test && jest -c e2e.js` the last link names Jest and
   no other link does, but the red can be the one of the first, and the last did not run then. The same holds for

@@ -21,6 +21,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |===
 |Item |Source |What is owed |Recipient (repository / package) |Waits on it
 
+|The gate-of-several-jobs adapter of the build gate
+|PLAN-AR-38 deliverables 3 and 5(c)
+|The adapter supplies the build system of each module and the build systems of the project to `FreshnessGate.Input` and `GateJobs.jobs`, and starts the jobs the function names — one job per build system of the required footprint, each judged by its own modules and written with `build_system`.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|`none`
+
 |The remediation evidence gatherings as server jobs
 |PLAN-CL-41 deliverables 2 and 4
 |The registration of the five gather jobs `remediation.gather-ci-evidence`, `-analysis-evidence`, `-review-evidence`, `-conflict-evidence` and `-qgate-evidence` and the fill of their inputs — `CheckResults` from `PLAN-PV-04`'s `ci.checks`, and the analysis, review, merge-conflict and Q-Gate reads — plus the default unit texts of the six remediation units (tasks 1 to 4 of `remediation-units`), the triage skills and the finalize wait-region scenario of the budgets and fallback; the framework-free gathering is `workflow.screening.EvidenceGathering`.
