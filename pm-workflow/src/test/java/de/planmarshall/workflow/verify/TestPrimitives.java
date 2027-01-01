@@ -30,7 +30,7 @@ import de.planmarshall.workflow.ast.WorkflowDefinition;
  * these primitives and no others; {@code test.missing} is the one id they name that is never registered.
  */
 // Every datum in this class is a contract: primitive and entity-kind ids, outcome wire names and DSL sources.
-final class TestPrimitives {
+public final class TestPrimitives {
 
     /** An {@code auto} primitive without free parameters: {@code done}, {@code skipped}. */
     static final String PREPARE = "test.prepare";
@@ -188,7 +188,7 @@ final class TestPrimitives {
      *         unit it does not hold, {@link #UNEVALUATED_KIND}, whose return-evaluation primitive is not registered,
      *         and {@link #UNIT_LESS_KIND}, which has no entity unit
      */
-    static EntityKindRegistry entityKinds() {
+    public static EntityKindRegistry entityKinds() {
         return EntityKindRegistry.defaults()
                 .with(new EntityKind(CHANGE_KIND, "entity", EVALUATE_CHANGE))
                 .with(new EntityKind(JUDGEMENT_KIND, "entity", EVALUATE_JUDGEMENT))
@@ -201,7 +201,7 @@ final class TestPrimitives {
     /**
      * @return a registry of every primitive of this class
      */
-    static PrimitiveRegistry registry() {
+    public static PrimitiveRegistry registry() {
         return new PrimitiveRegistry(List.of(
                 new Fixed<>(PREPARE, NoParams.class, PrepareOutcome.class),
                 new Fixed<>(BUILD, NoParams.class, JobOutcome.class),
@@ -236,7 +236,7 @@ final class TestPrimitives {
      *         {@link #EPIC_CALLER} calls as well, the sub-workflow {@link #TWO_ENTRIES} with two entries and the
      *         entry-less {@link #TASK_UNIT}
      */
-    static WorkflowCatalog catalog() {
+    public static WorkflowCatalog catalog() {
         var commitAndPush = VerifyFixtures.parseSource("git.commit_and_push.pmwf", """
                 ---
                 name: git.commit_and_push

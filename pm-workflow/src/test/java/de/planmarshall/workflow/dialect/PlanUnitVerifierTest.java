@@ -19,8 +19,17 @@ import java.util.List;
 import java.util.Map;
 
 
+import java.util.Set;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import de.planmarshall.workflow.dsl.WorkflowPrinter;
+import de.planmarshall.workflow.unit.VerificationContext;
+import de.planmarshall.workflow.verify.InvariantFixtures;
+import de.planmarshall.workflow.verify.QuestionClassRegistry;
+import de.planmarshall.workflow.verify.SchemaRegistry;
+import de.planmarshall.workflow.verify.TestPrimitives;
 
 // The findings are the contract: each names a rule of the shared core, a default unit of the test resources and a
 // place in it.
@@ -86,6 +95,23 @@ class PlanUnitVerifierTest {
         assertEquals(List.of("verify.outcomes remediation-merge-conflict.pmwf 43:5",
                         "verify.outcomes remediation-merge-conflict.pmwf 43:5"), findings,
                 "the findings of the generic rules");
+    }
+
+    @Test
+    @DisplayName("accepts both text and text? for one action in every-construct.pmwf")
+    void everyConstructBindsBothParameterForms() {
+        var context = new VerificationContext(TestPrimitives.registry(), TestPrimitives.entityKinds(),
+                QuestionClassRegistry.defaults(), SchemaRegistry.defaults(), List.of(InvariantFixtures.entityUnit()));
+        var sources = new LinkedHashMap<String, String>();
+        var resource = "verify/passing/every-construct.pmwf";
+        sources.put(resource, UnitFiles.read(resource));
+        TestPrimitives.catalog().definitions().stream()
+                .filter(unit -> Set.of("remediation.test-waiver", "git.commit_and_push").contains(unit.id()))
+                .forEach(unit -> sources.put(unit.id(), WorkflowPrinter.print(unit)));
+
+        var findings = PlanUnitVerifier.verify(sources, context);
+
+        assertEquals(List.of(), findings, "every-construct.pmwf has no finding");
     }
 
     @Test

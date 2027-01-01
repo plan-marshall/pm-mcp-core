@@ -62,7 +62,9 @@ alias; `result` with the dotted argument
 |Actions
 |`PrimitiveAction`
 |With the registries, one action per registered `Primitive`, read once from the `PrimitiveRegistry`: its free
-parameters (`@FreeParam`), its outcomes and whether it bounds a cycle.
+parameters (`@FreeParam`), every one declared optional, its outcomes and whether it bounds a cycle. An action has one
+declaration and the product never compares the optional flag; the declaration of the act still says what an actor
+has to send, and an act may require what its action leaves optional.
 
 |Spelling
 |`PlanSpelling`

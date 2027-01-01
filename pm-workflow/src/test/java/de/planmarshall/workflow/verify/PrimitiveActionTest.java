@@ -52,15 +52,15 @@ class PrimitiveActionTest {
     }
 
     @Test
-    @DisplayName("declares the free parameters of its primitive: a bounded text, an unbounded text and a secret")
+    @DisplayName("declares every free parameter optional: a bounded text, an unbounded text and a secret")
     void declaresTheFreeParameters() {
         assertAll(
                 () -> assertEquals(List.of(
-                                new ParameterDeclaration("note", new ParameterType.TextType(new Bounds(1, 80)), false),
-                                new ParameterDeclaration("comment", new ParameterType.TextType(null), false)),
+                                new ParameterDeclaration("note", new ParameterType.TextType(new Bounds(1, 80)), true),
+                                new ParameterDeclaration("comment", new ParameterType.TextType(null), true)),
                         action(TestPrimitives.CHOOSE).parameters(), "the free parameters of test.choose"),
                 () -> assertEquals(List.of(
-                                new ParameterDeclaration("token", new ParameterType.OfDialect("secret", "8..64"), false)),
+                                new ParameterDeclaration("token", new ParameterType.OfDialect("secret", "8..64"), true)),
                         action(ENTER).parameters(), "a secret keeps its bounds as written"),
                 () -> assertEquals(List.of(), action(TestPrimitives.PROCEED).parameters(),
                         "a primitive without free parameters"));

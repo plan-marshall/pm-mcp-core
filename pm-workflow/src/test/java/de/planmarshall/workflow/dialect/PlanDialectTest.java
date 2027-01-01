@@ -48,6 +48,7 @@ import de.planmarshall.workflow.unit.VerificationContext;
 import de.planmarshall.workflow.verify.InvariantFixtures;
 import de.planmarshall.workflow.verify.QuestionClassRegistry;
 import de.planmarshall.workflow.verify.SchemaRegistry;
+import de.planmarshall.workflow.verify.TestPrimitives;
 
 // Every keyword, id, outcome and event name of this class is a contract of the workflow language or of the
 // fixture registry the default units of the test resources are written against.
@@ -255,7 +256,25 @@ class PlanDialectTest {
                     () -> assertTrue(dialect.action("test.capped").orElseThrow().boundsCycle(),
                             "a primitive with an attempt cap bounds a cycle"),
                     () -> assertFalse(dialect.action("test.build").orElseThrow().boundsCycle(),
-                            "a primitive without a measure bounds none"));
+                            "a primitive without a measure bounds none"),
+                    () -> assertTrue(dialect.actions().stream().flatMap(action -> action.parameters().stream())
+                                    .allMatch(ParameterDeclaration::optional),
+                            "every action declares its parameters optional"));
+        }
+
+        @Test
+        @DisplayName("declares every free parameter of an action optional, whatever its act requires")
+        void actionParametersAreOptional() {
+            var parameters = PlanDialect.create(new VerificationContext(TestPrimitives.registry(),
+                    TestPrimitives.entityKinds(), QuestionClassRegistry.defaults(), SchemaRegistry.defaults(),
+                    List.of(InvariantFixtures.entityUnit()))).action("test.choose").orElseThrow().parameters();
+
+            assertAll(
+                    () -> assertEquals(List.of("note", "comment"),
+                            parameters.stream().map(ParameterDeclaration::name).toList(),
+                            "the free parameters of test.choose"),
+                    () -> assertTrue(parameters.stream().allMatch(ParameterDeclaration::optional),
+                            "every free parameter is declared optional"));
         }
 
         @Test
