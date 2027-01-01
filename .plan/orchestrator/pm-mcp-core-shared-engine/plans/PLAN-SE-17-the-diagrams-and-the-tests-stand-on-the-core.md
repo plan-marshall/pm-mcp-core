@@ -62,7 +62,7 @@ One pull request. One commit per deliverable, unless one says otherwise. Each de
 ## Claim Labels
 
 - OBSERVED: Of the golden files of the diagrams the core can draw one, `diagram-fixture.mmd`.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@280eeb8 pm-design.adoc:78-82
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@60b736b pm-design.adoc, What must not change: one golden file can be a rendering of the core, diagram-fixture.mmd
 
 ## Expected Surface
 

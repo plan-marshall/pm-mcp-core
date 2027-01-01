@@ -60,11 +60,11 @@ One pull request. One commit per deliverable, unless one says otherwise. Each de
 ## Claim Labels
 
 - OBSERVED: `RecipeRegistry` of `pm-core` finds the workflow of a recipe by the suffix `.pmwf`.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: RecipeRegistry.java:67, 278-279; file unchanged from 256b12047 to f6eb2576a
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: RecipeRegistry.java:43,67
 - OBSERVED: `status.schema.json` names `instance/plan.v<N>.pmwf` in a description.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: status.schema.json:79; file unchanged from 256b12047 to f6eb2576a
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: status.schema.json:79
 - OBSERVED: `pm-mcp-clients` names the suffix in `pm-api` and in the web app.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: pm-mcp-clients@dc9ebe32 designer.de.properties:9, designer.en.properties:10; ProcessDesigner.svelte:2148-2149, 2429
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: pm-mcp-clients@b11a4b030 designer.de.properties:10, designer.en.properties:11; ProcessDesigner.svelte:2470, 2915
 - OBSERVED: No daemon runs this engine: the assembly depends on `pm-core`, `pm-runtime` and four providers, not on `pm-workflow`.
   - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: plan-marshall-mcp@96abd43 pm-mcp-server/pom.xml: no pm-workflow
 

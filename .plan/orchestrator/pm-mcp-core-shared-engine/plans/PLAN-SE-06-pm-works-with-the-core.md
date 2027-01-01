@@ -63,11 +63,11 @@ One pull request. One commit per deliverable, unless one says otherwise. Each de
 ## Claim Labels
 
 - OBSERVED: 48 main classes outside the five packages and `dialect` import `workflow.ast`.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: git grep at 614279637: 48 without dialect, 54 with it
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: git grep at 4d3f4aab5: 48 without dialect, the same classes as at 614279637
 - OBSERVED: The digest of a sub-unit is taken of its text, so a text that prints differently would change the header of an instance.
   - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: UnitResolver.java:285-295; PlanInstanceStore.java:110,148; UnitValidation.java changed in two import lines alone since f6eb2576a
 - HYPOTHESIS: the tests that build a `WorkflowDefinition` by hand can take a unit from its text instead; count them at outline (164 test classes named a type of the old packages at `c433e025b`, and more do now).
-  - verdict: unverifiable | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: a count and a trial at the outline settle it; five test classes build the tree by hand
+  - verdict: unverifiable | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: a trial at the outline settles it; at 4d3f4aab5 five test classes build the tree by hand: AstNodeModelTest, UnitLayoutFixtures, AstWithoutLocations, WorkflowParserTest, WorkflowPrinterTest
 
 ## Expected Surface
 
