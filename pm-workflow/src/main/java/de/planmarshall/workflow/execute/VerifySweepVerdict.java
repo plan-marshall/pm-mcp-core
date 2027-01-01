@@ -20,7 +20,6 @@ import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.ChangeLedgerRecord;
-import de.planmarshall.core.store.ChangeLedgerRecord.Kind;
 import de.planmarshall.core.store.ChangeLedgerRecord.Outcome;
 import de.planmarshall.core.store.RemediationCause;
 import de.planmarshall.workflow.plan.VerificationScope;
@@ -91,18 +90,20 @@ public class VerifySweepVerdict {
      * One verification step of the sweep.
      *
      * @param gateKind             the step, as the ledger names gates
+     * @param buildSystem          the build system that ran the step
      * @param outcome              how its build ended
      * @param passedPerDeliverable whether the step also ran in every per-deliverable build and passed there
      * @param modules              the modules its build was scoped to; empty for the whole tree
      * @since 0.1
      */
     @Builder(toBuilder = true)
-    public record Constituent(String gateKind, Outcome outcome, boolean passedPerDeliverable,
+    public record Constituent(String gateKind, String buildSystem, Outcome outcome, boolean passedPerDeliverable,
     List<String> modules) {
 
         /** @throws NullPointerException if a component is {@code null} */
         public Constituent {
             Objects.requireNonNull(gateKind, "gateKind");
+            Objects.requireNonNull(buildSystem, "buildSystem");
             Objects.requireNonNull(outcome, "outcome");
             modules = List.copyOf(Objects.requireNonNull(modules, "modules"));
         }
@@ -219,7 +220,7 @@ public class VerifySweepVerdict {
      * the sweep ran against that covers the modules of the step. A build row after the proof ends it.
      */
     private static boolean recordedBaselineRed(Constituent constituent, Input input) {
-        return GateRows.latestCovering(input.ledger(), constituent.gateKind(), input.worktreeSha(),
-                constituent.modules()).filter(row -> row.kind() == Kind.BASELINE_RED).isPresent();
+        return GateRows.allBaselineRed(input.ledger(), constituent.gateKind(), input.worktreeSha(),
+                constituent.modules(), constituent.buildSystem());
     }
 }

@@ -75,7 +75,8 @@ class DeliverableBuildFateTest {
     private Input.InputBuilder input(Outcome outcome) {
         module = ExecuteTestData.text();
         return Input.builder().deliverableId("D1").jobOutcome(outcome).jobId(ExecuteTestData.buildJobId())
-                .gateKind(GATE).modules(List.of(module)).worktreeSha(ExecuteTestData.worktreeSha()).at(AT);
+                .gateKind(GATE).buildSystem("maven").modules(List.of(module))
+                .worktreeSha(ExecuteTestData.worktreeSha()).at(AT);
     }
 
     private Fate settle(Input input) {
@@ -89,8 +90,8 @@ class DeliverableBuildFateTest {
 
     private static ChangeLedgerRecord.ChangeLedgerRecordBuilder row(String worktreeSha, Outcome outcome) {
         return ChangeLedgerRecord.builder().kind(Kind.BUILD).worktreeSha(worktreeSha)
-                .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).gateKind(GATE).outcome(outcome)
-                .recordedAt(AT);
+                .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).gateKind(GATE).buildSystem("maven")
+                .outcome(outcome).recordedAt(AT);
     }
 
     private void append(ChangeLedgerRecord written) {

@@ -12,7 +12,6 @@ package de.planmarshall.workflow.execute;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 
 
 import lombok.Builder;
@@ -84,6 +83,7 @@ public class DeliverableBuildFate {
      *                           {@code indeterminate}, {@code refused}); {@code null} when the job decides alone
      * @param gateKind           the verification verb of the build, as the ledger names gates; {@code null} when no
      *                           job ran, and then no row can be written
+     * @param buildSystem        the build system that ran the gate; {@code null} when no gate ran
      * @param modules            the modules the build was scoped to; empty for the whole tree
      * @param worktreeSha        the working-tree hash the build ran against, or {@code unavailable}
      * @param worktreeShaFailure why the hash is unavailable; {@code null} when it was measured
@@ -92,8 +92,9 @@ public class DeliverableBuildFate {
      */
     @Builder(toBuilder = true)
     public record Input(String deliverableId, @Nullable Outcome jobOutcome, @Nullable String jobId,
-    @Nullable String scopeEndState, @Nullable String gateKind, @Nullable List<String> modules, String worktreeSha,
-    @Nullable WorktreeShaFailure worktreeShaFailure, Instant at) {
+    @Nullable String scopeEndState, @Nullable String gateKind, @Nullable String buildSystem,
+    @Nullable List<String> modules, String worktreeSha, @Nullable WorktreeShaFailure worktreeShaFailure,
+    Instant at) {
 
         /**
          * @throws NullPointerException     if a required component is {@code null}
@@ -170,9 +171,10 @@ public class DeliverableBuildFate {
         Objects.requireNonNull(transaction, "transaction");
         Objects.requireNonNull(input, "input");
         var ledger = new ChangeLedger(scope);
-        var latest = GateRows.latestCovering(GateRows.readable(ledger), input.gateKind(), input.worktreeSha(),
-                input.modules());
-        var proven = latest.filter(row -> row.kind() == Kind.BASELINE_RED).isPresent();
+        var latest = GateRows.readable(ledger);
+        var proven = input.gateKind() != null && input.buildSystem() != null
+                && GateRows.allBaselineRed(latest, input.gateKind(), input.worktreeSha(), input.modules(),
+                        input.buildSystem());
         if (proven && input.end() == Outcome.FAILED) {
             return Fate.GREEN;
         }
@@ -181,8 +183,8 @@ public class DeliverableBuildFate {
             ledger.append(transaction, ChangeLedgerRecord.builder().kind(Kind.BUILD)
                     .worktreeSha(input.worktreeSha()).worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION)
                     .worktreeShaFailure(input.worktreeShaFailure()).gateKind(input.gateKind())
-                    .outcome(jobOutcome).jobId(input.jobId()).modules(input.modules())
-                    .deliverableId(input.deliverableId()).recordedAt(input.at()).build());
+                    .buildSystem(input.buildSystem()).outcome(jobOutcome).jobId(input.jobId())
+                    .modules(input.modules()).deliverableId(input.deliverableId()).recordedAt(input.at()).build());
         }
         var fate = of(input.end());
         if (fate != Fate.GREEN) {
@@ -196,14 +198,19 @@ public class DeliverableBuildFate {
      * of the gate for the tree is neither the job's own row (the same end, covering its modules) nor a proof that a
      * failed row would hide.
      */
-    private static boolean owesRow(Outcome jobOutcome, boolean proven, Optional<ChangeLedgerRecord> latest,
-            Input input) {
+    private static boolean owesRow(Outcome jobOutcome, boolean proven, List<ChangeLedgerRecord> rows, Input input) {
         if (jobOutcome == Outcome.SUCCEEDED || input.gateKind() == null) {
             return false;
         }
         if (proven) {
             return jobOutcome != Outcome.FAILED;
         }
-        return latest.filter(row -> row.outcome() == jobOutcome).isEmpty();
+        var required = input.modules().stream()
+                .map(module -> new de.planmarshall.core.build.GateJobs.RequiredModule(module,
+                        Objects.requireNonNull(input.buildSystem(), "buildSystem")))
+                .toList();
+        var latest = GateRows.latestRows(rows, input.gateKind(), input.worktreeSha(), required,
+                java.util.Set.of(Objects.requireNonNull(input.buildSystem(), "buildSystem")));
+        return latest.map(found -> found.stream().noneMatch(row -> row.outcome() == jobOutcome)).orElse(true);
     }
 }

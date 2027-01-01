@@ -57,7 +57,7 @@ class VerifySweepVerdictTest {
     private static final String QUALITY = "quality-gate";
 
     private static Constituent step(String gate, Outcome outcome, boolean passedPerDeliverable) {
-        return new Constituent(gate, outcome, passedPerDeliverable, List.of());
+        return new Constituent(gate, "maven", outcome, passedPerDeliverable, List.of());
     }
 
     private static VerificationScope.Decision scope(VerificationScope.Kind kind, List<String> modules,
@@ -189,7 +189,7 @@ class VerifySweepVerdictTest {
     void laterBuildRowEndsTheProof() {
         var sha = ExecuteTestData.worktreeSha();
         var rebuilt = ChangeLedgerRecord.builder().kind(Kind.BUILD).worktreeSha(sha)
-                .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).gateKind(TESTS)
+                .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).gateKind(TESTS).buildSystem("maven")
                 .outcome(Outcome.FAILED).recordedAt(AT).build();
         var given = sweep(step(TESTS, Outcome.FAILED, false)).worktreeSha(sha)
                 .ledger(List.of(baselineRow(TESTS, sha), rebuilt)).build();
