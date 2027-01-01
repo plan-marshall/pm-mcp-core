@@ -149,12 +149,20 @@ class MutationReportJsonParserTest {
                    "location":{"start":{"line":5,"column":1},"end":{"line":6,"column":2}}}
                 ]}}}
                 """));
+        MutationReport endingAtColumnZero = MutationReportFixtures.reportOf(MutationReportJsonParser.parse("""
+                {"files":{"src/a.js":{"mutants":[
+                  {"mutatorName":"M","status":"Killed",
+                   "location":{"start":{"line":5,"column":0},"end":{"line":6,"column":0}}}
+                ]}}}
+                """));
 
         assertAll(
                 () -> assertEquals(5, endingAtColumnOne.mutants().getFirst().line(),
                         "The start line is preserved as the mutant line"),
                 () -> assertEquals(5, endingAtColumnOne.mutants().getFirst().endLine(),
                         "An end at column 1 covers only the preceding line"),
+                () -> assertEquals(5, endingAtColumnZero.mutants().getFirst().endLine(),
+                        "An end at column 0 covers only the preceding line"),
                 () -> assertEquals(5, endingPastColumnOne.mutants().getFirst().line(),
                         "The start line stays the same for a multiline mutant"),
                 () -> assertEquals(6, endingPastColumnOne.mutants().getFirst().endLine(),

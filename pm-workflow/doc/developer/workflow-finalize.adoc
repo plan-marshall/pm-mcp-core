@@ -179,8 +179,9 @@ Step). `MutationStep` is a pure step decision over recorded values:
   `no_mutant` with no member derived, and a range with generated mutants but none viable is `no_viable_mutant`. A PIT
   basename `sourceFile` resolves through the matching `ChangedMember.filePath()` (falling back to the report's
   `sourceFile` when no member matches or several distinct paths match ambiguously). Ignored mutants count as generated
-  but never as viable, and a per-mutant PIT exclusion keeps its class, method, descriptor and location instead of
-  becoming a broad method target. The tool's killed figure includes timed-out mutants and `complete` subtracts them; a
+  but never as viable, and a per-mutant PIT exclusion keeps its class, method and descriptor as a precise target (a
+  range-located report keeps its file and line range); only configuration targets are broad class or method
+  exclusions. The tool's killed figure includes timed-out mutants and `complete` subtracts them; a
   refused report never reaches this conversion and is never an all-killed run.
 * `SurvivingMutantsSection.render(result)` renders `## Surviving Mutants` with each surviving mutant's file, line,
   mutator and reason (and class when present), and the not-mutated entries with their markers: a range unit as

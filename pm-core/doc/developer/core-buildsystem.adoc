@@ -28,8 +28,9 @@ The parser registries the records name live in their modules: `DiscoveryParsers`
 `BuildLogParsers` in `de.planmarshall.runtime.job` (the four compiled build-log parsers with the same ids;
 `project-script` is a reserved `log_parser` value in the record for the operator's enrolled script but is not a
 registered parser of the compiled registry), `CoverageParsers` in `de.planmarshall.core.build` (coverage parsers,
-the four format ids `jacoco`, `cobertura`, `lcov`, `istanbul`) and the mutation report parser ids of
-`BuildSystemRecords.COMPILED_MUTATION_PARSERS` (the two ids `pit-xml` and `mutation-report-json`). Each registry
+the four format ids `jacoco`, `cobertura`, `lcov`, `istanbul`) and `MutationReportParsers` in
+`de.planmarshall.core.build` (the two mutation report parser ids `pit-xml` and `mutation-report-json`;
+`BuildSystemRecords.COMPILED_MUTATION_PARSERS` derives from its compiled ids). Each registry
 answers `find(id)`, `require(id)` and `ids()` and never a default parser; an unknown id is refused by `require(id)`
 naming the id.
 

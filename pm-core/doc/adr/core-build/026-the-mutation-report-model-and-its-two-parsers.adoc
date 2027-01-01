@@ -52,8 +52,9 @@ refusal echoes at most 256 characters as the coverage refusals do (ADRs `core-bu
    `{mutants: [...]}` with `mutatorName`, `status`, `statusReason` and `location.start`/`location.end` positions, with
    `STRICT_DUPLICATE_DETECTION` so a duplicate key refuses the document and a later status cannot override an earlier
    one. A file entry without a `mutants` array refuses the report; an explicit empty array is accepted. `location.end`
-   is exclusive: a multiline location ending at column 1 yields the preceding line as the inclusive end line, while an
-   end past column 1 keeps its line. Embedded `source` text of files and test files and every other unknown field is
+   is exclusive: a multiline location ending at column 1 (or at column 0, the schema's zero-based line-start boundary)
+   yields the preceding line as the inclusive end line, while an end past column 1 keeps its line. Embedded `source`
+   text of files and test files and every other unknown field is
    skipped and never stored. The file path is the `files` key; the mutant has no class, method or signature and
    carries its line range (end line optional when the location omits it). A file with no mutants or an empty `files`
    object is a valid parsed report with no mutants.

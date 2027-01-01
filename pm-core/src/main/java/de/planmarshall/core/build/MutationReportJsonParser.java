@@ -293,7 +293,7 @@ public class MutationReportJsonParser {
         @Nullable Integer inclusiveEnd = null;
         if (end != null) {
             int endLine = end.line();
-            if (end.line() > start.line() && end.column() != null && end.column() == 1) {
+            if (end.line() > start.line() && end.column() != null && end.column() <= 1) {
                 endLine--;
             }
             if (endLine < start.line()) {

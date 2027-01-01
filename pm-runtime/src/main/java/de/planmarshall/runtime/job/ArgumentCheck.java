@@ -79,7 +79,8 @@ import de.planmarshall.runtime.job.JobRequest.WrapperBuild;
  * a project script are not checked against them: their arguments stay bound by the enrolment of the tool, and those of
  * a project script by its argument schema, so a call such as {@code git status -sb} is verified.
  * <p>
- * The enrolled templates are the operator's and are not filtered. Flags that repository files inject
+ * An enrolled template is checked by {@link de.planmarshall.core.store.ArgumentTemplateRules} before it is rendered and
+ * is never filtered by the caller's free-flag rule. Flags that repository files inject
  * ({@code .mvn/maven.config} and the like) are governed by the pinned files of stage 2, not here. A refusal names
  * which rule the argument broke, never the argument.
  *

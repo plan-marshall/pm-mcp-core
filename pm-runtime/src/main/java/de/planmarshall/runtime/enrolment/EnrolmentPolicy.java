@@ -45,8 +45,9 @@ import de.planmarshall.core.store.ProjectEnrolment.WorkerKind;
  * apply, shared with the build-system record validator and the job's argument check — {@code {module}} only in a
  * module-argument group, the one change group and the {@code {job_dir}} and {@code {workers}} placeholders only in a
  * {@code mutation} template, and no other placeholder (domain-extensions/06-configuration.adoc, "Typed Placeholder
- * Validation", "Optional Module-Argument Group" and "Change Group of a mutation Template"). A placeholder is a
- * brace-delimited token {@code {...}}; a lone brace and {@code {}} are not placeholders.</li>
+ * Validation", "Optional Module-Argument Group" and "Change Group of a mutation Template"). A brace-delimited token
+ * {@code {...}} is read as a placeholder; an empty {@code {}} is refused as an invalid placeholder, and a lone brace
+ * is no placeholder.</li>
  * <li>Write paths: never under the base directory, and the write set never contains it
  * (job-runtime/02-confinement-and-environment.adoc). An absolute write path is judged by its normalized form and by
  * the real path of its longest existing ancestor (a dangling symbolic link counts as existing) with the names below
@@ -70,7 +71,8 @@ import de.planmarshall.core.store.ProjectEnrolment.WorkerKind;
  * </ol>
  * The shell metacharacters and the forbidden free flags are not refused at enrolment: they apply to what a caller
  * supplies to a job and are refused at job time by the argument check of {@code runtime.job}, the last stage of the
- * verify-not-resolve pipeline; the enrolled templates are the operator's and are not filtered. Not checked, because
+ * verify-not-resolve pipeline. An enrolled template is checked by {@link ArgumentTemplateRules} at enrolment and
+ * again at job time; it is not filtered for the caller's free flags. Not checked, because
  * the specification does not define it concretely: the unique project root ({@code enrolment_root_conflict},
  * {@code project_store_root_mismatch}).
  *
