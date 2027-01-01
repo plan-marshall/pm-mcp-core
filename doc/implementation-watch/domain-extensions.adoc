@@ -150,11 +150,12 @@ the script runs, a Maven build and a worker start and npm is refused, failing at
 `ArgumentCheckTest` (root-package `module-tests` renders `run test` without `--workspace` for one package and for
 workspaces, named by `.` and by its name at the tree root, refused from a member working directory, while a member keeps
 the group).
+The chain rule and the ruff full form are built by PLAN-AR-39.
 Remaining:: **Not built here, each with its owner**: the standalone packages in a subfolder (`build.package_templates`
 with `--prefix` and their `prepare`) and the language-server wait for `prepare`, owned by PLAN-AR-40; the onboarding
 that calls `CommandNameLookup.lookup`, proposes the templates and shows the package manager, owed to
-`plan-marshall-mcp` (`doc/plans/owed-outside.adoc`); the chain rule and the ruff full form, owned by PLAN-AR-39; and
-the assembly end-to-end tests over fixture projects in a product worktree, owed to `plan-marshall-mcp`.
+`plan-marshall-mcp` (`doc/plans/owed-outside.adoc`); and the assembly end-to-end tests over fixture projects in a
+product worktree, owed to `plan-marshall-mcp`.
 Source:: plan-marshall `_npm_cmd_discover.py` and `_pyproject_cmd_discover.py` compared with `catalogues/build-systems.json`; the wrapper
 `pw` of plan-marshall, its argument parser run alone; PLAN-AR-41 deliverable 4.
 == A Recipe Is a Workflow

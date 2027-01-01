@@ -427,6 +427,7 @@ public final class UpstreamServerRegistry implements DrainParticipant {
             if (reservation.ended) {
                 throw new IllegalStateException("The upstream server start ended before its process could spawn");
             }
+            reservation.instanceId = instanceId;
         }
         var spawned = new Spawned(instanceId, spawner.launch(), termination);
         synchronized (this) {
@@ -571,6 +572,24 @@ public final class UpstreamServerRegistry implements DrainParticipant {
             activeByKey.remove(key);
         }
         notifyAll();
+    }
+
+    @Override
+    public synchronized Optional<List<Running>> running() {
+        var items = new LinkedHashMap<String, Running>();
+        tracked.forEach((id, instance) -> items.put(id, running(id, instance.owner())));
+        for (var reservation : reservations) {
+            var id = reservation.runningId();
+            items.putIfAbsent(id, running(id, reservation.owner));
+        }
+        unended.keySet().forEach(id -> items.putIfAbsent(id, new Running(Kind.SERVER, id, null)));
+        return Optional.of(List.copyOf(items.values()));
+    }
+
+    /** A worker owner scopes its server by its generation id; a worktree owner has no scope that is no path. */
+    private static Running running(String id, UpstreamServerOwner owner) {
+        return new Running(Kind.SERVER, id,
+                owner.type() == UpstreamServerOwner.Type.WORKER ? owner.id() : null);
     }
 
     @Override
@@ -789,11 +808,22 @@ public final class UpstreamServerRegistry implements DrainParticipant {
         private final Key key;
         private final CompletableFuture<UpstreamServerInstance> started = new CompletableFuture<>();
         private @Nullable Spawned spawned;
+        private String instanceId = UpstreamServerInstance.newId();
         private boolean ended;
 
         private Reservation(UpstreamServerOwner owner, Key key) {
             this.owner = owner;
             this.key = key;
+        }
+
+        /** @return the instance id reserved for this start, before its launch as behind it */
+        String instanceId() {
+            return instanceId;
+        }
+
+        /** @return the reserved instance id, or the spawned process's id once launch bound one */
+        private String runningId() {
+            return spawned != null ? spawned.instanceId() : instanceId;
         }
 
         private Key key() {

@@ -36,16 +36,15 @@ the review's own (D3, D4, D5, D6, D7, R4-5, Z1). The "Built today" claims of tho
 
 ## Queue annotations
 
-- Shipped, 17 plans, each with its landing record `landings/PLAN-KIT-NN.md`: PLAN-KIT-01 #1105, 02 #1114, 03 #1119, 04 #1128, 05 #1137 (`history.md:273-277`); 06 #1151, 07 #1192, 08 #1221, 09 #1163, 10 #1264, 11 #1206, 12 #1285, 13 #1241 (`history.md:279-286`); 17 #1255 (`history.md:290`); 19 #1171 (`history.md:292`); 14 #1306 (`history.md:470`); 15 #1323 (`history.md:639`). WS-01 to WS-05 are complete.
+- Shipped: 18 of 24 plans (PLAN-KIT-01 to 15, 17, 19, 20), each with its landing record `landings/PLAN-KIT-NN.md`; WS-01 to WS-05 are complete. `history.md:810`.
 - What they built is latent for the most part: the callers are the assembly's and the clients', one row each in `doc/plans/owed-outside.adoc`.
 - Overlaps the cross-check reports for every KIT plan are the shared documents (`doc/Traceability.adoc`, `doc/plans/README.adoc`, `doc/plans/owed-outside.adoc`, `doc/implementation-watch/`), each an append on the KIT side. `history.md:278`.
-- PLAN-KIT-16 (WS-06, 5, KIT-13 has shipped): `tools[]` on the task record, the bound set and the plan kit, `adopt`, the delivery rules as pure functions, the stored labels and `kit_reasons` (deliverable 5). The read that sets a skill to `refused` moved to PLAN-KIT-20 on 2026-12-29; entries below dated before that day call the last two deliverables 7 and 8. Re-grounded 2026-12-29 at `880d70013`, no claim contradicted. PLAN-SE-02 of `pm-mcp-core-shared-engine` has landed; it must not run beside PLAN-SE-06 of that epic nor beside PLAN-KIT-20.
-- PLAN-KIT-20 (WS-08, 6, no dependency): the three reasons that make an item `refused`, their one write and the way back, `kit_refused`, and F2 and F7 of PLAN-KIT-15. PLAN-CL-120 of `pm-mcp-core-closure`, which it waited for, has landed. Its two questions were answered on 2026-12-29.
-- PLAN-KIT-21 (WS-08, 5, after PLAN-KIT-20): what an unattended update needs recorded: the consents, the pin of a release, what a licence was read from, what a remote call sends, and two places where the code is behind the specification (`scan_toolchains`, the length of a `server_id`). No question is open.
-- PLAN-KIT-23 (WS-06, 4, no dependency): the texts inside a tool's schemas at level 1, the key of the verdict cache, the listing of a checkout's skills, the repair of the `kit` member. Cut out of PLAN-KIT-16. Works in `runtime.kit`, so never beside PLAN-KIT-20, 21 or 24.
-- PLAN-KIT-24 (WS-08, 5, after PLAN-KIT-21 and 22): the daily lookup, the conditions of an unattended update, the licence comparison, the unattended update, the report `kit.updated`. Cut out of PLAN-KIT-21. No question is open.
-- PLAN-KIT-22 (WS-08, 5, after PLAN-KIT-20): fixed environment values of a server template: the rules moved to `pm-core`, the member with its refusals, the redaction values at the load, the launch environment, and the licence a template states. No question is open.
-- PLAN-KIT-18 (WS-07, 1, no dependency): the two dropped gate rewrites in their own commit. It runs ALONE: its surface is the source trees of all modules, so it is admitted only into an empty running set of all epics. The gate run is likely to rewrite little or nothing. Re-grounded 2026-12-28 at `92e3b0558`, unchanged; that set was empty that evening. `history.md:291`.
+- PLAN-KIT-16 (WS-06, 5): the kit on the task record and in the plan instance, `adopt`, the delivery rules, the stored labels. Not beside PLAN-SE-06 to 08, 10 and 12 to 20. `history.md:813`.
+- PLAN-KIT-21 (WS-08, 5): what an unattended update needs recorded; creates the enum of `read_from` PLAN-KIT-22 uses. `history.md:814`.
+- PLAN-KIT-23 (WS-06, 5): screening of an intake, the kit's levels, F4 and F7 of PLAN-KIT-20. Same package as PLAN-KIT-21 and 24, never beside them. `history.md:815`.
+- PLAN-KIT-24 (WS-08, 5): the unattended update itself; after PLAN-KIT-21 and 22. `history.md:816`.
+- PLAN-KIT-22 (WS-08, 6): fixed environment values and the licence of a server template, four leftovers of PLAN-KIT-20; after PLAN-KIT-21. One question is open (F1); no emit before its answer. `history.md:817`.
+- PLAN-KIT-18 (WS-07, 1): the two dropped gate rewrites; runs ALONE, with an empty running set of all epics. `history.md:818`.
 
 ## Decisions
 
@@ -159,22 +158,30 @@ the review's own (D3, D4, D5, D6, D7, R4-5, Z1). The "Built today" claims of tho
 - 2026-12-30 (orchestrator) — The message `pm-mcp-core-shared-engine-001`: PLAN-SE-02 has landed; the citations of PLAN-KIT-16 follow the moved classes. PLAN-KIT-18 names none of them.
 - 2026-12-30 (operator: "from now on, emit runbook-lanes again") — Every emit is `/plan-marshall-runbook-lane plan=<spec>` again; this replaces the `/land-spec` form of 2026-12-22. The five staged specs carry the new command and state their build and Sonar rules themselves. The lane reads a spec from the ledger worktree first (`spec_source: ledger_worktree`), so an emit no longer waits for a landing of the ledger.
 - 2026-12-30 (operator: "for the runbook, consider decomposing the plans again, saying at most 6 deliverables (soft cap). If necessary create additional plan") — A plan holds at most 6 deliverables, a soft cap; this replaces the cap of 5 from scratch and of 8 with additions. PLAN-KIT-16 (7) keeps its deliverables 1 to 5; its 7 and 6 became PLAN-KIT-23 (4: 7a, 7b, 6b, 6a with 6c). PLAN-KIT-21 (7) keeps the recorded facts as 5 (its 1, 2, 6, 7 and the two additions of the same day as a deliverable of their own); its 3, 4 and 5 became PLAN-KIT-24 (5: its 4 is cut into the conditions, the licence and the run). Entries dated before name the old numbers. PLAN-KIT-20 stays as emitted, at 6: its seam would be the program check with the leftovers of the pool (4 and 6). No deliverable and no "Done when" was dropped.
+- 2026-12-31 (orchestrator) — The message `shared-engine-split-2026-12-30-001`: the six staged plans of `pm-mcp-core-shared-engine` became seventeen, with numbers up to PLAN-SE-20. Checked against their specs with the cross-check: PLAN-KIT-16 runs beside none of PLAN-SE-06 to 08, 10 and 12 to 20; the message leaves out 12 and 13, which change `PlanInstanceComposer` and a golden test of `workflow.plan`. PLAN-KIT-18 runs alone in any case. No scope changes.
+- 2027-01-01 (operator: "analyze, cleanup, condense, handle-open, land and emit") — The marker of the fourth condense was removed for a fifth snapshot.
+- 2027-01-01 (orchestrator, confidence 92, under the operator's leftovers rule of 2026-12-13 and the cap of 2026-12-30; the operator can reverse) — The leftovers of PLAN-KIT-20 go to the plans that work at the same place: F1, F3, F8 and F12 into PLAN-KIT-22 (deliverable 6, now at the cap), F4 and F7 into PLAN-KIT-23 (deliverable 5), F6 into PLAN-KIT-24 deliverable 4, F11 into its deliverable 5. F2, F5, F9 and F10 stay in the landing record. Alternative not taken: a plan of their own.
+- 2027-01-01 (orchestrator, confidence 92; the operator can reverse) — PLAN-KIT-22 waits for PLAN-KIT-21, which it could precede before: both need the closed values of `read_from`, and one enum in `core.kit` serves both. PLAN-KIT-24 waits for both as before.
 
 ## Open Defects
 
-- 2026-12-28, F2 and F7 of PLAN-KIT-15 (minors, false statements): ADR `runtime-upstream/008` says the drain names nothing as terminated whose kill failed, but a leader that has not exited 5 s after `SIGKILL` is named so and logged nowhere (`UpstreamServerRegistry.java:667-673`, `UpstreamServerInstance.java:540-561`); `pm-runtime/README.adoc:182-183` still asks for "a proxy variable". Latent. Carried by PLAN-KIT-20 deliverable 6.
-  [keep: open_item — open until PLAN-KIT-20 has landed]
-- 2026-12-29, an item of the kit that is no longer what was checked stays in use: no production code writes `refused`, `pin_unchanged` leaves a refused item no way back, no code compares a server's tools or verifies a local server's program before its start. Latent: the intake has no caller on `main`. Carried by PLAN-KIT-20.
-  [keep: open_item — open until PLAN-KIT-20 has landed]
-- 2026-12-29, the specification names an unattended update under remembered consents (#1343) and nothing of it is built; `kits/01-items-and-registry.adoc:17` still says that nothing moves without the operator's act. Carried by PLAN-KIT-21 and PLAN-KIT-24.
-  [keep: open_item — open until PLAN-KIT-24 has landed]
-- 2026-12-30, the specification of #1355 is ahead of the code: a server template cannot fix an environment value (carried by PLAN-KIT-22), and a licence does not say what it was read from, nor the intake of a remote server what a call sends (carried by PLAN-KIT-21 deliverables 3 and 4). Latent: the release ships no template and the intake has no caller on `main`.
-  [keep: open_item — open until PLAN-KIT-21 and PLAN-KIT-22 have landed]
-- 2026-12-25, gap F6 of PLAN-KIT-13: the labels of a deliverable with their sources and the explanation of a task's kit have no place in the records; carried by PLAN-KIT-16 deliverable 5. `history.md:396`.
-  [keep: open_item — open until the carrying plans have landed]
-- 2026-12-27, two gaps of the intake's screening, both decided by the operator the same day and carried by PLAN-KIT-23 deliverables 1 and 2: level 1 checks the schemas of an upstream tool for their length alone (`KitLevelOne.java:220-243`, finding `pm-mcp-core-closure-003`), and the verdict cache is keyed by the text without the item's purpose (`KitVerdictCache.java:62,77`, L1-1 of PLAN-KIT-11, `history.md:393`). Latent: `KitIntake` has no caller on `main`.
+- F1 of PLAN-KIT-20 (major, in the specification): a relative argument that happens to name a file of the project marks a local server `refused` on the whole machine. Latent. The operator's question; carried by PLAN-KIT-22 deliverable 6. `history.md:939`.
+  [keep: open_item — open until the operator has answered and PLAN-KIT-22 has landed]
+- F3, F8 and F12 of PLAN-KIT-20 (minors at the launcher and its registry): PLAN-KIT-22 deliverable 6. `history.md:941`.
+  [keep: open_item — open until PLAN-KIT-22 has landed]
+- F4 and F7 of PLAN-KIT-20 (minors in `runtime.kit`): PLAN-KIT-23 deliverable 5. `history.md:943`.
   [keep: open_item — open until PLAN-KIT-23 has landed]
-- Closed: the "landing incomplete" entries (the standing rule is in `## Decisions`), the majors of PLAN-KIT-06, 08, 11 and 13 (`history.md:389-397`), the three of PLAN-KIT-02, by PLAN-KIT-14, and F1 of PLAN-KIT-14, by PLAN-KIT-15 (`history.md:573`, `:745`; the wiring is owed to `plan-marshall-mcp`, the enforcement to `pm-mcp-clients`).
+- F6 of PLAN-KIT-20 (minor, a confirmation recorded half done): PLAN-KIT-24 deliverable 4. `history.md:945`.
+  [keep: open_item — open until PLAN-KIT-24 has landed]
+- Nothing of the unattended update is built yet: PLAN-KIT-21 and PLAN-KIT-24. `history.md:947`.
+  [keep: open_item — open until PLAN-KIT-24 has landed]
+- The specification of #1355 is ahead of the code: fixed environment values (PLAN-KIT-22), the origin of a licence and what a remote call sends (PLAN-KIT-21 deliverables 3 and 4). Latent. `history.md:949`.
+  [keep: open_item — open until PLAN-KIT-21 and PLAN-KIT-22 have landed]
+- F6 of PLAN-KIT-13: the labels of a deliverable and the reasons of a task's kit are not stored: PLAN-KIT-16 deliverable 5. `history.md:951`.
+  [keep: open_item — open until PLAN-KIT-16 has landed]
+- Two gaps of the intake's screening (texts inside a tool's schemas, the key of the verdict cache): PLAN-KIT-23 deliverables 1 and 2. Latent. `history.md:953`.
+  [keep: open_item — open until PLAN-KIT-23 has landed]
+- The closed entries and where each was closed: `history.md:955`.
   [keep: open_item — the pointer to the closed entries, no open work]
 
 ## Watches
@@ -185,11 +192,13 @@ the review's own (D3, D4, D5, D6, D7, R4-5, Z1). The "Built today" claims of tho
 - The gaps decided on 2026-12-16 are built but for the selection per task of PLAN-KIT-16; done when it has landed. `history.md:410`.
 - Minors no plan carries, for the time before the close: those of PLAN-KIT-06, 10, 11 and 13 and F6 to F8 of PLAN-KIT-12, each in its landing record. `history.md:404`, `:412`, `:418`, `:421`.
   [keep: open_item — accept or carry them before the epic closes]
-- 2026-12-28, for the wiring of PLAN-KIT-14 in `plan-marshall-mcp`: the listener runs inside the supervision pass and ends servers one after the other, up to 5 s each, so it should hand the work over; the new constructor of `WorkerGradingHarness` is the one that reports removals; a server can write `.git` of its project root (F6 to F8 of `landings/PLAN-KIT-14.md`).
+- For the wiring of PLAN-KIT-14 in `plan-marshall-mcp`: hand over the work of the listener, use the reporting constructor of `WorkerGradingHarness`, a server can write `.git` of its project root. `history.md:966`.
   [keep: open_item — until the assembly wires the listeners]
-- 2026-12-28, for the wiring of PLAN-KIT-15 in `plan-marshall-mcp`: the relay must bracket every call with `beginCall()`, or a silent call over 900 s is ended as before; an `IllegalStateException` of `start` or `beginCall()` means "start again", and in the short window after the idle timer expired a second start can return the same instance; an owner's end that an idle end swallows is not logged when the signal is refused; an `Error` in a pass can make a start of that owner wait without a bound (F3 to F5 and F8 to F11 of `landings/PLAN-KIT-15.md`).
+- For the wiring of PLAN-KIT-15 in `plan-marshall-mcp`: bracket every call with `beginCall()`; an `IllegalStateException` of `start` or `beginCall()` means "start again"; further cases at `history.md:968`.
   [keep: open_item — until the assembly wires the pool]
-- 2026-12-28, second cleanup of the day, at `92e3b0558`: PLAN-KIT-16 and PLAN-KIT-18 re-grounded (12 verdicts: 10 corroborated, 2 unverifiable, which are instructions), no claim contradicted, two citations moved. Still true and not this ledger's: `.claude/skills/land-spec/SKILL.md` says the kit epic has no First Instruction, but every staged spec has one. `history.md:593`.
+- For the wiring of PLAN-KIT-20 in `plan-marshall-mcp`: code named inside an option or by a directory passes the check before a start; a refused audit record waits for the next comparison. `history.md:970`.
+  [keep: open_item — until the assembly wires the calls]
+- Last cleanup 2027-01-01 at `4d3f4aab5`: five specs re-grounded, no claim contradicted, PLAN-KIT-18 not read again. `history.md:972`.
   [keep: open_item — the record of this cleanup, until the next one replaces it]
 
 <!-- condensed: history.md -->

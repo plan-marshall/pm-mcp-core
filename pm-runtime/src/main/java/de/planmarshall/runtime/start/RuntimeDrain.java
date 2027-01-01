@@ -17,6 +17,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
@@ -83,6 +84,23 @@ public final class RuntimeDrain {
     /** The reason of a withdrawal whose participants could not all be readmitted. */
     public static final String READMIT_FAILED = "readmit_failed";
 
+    /**
+     * The listener the drain tells when the list of what still runs has become another one, at most once a second
+     * while the drain waits, and never after its end. A failure the listener throws is logged by the drain and does
+     * not stop the watcher; the changed list is told again on a later poll.
+     *
+     * @since 0.1
+     */
+    @FunctionalInterface
+    public interface Listener {
+
+        /**
+         * @param draining the draining record with the new list, its full count and whether a participant could not
+         *                 be read
+         */
+        void drainingChanged(RuntimeLifecycle.Draining draining);
+    }
+
     private final MachinePaths paths;
     private final RuntimeLock lock;
     private final List<DrainParticipant> participants;
@@ -90,6 +108,10 @@ public final class RuntimeDrain {
     private final Clock clock;
     private final AtomicReference<CompletableFuture<Outcome>> run = new AtomicReference<>();
     private final AtomicInteger withdrawals = new AtomicInteger();
+    private final AtomicReference<Listener> listener = new AtomicReference<>(_ -> {
+    });
+    private @Nullable RunningSnapshot lastRunning;
+    private @Nullable Instant lastRunningAt;
 
     /** Guards the drain's phase and the handshake between the drain, a withdrawal and a cut to now. */
     private final Object monitor = new Object();
@@ -273,10 +295,115 @@ public final class RuntimeDrain {
     }
 
     /**
+     * @param listener the listener told when the list of what still runs has become another one
+     * @throws NullPointerException if the listener is {@code null}
+     */
+    public void setListener(Listener listener) {
+        this.listener.set(Objects.requireNonNull(listener, "listener"));
+    }
+
+    /**
      * @return {@code true} from the start of the drain on; serves {@code facts.runtime: draining}
      */
     public boolean isDraining() {
         return run.get() != null;
+    }
+
+    /**
+     * Reads what still runs across the participants, for the draining status and the listener. A participant that
+     * cannot be read (an empty answer) makes the list incomplete and holds no drain up.
+     */
+    private RunningSnapshot runningSnapshot() {
+        var items = new ArrayList<DrainParticipant.Running>();
+        var incomplete = false;
+        for (var participant : participants) {
+            var read = participant.running();
+            if (read.isEmpty()) {
+                incomplete = true;
+            } else {
+                items.addAll(read.get());
+            }
+        }
+        items.sort(Comparator.comparingInt((DrainParticipant.Running item) -> item.kind().ordinal())
+                .thenComparing(DrainParticipant.Running::scope, Comparator.nullsFirst(Comparator.naturalOrder()))
+                .thenComparing(DrainParticipant.Running::id));
+        return new RunningSnapshot(List.copyOf(items), items.size(), incomplete);
+    }
+
+    /** What one read of the participants answered: the sorted items, their full count and whether one was unreadable. */
+    private record RunningSnapshot(List<DrainParticipant.Running> items, int total, boolean incomplete) {
+    }
+
+    /**
+     * Polls the running list once, for the watcher and the tests: when it has become another one and a second has
+     * passed since the last announcement or the start, the listener is told the new draining record. Nothing happens
+     * outside the draining phase, so no announcement follows the drain's end or a withdrawal, and a snapshot read
+     * during an earlier drain is ignored by the drain that replaced it. A listener that throws is logged and the
+     * changed list is told again on a later poll.
+     */
+    // the listener is the assembly's; a failing announcement is logged and the changed list stays for a later poll
+    @SuppressWarnings("java:S1181")
+    void pollRunning() {
+        pollRunning(run.get());
+    }
+
+    private void pollRunning(@Nullable CompletableFuture<Outcome> owner) {
+        var snapshot = runningSnapshot();
+        synchronized (monitor) {
+            if (phase != Phase.DRAINING || owner == null || run.get() != owner) {
+                return;
+            }
+            var now = clock.instant();
+            if (lastRunning == null) {
+                lastRunning = snapshot;
+                lastRunningAt = now;
+                return;
+            }
+            if (snapshot.equals(lastRunning)) {
+                return;
+            }
+            var since = lastRunningAt != null ? lastRunningAt : now;
+            if (now.isBefore(since.plusSeconds(1))) {
+                return;
+            }
+            var current = ask;
+            var start = startedAt != null ? startedAt : now;
+            var end = deadline != null ? deadline : saturatingDeadline(start, timeout);
+            var changed = RuntimeLifecycle.Draining.builder().askedBy(current.askedBy()).withdrawable(withdrawable())
+                    .then(current.then()).startedAt(start).deadline(end).running(snapshot.items())
+                    .runningTotal(snapshot.total()).runningIncomplete(snapshot.incomplete()).build();
+            // notified under the monitor, so the drain's end or a withdrawal cannot overtake the announcement
+            try {
+                listener.get().drainingChanged(changed);
+                // cui-rewrite:disable InvalidExceptionUsageRecipe
+            } catch (RuntimeException failure) {
+                LOGGER.warn(failure, WARN.RUNNING_LIST_ANNOUNCEMENT_FAILED, failure.getMessage());
+                return;
+            }
+            lastRunning = snapshot;
+            lastRunningAt = now;
+        }
+    }
+
+    /** Starts the virtual watcher that polls the running list while the drain waits, at most about once a second. */
+    private void watchRunning(CompletableFuture<Outcome> owner) {
+        while (true) {
+            synchronized (monitor) {
+                if (phase != Phase.DRAINING || run.get() != owner) {
+                    return;
+                }
+                try {
+                    monitor.wait(1_000L);
+                } catch (InterruptedException _) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+                if (phase != Phase.DRAINING || run.get() != owner) {
+                    return;
+                }
+            }
+            pollRunning(owner);
+        }
     }
 
     /**
@@ -300,9 +427,11 @@ public final class RuntimeDrain {
             if (phase == Phase.DRAINING) {
                 var start = startedAt != null ? startedAt : clock.instant();
                 var end = deadline != null ? deadline : saturatingDeadline(start, timeout);
+                var running = runningSnapshot();
                 return new RuntimeLifecycle(version, RuntimeLifecycle.State.DRAINING,
                         RuntimeLifecycle.Draining.builder().askedBy(current.askedBy()).withdrawable(withdrawable())
-                                .then(current.then()).startedAt(start).deadline(end).build());
+                                .then(current.then()).startedAt(start).deadline(end).running(running.items())
+                                .runningTotal(running.total()).runningIncomplete(running.incomplete()).build());
             }
             return RuntimeLifecycle.stopping(version);
         }
@@ -431,6 +560,8 @@ public final class RuntimeDrain {
         withdrawRequested = false;
         startedAt = null;
         deadline = null;
+        lastRunning = null;
+        lastRunningAt = null;
         readmitted = new CompletableFuture<>();
         run.set(mine);
         return mine;
@@ -494,17 +625,22 @@ public final class RuntimeDrain {
     @SuppressWarnings("java:S3776") // the drain runs the specified phases in their order; the orchestration is one sequence
     private Outcome runOnce() {
         LOGGER.info(INFO.RUNTIME_DRAIN_STARTED, timeout.toSeconds());
+        var owner = Objects.requireNonNull(run.get(), "run");
         var failures = new ArrayList<String>();
         var ended = new ArrayList<String>();
         var terminated = new ArrayList<String>();
         var keepRunning = false;
         try {
             var start = clock.instant();
+            var initialRunning = runningSnapshot();
             synchronized (monitor) {
                 startedAt = start;
                 deadline = saturatingDeadline(start, timeout);
+                lastRunning = initialRunning;
+                lastRunningAt = start;
                 monitor.notifyAll();
             }
+            Thread.ofVirtual().name("pm-runtime-drain-running").start(() -> watchRunning(owner));
             for (var participant : participants) {
                 call(participant, "stopAdmitting", () -> {
                     participant.stopAdmitting();
@@ -578,6 +714,7 @@ public final class RuntimeDrain {
                 }
                 synchronized (monitor) {
                     phase = Phase.DRAINED;
+                    monitor.notifyAll();
                     readmitted.completeExceptionally(new IllegalStateException("the drain ended before readmission"));
                 }
             }

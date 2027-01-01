@@ -2,10 +2,10 @@
   "id": "PLAN-AR-39",
   "slug": "what-the-parsers-and-the-scan-miss",
   "workstream": "WS-06-recorded-red-leftovers",
-  "status": "running",
+  "status": "shipped",
   "lane": "runbook",
-  "plan_marshall_plan_id": "",
-  "pr": "",
-  "landing": "",
+  "plan_marshall_plan_id": "ar-39-what-the-parsers-and-the-scan-miss",
+  "pr": "1375",
+  "landing": "landings/PLAN-AR-39.md",
   "seq": 39
 }

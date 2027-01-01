@@ -30,7 +30,7 @@ One pull request. One commit per deliverable, unless one says otherwise. Each de
 1. **The dialect prints the blanks of the product (tests first).** Without a word of the dialect the core keeps the distance the tokens of a clause had in the text, `WorkflowPrinter` writes the canonical one: `declare wait_after=[]` and bounds written with blanks come out differently, and another text is another digest. The dialect gets a `Spelling` (`Dialect.Builder.spelling`, cuioss/cui-workflow#74): the tokens of a clause, those of the body of a step and the argument of a type are written as `WorkflowPrinter` writes them, and no column of a token is rewritten. `Canonical` keeps the order of fields, clauses and guards, which the core does not know. The core checks nothing of what a `Spelling` answers, so a test reads each printed text back. The altered lines of `Mutations` that both parsers read are printed by both and compared, so the next difference shows; one that is found and not closed here is named in the landing.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
-2. **pm and the core refuse the same characters (tests first).** The core refuses a space other than the blank (a no-break space), a character of private use, one that is not assigned and half a surrogate pair, in the frontmatter and in a comment. pm refuses only control and format characters and the two separators. pm takes the rule of the core: `UnitFrontmatterReader` and `WorkflowLexer` refuse the same kinds, comments included, with pm's rule id and the place of the character. The specification (_Admitted characters_) and ADR workflow-dsl/007 say so. No unit in the repository holds such a character; the run repeats that search over the units of `plan-marshall-mcp`. The core checks the `instance` line too, whose JSON pm writes: the run shows that no value of a header can hold such a character, or reports the one that can before it changes the reader. A project unit that holds one is refused from then on, with a message that names the character.
+2. **pm and the core refuse the same characters and the same exit names (tests first).** The core refuses a space other than the blank (a no-break space), a character of private use, one that is not assigned and half a surrogate pair, in the frontmatter and in a comment. pm refuses only control and format characters and the two separators. pm takes the rule of the core: `UnitFrontmatterReader` and `WorkflowLexer` refuse the same kinds, comments included, with pm's rule id and the place of the character. The specification (_Admitted characters_) and ADR workflow-dsl/007 say so. No unit in the repository holds such a character; the run repeats that search over the units of `plan-marshall-mcp`. The core checks the `instance` line too, whose JSON pm writes: the run shows that no value of a header can hold such a character, or reports the one that can before it changes the reader. A project unit that holds one is refused from then on, with a message that names the character. **The name of an exit** is the second difference (`landings/PLAN-SE-09.md`, L1-1): `UnitFrontmatterReader` holds it against `stepped_out`, its form and a repetition alone, the core against every reserved word. The specification refuses a reserved word as the name of an outcome, and an exit is one; pm refuses it where it reads it, with `RESERVED_KEYWORD` and the place of the name, and the sentence on the reserved keywords names the exit. Then the format is the one difference that is left, as the guide, ADR workflow-dialect/001 and the row of the register say since PLAN-SE-09. Three sentences there are corrected in the same commit: the rows `call_arg` and `state_id` of the guide say that `Projection` refuses a reserved word, which the core does first; the Javadoc of `PlanUnitReader.refusingRule` and `PlanRules.refusalRule` leaves out the ids `plan.format-outdated` and `plan.format-newer`; and the row of the register names cui-workflow#73 for `enteredByClient`, which is #74.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
    - Persona: implementer
 3. **The parameter written `text?` binds (tests first).** Since #70 an act may require what its action leaves optional, and only the reverse is refused. `PrimitiveAction.parametersOf` declares every parameter optional (it declares every one as required today), because an action has one declaration and pm never compares the flag; `text` and `text?` then both pass, as in pm. The act's own declaration still says what an actor has to send. `every-construct.pmwf`, which has both forms for one action, gets its row in `PlanUnitVerifierTest` without that finding; `PrimitiveActionTest` and `PlanDialectTest` pin the new flag, and the guide says why the action declares it so.
@@ -43,7 +43,7 @@ One pull request. One commit per deliverable, unless one says otherwise. Each de
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: module-tester
 
-**Done when:** (1) the printed texts are equal for every line both parsers read, and the new cases fail without the `Spelling`; (2) for each kind of character one case in a description and one in a comment is refused by both parsers at the same place, and every unit of the test resources is still read; (3) no unit is refused for a parameter written `text?`; (4) the version after `START` composes in the lanes LAND and ADOPT over the plan unit with the specified router, and an exit no record settles is still refused, both without and beside a record of another state; (5) every composition is verified in every lane and posture, no finding is left for an outcome of an action or a call of the plan unit that its record settles, and the test fails when the settled outcomes are not handed over.
+**Done when:** (1) the printed texts are equal for every line both parsers read, and the new cases fail without the `Spelling`; (2) for each kind of character one case in a description and one in a comment is refused by both parsers at the same place, an exit named with a reserved word (`consult`, `job`) is refused by both at the same place and by the same rule, and every unit of the test resources is still read; (3) no unit is refused for a parameter written `text?`; (4) the version after `START` composes in the lanes LAND and ADOPT over the plan unit with the specified router, and an exit no record settles is still refused, both without and beside a record of another state; (5) every composition is verified in every lane and posture, no finding is left for an outcome of an action or a call of the plan unit that its record settles, and the test fails when the settled outcomes are not handed over.
 
 ## Standing Constraints
 
@@ -64,19 +64,21 @@ One pull request. One commit per deliverable, unless one says otherwise. Each de
 ## Claim Labels
 
 - OBSERVED: The printer of the core writes a blank between two tokens only where the text had one, unless the dialect has a `Spelling`; the plan dialect has none, and `Canonical` sorts fields and clauses and leaves the tokens as they are.
-  - verdict: corroborated | checked_at: e53ca6935 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: cui-workflow@60b736b UnitPrinter.java:218,254,292,353; spi/Spelling.java; Canonical.java, no token is changed
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@60b736b UnitPrinter.java:218,254,292,353; spi/Spelling.java; PlanDialect.java sets no spelling; Canonical.java:81-82 passes the tokens on
 - OBSERVED: `BindingCheck` of the core lets an act require a parameter its action leaves optional and refuses the reverse; `verify.check.BindingCheck` of pm compares name, type and bounds, and `PrimitiveAction` declares every parameter as required.
-  - verdict: corroborated | checked_at: e53ca6935 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: cui-workflow@60b736b BindingCheck.java:109-135; verify/check/BindingCheck.java:148-205; PrimitiveAction.java:104
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@60b736b BindingCheck.java:109-135; verify/check/BindingCheck.java:148-205; PrimitiveAction.java:99-108
 - OBSERVED: `UnitFrontmatterReader` refuses control, format, line separator and paragraph separator characters; the core refuses also a space other than the blank, private use, surrogates and unassigned characters.
-  - verdict: corroborated | checked_at: e53ca6935 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: UnitFrontmatterReader.java:1055-1064; cui-workflow@60b736b Characters.java:40-56
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: UnitFrontmatterReader.java:1055-1066; cui-workflow@60b736b Characters.java:40-56
 - OBSERVED: `ComposedUnitsGenericRulesTest` composes the merged fixture alone, at one posture; `ComposedVersionsGoldenTest` knows five compositions and every posture.
-  - verdict: corroborated | checked_at: 614279637 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: ComposedUnitsGenericRulesTest.java:46-57; ComposedVersionsGoldenTest.java:60-73
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: ComposedUnitsGenericRulesTest.java:36-70; ComposedVersionsGoldenTest.java:60-73
 - OBSERVED: `CallContractCheck` never reads `CheckContext.settledOutcomes`, and `InstancePruner.settledOutcomes` lists the outcomes of a call too.
-  - verdict: corroborated | checked_at: dd738b959 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: CallContractCheck.java:174-255; OutcomeCoverageCheck.java:53; InstancePruner.java:164-171,262-276
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: CallContractCheck.java names no settled outcome; OutcomeCoverageCheck.java:53; InstancePruner.java:164-171,262-276
 - OBSERVED: No test composes the lanes LAND or ADOPT after `START` over a plan unit that calls the phases.
-  - verdict: corroborated | checked_at: 614279637 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: ComposedVersionsGoldenTest START only; the four composition tests changed in import lines alone since dd738b959
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: ComposedVersionsGoldenTest START only; unchanged since 614279637
 - OBSERVED: The merged form of #70 has an overload of `Verifier.verify` that takes the settled outcomes by unit and state, for actions, acts and calls; the outcomes of a step are left to its step kind.
-  - verdict: corroborated | checked_at: e53ca6935 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: cui-workflow@60b736b Verifier.java:85-104; SettledOutcomes.java; OutcomesCheck.java:61-82; CallsCheck.java:77-86
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@60b736b Verifier.java:85-104; SettledOutcomes.java; OutcomesCheck.java:61-82; CallsCheck.java:77-86
+- OBSERVED: `UnitFrontmatterReader` reads an exit named with a reserved word, and the core refuses it.
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: UnitFrontmatterReader.java:400-405; cui-workflow@60b736b Declarations.java:138-151
 
 ## Expected Surface
 
@@ -87,6 +89,7 @@ One pull request. One commit per deliverable, unless one says otherwise. Each de
 - OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/dsl/WorkflowLexer.java`
 - OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/dsl/UnitFrontmatterReaderTest.java`
 - OBSERVED: `pm-workflow/doc/adr/workflow-dsl/007-refused-characters-and-frontmatter-bounds.adoc`
+- OBSERVED: `pm-workflow/doc/adr/workflow-dialect/001-the-plan-dialect-reads-through-a-projection.adoc`
 - OBSERVED: `doc/specification/workflow-dsl/01-grammar.adoc`
 - OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/verify/PrimitiveActionTest.java`
 - OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/plan/ComposedUnitsGenericRulesTest.java`
@@ -101,12 +104,12 @@ One pull request. One commit per deliverable, unless one says otherwise. Each de
 - OBSERVED: `pm-workflow/doc/developer/workflow-verify.adoc`
 - OBSERVED: `pm-workflow/doc/adr/workflow-verify/`
 - `doc/Traceability.adoc` [append]
-- `doc/plans/owed-outside.adoc` [append]
+- OBSERVED: `doc/plans/owed-outside.adoc`
 
 ## Dependencies and Sequencing
 
 - Depends on: PLAN-SE-09
-- Compared with the merged #70, #73 and #74 (`60b736b`) and with `main` at `9799d9192` on 2026-12-31: read, not run.
+- Compared with the merged #70, #73 and #74 (`60b736b`) on 2026-12-31 and with `main` at `4d3f4aab5`, PLAN-SE-09 (#1385) included, on 2027-01-01: read, not run.
 - Changes `ComposedUnitsGenericRulesTest` and `ComposedVersionsGoldenTest`, whose imports part 2 of PLAN-SE-02 (#1361, landed 2026-12-30) changed.
 - Before PLAN-SE-11, PLAN-SE-12 and PLAN-SE-05, which change the package `dialect` too.
 

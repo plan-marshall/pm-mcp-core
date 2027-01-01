@@ -48,6 +48,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.config.SettingsConflict;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.store.EpicHeader;
@@ -243,9 +244,9 @@ class ReviewCommitTest {
                 decided(edit.itemId(), Disposition.edit(rewritten, List.of(rule))),
                 decided(promote.itemId(), Disposition.promote(draftedRow(promotedPlan, FILE_A))),
                 decided(move.itemId(), Disposition.moveToWatches(trigger)));
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
 
-        new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false).commit(draft, view);
+        new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false).commit(written, view);
 
         var items = new LinkedHashMap<String, EpicRegisterItem>();
         registerStore.current().items().forEach(item -> items.put(item.itemId(), item));
@@ -299,10 +300,10 @@ class ReviewCommitTest {
                 decided(cleanKeep.itemId(), cleanKeep, Disposition.keep()),
                 decided(cleanPromote.itemId(), cleanPromote,
                         Disposition.promote(draftedRow(promotedPlan, FILE_A))));
-        clean.drafts().write(draft);
-        crashed.drafts().write(draft);
+        var cleanWritten = clean.drafts().write(draft, 0L);
+        var crashWritten = crashed.drafts().write(draft, 0L);
         new ReviewCommit(cleanLedger, cleanScope, clean.locks(), clean.audit(), clock, null, false)
-                .commit(draft, view);
+                .commit(cleanWritten, view);
         var writes = new int[]{0};
         var crashing = new ReviewCommit(crashLedger, crashScope, crashed.locks(), crashed.audit(), clock, null,
                 false, step -> {
@@ -311,9 +312,9 @@ class ReviewCommitTest {
                         throw new CommitCrash(step);
                     }
                 });
-        assertThrows(CommitCrash.class, () -> crashing.commit(draft, view), "the crash stops the commit");
+        assertThrows(CommitCrash.class, () -> crashing.commit(crashWritten, view), "the crash stops the commit");
         new ReviewCommit(crashLedger, crashScope, crashed.locks(), crashed.audit(), clock, null, false)
-                .commit(draft, view);
+                .commit(crashWritten, view);
 
         assertAll("the resumed ledger at write " + crashAt,
                 () -> assertSameLedger(cleanLedger, crashLedger),
@@ -376,12 +377,12 @@ class ReviewCommitTest {
         var promotedPlan = planId("plan-promote");
         var draft = draft(decided(promote.itemId(),
                 Disposition.promote(draftedRow(promotedPlan, FILE_A))));
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
         var before = Files.exists(registerStore.store()) ? Files.readAllBytes(registerStore.store()) : null;
 
         var findings = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false)
-                .promotionFindings(draft, view);
-        var doneOffered = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false).doneOffered(draft, view);
+                .promotionFindings(written, view);
+        var doneOffered = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false).doneOffered(written, view);
 
         assertAll("the failed promotion",
                 () -> assertFalse(doneOffered, "done is not offered while the row fails"),
@@ -389,7 +390,7 @@ class ReviewCommitTest {
                                 EpicStagingCheck.SURFACE_OVERLAP.equals(finding.cause())),
                         "the finding names the surface overlap"));
         var refusal = assertThrows(IllegalStateException.class,
-                () -> new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false).commit(draft, view),
+                () -> new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false).commit(written, view),
                 "the commit is refused while the promotion fails");
         assertAll("the refused commit",
                 () -> assertTrue(refusal.getMessage().contains(EpicStagingCheck.SURFACE_OVERLAP),
@@ -397,7 +398,7 @@ class ReviewCommitTest {
                 () -> assertEquals(State.OPEN, registerStore.item(promote.itemId()).orElseThrow().state(),
                         "the item stays open in the register"),
                 () -> assertTrue(queue.read(promotedPlan).isEmpty(), "no promoted row is staged"),
-                () -> assertEquals(draft, drafts.read().orElseThrow(), "the disposition stays in the draft"),
+                () -> assertEquals(written, drafts.read().orElseThrow(), "the disposition stays in the draft"),
                 () -> assertArrayEquals(before,
                         Files.exists(registerStore.store()) ? Files.readAllBytes(registerStore.store()) : null,
                         "the register is unchanged"));
@@ -412,20 +413,20 @@ class ReviewCommitTest {
                 .declaredSurface(new DeclaredSurface(List.of(FILE_B), List.of())).specSection(promotedPlan)
                 .doneWhen(text(10, 60)).sectionText(text(20, 60)).build();
         var draft = draft(decided(promote.itemId(), Disposition.promote(row)));
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
 
         var commit = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false);
 
         assertAll("the section parse",
-                () -> assertFalse(commit.doneOffered(draft, view), "done is not offered for an absent claim section"),
-                () -> assertTrue(commit.promotionFindings(draft, view).stream().anyMatch(finding ->
+                () -> assertFalse(commit.doneOffered(written, view), "done is not offered for an absent claim section"),
+                () -> assertTrue(commit.promotionFindings(written, view).stream().anyMatch(finding ->
                                 DecompositionChecks.SECTION_ABSENT.equals(finding.cause())),
                         "the finding names the absent claim section"),
-                () -> assertThrows(IllegalStateException.class, () -> commit.commit(draft, view),
+                () -> assertThrows(IllegalStateException.class, () -> commit.commit(written, view),
                         "the commit is refused for the section"),
                 () -> assertEquals(State.OPEN, registerStore.item(promote.itemId()).orElseThrow().state(),
                         "the item stays open after the refusal"),
-                () -> assertEquals(draft, drafts.read().orElseThrow(), "the disposition stays in the draft"));
+                () -> assertEquals(written, drafts.read().orElseThrow(), "the disposition stays in the draft"));
     }
 
     @Test
@@ -455,9 +456,9 @@ class ReviewCommitTest {
         var before = Files.readAllBytes(registerStore.store());
         var draft = draft(Item.undecided(finding.itemId(), new Proposal(ReviewDraft.Proposal.Kind.KEEP,
                 text(5, 50))));
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
 
-        new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false).commit(draft, view);
+        new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false).commit(written, view);
 
         assertAll("the proposal without a disposition",
                 () -> assertArrayEquals(before, Files.readAllBytes(registerStore.store()),
@@ -472,9 +473,9 @@ class ReviewCommitTest {
     void keepsAWatchThroughTheCommit() {
         var watch = openWatch(planId("plan-landing"));
         var draft = draft(Register.WATCHES, decided(watch.itemId(), Disposition.keep()));
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
 
-        new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false).commit(draft, view);
+        new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false).commit(written, view);
 
         var kept = registerStore.item(watch.itemId()).orElseThrow();
         assertAll("the kept watch",
@@ -492,11 +493,11 @@ class ReviewCommitTest {
         var promotedPlan = planId("plan-promote");
         var draft = draft(decided(valid.itemId(), Disposition.keep()),
                 decided(unknownId, Disposition.promote(draftedRow(promotedPlan, FILE_A))));
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
         var before = Files.readAllBytes(registerStore.store());
 
         var refusal = assertThrows(IllegalStateException.class,
-                () -> new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false).commit(draft, view),
+                () -> new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false).commit(written, view),
                 "the unknown item refuses the commit");
 
         assertAll("the pre-validation",
@@ -505,7 +506,7 @@ class ReviewCommitTest {
                         "the register is unchanged"),
                 () -> assertTrue(queue.read(promotedPlan).isEmpty(), "no promoted row was staged"),
                 () -> assertFalse(Files.exists(ledgerDirectory.resolve("spec.md")), "no section was written"),
-                () -> assertEquals(draft, drafts.read().orElseThrow(), "the draft stays after the refusal"));
+                () -> assertEquals(written, drafts.read().orElseThrow(), "the draft stays after the refusal"));
     }
 
     @Test
@@ -514,10 +515,10 @@ class ReviewCommitTest {
         var finding = openFinding(text(10, 60));
         headers.update(current -> current.terminated(TerminalReason.COMPLETED, at));
         var draft = draft(decided(finding.itemId(), Disposition.keep()));
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
 
         var refusal = assertThrows(IllegalStateException.class,
-                () -> new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false).commit(draft, view),
+                () -> new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false).commit(written, view),
                 "a terminal epic refuses the commit");
 
         assertAll("the terminal refusal",
@@ -525,7 +526,7 @@ class ReviewCommitTest {
                         "the refusal is epic_ended"),
                 () -> assertEquals(State.OPEN, registerStore.item(finding.itemId()).orElseThrow().state(),
                         "the item stays open in the register"),
-                () -> assertEquals(draft, drafts.read().orElseThrow(), "the draft stays after the refusal"));
+                () -> assertEquals(written, drafts.read().orElseThrow(), "the draft stays after the refusal"));
     }
 
     @Test
@@ -533,10 +534,10 @@ class ReviewCommitTest {
     void releasedEpicRefusesTheCommit() {
         var finding = openFinding(text(10, 60));
         var draft = draft(decided(finding.itemId(), Disposition.keep()));
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
         var commit = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, "released", false);
 
-        var refusal = assertThrows(IllegalStateException.class, () -> commit.commit(draft, view),
+        var refusal = assertThrows(IllegalStateException.class, () -> commit.commit(written, view),
                 "a released epic refuses the commit");
 
         assertAll("the released refusal",
@@ -544,7 +545,7 @@ class ReviewCommitTest {
                         "the refusal is epic_ended"),
                 () -> assertEquals(State.OPEN, registerStore.item(finding.itemId()).orElseThrow().state(),
                         "the item stays open in the register"),
-                () -> assertEquals(draft, drafts.read().orElseThrow(), "the draft stays after the refusal"));
+                () -> assertEquals(written, drafts.read().orElseThrow(), "the draft stays after the refusal"));
     }
 
     @Test
@@ -553,16 +554,16 @@ class ReviewCommitTest {
         var finding = openFinding(text(10, 60));
         headers.update(current -> current.terminated(TerminalReason.COMPLETED, at));
         var draft = draft(decided(finding.itemId(), Disposition.keep()));
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
         var commit = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, true);
 
-        var refusal = assertThrows(IllegalStateException.class, () -> commit.commit(draft, view),
+        var refusal = assertThrows(IllegalStateException.class, () -> commit.commit(written, view),
                 "a released project refuses the commit");
 
         assertAll("the released project refusal",
                 () -> assertTrue(refusal.getMessage().contains(PlanActRefusal.PROJECT_RELEASED.wireName()),
                         "the refusal is project_released"),
-                () -> assertEquals(draft, drafts.read().orElseThrow(), "the draft stays after the refusal"));
+                () -> assertEquals(written, drafts.read().orElseThrow(), "the draft stays after the refusal"));
     }
 
     @Test
@@ -631,14 +632,14 @@ class ReviewCommitTest {
                 .declaredSurface(new DeclaredSurface(List.of(FILE_A), List.of())).specSection(promotedPlan)
                 .doneWhen(text(10, 60)).sectionText(PARSED + "\n").build();
         var draft = draft(decided(promote.itemId(), Disposition.promote(row)));
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
         var crashing = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false, step -> {
             throw new CommitCrash(step);
         });
 
-        var refusal = assertThrows(CommitCrash.class, () -> crashing.commit(draft, view),
+        var refusal = assertThrows(CommitCrash.class, () -> crashing.commit(written, view),
                 "the first write crashes");
-        new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false).commit(draft, view);
+        new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false).commit(written, view);
 
         assertAll("the trailing newline resume",
                 () -> assertEquals(Step.SPEC_SECTION, refusal.step(), "the crash follows the section write"),
@@ -656,18 +657,59 @@ class ReviewCommitTest {
         var finding = openFinding(text(10, 60));
         var first = draft(decided(finding.itemId(), Disposition.keep()));
         var second = draft(decided(finding.itemId(), Disposition.drop(text(10, 60))));
-        drafts.write(second);
+        var written = drafts.write(second, 0L);
         var before = Files.readAllBytes(registerStore.store());
 
-        var refusal = assertThrows(IllegalStateException.class,
+        var refusal = assertThrows(SettingsConflict.class,
                 () -> new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false).commit(first, view),
-                "a different saved draft refuses the commit");
+                "a draft of another revision refuses the commit");
 
         assertAll("the stale draft refusal",
-                () -> assertTrue(refusal.getMessage().contains("differs"), "the refusal names the draft difference"),
+                () -> assertEquals(first.revision(), refusal.expectedRevision(),
+                        "the refusal names the committed revision"),
+                () -> assertEquals(written.revision(), refusal.currentRevision(),
+                        "the refusal names the stored revision"),
+                () -> assertEquals(written, refusal.currentValue().orElseThrow(), "the refusal carries the stored draft"),
                 () -> assertArrayEquals(before, Files.readAllBytes(registerStore.store()),
                         "the register is unchanged"),
-                () -> assertEquals(second, drafts.read().orElseThrow(), "the saved draft stays available"));
+                () -> assertEquals(written, drafts.read().orElseThrow(), "the saved draft stays available"));
+    }
+
+    @Test
+    @DisplayName("a never-saved revision-zero draft is refused")
+    void unsavedRevisionZeroDraftIsRefused() {
+        var finding = openFinding(text(10, 60));
+        var draft = draft(Item.undecided(finding.itemId(), new Proposal(ReviewDraft.Proposal.Kind.KEEP,
+                text(5, 50))));
+
+        var refusal = assertThrows(IllegalStateException.class,
+                () -> new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false).commit(draft, view),
+                "a never-saved revision-zero draft is refused");
+
+        assertEquals("No saved review draft exists for the commit", refusal.getMessage(),
+                "the refusal names the missing saved draft");
+    }
+
+    @Test
+    @DisplayName("a stale draft whose saved draft was deleted is refused as conflict")
+    void staleDraftAfterSavedDeletionIsRefusedAsConflict() {
+        var finding = openFinding(text(10, 60));
+        var first = draft(decided(finding.itemId(), Disposition.keep()));
+        var written = drafts.write(first, 0L);
+        var later = drafts.write(draft(decided(finding.itemId(), Disposition.keep())), written.revision());
+        assertTrue(drafts.delete(), "the later draft is deleted");
+
+        var refusal = assertThrows(SettingsConflict.class,
+                () -> new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false).commit(written, view),
+                "a stale deleted-draft commit is refused conflict");
+
+        assertAll("the stale deleted draft refusal",
+                () -> assertEquals(written.revision(), refusal.expectedRevision(),
+                        "the refusal names the stale revision"),
+                () -> assertEquals(later.revision(), refusal.currentRevision(),
+                        "the refusal names the durable revision"),
+                () -> assertTrue(refusal.currentValue().isEmpty(), "the conflict carries no current draft"),
+                () -> assertTrue(drafts.read().isEmpty(), "no review draft is stored"));
     }
 
     @Test
@@ -676,10 +718,10 @@ class ReviewCommitTest {
         var watch = openWatch(planId("plan-landing"));
         var draft = draft(decided(watch.itemId(), Disposition.moveToWatches(
                 new Trigger(TriggerKind.LANDING, null, List.of()))));
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
 
         var refusal = assertThrows(IllegalStateException.class,
-                () -> new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false).commit(draft, view),
+                () -> new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false).commit(written, view),
                 "a move of an item already a watch is refused");
 
         assertAll("the watches move refusal",
@@ -687,7 +729,7 @@ class ReviewCommitTest {
                         "the refusal names the existing watch"),
                 () -> assertEquals(watch, registerStore.item(watch.itemId()).orElseThrow(),
                         "the watch is unchanged"),
-                () -> assertEquals(draft, drafts.read().orElseThrow(), "the draft stays after the refusal"));
+                () -> assertEquals(written, drafts.read().orElseThrow(), "the draft stays after the refusal"));
     }
 
     @Test
@@ -695,11 +737,11 @@ class ReviewCommitTest {
     void staleRegisterChangeAfterDraftIsRefused() {
         var watch = openWatch(planId("plan-landing"));
         var draft = draft(Register.WATCHES, decided(watch.itemId(), Disposition.drop(text(5, 50))));
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
         registers.recheckToFinding(watch.itemId(), at.plusSeconds(1), auditSink);
 
         var refusal = assertThrows(IllegalStateException.class,
-                () -> new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false).commit(draft, view),
+                () -> new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false).commit(written, view),
                 "a register change after the draft is refused");
 
         var current = registerStore.item(watch.itemId()).orElseThrow();
@@ -708,7 +750,7 @@ class ReviewCommitTest {
                         "the refusal names the changed register item"),
                 () -> assertEquals(State.OPEN, current.state(), "the rechecked finding stays open"),
                 () -> assertEquals(Register.FINDINGS, current.register(), "the item stays a finding"),
-                () -> assertEquals(draft, drafts.read().orElseThrow(), "the draft stays after the refusal"));
+                () -> assertEquals(written, drafts.read().orElseThrow(), "the draft stays after the refusal"));
     }
 
     @Test
@@ -716,12 +758,12 @@ class ReviewCommitTest {
     void keptFindingMovedToWatchesAfterDraftIsRefused() {
         var finding = openFinding(text(10, 60));
         var draft = draft(decided(finding.itemId(), Disposition.keep()));
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
         registers.moveToWatches(finding.itemId(),
                 new Trigger(TriggerKind.LANDING, planId("plan-other"), List.of()), at, auditSink);
 
         var refusal = assertThrows(IllegalStateException.class,
-                () -> new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false).commit(draft, view),
+                () -> new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false).commit(written, view),
                 "a finding moved to watches after the draft is refused");
 
         assertAll("the moved finding refusal",
@@ -729,7 +771,7 @@ class ReviewCommitTest {
                         "the refusal names the changed register item"),
                 () -> assertEquals(Register.WATCHES, registerStore.item(finding.itemId()).orElseThrow().register(),
                         "the item stays a watch"),
-                () -> assertEquals(draft, drafts.read().orElseThrow(), "the draft stays after the refusal"));
+                () -> assertEquals(written, drafts.read().orElseThrow(), "the draft stays after the refusal"));
     }
 
     @Test
@@ -737,10 +779,10 @@ class ReviewCommitTest {
     void itemOfAnotherRegisterIsRefused() {
         var watch = openWatch(planId("plan-watched"));
         var draft = draft(decided(watch.itemId(), Disposition.keep()));
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
         var commit = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false);
 
-        var refusal = assertThrows(IllegalStateException.class, () -> commit.commit(draft, view),
+        var refusal = assertThrows(IllegalStateException.class, () -> commit.commit(written, view),
                 "an item of another register is refused");
 
         assertTrue(refusal.getMessage().contains("reviewed register"), "the refusal names the reviewed register");
@@ -753,11 +795,11 @@ class ReviewCommitTest {
         var second = openWatch(planId("plan-two"));
         var draft = draft(Register.WATCHES, decided(first.itemId(), Disposition.keep()),
                 decided(second.itemId(), Disposition.drop(text(5, 50))));
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
         registers.recheckToFinding(second.itemId(), at.plusSeconds(1), auditSink);
 
         var refusal = assertThrows(IllegalStateException.class,
-                () -> new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false).commit(draft, view),
+                () -> new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false).commit(written, view),
                 "the stale second item refuses the whole batch");
 
         assertAll("the batch preflight",
@@ -765,7 +807,7 @@ class ReviewCommitTest {
                         "the refusal names the stale register item"),
                 () -> assertEquals(State.OPEN, registerStore.item(first.itemId()).orElseThrow().state(),
                         "the earlier disposition is not written before refusal"),
-                () -> assertEquals(draft, drafts.read().orElseThrow(), "the draft stays after the refusal"));
+                () -> assertEquals(written, drafts.read().orElseThrow(), "the draft stays after the refusal"));
     }
 
     @Test
@@ -790,11 +832,11 @@ class ReviewCommitTest {
                 .build();
         queue.create(position -> earlier);
         var draft = draft(decided(finding.itemId(), Disposition.promote(drafted)));
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
         var commit = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false);
 
-        var findings = commit.promotionFindings(draft, view);
-        var refusal = assertThrows(IllegalStateException.class, () -> commit.commit(draft, view),
+        var findings = commit.promotionFindings(written, view);
+        var refusal = assertThrows(IllegalStateException.class, () -> commit.commit(written, view),
                 "an earlier staging of the plan id refuses the promotion");
 
         assertAll("the earlier queue row refusal",
@@ -805,7 +847,7 @@ class ReviewCommitTest {
                         "the refusal names the duplicate plan id"),
                 () -> assertEquals(State.OPEN, registerStore.item(finding.itemId()).orElseThrow().state(),
                         "the item stays open after the refusal"),
-                () -> assertEquals(draft, drafts.read().orElseThrow(), "the draft stays after the refusal"));
+                () -> assertEquals(written, drafts.read().orElseThrow(), "the draft stays after the refusal"));
     }
 
     @Test
@@ -814,14 +856,14 @@ class ReviewCommitTest {
         var finding = openFinding(text(10, 60));
         var promotedPlan = planId("plan-promote");
         var draft = draft(decided(finding.itemId(), Disposition.promote(draftedRow(promotedPlan, FILE_A))));
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
         var queueDirectory = ledgerDirectory.resolve(EpicQueueStore.DIRECTORY_NAME);
         Files.createDirectories(queueDirectory);
         Files.writeString(queueDirectory.resolve("plan-broken.json"), "{}", StandardCharsets.UTF_8);
         var commit = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false);
 
-        var findings = commit.promotionFindings(draft, view);
-        var refusal = assertThrows(IllegalStateException.class, () -> commit.commit(draft, view),
+        var findings = commit.promotionFindings(written, view);
+        var refusal = assertThrows(IllegalStateException.class, () -> commit.commit(written, view),
                 "an unreadable queue row refuses the promotion");
 
         assertAll("the unreadable queue row refusal",
@@ -834,7 +876,7 @@ class ReviewCommitTest {
                 () -> assertEquals(State.OPEN, registerStore.item(finding.itemId()).orElseThrow().state(),
                         "the item stays open after the refusal"),
                 () -> assertTrue(queue.read(promotedPlan).isEmpty(), "no promotion row is staged"),
-                () -> assertEquals(draft, drafts.read().orElseThrow(), "the draft stays after the refusal"));
+                () -> assertEquals(written, drafts.read().orElseThrow(), "the draft stays after the refusal"));
     }
 
     @Test
@@ -846,14 +888,14 @@ class ReviewCommitTest {
                 .declaredSurface(new DeclaredSurface(List.of(FILE_A), List.of())).specSection(promotedPlan)
                 .doneWhen(text(10, 60)).sectionText("\n" + PARSED).build();
         var draft = draft(decided(promote.itemId(), Disposition.promote(row)));
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
         var crashing = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false, step -> {
             throw new CommitCrash(step);
         });
 
-        var refusal = assertThrows(CommitCrash.class, () -> crashing.commit(draft, view),
+        var refusal = assertThrows(CommitCrash.class, () -> crashing.commit(written, view),
                 "the first write crashes");
-        new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false).commit(draft, view);
+        new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false).commit(written, view);
 
         assertAll("the leading newline resume",
                 () -> assertEquals(Step.SPEC_SECTION, refusal.step(),
@@ -878,11 +920,11 @@ class ReviewCommitTest {
         var draft = first.withDisposition(other.itemId(), Disposition.keep(),
                 EpicRegisterItemCodec.version(other), null,
                 at.plusSeconds(2));
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
 
         var commit = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false);
 
-        var refusal = assertThrows(IllegalStateException.class, () -> commit.commit(draft, view),
+        var refusal = assertThrows(IllegalStateException.class, () -> commit.commit(written, view),
                 "the item edited after its review is refused");
 
         assertAll("the per-item stale guard",
@@ -892,7 +934,7 @@ class ReviewCommitTest {
                         "the newer edit is not overwritten"),
                 () -> assertEquals(State.OPEN, registerStore.item(other.itemId()).orElseThrow().state(),
                         "the other item is not written before refusal"),
-                () -> assertEquals(draft, drafts.read().orElseThrow(), "the draft stays after the refusal"));
+                () -> assertEquals(written, drafts.read().orElseThrow(), "the draft stays after the refusal"));
     }
 
     @Test
@@ -902,10 +944,10 @@ class ReviewCommitTest {
         var draft = draft(decided(edited.itemId(), Disposition.edit(text(10, 60), RULES)));
         var newer = text(10, 60);
         registers.edit(edited.itemId(), newer, RULES, at, auditSink);
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
         var commit = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false);
 
-        var refusal = assertThrows(IllegalStateException.class, () -> commit.commit(draft, view),
+        var refusal = assertThrows(IllegalStateException.class, () -> commit.commit(written, view),
                 "the same-instant edit is refused");
 
         assertAll("the same-instant edit",
@@ -921,19 +963,19 @@ class ReviewCommitTest {
         var promote = openFinding(text(10, 60));
         var promotedPlan = planId("plan-promote");
         var draft = draft(decided(promote.itemId(), Disposition.promote(draftedRow(promotedPlan, FILE_A))));
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
         var crashing = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false, step -> {
             if (step == Step.QUEUE_ROW) {
                 throw new CommitCrash(step);
             }
         });
 
-        assertThrows(CommitCrash.class, () -> crashing.commit(draft, view), "the commit crashes after the row");
+        assertThrows(CommitCrash.class, () -> crashing.commit(written, view), "the commit crashes after the row");
         var rowAfterCrash = queue.read(promotedPlan);
         var stateAfterCrash = registerStore.item(promote.itemId()).orElseThrow().state();
         var resumed = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false);
-        var findings = resumed.promotionFindings(draft, view);
-        resumed.commit(draft, view);
+        var findings = resumed.promotionFindings(written, view);
+        resumed.commit(written, view);
 
         assertAll("the row-first crash window",
                 () -> assertTrue(rowAfterCrash.isPresent(), "the row is written before the crash"),
@@ -962,16 +1004,16 @@ class ReviewCommitTest {
         var promotedPlan = planId("plan-promote");
         var draft = draft(decided(promote.itemId(), Disposition.promote(draftedRow(promotedPlan, FILE_A))),
                 Item.undecided(other.itemId(), null));
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
         var crashing = crashingAfterTheRow();
-        assertThrows(CommitCrash.class, () -> crashing.commit(draft, view), "the commit crashes after the row");
+        assertThrows(CommitCrash.class, () -> crashing.commit(written, view), "the commit crashes after the row");
         var later = draft.withDisposition(other.itemId(), Disposition.drop(text(5, 50)),
                 EpicRegisterItemCodec.version(other), null, at.plusSeconds(1));
-        drafts.write(later);
+        var laterWritten = drafts.write(later, written.revision());
         var resumed = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false);
 
-        var findings = resumed.promotionFindings(later, view);
-        resumed.commit(later, view);
+        var findings = resumed.promotionFindings(laterWritten, view);
+        resumed.commit(laterWritten, view);
 
         assertAll("the resume after an unrelated draft write",
                 () -> assertEquals(List.of(), findings, "the promotion's own row is no finding"),
@@ -988,13 +1030,13 @@ class ReviewCommitTest {
         var promote = openFinding(text(10, 60));
         var promotedPlan = planId("plan-promote");
         var draft = draft(decided(promote.itemId(), Disposition.promote(draftedRow(promotedPlan, FILE_A))));
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
         var crashing = crashingAfterTheRow();
-        assertThrows(CommitCrash.class, () -> crashing.commit(draft, view), "the commit crashes after the row");
+        assertThrows(CommitCrash.class, () -> crashing.commit(written, view), "the commit crashes after the row");
         queue.replace(queue.read(promotedPlan).orElseThrow().withStatus(EpicQueueRow.Status.RETIRED, at));
         var resumed = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false);
 
-        var refusal = assertThrows(IllegalStateException.class, () -> resumed.commit(draft, view),
+        var refusal = assertThrows(IllegalStateException.class, () -> resumed.commit(written, view),
                 "a retired row is not promoted to");
 
         assertAll("the retired row",
@@ -1012,14 +1054,14 @@ class ReviewCommitTest {
         var drafted = Disposition.promote(draftedRow(promotedPlan, FILE_A));
         var version = EpicRegisterItemCodec.version(promote);
         var draft = draft(new Item(promote.itemId(), null, drafted, version, CoreGenerators.chatOrigins().next()));
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
         var crashing = crashingAfterTheRow();
-        assertThrows(CommitCrash.class, () -> crashing.commit(draft, view), "the commit crashes after the row");
+        assertThrows(CommitCrash.class, () -> crashing.commit(written, view), "the commit crashes after the row");
         var again = draft(new Item(promote.itemId(), null, drafted, version, CoreGenerators.chatOrigins().next()));
-        drafts.write(again);
+        var againWritten = drafts.write(again, written.revision());
         var resumed = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false);
 
-        var refusal = assertThrows(IllegalStateException.class, () -> resumed.commit(again, view),
+        var refusal = assertThrows(IllegalStateException.class, () -> resumed.commit(againWritten, view),
                 "a row of another origin is not adopted");
 
         assertAll("the row of another chat origin",
@@ -1036,12 +1078,12 @@ class ReviewCommitTest {
         // 64 characters: the longest plan id. Its ordinal PLAN-<id> holds 69, the bound of the queue row schema.
         var longPlan = "p" + Generators.letterStrings(62, 62).next().toLowerCase(Locale.ROOT) + "z";
         var draft = draft(decided(finding.itemId(), Disposition.promote(draftedRow(longPlan, FILE_A))));
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
         var commit = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false);
 
-        var findings = commit.promotionFindings(draft, view);
-        var offered = commit.doneOffered(draft, view);
-        commit.commit(draft, view);
+        var findings = commit.promotionFindings(written, view);
+        var offered = commit.doneOffered(written, view);
+        commit.commit(written, view);
 
         var row = queue.list().rows().stream().filter(staged -> longPlan.equals(staged.planId())).findFirst()
                 .orElseThrow();
@@ -1067,11 +1109,11 @@ class ReviewCommitTest {
                 .declaredSurface(drafted.declaredSurface()).specSection(drafted.specSection())
                 .doneWhen(drafted.doneWhen()).stagedAt(at).updatedAt(at).build());
         var draft = draft(decided(promote.itemId(), Disposition.promote(drafted)));
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
         var commit = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false);
 
-        var findings = commit.promotionFindings(draft, view);
-        var refusal = assertThrows(IllegalStateException.class, () -> commit.commit(draft, view),
+        var findings = commit.promotionFindings(written, view);
+        var refusal = assertThrows(IllegalStateException.class, () -> commit.commit(written, view),
                 "the commit refuses the foreign row");
 
         // The refusal reason codes are contract data.
@@ -1098,9 +1140,9 @@ class ReviewCommitTest {
                 new Item(promoted.itemId(), null, Disposition.promote(draftedRow(promotedPlan, FILE_A)),
                         EpicRegisterItemCodec.version(promoted), promotedOrigin),
                 decided(plain.itemId(), Disposition.drop(text(5, 50))));
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
 
-        new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false).commit(draft, view);
+        new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false).commit(written, view);
 
         assertAll("the origin of each written record",
                 () -> assertEquals(keptOrigin, registerStore.item(kept.itemId()).orElseThrow().dispositionOrigin(),

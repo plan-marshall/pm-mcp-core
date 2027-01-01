@@ -49,7 +49,6 @@ import de.planmarshall.workflow.ast.ParamSpec;
 import de.planmarshall.workflow.ast.ParamType;
 import de.planmarshall.workflow.ast.ReservedKeywords;
 import de.planmarshall.workflow.ast.ResultGuard;
-import de.planmarshall.workflow.ast.SourceLocation;
 import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.StateMigration;
 import de.planmarshall.workflow.ast.StateNode;
@@ -79,9 +78,9 @@ import de.planmarshall.workflow.dsl.RefusalRule;
  * word the dialect reserves and the core admits is refused wherever the product refuses it.</li>
  * </ul>
  * Where the core keeps no place, or reads two texts alike, the text is read again: the name of a link parameter, the
- * place of the {@code entry} keyword, the line of a {@code call}, a reserved word within a line, parentheses around a
- * route guard and an empty pair of parentheses after an action, a guard atom or a result field, none of which takes an
- * argument.
+ * lines of {@code start} and of a call, a reserved word within a line, parentheses around a route guard and an empty
+ * pair of parentheses after an action, a guard atom or a result field, none of which takes an argument. The place of
+ * an entry is its {@link de.cuioss.workflow.model.EntryDeclaration#location()}.
  */
 final class Projection {
 
@@ -225,26 +224,9 @@ final class Projection {
 
     private Map<String, WorkflowDefinition.EntryBinding> entryBindings() {
         var bindings = new LinkedHashMap<String, WorkflowDefinition.EntryBinding>();
-        if (unit.entries().isEmpty()) {
-            return bindings;
-        }
-        var places = new ArrayList<SourceLocation>();
-        var last = unit.states().isEmpty() ? lines.length : unit.states().getFirst().location().line() - 1;
-        for (var number = unit.location().line() + 1; number <= last; number++) {
-            var line = lines[number - 1];
-            var stripped = line.stripLeading();
-            if (stripped.startsWith("entry") && !stripped.startsWith("entry_")
-                    && (stripped.length() == 5 || Character.isWhitespace(stripped.charAt(5)))) {
-                places.add(new SourceLocation(unit.location().resource(), number,
-                        line.length() - stripped.length() + 1));
-            }
-        }
-        var index = 0;
         for (var entry : unit.entries()) {
-            var place = index < places.size() ? places.get(index) : Clauses.location(unit.location());
-            bindings.put(entry.name(), new WorkflowDefinition.EntryBinding(name(entry.state(),
-                    new Location(unit.location().resource(), place.line(), place.column())), place));
-            index++;
+            var place = Clauses.location(entry.location());
+            bindings.put(entry.name(), new WorkflowDefinition.EntryBinding(name(entry.state(), entry.location()), place));
         }
         return bindings;
     }

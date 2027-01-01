@@ -25,7 +25,10 @@ import de.planmarshall.workflow.dsl.RefusalRule;
  * <p>
  * A finding of the dialect carries the id {@code plan.<rule>}, where {@code <rule>} is the refusal rule in lower case
  * with hyphens. A finding of the core's parser carries one of the ids of {@link ParseRules}. Outwards both are named
- * by the refusal rule of the product, so no caller learns a rule id of the core.
+ * by the refusal rule of the product, so no caller learns a rule id of the core. The two rules for another format,
+ * {@link #FORMAT_OUTDATED} and {@link #FORMAT_NEWER}, have no {@link RefusalRule} of their own:
+ * {@link #refusalRule(String)} returns empty for them, {@link PlanUnitReader} reports them as {@code STRUCTURE}, and
+ * {@code PlanUnitReader.refusingRule} names the dialect's rule id.
  *
  * @since 0.1
  */
@@ -33,6 +36,12 @@ import de.planmarshall.workflow.dsl.RefusalRule;
 public class PlanRules {
 
     private static final String PREFIX = "plan.";
+
+    /** The rule id of a finding for a unit whose format is older than the one the core reads. */
+    public static final String FORMAT_OUTDATED = PREFIX + "format-outdated";
+
+    /** The rule id of a finding for a unit whose format is newer than the one the core reads. */
+    public static final String FORMAT_NEWER = PREFIX + "format-newer";
 
     private static final Map<String, RefusalRule> CORE_RULES = Map.of(
             ParseRules.SIZE, RefusalRule.FRONTMATTER,

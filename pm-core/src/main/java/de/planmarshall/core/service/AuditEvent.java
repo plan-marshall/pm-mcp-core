@@ -1387,6 +1387,33 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
         return new AuditEvent(SCREEN_ACCEPTED, CATEGORY_SECURITY, OUTCOME_SUCCEEDED, details);
     }
 
+    /** The name of the event that records a registered kit server with a changed tool. */
+    public static final String KIT_TOOLS_CHANGED = "kit_tools_changed";
+
+    /** The detail of a kit event that names the registered item. */
+    public static final String DETAIL_ITEM_ID = "item_id";
+
+    /** The detail of a kit tools change that lists the changed tool names. */
+    public static final String DETAIL_TOOLS = "tools";
+
+    /**
+     * The record of a registered server whose tool list changed (Kits § The Machine Registry): a {@code security} record
+     * with outcome {@code refused}, naming the item and the changed tools. It is owed in the kit registry's intent
+     * file before the refusal and handed over at least once; a record handed over again carries the same transaction id.
+     *
+     * @param itemId        the registered item
+     * @param tools         the changed tool names
+     * @param transactionId the id of this one record, by which a record handed over again is recognised as the same
+     * @return the record of the refusal
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public static AuditEvent kitToolsChanged(String itemId, List<String> tools, String transactionId) {
+        return new AuditEvent(KIT_TOOLS_CHANGED, CATEGORY_SECURITY, OUTCOME_REFUSED,
+                Map.of(DETAIL_ITEM_ID, Objects.requireNonNull(itemId, DETAIL_ITEM_ID), DETAIL_TOOLS,
+                        List.copyOf(Objects.requireNonNull(tools, DETAIL_TOOLS)), DETAIL_TRANSACTION_ID,
+                        Objects.requireNonNull(transactionId, TRANSACTION_ID_ARGUMENT)));
+    }
+
     private static AuditEvent refusal(String event, String category, String projectId, String reason) {
         return new AuditEvent(event, category, OUTCOME_REFUSED,
                 Map.of(DETAIL_PROJECT_ID, Objects.requireNonNull(projectId, PROJECT_ID_ARGUMENT), DETAIL_REASON,

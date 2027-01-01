@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-SE-09",
+  "slug": "the-dialect-follows-the-core",
+  "workstream": "WS-02",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "se-09-the-dialect-follows-the-core",
+  "pr": "1385",
+  "landing": "landings/PLAN-SE-09.md",
+  "seq": 9
+}

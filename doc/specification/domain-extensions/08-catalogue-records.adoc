@@ -200,6 +200,13 @@ or of the link's target text in hexadecimal, and a line feed. A link is never fo
 installed with lie below its prefix and are therefore part of the pin, so a dependency that was replaced or added changes
 the digest as the server's own code does. The launcher verifies the pin before every start
 (link:../job-runtime/01-pipeline-and-subprocesses.adoc#upstream-program-pin[Job Runtime Specification, Local Upstream MCP Servers]).
+A `package` whose installation prefix is a shared directory is refused with `program_unverified` before a file is read: a
+system directory such as `/usr`, the home or a directory above it, and a shared directory of the home such as `~/.local`,
+the closed list being the one of ADR `runtime-job/048`; the message says to install the server in a directory of its own
+or to pin the single executable. An element of `argv` after the first that names an existing regular file outside what
+the pin covers is refused with `program_unverified`, a relative element resolved against the working directory of the
+start: a directory is no such file, and a data file is refused too, because it cannot be told from a script; the message
+names the file and says to start the server by the start script of its installation.
 
 [#catalogue-providers]
 == Providers

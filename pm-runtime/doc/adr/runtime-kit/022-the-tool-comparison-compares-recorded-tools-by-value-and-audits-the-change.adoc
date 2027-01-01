@@ -1,0 +1,52 @@
+= ADR runtime-kit/022: The tool comparison compares recorded tools by value and audits the change
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-30
+
+== Context
+
+A registered server becomes `refused` with `tools_changed` when it offers a recorded tool no longer or differently. The
+comparison must not compare the digest of the whole list, because a tool the server adds is no change, and it must not
+compare schema text, because the order of schema members is no change either. A change needs an audit record that names
+the changed tools, and `audit-record.schema.json` declares `event` as a free string, so no schema change is needed.
+
+== Decision
+
+`KitToolComparison.compare(server, offered)` compares each recorded `KitTool` by its name: a missing tool, or another
+description, input schema, output schema or annotation is a change. Values are compared through the JSON tree records,
+whose object equality ignores member order; numbers by numeric value; an added tool is ignored. A change calls
+`KitRegistryStore.refuse` with the reason `tools_changed` and the predicate that the entry still holds the kind, the
+digests, the server record and the source that were compared. Only when the refusal is written, one
+`AuditEvent.kitToolsChanged(itemId, tools, transactionId)` record is owed: event `kit_tools_changed`, category
+`security`, outcome `refused`, details `item_id`, the changed tool names and `transaction_id`. The record is prepared in
+`kit/registry.json.audit-intent.prepared` in the same lock transaction before the registry is replaced, promoted to
+`kit/registry.json.audit-intent` after the registry write succeeded (also when the write threw after the replacement),
+and discarded when the write failed without replacing the registry; a prepared record left by a crash is promoted
+under the kit lock before the next registry change or on delivery, while the registry still shows the refusal, so a
+later readmission cannot drop it. The intent is handed over to the `AuditSink` after the refusal and
+removed only after the append returned; a removal or hand-over that fails leaves it owed, and the next comparison hands
+it over again with the same transaction id, also after the item was readmitted.
+
+== Alternatives Considered
+
+Compare the entire tool list digest:: Not taken. An added tool would refuse a server that still offers every checked
+tool as recorded.
+
+Compare schema text:: Not taken. Another member order changes the text and not the value.
+
+== Consequences
+
+The relay that owns the tool list (owed outside) calls the comparison before the first call of a worker generation or
+workflow step and on `list_changed`, and ends further calls with `upstream_unavailable` once the server is refused.
+
+== Source
+
+* PLAN-KIT-20 deliverable 3
+* link:../../../../doc/specification/kits/01-items-and-registry.adoc#kit-registry[Kits § The Machine Registry]
+* `KitToolComparison.java`, `AuditEvent.java`

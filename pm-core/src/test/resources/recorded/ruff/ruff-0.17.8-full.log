@@ -1,0 +1,42 @@
+F401 [*] `os` imported but unused
+ --> src/main.py:1:8
+  |
+1 | import os
+  |        ^^
+2 | import sys
+  |
+help: Remove unused import: `os`
+  |
+  - import os
+1 | import sys
+  |
+
+F401 [*] `sys` imported but unused
+ --> src/main.py:2:8
+  |
+1 | import os
+2 | import sys
+  |        ^^^
+help: Remove unused import: `sys`
+  |
+1 | import os
+  - import sys
+2 |
+  |
+
+PLR0133 Two constants compared in a comparison, consider replacing `1 == 2`
+ --> src/main.py:6:12
+  |
+5 | def check():
+6 |     return 1 == 2
+  |            ^
+
+PLR0133 Two constants compared in a comparison, consider replacing `1 == 2`
+ --> tests/test_x.py:2:12
+  |
+1 | def test_constants():
+2 |     assert 1 == 2
+  |            ^
+
+Found 4 errors.
+[*] 2 fixable with `--fix`.

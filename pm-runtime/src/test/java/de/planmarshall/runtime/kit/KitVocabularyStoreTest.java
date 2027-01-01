@@ -296,7 +296,7 @@ class KitVocabularyStoreTest {
         assertAll(
                 () -> assertEquals(1L, conflict.currentRevision(), "the conflict names the current revision"),
                 () -> assertEquals(new KitVocabularyCodec.Document(Map.of(), Map.of("adoc", "asciidoc"), 1L),
-                        conflict.currentValue(), "the conflict carries the current value"),
+                        conflict.currentValue().orElseThrow(), "the conflict carries the current value"),
                 () -> assertArrayEquals(before, document(), "a refused write leaves the document"),
                 () -> assertEquals(Map.of(), store.removeAlias("adoc", 1L).document().aliases(),
                         "the alias is taken back"));

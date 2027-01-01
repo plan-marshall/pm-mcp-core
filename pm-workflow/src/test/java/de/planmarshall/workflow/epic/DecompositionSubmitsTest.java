@@ -166,6 +166,28 @@ class DecompositionSubmitsTest {
     }
 
     @Test
+    @DisplayName("every accepted write raises the draft's revision by one")
+    void everyWriteRaisesTheRevision() {
+        var draft = draft(Run.FIRST);
+        var intent = CoreGenerators.epicIntents().next();
+        var staged = DecompositionSubmits.stage(draft, stage(planA, planA, ROW_DONE_WHEN, FILE), context(draft), AT);
+        var section = DecompositionSubmits.specSection(draft, planA,
+                "### Claim Labels\n\n- OBSERVED: a claim\n", AT);
+        var workstream = DecompositionSubmits.workstream(draft, "ws-two", WORKSTREAM_TITLE, 2, AT);
+        var closed = DecompositionSubmits.intent(draft, intent, AT);
+
+        assertAll("the raised revisions",
+                () -> assertEquals(draft.revision() + 1, accepted(staged).revision(),
+                        "a stage submit raises the revision"),
+                () -> assertEquals(draft.revision() + 1, accepted(section).revision(),
+                        "a section submit raises the revision"),
+                () -> assertEquals(draft.revision() + 1, accepted(workstream).revision(),
+                        "a workstream submit raises the revision"),
+                () -> assertEquals(draft.revision() + 1, accepted(closed).revision(),
+                        "an intent submit raises the revision"));
+    }
+
+    @Test
     @DisplayName("the workstream submit accepts a valid workstream and refuses a short title")
     void workstreamSubmit() {
         var draft = draft(Run.FIRST);

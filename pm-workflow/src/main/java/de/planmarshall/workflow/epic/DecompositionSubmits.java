@@ -743,6 +743,7 @@ public class DecompositionSubmits {
     private static DecompositionDraft.DecompositionDraftBuilder copyOf(DecompositionDraft draft) {
         return DecompositionDraft.builder()
                 .formatVersion(draft.formatVersion())
+                .revision(draft.revision() + 1L)
                 .run(draft.run())
                 .instruction(draft.instruction())
                 .intent(draft.intent())

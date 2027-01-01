@@ -17,7 +17,7 @@
         "kind": { "type": "string", "enum": ["package", "executable"], "description": "A package with its version and SHA-256 digest, or an executable with its SHA-256 digest." },
         "name": { "type": "string", "minLength": 1, "maxLength": 256, "pattern": "\\S", "description": "The package name or the executable name." },
         "version": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$", "description": "The version of the package; absent for an executable." },
-        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "The lowercase hexadecimal SHA-256 digest of the package or executable." }
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "The lowercase hexadecimal SHA-256 digest of the pinned installation: for an executable the file behind argv[0] with links resolved; for a package the listing of every regular file and symbolic link below the installation prefix, the path, a zero byte, the SHA-256 of the content or of the link's target text in hexadecimal, and a line feed, in the unsigned UTF-8 byte order of the relative paths." }
       },
       "allOf": [
         {
@@ -45,7 +45,7 @@
       "uniqueItems": true,
       "maxItems": 128,
       "items": { "type": "string", "maxLength": 259, "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+:(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])$" },
-      "description": "The host:port destinations the server is intended to reach; the pool-process egress proxy remains owed to PLAN-KIT-02."
+      "description": "The host:port destinations the server is intended to reach; the pool-process egress proxy admits only these hosts."
     },
     "state": { "type": "string", "enum": ["per_worker", "shared"], "description": "per_worker ends with the worker it serves; shared ends when its worktree is removed or after its idle timeout." },
     "tools_by_role_class": {

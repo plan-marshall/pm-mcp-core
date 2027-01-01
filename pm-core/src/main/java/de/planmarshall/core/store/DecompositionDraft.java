@@ -36,6 +36,7 @@ import de.planmarshall.core.store.EpicQueueRow.DeclaredSurface;
  * and the plan ids the operator dropped in the review.
  *
  * @param formatVersion   the format version of the document; 1
+ * @param revision        the draft's revision, raised by every write; 0 for a draft never written
  * @param run             which run wrote the draft: {@code first}, {@code again} or {@code recut}
  * @param instruction     the operator's instruction of a draft again or a recut; {@code null} otherwise
  * @param intent          the epic intent of the draft; {@code null} until one is submitted
@@ -47,8 +48,8 @@ import de.planmarshall.core.store.EpicQueueRow.DeclaredSurface;
  * @param updatedAt       the draft's last write
  * @since 0.1
  */
-@Builder
-public record DecompositionDraft(int formatVersion, Run run, @Nullable String instruction,
+@Builder(toBuilder = true)
+public record DecompositionDraft(int formatVersion, long revision, Run run, @Nullable String instruction,
 @Nullable EpicIntent intent, List<Row> rows, Map<String, String> sections, List<Workstream> workstreams,
 List<String> dropped, List<String> operatorDropped, Instant updatedAt) {
 
@@ -71,6 +72,9 @@ List<String> dropped, List<String> operatorDropped, Instant updatedAt) {
     public DecompositionDraft {
         if (formatVersion != FORMAT_VERSION) {
             throw new IllegalArgumentException("'format_version' is %d: %d".formatted(FORMAT_VERSION, formatVersion));
+        }
+        if (revision < 0) {
+            throw new IllegalArgumentException("'revision' is negative: " + revision);
         }
         Objects.requireNonNull(run, "run");
         if (instruction != null && instruction.codePointCount(0, instruction.length()) > INSTRUCTION_MAX_LENGTH) {

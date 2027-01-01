@@ -20,8 +20,7 @@ moves onto the core plan by plan (PLAN-SE-01 to PLAN-SE-06).
 
 The first step has to show that the core can read every unit of the product, without a caller changing. That needs
 an answer to four questions: how the result of the core is compared with the result of the parser, where the rules
-live that the core leaves to a dialect, what a rule is called outwards, and what happens to a production the core
-has no place for.
+live that the core leaves to a dialect, what a rule is called outwards, and what happens to a unit the core refuses.
 
 == Decision
 
@@ -47,11 +46,18 @@ has no place for.
   the `RefusalRule`: `PlanRules` maps the rule ids of the core, so no caller sees a rule id of the core.
 * The core prints a unit as it was read, the printer of the product in the order of the grammar. `Canonical` brings
   a unit into that order before the core prints it; the text is then the one `WorkflowPrinter` writes.
-* A production the core has no place for is reported to `cuioss/cui-workflow` and pinned in a test as a difference;
-  it is not built around. Three are known
-  (link:../../developer/workflow-dialect.adoc#gaps[Productions without a Place]). The one exception is the word
-  `consult`, which a unit of the test resources writes as the id of a link: the dialect leaves it out of the reserved
-  words it hands the core and refuses it itself wherever the product does.
+* The dialect holds the words the core frees free, and takes the findings the core leaves to it. `text` is a type of
+  an input; a placeholder in the id of a link is admitted by the predicate of `Words.Builder` for every identifier of
+  the parser; the id of a link, its suffix and the name of an entry are held against no reserved word, so `consult` is
+  reserved with the others and `Projection` keeps refusing a reserved word where the product does and the core does
+  not. The dialect names the abort terminals of `PlanVocabulary.ABORT_TERMINALS` through
+  `Dialect.Builder.enteredByClient`, as `PlanExemptions.engineEntered` does.
+* One pinned acceptance difference from the parser of the product stays and is pinned in `PlanUnitReaderTest`: the core refuses a unit
+  whose format is not 1 in any case, and the dialect gives the finding through `Dialect.Builder.otherFormat` —
+  `plan.format-outdated` for an older and `plan.format-newer` for a newer format — while `WorkflowParser` reads a
+  newer format and refuses an older one as `STRUCTURE`. `OtherFormat` carries the two rule ids PLAN-SE-06 needs to keep
+  the answers of `UnitValidation`
+  (link:../../developer/workflow-dialect.adoc#gaps[A Unit of Another Format]).
 
 == Alternatives Considered
 
@@ -64,8 +70,8 @@ has no place for.
   product does not, and the comparison would depend on which primitives a test registers.
 * *Rebuild the typed frontmatter from the fields of the core.* The field rules of the product (the icon, the caps of
   a range, the place of a description) would exist twice. They stay in their one reader.
-* *Work around the three productions in the dialect*, for example by rewriting the text before the core reads it. The
-  places of every finding would move, and the core would never learn that a second consumer needs them.
+* *Work around a difference in the dialect*, for example by rewriting the text before the core reads it. The places
+  of every finding would move, and the core would never learn that a second consumer needs them.
 
 == Consequences
 
@@ -82,3 +88,4 @@ has no place for.
   Product_). They are findings for the plan that moves the verifier, not refusals today.
 * `InstanceHeaderReader` and its `read` are public, because the clause `instance` of the dialect reads the header
   from another package.
+* `Projection` takes the place of an entry from `EntryDeclaration.location` and no longer searches the lines for it.

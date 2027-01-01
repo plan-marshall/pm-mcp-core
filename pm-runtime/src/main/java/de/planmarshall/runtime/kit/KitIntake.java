@@ -98,7 +98,8 @@ public final class KitIntake {
 
     /**
      * Runs the intake of an item the operator adds. A server that is registered already is added again: its tool list is
-     * fetched anew, and the tools it no longer offers are dropped with the confirmation.
+     * fetched anew, and the tools it no longer offers are dropped with the confirmation. A refused registered skill or
+     * server reaches the confirmation again, which makes it `active`.
      *
      * @param request the item's name, its source and its pin
      * @return the outcome {@code refused}, or the operator's wait
@@ -106,7 +107,8 @@ public final class KitIntake {
     public KitIntakeStep add(KitIntakeRequest request) {
         Objects.requireNonNull(request, "request");
         var recorded = ports.registry().read().registered().get(request.itemId());
-        var again = recorded != null && recorded.kind() == KitItemKind.SERVER && request.kind() == KitItemKind.SERVER;
+        var again = recorded != null && recorded.kind() == request.kind()
+                && (recorded.kind() == KitItemKind.SERVER || !recorded.status().usable());
         return run(request, again ? recorded : null);
     }
 
@@ -276,8 +278,8 @@ public final class KitIntake {
             return refused(KitRefusal.Reason.PIN_INVALID.wire(), "the content is not the one the pin names");
         }
         var source = source(request, pin);
-        if (recorded != null && recorded.digests().equals(digests) && statesNothingNew(request, source, recorded)
-                && installed(recorded)) {
+        if (recorded != null && recorded.status().usable() && recorded.digests().equals(digests)
+                && statesNothingNew(request, source, recorded) && installed(recorded)) {
             return refused(PIN_UNCHANGED, "the source is at the recorded pin, and the request states nothing new");
         }
         if (!storedUnscreened(area, content)) {

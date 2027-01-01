@@ -57,6 +57,7 @@ The core's format has the suffix `.cwf`. The fixtures that only a test loads by 
 ## Claim Labels
 
 - OBSERVED: 206 unit files stand below `pm-workflow/src/test/resources`: 119 in `verify/refused`, 42 in `dsl`, 18 default units, 27 in eight other places (counted at `6e1fbab64`).
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: git ls-tree of pm-workflow/src/test/resources: 206 units, 119 verify/refused, 42 dsl, 18 defaults
 
 ## Expected Surface
 

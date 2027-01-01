@@ -63,11 +63,11 @@ One pull request. One commit per deliverable, unless one says otherwise. Each de
 ## Claim Labels
 
 - OBSERVED: A client's rule can add a finding and take none away.
-  - verdict: corroborated | checked_at: e53ca6935 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: cui-workflow@60b736b open-points.adoc:136
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@60b736b open-points.adoc:136
 - HYPOTHESIS: no unit of pm is refused by the stricter rule on cycles; confirm with the list of PLAN-SE-01 deliverable 5.
-  - verdict: corroborated | checked_at: 614279637 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: PlanUnitVerifierTest and ComposedUnitsGenericRulesTest list no verify.cycles; default units and START versions alone
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: PlanUnitVerifierTest and ComposedUnitsGenericRulesTest list no verify.cycles
 - OBSERVED: `CallContractCheck` refuses a required input that a call omits, an undeclared or unfitting slot, a literal for a typed input and an empty list; the core refuses none of them for an input the dialect binds, or for a value of a type of the dialect.
-  - verdict: corroborated | checked_at: 9799d9192 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: CallContractCheck.java:264-450; InputDecl.java:44; cui-workflow@60b736b CallsCheck.java isOwed, fits; Fit.java fits(ArgValue, InputType)
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: CallContractCheck.java:264-450; InputDecl.java:44; cui-workflow@60b736b CallsCheck.java isOwed, fits; Fit.java fits(ArgValue, InputType)
 
 ## Expected Surface
 

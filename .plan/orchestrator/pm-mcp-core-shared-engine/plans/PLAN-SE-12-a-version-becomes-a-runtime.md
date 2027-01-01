@@ -61,13 +61,13 @@ One pull request. One commit per deliverable, unless one says otherwise. Each de
 ## Claim Labels
 
 - OBSERVED: A composed version may leave an outcome without a route: the prune record settles it, and `WorkflowValidator.verify(definition, settledByPrune)` admits it.
-  - verdict: corroborated | checked_at: 614279637 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: InstancePruner.java:136,164; PlanInstanceComposer.java:962-965; verify/check/OutcomeCoverageCheck.java:80
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: InstancePruner.java:136,164; PlanInstanceComposer.java:962-965; verify/check/OutcomeCoverageCheck.java:80
 - OBSERVED: The core refuses each outcome of an action that a state does not route, unless the argument `SettledOutcomes` names it, and an action does not know the routes of its state.
-  - verdict: corroborated | checked_at: e53ca6935 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: cui-workflow@60b736b OutcomesCheck.java:56-84, RouteCoverage.java:50; Action.java
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@60b736b OutcomesCheck.java:56-84, RouteCoverage.java:50; Action.java
 - OBSERVED: `Runtime.of` takes a fixed set of verified units.
-  - verdict: corroborated | checked_at: e53ca6935 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: cui-workflow@60b736b Runtime.java:63
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@60b736b Runtime.java:63
 - OBSERVED: The default units and their composed versions do not all pass the generic rules of the core: `verify.outcomes` at the `job llm` state of `remediation.merge-conflict`, `verify.calls` at four phases in the lane LAND. One finding refuses the whole set, and no `Runtime` can be made of it. The three findings of `verify.graph` at `finalize` are gone with the snapshot of 2026-12-31.
-  - verdict: corroborated | checked_at: 9799d9192 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: PlanUnitVerifierTest.java:29-45; ComposedUnitsGenericRulesTest.java:38-72; cui-workflow@60b736b GraphCheck.java endsThrough
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: PlanUnitVerifierTest findingsOverTheDefaultUnits; ComposedUnitsGenericRulesTest.java:38-70; the test PLAN-SE-09 added changes neither
 
 ## Expected Surface
 

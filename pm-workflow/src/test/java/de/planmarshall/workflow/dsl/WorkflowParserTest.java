@@ -1010,6 +1010,18 @@ class WorkflowParserTest {
         }
 
         @Test
+        @DisplayName("reads a link id whose consent kind stands behind a colon")
+        void consentKindLinkId() {
+            var source = unitWithBody("workspace", "link next yes:model_advice [noop] ()", "do demo.consent",
+                    "done -> demo.begin");
+
+            var links = (StateBehavior.InteractiveLinks) startBody(source);
+
+            assertEquals("yes:model_advice", links.links().getFirst().idPattern(),
+                    "the link id holds the consent kind behind the colon");
+        }
+
+        @Test
         @DisplayName("reads a primitive of a job whose name starts with llm as a model job only without a dot")
         void modelJobOrPrimitive() {
             var source = unitWithBody("plan", "job llm task role writer", "done -> demo.begin");

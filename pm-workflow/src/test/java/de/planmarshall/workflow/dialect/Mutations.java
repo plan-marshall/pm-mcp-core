@@ -46,13 +46,11 @@ final class Mutations {
     private static final String QUESTION = "    question clarification";
 
     /**
-     * The altered lines the product reads and the shared core refuses, each with the rule id of the core: the
-     * productions of the workflow language that have no place in the dialect.
+     * The altered line the product reads and the shared core refuses, with the rule id of the dialect: the pinned
+     * difference of another format.
      */
     static final Map<String, String> GAPS = Map.of(
-            "workflow plan version 3 format 2", "dsl.format-version",
-            "detour:<other>", "dsl.unknown-word",
-            "input_type: text[1..20]\n", "dsl.unknown-word");
+            "workflow plan version 3 format 2", "plan.format-newer");
 
     private Mutations() {
     }

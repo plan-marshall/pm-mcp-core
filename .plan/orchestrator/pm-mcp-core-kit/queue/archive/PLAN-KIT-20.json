@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-KIT-20",
+  "slug": "a-registered-item-is-refused-when-it-changed",
+  "workstream": "WS-08",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "kit-20-a-registered-item-is-refused-when-it-changed",
+  "pr": "1374",
+  "landing": "landings/PLAN-KIT-20.md",
+  "seq": 20
+}

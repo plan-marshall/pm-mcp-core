@@ -223,6 +223,68 @@ class FileChangeObserverTest {
     }
 
     @Test
+    @DisplayName("the observation runs once behind a line that gives two tool results")
+    void observationRunsOnceBehindALine(@TempDir Path base) {
+        var path = Generators.letterStrings(1, 12).next() + ".java";
+        var digests = new HashMap<String, Optional<String>>();
+        digests.put(path, Optional.of("one"));
+        var takes = new AtomicInteger();
+        WorkTreeStatus status = createNiceMock(WorkTreeStatus.class);
+        expect(status.porcelainLines()).andAnswer(() -> {
+            takes.incrementAndGet();
+            return Optional.of(List.of(" M " + path));
+        }).anyTimes();
+        expect(status.digest(anyString())).andStubAnswer(() -> digests.getOrDefault(
+                (String) getCurrentArguments()[0], Optional.empty()));
+        replay(status);
+        var journal = journal(base);
+        var log = base.resolve("worker.log");
+        var task = RuntimeGenerators.queueTaskIds().next();
+        var generation = RuntimeGenerators.jobIds(JobId.Kind.LLM).next();
+        var pump = blockPump(journal, new FileChangeObserver(status));
+
+        pump.begin(task, generation, 1, new JobLog(log));
+        digests.put(path, Optional.of("two"));
+        append(log, "{\"message\":{\"content\":[{\"type\":\"tool_result\",\"size\":10,\"failed\":false},"
+                + "{\"type\":\"tool_result\",\"size\":12,\"failed\":false}]}}");
+        pump.pump(task, generation, 1, new JobLog(log));
+
+        var runtime = journal.entries(task).stream()
+                .filter(entry -> entry.source() == ActivityEntry.Source.RUNTIME).toList();
+        assertAll(
+                () -> assertEquals(1, runtime.size(), "one observation writes one entry"),
+                () -> assertEquals(2, takes.get(), "the baseline and one take observe the tree"));
+    }
+
+    private static WorkerActivityPump blockPump(ActivityJournal journal, FileChangeObserver observer) {
+        var events = """
+                {
+                  "kind_pointer": "/type",
+                  "blocks": { "pointer": "/message/content", "kind_pointer": "/type" },
+                  "kinds": {
+                    "text": { "match": ["text"], "text": "/text" },
+                    "tool_call": { "match": ["tool_use"], "tool": "/name", "target": [] },
+                    "tool_result": { "match": ["tool_result"], "size": "/size", "is_error": "/failed" },
+                    "file_changed": { "match": ["file"], "path": "/path" },
+                    "turn": { "match": ["result"], "stop_reason": "/stop_reason" }
+                  }
+                }
+                """;
+        var mapping = ActivityEventMapping.of(
+                JsonDocument.parse(events.getBytes(StandardCharsets.UTF_8), "events")).orElseThrow();
+        var mapper = new ActivityEventMapper(mapping, Map.of());
+        var role = OffTrackDetectorTest.role(Map.of());
+        WorkerTaskActivity tasks = createNiceMock(WorkerTaskActivity.class);
+        expect(tasks.facts(anyString())).andStubReturn(Optional.of(
+                new WorkerTaskActivity.TaskActivity(1, role, Set.of(), List.of())));
+        replay(tasks);
+        WorkerProtocol protocol = createNiceMock(WorkerProtocol.class);
+        replay(protocol);
+        var recorder = new ActivityRecorder(journal, tasks, protocol, new OffTrackDetector(), InstantSource.fixed(AT));
+        return new WorkerActivityPump(mapper, recorder, ServedModelWatch.recordingNothing(), observer);
+    }
+
+    @Test
     @DisplayName("a warm worker's next attempt gets its own baseline at the hand-over")
     void handOverSwitchTakesItsOwnBaseline(@TempDir Path base) {
         var path = Generators.letterStrings(1, 12).next() + ".java";

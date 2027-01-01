@@ -38,6 +38,7 @@ public final class ReviewDraftGenerator implements TypedGenerator<ReviewDraft> {
                 new ChatOriginGenerator().next());
         return ReviewDraft.builder()
                 .formatVersion(ReviewDraft.FORMAT_VERSION)
+                .revision(Generators.longs(0, 1_000_000L).next())
                 .register(Register.FINDINGS)
                 .items(List.of(item))
                 .updatedAt(Instant.ofEpochSecond(Generators.longs(0, 2_000_000_000L).next()))

@@ -329,13 +329,25 @@ public final class EpicEndedPlanReaction {
         }
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(epicLock);
+            drafts.recover(transaction);
             var open = drafts.read();
             if (open.isPresent()) {
-                return new Proposed(outcome, open.get().equals(proposal));
+                return new Proposed(outcome, sameProposal(open.get(), proposal));
             }
-            drafts.write(proposal);
+            drafts.write(proposal, drafts.currentRevision());
             return new Proposed(outcome, true);
         }
+    }
+
+    /**
+     * @return whether two drafts propose the same decomposition, whatever their revision and instant are
+     */
+    private static boolean sameProposal(DecompositionDraft first, DecompositionDraft second) {
+        return withoutMetadata(first).equals(withoutMetadata(second));
+    }
+
+    private static DecompositionDraft withoutMetadata(DecompositionDraft draft) {
+        return draft.toBuilder().revision(0L).updatedAt(Instant.EPOCH).build();
     }
 
     // ---------------------------------------------------------------- a plan that ended without landing

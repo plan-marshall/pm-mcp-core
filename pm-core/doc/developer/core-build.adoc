@@ -362,7 +362,9 @@ link:../../../pm-runtime/doc/adr/runtime-job/016-the-npm-passing-summary-is-the-
   alone, `console.log`) and a warning about the configuration (`● Validation Warning:`, `● Deprecation Warning:`, which stand at
   the start of their line, where Jest indents the title of a failing test). Jest prints the console block of a passing
   suite too when a run has several suites (recorded with Jest 30.5.2), so such a run keeps the status `SUCCESS` and its
-  success marker, and a red is compared with the base without what its tests wrote.
+  success marker, and a red is compared with the base without what its tests wrote. The examined population reads the
+  same rule (`JestFailureEvidence.isOutput`): an output block is no executed test, so a `FAIL` suite whose only other
+  block is `Test suite failed to run` names no module, while a failing test that is itself named `Console` stays one.
 * *TAP* — each `not ok N - <name>` line is a `TEST_FAILURE`; the YAML block that follows supplies `error`, `location` and
   `stack`, and without a block the test's own name is the message. The `# tests` / `# pass` / `# fail` / `# skipped`
   block supplies the counts. The plan is checked per run: a run starts at every line that starts with `TAP version`, and
@@ -385,7 +387,8 @@ link:../../../pm-runtime/doc/adr/runtime-job/016-the-npm-passing-summary-is-the-
   (the original's real log `npm-tap-test-real.log` of the fixture `npm-tap-success` prints `1..4` beside `# tests 5`). An indented (subtest) plan line or test point
   is not read, and a run without a top-level plan line announced no plan, so it finished it.
 * *pyproject* — the log is scanned for mypy (`path:line: error: message`, including a `.pyi` stub path and a
-  `path:line:column:` run), ruff (`path:line:column: CODE message`) and pytest (`FAILED` and collection/setup `ERROR`
+  `path:line:column:` run), ruff (`path:line:column: CODE message`, and its default full form whose `CODE message` title
+  line is followed by `--> path:line:column`) and pytest (`FAILED` and collection/setup `ERROR`
   short-summary lines), each tool independently, and the diagnostics are combined in that order — a multi-tool log is
   grouped by tool, not sorted by line. A pytest failure or error resolves its `FAILURES` or `ERRORS` block by the node id
   the summary line names, takes the deepest `path.py:NN` frame of the block's traceback as its location (ignoring
@@ -725,7 +728,8 @@ lines and non-`SKIPPED` reactor summary rows when the log carries compiler or su
 names may carry punctuation and packaging lines are skipped), Gradle's executed `compile…`, `test`, and `…Test` tasks
 (excluding `NO-SOURCE`, `SKIPPED`, and `clean…` tasks, keeping multi-segment paths such as `a:core` and `b:core`
 distinct, with `-x test` runs certifying compilation only), Jest's `PASS` headers and `FAIL` headers that actually
-executed tests (excluding `Test suite failed to run` and empty-suite crashes), and pyproject's mypy, ruff, and pytest
+executed tests (excluding `Test suite failed to run`, empty-suite crashes and output blocks such as `● Console` and the
+warnings), and pyproject's mypy, ruff, and pytest
 paths (including verbose `PASSED` and per-file progress lines, derived via `SkippedTest.moduleOf` so `tests/unit/` yields
 `tests` and `packages/a` beside `packages/b` share `packages`). A quiet/summary-only pytest run (`4 passed in 0.09s`,
 emitting no file paths) can never pass `PopulationCheck` because `pytest` prints no paths and leaves `ExaminedPopulation`
@@ -1236,10 +1240,12 @@ parser does not know can stand beside the old one the base explains. A builder t
   (`!!! Interrupted: 1 error during collection !!!`) keeps the evidence, because pytest counts and files each file it
   could not collect and ran no test at all. That is the limit of this rule: the tests of the files that were collected
   did not run either, and the log names none of them.
-  The rows of ruff are read in its `concise` format only (`--output-format=concise`); its default format leaves a count
-  without filed lines. The `pyproject` record ships no template: every Python command is a project alias now, run by
-  `pw`, and the project's alias decides the ruff options. A project alias without the option gets a red without located
-  findings, which stays a failed `build` row; the full form is PLAN-AR-39's.
+  The rows of ruff are read in its `concise` format (`--output-format=concise`, `path:line:column: CODE message`) and in
+  its default full format, whose title line `CODE message` (the fixable marker `[*]` included) is followed by the
+  `--> path:line:column` line; both forms file the same located finding with its file, line, column and message
+  (recorded with ruff 0.17.8, `recorded/ruff` beside the tests). The `pyproject` record ships no template: every Python
+  command is a project alias now, run by `pw`, and the project's alias decides the ruff options. A project alias gets a
+  red with located findings in either format.
 * *TAP and npm's own error blocks* leave it `false`. A TAP `not ok` can be a suite, so the count of the tests and the
   number of the lines do not compare, and npm states no number of errors.
 
@@ -1254,6 +1260,7 @@ are not read. The parser decides that itself (`NpmTool.readsTheWholeRun`), by th
 with, so the answer does not depend on who calls it. npm is a tool of the family, so a log with its own `npm error` lines
 or with the summary of an install is `false` as well, and so is one with the lines of a Prettier check.
 
+[[the-chain-rule]]
 A second tool that never ran leaves no marker. A script that chains commands (`eslint . && tsc --noEmit`) stops at the
 first one that fails, so an ESLint red says nothing about the type check behind it. `NpmTool.readsTheWholeRun` therefore
 also reads the command lines npm prints before it runs a script (`NpmCommandChain`):
@@ -1326,7 +1333,8 @@ failure the base explains is taken for the base's.
 * *A command that never ran and that no line names.* `npm --silent` prints no command line, npm 12 prints none with a
   log level below `notice` (`--loglevel=warn`), and neither does a chain in the command of a Python project, so a chain
   there is not seen. A script that stops at its first failure without a chain shows none either: a `pretest` or `prelint`
-  script that failed, `run-s` of `npm-run-all`, a shell script the command starts, and a stop in the shell's other words
+  script that failed, and likewise a `posttest` or `postlint` script (the `post…` scripts of npm run around the called
+  script without a chain line of their own), `run-s` of `npm-run-all`, a shell script the command starts, and a stop in the shell's other words
   (`jest || exit 1; tsc --noEmit`, `set -e; jest; tsc --noEmit`). npm 12 prints the same command line once only, so where
   two workspaces have the same chain the second one is not seen.
 * *A link that runs the tool under another name.* In `react-scripts test && jest -c e2e.js` the last link names Jest and

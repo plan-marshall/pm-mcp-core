@@ -496,7 +496,7 @@ class NarrativeLinesTest {
         void itemDisposed() {
             var byChat = CoreGenerators.reviewDrafts().next();
             var item = byChat.items().getFirst();
-            var byOperator = ReviewDraft.builder().formatVersion(byChat.formatVersion())
+            var byOperator = ReviewDraft.builder().formatVersion(byChat.formatVersion()).revision(byChat.revision())
                     .register(byChat.register()).updatedAt(byChat.updatedAt()).items(List.of(ReviewDraft.Item.builder().itemId(item.itemId())
                     .proposal(item.proposal()).disposition(item.disposition()).reviewedVersion(item.reviewedVersion())
                     .build())).build();

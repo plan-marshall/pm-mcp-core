@@ -180,7 +180,7 @@ class. The directories have the form `/tmp/<prefix>-<8 hex>`.
   ** link:doc/adr/runtime-upstream/003-an-ended-worker-generation-is-remembered-within-a-bound.adoc[ADR 003] an ended
      worker generation is remembered within a bound, so a late start is refused;
   ** link:doc/adr/runtime-upstream/004-egress-hosts-need-a-proxy-variable-in-the-allowlist.adoc[ADR 004] the proxy is
-     advisory, and a template with egress hosts must allowlist a proxy variable;
+     advisory, and a template with egress hosts must allowlist `HTTPS_PROXY`;
   ** link:doc/adr/runtime-upstream/005-a-call-in-flight-holds-the-idle-clock.adoc[ADR 005] a call in flight holds the
      idle clock, and the idle end runs off the timer thread;
   ** link:doc/adr/runtime-upstream/006-the-spawn-runs-outside-the-registry-monitor.adoc[ADR 006] the spawn runs outside

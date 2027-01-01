@@ -44,7 +44,7 @@ import de.planmarshall.workflow.dsl.WorkflowPrinter;
 class PlanUnitReaderTest {
 
     private static final String MALFORMED_TABLE = """
-            bad-header,                        STRUCTURE,        12, 32,  dsl.format-version
+            bad-header,                        STRUCTURE,        12, 32,  plan.format-outdated
             bad-instance-json,                 INSTANCE_HEADER,  12, 10,  plan.instance-header
             bad-type-spec,                     STRUCTURE,        15, 30,  dsl.unknown-word
             duplicate-decide-kind,             DUPLICATE_ID,     14, 8,   plan.duplicate-id
@@ -205,6 +205,37 @@ class PlanUnitReaderTest {
         }
 
         @Test
+        @DisplayName("reads a bounded text input type as the parser does")
+        void readsTextInputTypeLikeTheParser() {
+            var mutation = new Mutations.Mutation(Mutations.CALLED, "input_type: int\n",
+                    "input_type: text[1..20]\n");
+            var text = mutation.text();
+
+            assertAll(
+                    () -> assertEquals(WorkflowParser.parse(mutation.resource(), text, UnitOrigin.PROJECT),
+                            PlanUnitReader.read(mutation.resource(), text, UnitOrigin.PROJECT),
+                            "both parsers build the same tree for text"),
+                    () -> assertEquals(Optional.empty(),
+                            PlanUnitReader.refusingRule(mutation.resource(), text, UnitOrigin.PROJECT),
+                            "the text input type is read without refusal"));
+        }
+
+        @Test
+        @DisplayName("reads a placeholder other than entity as the parser does")
+        void readsAnotherPlaceholderLikeTheParser() {
+            var mutation = new Mutations.Mutation(Mutations.SESSION, "detour:<entity>", "detour:<other>");
+            var text = mutation.text();
+
+            assertAll(
+                    () -> assertEquals(WorkflowParser.parse(mutation.resource(), text, UnitOrigin.PROJECT),
+                            PlanUnitReader.read(mutation.resource(), text, UnitOrigin.PROJECT),
+                            "both parsers build the same tree for the placeholder"),
+                    () -> assertEquals(Optional.empty(),
+                            PlanUnitReader.refusingRule(mutation.resource(), text, UnitOrigin.PROJECT),
+                            "the text with another placeholder is read"));
+        }
+
+        @Test
         @DisplayName("a reserved word as the id of a unit is refused at the word: column 10, and 15 after 'plan.'")
         void reservedUnitIdIsRefusedAtTheWord() {
             // The texts and the columns are the contract: the place of 'consult' in each header line.
@@ -230,7 +261,7 @@ class PlanUnitReaderTest {
 
         @ParameterizedTest(name = "{0}")
         @MethodSource("de.planmarshall.workflow.dialect.PlanUnitReaderTest#gapMutations")
-        @DisplayName("the core refuses a production the dialect has no place for, which the parser reads")
+        @DisplayName("the core refuses the pinned difference of another format, which the parser reads")
         void gapIsRefusedByTheCore(Mutations.Mutation mutation) {
             var text = mutation.text();
 

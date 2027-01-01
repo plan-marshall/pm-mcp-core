@@ -124,6 +124,7 @@ class ReviewDraftSchemaParityTest {
                 Item.undecided("EI-" + (suffix + 5), new Proposal(Kind.KEEP, rationale)));
         return ReviewDraft.builder()
                 .formatVersion(ReviewDraft.FORMAT_VERSION)
+                .revision(Generators.longs(0, 1_000_000L).next())
                 .register(Register.FINDINGS)
                 .items(items)
                 .updatedAt(Instant.ofEpochSecond(Generators.longs(0, 2_000_000_000L).next()))
@@ -131,8 +132,8 @@ class ReviewDraftSchemaParityTest {
     }
 
     private static ReviewDraft.ReviewDraftBuilder copyOf(ReviewDraft draft) {
-        return ReviewDraft.builder().formatVersion(draft.formatVersion()).register(draft.register())
-                .items(draft.items()).updatedAt(draft.updatedAt());
+        return ReviewDraft.builder().formatVersion(draft.formatVersion()).revision(draft.revision())
+                .register(draft.register()).items(draft.items()).updatedAt(draft.updatedAt());
     }
 
     @Test
@@ -383,7 +384,7 @@ class ReviewDraftSchemaParityTest {
         var suffix = Generators.integers(1_000, 999_000).next();
         var rationale = text(5, 50);
         var document = """
-                {"format_version":1,"register":"%s","items":[{"item_id":"EI-%d",\
+                {"format_version":1,"revision":1,"register":"%s","items":[{"item_id":"EI-%d",\
                 "proposal":{"kind":"keep","rationale":"%s"},"disposition":%s,"reviewed_version":%s,"origin":%s}],\
                 "updated_at":"2026-12-16T09:00:00Z"}""".formatted(register, suffix, rationale, disposition,
                 reviewedVersion, origin);

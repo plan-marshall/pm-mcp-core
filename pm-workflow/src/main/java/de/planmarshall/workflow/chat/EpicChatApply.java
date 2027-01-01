@@ -252,6 +252,7 @@ public final class EpicChatApply {
     private DecompositionDraft proposal(List<Row> rows) {
         return DecompositionDraft.builder()
                 .formatVersion(DecompositionDraft.FORMAT_VERSION)
+                .revision(0L)
                 .run(Run.RECUT)
                 .instruction(null)
                 .intent(null)

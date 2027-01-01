@@ -12,8 +12,8 @@ Accepted.
 == Context
 
 The runtime observes the files a worker changes itself by running `git status --porcelain --untracked-files=all` in
-the worker's git work tree at the attempt's start and after every `tool_result` entry
-(link:../../../../doc/specification/harness-profiles/01-profile-schema.adoc#observed-file-changes[Harness Profiles § File
+the worker's git work tree at the attempt's start and behind every line that carries a `tool_result` entry, once per
+line (link:../../../../doc/specification/harness-profiles/01-profile-schema.adoc#observed-file-changes[Harness Profiles § File
 Changes the Runtime Observes Itself]). That tree is writable by the worker. A worker that writes the git directory can
 make the runtime start a `core.fsmonitor` program, a hook, a filter driver or an external diff, all of which run
 outside every confinement, and the metadata digest is compared only at the worker's end and before a `git` job

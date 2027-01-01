@@ -131,7 +131,7 @@ class RoleAssignmentsStoreTest {
         assertAll(
                 () -> assertEquals(1L, conflict.expectedRevision(), "the conflict names the expected revision"),
                 () -> assertEquals(2L, conflict.currentRevision(), "the conflict names the current revision"),
-                () -> assertInstanceOf(RoleAssignmentsStore.Snapshot.class, conflict.currentValue(),
+                () -> assertInstanceOf(RoleAssignmentsStore.Snapshot.class, conflict.currentValue().orElseThrow(),
                         "the conflict carries the current snapshot"),
                 () -> assertEquals(DOCUMENT, Files.readString(file, UTF_8),
                         "the refused write leaves the document"));

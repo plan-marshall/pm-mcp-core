@@ -1378,3 +1378,10 @@ Relocated from epic.md § Open Defects on 2026-12-30 (cleanup); closed by #1358.
 ## The commands a project names itself, closed by PLAN-AR-37
 
 - **What the message on the project's commands reports (2026-12-29)** (`landings/PLAN-AR-35.md`): no Python project can be built with the shipped templates, the npm record guesses names, and a package of pnpm, Yarn or Bun would be written to by npm. Placed in PLAN-AR-37. Closed on 2026-12-31 by #1376 (`9799d9192`): the record holds names, the lookup proposes what the project has, and another manager is refused by name. The gate `e2e` that was not asked for its tests: closed by PLAN-CL-122 (#1379, #1380). What the landing left is PLAN-AR-41.
+
+## What the parsers and the scan missed, closed by PLAN-AR-39
+
+Relocated from epic.md § Open Defects on 2027-01-01 (cleanup); closed by #1375 (`6f4d80d7c`).
+
+- **What the landing of PLAN-AR-36 left (2026-12-30)** (`landings/PLAN-AR-36.md`): the guide of the schema pins and one ADR still described a comparison with the specification that is gone, and the scan missed two forms. PLAN-AR-39 deliverables 4 and 5: both documents are found, `resolve("doc")` is a named limit.
+- **What the landing of PLAN-AR-35 found (2026-12-29)** (`landings/PLAN-AR-35.md`): the shipped commands of Python and npm and the packages of other managers were closed by PLAN-AR-37 (#1376), the gate `e2e` by PLAN-CL-122 (#1379, #1380), and the Jest suite that never ran and counted as examined when it wrote to the console by PLAN-AR-39 deliverable 2. What that landing left is in PLAN-AR-38.

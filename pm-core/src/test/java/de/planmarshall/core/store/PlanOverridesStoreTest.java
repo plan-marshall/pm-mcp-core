@@ -154,8 +154,8 @@ class PlanOverridesStoreTest {
         var refusal = conflict;
         assertAll(
                 () -> assertEquals(SettingsConflict.ERROR_CODE, refusal.code(), "The refusal carries conflict"),
-                () -> assertEquals(accepted, refusal.currentValue(), "The refusal names the current document"),
-                () -> assertEquals(refusal.currentValue(), store.read(), "The refused write changes nothing"),
+                () -> assertEquals(accepted, refusal.currentValue().orElseThrow(), "The refusal names the current document"),
+                () -> assertEquals(refusal.currentValue().orElseThrow(), store.read(), "The refused write changes nothing"),
                 () -> assertEquals(1L, store.read().revision(), "Only one write advances the revision"));
     }
 

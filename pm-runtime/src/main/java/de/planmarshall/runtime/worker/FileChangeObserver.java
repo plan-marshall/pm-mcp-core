@@ -30,8 +30,9 @@ import de.planmarshall.core.role.RoleClass;
 
 /**
  * Compares the worktree the runtime observes itself (Harness Profiles § What a Worker Does, the observed file changes):
- * a take at the start of the attempt and one after every {@code tool_result} entry, one changed path per presence or
- * digest difference, and no entry for a path a harness {@code file_changed} named since the previous take.
+ * a take at the start of the attempt and one behind every line that carries a {@code tool_result} entry, once per
+ * line, one changed path per presence or digest difference, and no entry for a path a harness {@code file_changed}
+ * named since the previous take.
  * <p>
  * The comparison is pure over {@link WorkTreeStatus}, so the dedup, the ignored-path property and the no-observation
  * cases are tested without a repository. Ignored paths never reach the observer because the real status reads

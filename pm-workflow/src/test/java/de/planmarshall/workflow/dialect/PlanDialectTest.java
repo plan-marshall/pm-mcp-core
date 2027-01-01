@@ -140,6 +140,21 @@ class PlanDialectTest {
         }
 
         @Test
+        @DisplayName("a unit of another format gets the dialect's finding for a newer or an older format")
+        void otherFormatGetsTheDialectFinding() {
+            // The rules and the place are the contract: the format number of the header line.
+            assertAll(
+                    () -> assertEquals(List.of("plan.format-newer 13:32"),
+                            findings(Mutations.PLAN, "workflow plan version 3 format 1",
+                                    "workflow plan version 3 format 2"),
+                            "a newer format is refused by its rule"),
+                    () -> assertEquals(List.of("plan.format-outdated 13:32"),
+                            findings(Mutations.PLAN, "workflow plan version 3 format 1",
+                                    "workflow plan version 3 format 0"),
+                            "an older format is refused by its rule"));
+        }
+
+        @Test
         @DisplayName("a step is never run: entering it and sending it an event are refused")
         void stepIsNotRun() {
             var kind = dialect.stepKind("job llm").orElseThrow();

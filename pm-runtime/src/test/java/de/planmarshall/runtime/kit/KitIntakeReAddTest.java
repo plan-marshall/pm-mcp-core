@@ -261,6 +261,70 @@ class KitIntakeReAddTest {
         }
     }
 
+    @Nested
+    @DisplayName("A refused item stated again unchanged")
+    class Refused {
+
+        private final String itemId = id("sk");
+        private KitIntake intake;
+        private Path directory;
+        private final String provides = "standards:" + word();
+
+        @BeforeEach
+        void recordTheSkill() {
+            intake = fixture.start();
+            directory = write(outside.resolve(id("a")), skillFiles());
+            var waiting = proposed(intake.add(directoryRequest(itemId, directory)));
+            recorded(intake.confirm(waiting, fixture.confirmation(QUARKUS_LABELS, provides)));
+            fixture.registry.refuse(itemId, "content_refused", entry -> true);
+        }
+
+        @Test
+        @DisplayName("a refused skill added again reaches the confirmation and ends active")
+        void refusedSkill() {
+            var waiting = proposed(intake.add(directoryRequest(itemId, directory)));
+            var item = recorded(intake.confirm(waiting, fixture.confirmation(QUARKUS_LABELS, provides)));
+
+            assertEquals(KitStatus.active(), item.status(), "the confirmation makes the skill active");
+        }
+
+    }
+
+    @Nested
+    @DisplayName("A refused server stated again unchanged")
+    class RefusedServer {
+
+        private static final ItemLabels LABELS = new ItemLabels("general", Set.of(), Set.of("ui"), Set.of());
+
+        private final String serverId = id("s");
+        private final String address = "https://" + word() + ".example/mcp";
+        private final String provides = "browser:" + word();
+        private KitIntake intake;
+
+        @BeforeEach
+        void recordTheServer() {
+            var tools = List.of(tool(id("t")));
+            expect(fixture.connector.tools(eq(KitSourceKind.REMOTE), anyString(), anyObject()))
+                    .andReturn(new Fetch.Done<>(tools)).anyTimes();
+            intake = fixture.start();
+            var server = KitIntakeRequest.builder().itemId(serverId).kind(KitItemKind.SERVER).origin(KitOrigin.MACHINE)
+                    .sourceKind(KitSourceKind.REMOTE).location(address).build();
+            recorded(intake.confirm(proposed(intake.add(server)), fixture.confirmation(LABELS, provides)));
+            fixture.registry.refuse(serverId, "tools_changed", entry -> true);
+        }
+
+        @Test
+        @DisplayName("a refused server added again reaches the confirmation and ends active")
+        void refusedServer() {
+            var server = KitIntakeRequest.builder().itemId(serverId).kind(KitItemKind.SERVER).origin(KitOrigin.MACHINE)
+                    .sourceKind(KitSourceKind.REMOTE).location(address).build();
+            var waiting = proposed(intake.add(server));
+            var item = recorded(intake.confirm(waiting, fixture.confirmation(LABELS, provides)));
+
+            assertEquals(KitStatus.active(), item.status(), "the confirmation makes the server active");
+        }
+    }
+
     /** How a registered item is stated again. */
     enum Again {
         ADDED, UPDATED
