@@ -93,7 +93,7 @@ import de.planmarshall.core.store.StoreRefusal;
  * gate's only failure; without that fact it records a failed {@code build} row and the report says so. A warning that
  * is also on the base does not change either result, because a warning is no failure of the gate: the row of such a
  * red rests on the debt alone ({@code baseline_debt_only}) and accepts no fingerprint of a warning. A
- * {@code baseline_red} row is already present only when the latest row of the gate is one of the same
+ * {@code baseline_red} row is already present only when the latest row of the gate and build system is one of the same
  * {@code worktree_sha} that covers the modules and holds every fingerprint the new row would accept; a red of the same
  * tree with another base failure appends its own row in the same lock transaction, because the merge barrier reads the
  * union of the rows. Only a normally completed {@code FAILED} gate reaches the baseline verdict; every other
@@ -667,7 +667,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
     }
 
     /**
-     * The latest row of the gate where it already is the {@code baseline_red} row of this red: one of the same
+     * The latest row of the gate and build system where it already is the {@code baseline_red} row of this red: one of the same
      * {@code worktree_sha} that covers the modules and accepts every failure the new row would accept; empty where
      * the new row has to be appended. The merge barrier reads the union of the fingerprints of the rows of a check and
      * tree, so a red with a failure the latest row does not name adds its own row; the fingerprints compared are

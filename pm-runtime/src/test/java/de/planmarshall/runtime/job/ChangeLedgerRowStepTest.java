@@ -2492,9 +2492,9 @@ class ChangeLedgerRowStepTest {
 
               ● Test suite failed to run
 
-                Cannot find module './missing'
+                Error: afterAll failed
 
-                  at Object.<anonymous> (src/a.test.js:3:1)
+                  at Object.afterAll (src/a.test.js:5:13)
 
             Test Suites: 1 failed, 1 total
             Tests:       1 passed, 1 total

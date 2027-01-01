@@ -184,7 +184,7 @@ For a gate that claims no tests — every gate that is not `module-tests`, `veri
 `e2e` (`test` is no canonical verb) — whose footprint modules are all of the npm family, or all of the Python family, the scope of the
 command now decides in place of the log:
 
-* a command that names no module covers every module of the footprint;
+* a command that names no module covers every footprint module of its own build system;
 * a command scoped to one module covers that module alone, and only where the row of the run states that scope, which
   is the rule the test-scope divergence already holds for a gate that claims tests.
 
@@ -227,7 +227,8 @@ the two could disagree.
 The risk the amendment above accepts is a limit and stays one: what the project's own `lint` script or the configuration
 of a tool leaves out (`eslint src`, an `ignores` entry of ESLint, an `exclude` of `tsconfig.json`) is not seen.
 
-A footprint that mixes build systems stays with the log, as before. The amendment takes rows away, with one exception,
+A footprint that mixes build systems stayed with the log under that amendment; the amendment of 2027-01-01 asks each
+run for the footprint modules of its own build system alone. The amendment takes rows away, with one exception,
 the coincidence of labels every reading of the log has: a command of another build system whose scope names another
 module was refused by its scope before, and is now read by its log. Where that log names a label of the footprint by
 chance, as a Maven module `src` does beside an npm module whose tests lie in `src`, its row is stamped.

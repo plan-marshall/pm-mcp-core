@@ -48,13 +48,13 @@ import de.planmarshall.core.domain.DiscoveredModuleFacts;
  * <li>two distinct projects resolve to the same label (for example {@code :a:core} and {@code :b:core}).</li>
  * </ul>
  * <p>
- * A gate that claims no tests is not asked for its log where npm ran it and every footprint module is of the npm
- * family, or where the Python build system ran it and every one is of the Python family
- * ({@link #isCommandScoped(String, Collection)}): the logs of ESLint and {@code tsc} name no module, and mypy and ruff
- * name the source folder of a module whose label comes from its test path. What such a run examined is what its command
- * was scoped to ({@link #evaluateCommandScope(String, String, Collection)}; ADR {@code core-build/019}, amendments of
- * 2026-12-27 and 2026-12-28). A command of another build system looked at none of these modules, whatever its scope, so
- * its log is asked.
+ * A gate that claims no tests is not asked for its log where npm ran it and every footprint module of its own build
+ * system is of the npm family, or where the Python build system ran it and every one of its own footprint modules is
+ * of the Python family ({@link #isCommandScoped(String, Collection)}): the logs of ESLint and {@code tsc} name no
+ * module, and mypy and ruff name the source folder of a module whose label comes from its test path. What such a run
+ * examined is what its command was scoped to ({@link #evaluateCommandScope(String, String, Collection)}; ADR
+ * {@code core-build/019}, amendments of 2026-12-27, 2026-12-28 and 2027-01-01). A command of another build system
+ * looked at none of these modules, whatever its scope, so its log is asked.
  *
  * @since 0.1
  */
