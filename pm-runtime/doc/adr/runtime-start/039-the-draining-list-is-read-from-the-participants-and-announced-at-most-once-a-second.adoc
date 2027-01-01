@@ -23,8 +23,11 @@ a poll storm and never after the drain ends.
 == Decision
 
 `DrainParticipant` gains `Kind` (`job`, `task`, `server`) and the tiny record `Running(Kind kind, String id,
-@Nullable String scope)`, and the method `Optional<List<Running>> running()`. An `Optional.empty()` answer means the
-participant cannot be read: it marks the list incomplete and holds no drain up. No item carries a command line or a
+@Nullable String scope)`, and the method `Optional<List<Running>> running()`. An `Optional.empty()` answer, or a throw
+of `running()`, means the participant cannot be read: it marks the list incomplete and holds no drain up, and one log
+record (`PM_RUNTIME-197`) names the participant; every phase of the drain still runs for it and the others (amended by
+PLAN-CL-129 deliverable 3, the throw contained in the form `call` has and recorded in ADR `doc/adr/035`). No item
+carries a command line or a
 path: `JobDrainParticipant` reports its job id and scope as `type` or `type:id`, `WorkerDrainParticipant` the task id
 and plan id where the generation has one, and `UpstreamServerRegistry` each tracked instance and each unfinished
 reservation (which carries its reserved instance id from its claim on, the same id its instance takes) with its id and
@@ -34,17 +37,21 @@ registry.
 `RuntimeLifecycle.Draining` carries the list, the full count (`runningTotal`) and `runningIncomplete`. Its constructor
 sorts the items by kind, scope with nulls first and id, and cuts the list at `Draining.MAX_RUNNING` (50) entries while
 keeping the full count; it refuses a null item and a total below the list size. `RuntimeDrain.runningSnapshot()` reads
-every participant once and builds that record; `RuntimeDrain.lifecycle(version)` and the listener use the same
-snapshot.
+every participant once and builds that record, outside the drain's lock for the first read, the watcher and the status
+alike; the draining status (`lifecycle(version)`) and the listener each make their own read, so a read of one never
+stands for the other.
 
 `RuntimeDrain` keeps a `Listener` that is told of a changed list at most once a second while the phase is `DRAINING`:
 a virtual watcher polls about every second, and `pollRunning()` (package-private, also for the tests) announces only
 when the snapshot differs from the last one and at least a second has passed since the start or the previous
-announcement. The run current before the snapshot is captured and checked under the drain's monitor with the phase, so
-a snapshot read during an earlier drain cannot become the baseline of its successor, and no announcement follows the
-end of the drain or a withdrawal. A listener that throws is logged (`PM_RUNTIME-196`) and leaves the last announced
-snapshot unchanged, so the watcher survives and announces the changed list on a later poll; `EventAnnouncer.announce`
-states that its implementation may fail with any runtime exception. `RuntimeControl` wires the listener to
+announcement. The interval is measured on a monotonic clock that does not go backwards (`System.nanoTime` in
+production). The run current before the snapshot is captured and checked under the drain's monitor with the phase, so a
+snapshot read during an earlier drain cannot become the baseline of its successor. An announcement is claimed under the
+monitor and made without it: a listener that blocks holds up neither the drain's timeout nor a withdrawal nor a read of
+the state, no announcement begins after the end of the drain or a withdrawal, and one that had begun may finish. A
+listener that throws is logged (`PM_RUNTIME-196`) and leaves the last announced snapshot unchanged, so the watcher
+survives and announces the changed list on a later poll; `EventAnnouncer.announce` states that its implementation may
+fail with any runtime exception. `RuntimeControl` wires the listener to
 `EventAnnouncer.announce(EventName.RUNTIME_DRAINING)` without details; the event stays `runtime.draining` and the
 status read carries the new list, so no second event name is needed.
 
@@ -73,7 +80,7 @@ status read carries the new list, so no second event name is needed.
 
 == Source
 
-PLAN-CL-126 deliverable 4; `doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc` (Lifecycle state,
-Drain); `doc/specification/state-catalogue.adoc` (*The reply as it is written*); `ChatReplyTest`; `RuntimeDrainTest`,
-`RuntimeLifecycleTest`, `RuntimeControlTest`, `JobDrainParticipantTest`, `WorkerDrainParticipantTest` and
-`UpstreamServerRegistryTest`.
+PLAN-CL-126 deliverable 4, amended by PLAN-CL-129 deliverable 3; `doc/specification/runtime-lifecycle/
+01-startup-recovery-drain.adoc` (Lifecycle state, Drain); `doc/specification/state-catalogue.adoc` (*The reply as it is
+written*); `ChatReplyTest`; `RuntimeDrainTest`, `RuntimeLifecycleTest`, `RuntimeControlTest`, `JobDrainParticipantTest`,
+`WorkerDrainParticipantTest` and `UpstreamServerRegistryTest`.

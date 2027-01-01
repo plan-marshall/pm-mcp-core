@@ -95,8 +95,10 @@ public interface DrainParticipant {
 
     /**
      * Reads what of this participant still runs, for the draining status and the drain's announcements: per item its
-     * kind, its id and its scope where it has one, never a command line or a path. An empty answer means the
-     * participant cannot be read; it makes the list incomplete and holds no drain up.
+     * kind, its id and its scope where it has one, never a command line or a path. An empty answer, or a throw of this
+     * method, means the participant cannot be read: the list is then marked incomplete, one log record names the
+     * participant, the read is made outside the drain's lock, and every phase of the drain still runs for this
+     * participant and for the others.
      *
      * @return the running work, or empty when the participant cannot be read
      */

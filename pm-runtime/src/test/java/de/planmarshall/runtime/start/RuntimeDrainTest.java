@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -42,6 +43,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -625,6 +627,7 @@ class RuntimeDrainTest {
 
             @Override
             public boolean awaitQuiet(Instant deadline) throws InterruptedException {
+                calls.add(jobs + " awaitQuiet " + deadline);
                 entered.countDown();
                 release.await(10, TimeUnit.SECONDS);
                 return true;
@@ -651,6 +654,230 @@ class RuntimeDrainTest {
                 () -> assertTrue(during.runningIncomplete(), "the list is marked incomplete"),
                 () -> assertEquals(List.of(jobs, lsp), outcome.get().ended(),
                         "the unreadable participant holds no drain up"));
+    }
+
+    @Test
+    @DisplayName("a participant whose running throws counts as unreadable, logs once, and every phase still runs")
+    void throwingRunningCountsAsUnreadable() throws Exception {
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var item = new DrainParticipant.Running(DrainParticipant.Kind.JOB, job1, "plan:fix-relay");
+        var readable = new FakeParticipant(jobs, true) {
+            @Override
+            public Optional<List<Running>> running() {
+                return Optional.of(List.of(item));
+            }
+
+            @Override
+            public boolean awaitQuiet(Instant deadline) throws InterruptedException {
+                calls.add(jobs + " awaitQuiet " + deadline);
+                entered.countDown();
+                release.await(10, TimeUnit.SECONDS);
+                return true;
+            }
+        };
+        var unreadable = new FakeParticipant(lsp, true) {
+            @Override
+            public Optional<List<Running>> running() {
+                throw new IllegalStateException(failure);
+            }
+        };
+        var drain = new RuntimeDrain(paths, lock, List.of(readable, unreadable), timeout, clock,
+                RuntimeDrain.Ask.operator(StopAction.DRAIN, PostStopAction.EXIT));
+        var outcome = new AtomicReference<RuntimeDrain.Outcome>();
+        var thread = Thread.ofVirtual().start(() -> outcome.set(drain.drain()));
+        assertTrue(entered.await(10, TimeUnit.SECONDS), "the drain must reach the wait for quiet");
+        var during = drain.lifecycle("1.0.0").draining();
+        release.countDown();
+        thread.join(TimeUnit.SECONDS.toMillis(10));
+
+        assertAll("a participant whose running throws",
+                () -> assertEquals(List.of(item), during.running(), "the readable work is listed"),
+                () -> assertTrue(during.runningIncomplete(), "the list is marked incomplete"),
+                () -> assertEquals(List.of(jobs, lsp), outcome.get().ended(), "every participant ends"),
+                () -> assertTrue(called(jobs, "stopAdmitting") && called(jobs, "endIdle")
+                        && called(jobs, "awaitQuiet") && called(jobs, "close"),
+                        "every phase runs for the other participant"),
+                () -> assertTrue(called(lsp, "stopAdmitting") && called(lsp, "endIdle")
+                        && called(lsp, "awaitQuiet") && called(lsp, "close"),
+                        "every phase runs for the participant whose running threw"),
+                () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
+                        WARN.DRAIN_PARTICIPANT_UNREADABLE.format(lsp, failure)));
+    }
+
+    @Test
+    @DisplayName("a listener that never returns leaves the drain to end and the state readable")
+    void blockingListenerLeavesDrainEndAndStateReadable() throws Exception {
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var listenerEntered = new CountDownLatch(1);
+        var releaseListener = new CountDownLatch(1);
+        var item = new DrainParticipant.Running(DrainParticipant.Kind.JOB, job1, "plan:fix-relay");
+        var items = new AtomicReference<List<DrainParticipant.Running>>(List.of());
+        var participant = new FakeParticipant(jobs, true) {
+            @Override
+            public Optional<List<Running>> running() {
+                return Optional.of(items.get());
+            }
+
+            @Override
+            public boolean awaitQuiet(Instant deadline) throws InterruptedException {
+                entered.countDown();
+                release.await(10, TimeUnit.SECONDS);
+                return true;
+            }
+        };
+        var nanos = new AtomicLong();
+        var drain = new RuntimeDrain(paths, lock, List.of(participant), timeout, clock,
+                RuntimeDrain.Ask.operator(StopAction.DRAIN, PostStopAction.EXIT), nanos::get);
+        drain.setListener(_ -> {
+            listenerEntered.countDown();
+            try {
+                releaseListener.await(10, TimeUnit.SECONDS);
+            } catch (InterruptedException _) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        var outcome = new AtomicReference<RuntimeDrain.Outcome>();
+        var drainThread = Thread.ofVirtual().start(() -> outcome.set(drain.drain()));
+        assertTrue(entered.await(10, TimeUnit.SECONDS), "the drain must reach the wait for quiet");
+        items.set(List.of(item));
+        nanos.set(1_000_000_000L);
+        var pollThread = Thread.ofVirtual().start(drain::pollRunning);
+        assertTrue(listenerEntered.await(10, TimeUnit.SECONDS), "the listener must be called");
+
+        release.countDown();
+        drainThread.join(TimeUnit.SECONDS.toMillis(10));
+        var state = assertTimeoutPreemptively(Duration.ofSeconds(2), () -> drain.lifecycle("1.0.0"),
+                "the state is readable while the listener blocks");
+        releaseListener.countDown();
+        pollThread.join(TimeUnit.SECONDS.toMillis(10));
+
+        assertAll("a blocking listener at the drain end",
+                () -> assertFalse(drainThread.isAlive(), "the drain ends while the listener blocks"),
+                () -> assertTrue(outcome.get() != null && outcome.get().ended().contains(jobs),
+                        "the drain records its outcome while the listener blocks"),
+                () -> assertTrue(calls.contains(jobs + " close"), "the participant closed while the listener blocks"),
+                () -> assertEquals(RuntimeLifecycle.State.STOPPING, state.state(),
+                        "the state is readable while the listener blocks"));
+    }
+
+    @Test
+    @DisplayName("a listener that blocks holds up neither a withdrawal nor a read of the state")
+    void blockingListenerHoldsUpNeitherWithdrawalNorState() throws Exception {
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var listenerEntered = new CountDownLatch(1);
+        var releaseListener = new CountDownLatch(1);
+        var item = new DrainParticipant.Running(DrainParticipant.Kind.JOB, job1, "plan:fix-relay");
+        var items = new AtomicReference<List<DrainParticipant.Running>>(List.of());
+        var participant = new FakeParticipant(jobs, true) {
+            @Override
+            public Optional<List<Running>> running() {
+                return Optional.of(items.get());
+            }
+
+            @Override
+            public boolean awaitQuiet(Instant deadline) throws InterruptedException {
+                entered.countDown();
+                release.await(10, TimeUnit.SECONDS);
+                return true;
+            }
+        };
+        var nanos = new AtomicLong();
+        var drain = new RuntimeDrain(paths, lock, List.of(participant), timeout, clock,
+                RuntimeDrain.Ask.operator(StopAction.DRAIN, PostStopAction.EXIT), nanos::get);
+        drain.setListener(_ -> {
+            listenerEntered.countDown();
+            try {
+                releaseListener.await(10, TimeUnit.SECONDS);
+            } catch (InterruptedException _) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        var drainThread = Thread.ofVirtual().start(drain::drain);
+        assertTrue(entered.await(10, TimeUnit.SECONDS), "the drain must reach the wait for quiet");
+        items.set(List.of(item));
+        nanos.set(1_000_000_000L);
+        var pollThread = Thread.ofVirtual().start(drain::pollRunning);
+        assertTrue(listenerEntered.await(10, TimeUnit.SECONDS), "the listener must be called");
+
+        var state = assertTimeoutPreemptively(Duration.ofSeconds(2), () -> drain.lifecycle("1.0.0"),
+                "the state is readable while the listener blocks");
+        var withdrawal = assertTimeoutPreemptively(Duration.ofSeconds(2), drain::withdraw,
+                "the withdrawal succeeds while the listener blocks");
+        release.countDown();
+        releaseListener.countDown();
+        drainThread.join(TimeUnit.SECONDS.toMillis(10));
+        pollThread.join(TimeUnit.SECONDS.toMillis(10));
+
+        assertAll("a blocking listener at a withdrawal",
+                () -> assertEquals(RuntimeLifecycle.State.DRAINING, state.state(),
+                        "the state is readable while the listener blocks"),
+                () -> assertTrue(withdrawal.withdrawn(), "the withdrawal succeeds while the listener blocks"),
+                () -> assertTrue(calls.contains(jobs + " readmit"), "the participant readmits on the withdrawal"));
+    }
+
+    @Test
+    @DisplayName("the interval between announcements is measured on a clock that does not go backwards")
+    void announcementIntervalUsesMonotonicClock() throws Exception {
+        var instant = new AtomicReference<>(now);
+        var moving = new Clock() {
+            @Override
+            public ZoneId getZone() {
+                return ZoneOffset.UTC;
+            }
+
+            @Override
+            public Clock withZone(ZoneId zone) {
+                return this;
+            }
+
+            @Override
+            public Instant instant() {
+                return instant.get();
+            }
+        };
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var item = new DrainParticipant.Running(DrainParticipant.Kind.JOB, job1, "plan:fix-relay");
+        var items = new AtomicReference<List<DrainParticipant.Running>>(List.of());
+        var participant = new FakeParticipant(jobs, true) {
+            @Override
+            public Optional<List<Running>> running() {
+                return Optional.of(items.get());
+            }
+
+            @Override
+            public boolean awaitQuiet(Instant deadline) throws InterruptedException {
+                entered.countDown();
+                release.await(10, TimeUnit.SECONDS);
+                return true;
+            }
+        };
+        var changes = new CopyOnWriteArrayList<RuntimeLifecycle.Draining>();
+        var nanos = new AtomicLong();
+        var drain = new RuntimeDrain(paths, lock, List.of(participant), timeout, moving,
+                RuntimeDrain.Ask.operator(StopAction.DRAIN, PostStopAction.EXIT), nanos::get);
+        drain.setListener(changes::add);
+        var thread = Thread.ofVirtual().start(drain::drain);
+        assertTrue(entered.await(10, TimeUnit.SECONDS), "the drain must reach the wait for quiet");
+
+        items.set(List.of(item));
+        instant.set(now.plusSeconds(3_600));
+        nanos.set(500_000_000L);
+        drain.pollRunning();
+        var afterHalfSecond = changes.size();
+        instant.set(now.minusSeconds(3_600));
+        nanos.set(1_000_000_000L);
+        drain.pollRunning();
+        var afterSecond = changes.size();
+        release.countDown();
+        thread.join(TimeUnit.SECONDS.toMillis(10));
+
+        assertAll("the monotonic announcement interval",
+                () -> assertEquals(0, afterHalfSecond, "half a second is held back whatever the wall clock says"),
+                () -> assertEquals(1, afterSecond, "a full monotonic second announces despite the wall clock"));
     }
 
     @Test
@@ -692,26 +919,31 @@ class RuntimeDrainTest {
             }
         };
         var changes = new CopyOnWriteArrayList<RuntimeLifecycle.Draining>();
+        var nanos = new AtomicLong();
         var drain = new RuntimeDrain(paths, lock, List.of(participant), timeout, mutable,
-                RuntimeDrain.Ask.operator(StopAction.DRAIN, PostStopAction.EXIT));
+                RuntimeDrain.Ask.operator(StopAction.DRAIN, PostStopAction.EXIT), nanos::get);
         drain.setListener(changes::add);
         var thread = Thread.ofVirtual().start(drain::drain);
         assertTrue(entered.await(10, TimeUnit.SECONDS), "the drain must reach the wait for quiet");
 
         items.set(List.of(first, second));
         instant.set(now.plusSeconds(1));
+        nanos.set(1_000_000_000L);
         drain.pollRunning();
         instant.set(now.plusMillis(1_500));
+        nanos.set(1_500_000_000L);
         items.set(List.of());
         drain.pollRunning();
         var afterThrottle = changes.size();
         instant.set(now.plusSeconds(2));
+        nanos.set(2_000_000_000L);
         drain.pollRunning();
         var afterSecondChange = changes.size();
         release.countDown();
         thread.join(TimeUnit.SECONDS.toMillis(10));
         items.set(List.of(first));
         instant.set(now.plusSeconds(30));
+        nanos.set(30_000_000_000L);
         drain.pollRunning();
 
         assertAll("the list listener",
@@ -763,8 +995,9 @@ class RuntimeDrainTest {
         var announced = new CopyOnWriteArrayList<RuntimeLifecycle.Draining>();
         var listenerCalls = new AtomicInteger();
         var announcedOnce = new CountDownLatch(1);
+        var nanos = new AtomicLong();
         var drain = new RuntimeDrain(paths, lock, List.of(participant), timeout, testClock,
-                RuntimeDrain.Ask.operator(StopAction.DRAIN, PostStopAction.EXIT));
+                RuntimeDrain.Ask.operator(StopAction.DRAIN, PostStopAction.EXIT), nanos::get);
         drain.setListener(changed -> {
             if (listenerCalls.incrementAndGet() == 1) {
                 throw new IllegalStateException(failure);
@@ -777,6 +1010,7 @@ class RuntimeDrainTest {
 
         items.set(List.of(first, second));
         instant.set(now.plusSeconds(1));
+        nanos.set(1_000_000_000L);
         assertTrue(announcedOnce.await(10, TimeUnit.SECONDS), "the watcher retries the failed announcement");
         release.countDown();
         thread.join(TimeUnit.SECONDS.toMillis(10));
@@ -842,8 +1076,9 @@ class RuntimeDrainTest {
             }
         };
         var changes = new CopyOnWriteArrayList<RuntimeLifecycle.Draining>();
+        var nanos = new AtomicLong();
         var drain = new RuntimeDrain(paths, lock, List.of(participant), timeout, testClock,
-                RuntimeDrain.Ask.operator(StopAction.DRAIN, PostStopAction.EXIT));
+                RuntimeDrain.Ask.operator(StopAction.DRAIN, PostStopAction.EXIT), nanos::get);
         drain.setListener(changes::add);
         var threadA = Thread.ofVirtual().start(drain::drain);
         assertTrue(awaitEntered.get().await(10, TimeUnit.SECONDS), "the first drain must reach its wait");
@@ -862,11 +1097,13 @@ class RuntimeDrainTest {
         var threadB = Thread.ofVirtual().start(drain::drain);
         assertTrue(awaitEntered.get().await(10, TimeUnit.SECONDS), "the second drain must reach its wait");
         instant.set(now.plusSeconds(1));
+        nanos.set(1_000_000_000L);
         runningRelease.countDown();
         stale.join(TimeUnit.SECONDS.toMillis(10));
         var afterStale = changes.size();
         items.set(List.of(first));
         instant.set(now.plusSeconds(2));
+        nanos.set(2_000_000_000L);
         drain.pollRunning();
         var afterActual = changes.size();
         awaitRelease.get().countDown();
@@ -926,8 +1163,9 @@ class RuntimeDrainTest {
             }
         };
         var changes = new CopyOnWriteArrayList<RuntimeLifecycle.Draining>();
+        var nanos = new AtomicLong();
         var drain = new RuntimeDrain(paths, lock, List.of(jobParticipant, taskParticipant), timeout, mutable,
-                RuntimeDrain.Ask.operator(StopAction.DRAIN, PostStopAction.EXIT));
+                RuntimeDrain.Ask.operator(StopAction.DRAIN, PostStopAction.EXIT), nanos::get);
         drain.setListener(changes::add);
         var thread = Thread.ofVirtual().start(drain::drain);
         assertTrue(entered.await(10, TimeUnit.SECONDS), "the drain must reach the wait for quiet");
@@ -935,6 +1173,7 @@ class RuntimeDrainTest {
 
         jobItems.set(List.of(second));
         instant.set(now.plusSeconds(1));
+        nanos.set(1_000_000_000L);
         drain.pollRunning();
         var after = drain.lifecycle("1.0.0").draining();
         release.countDown();
@@ -976,6 +1215,10 @@ class RuntimeDrainTest {
     }
 
     /** A participant that notes every call in {@link #calls}. */
+    private boolean called(String name, String phase) {
+        return calls.stream().anyMatch(call -> call.startsWith(name + " " + phase));
+    }
+
     private class FakeParticipant implements DrainParticipant {
 
         final String name;
