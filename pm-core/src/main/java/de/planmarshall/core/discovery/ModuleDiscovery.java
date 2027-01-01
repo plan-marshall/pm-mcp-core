@@ -226,6 +226,16 @@ public final class ModuleDiscovery {
         return SUFFIXED_ID.matcher(moduleId).matches();
     }
 
+    /**
+     * @param snapshot the discovered snapshot
+     * @return the module id of the module at path {@code "."}, or empty when the snapshot has no root module
+     */
+    public static Optional<String> rootModuleId(ModuleDiscoverySnapshot snapshot) {
+        Objects.requireNonNull(snapshot, "snapshot");
+        return snapshot.modules().stream().filter(module -> ROOT.equals(module.path()))
+                .map(DiscoveredModuleFacts::moduleId).findFirst();
+    }
+
     static DiscoveryOutcome discover(WorkspaceRoots roots, Path projectRoot, IgnoredPathSource ignoredPaths,
             BuildSystemRecords records) {
         Objects.requireNonNull(ignoredPaths, IGNORED_PATHS);

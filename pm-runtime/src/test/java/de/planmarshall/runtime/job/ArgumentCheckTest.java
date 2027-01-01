@@ -12,6 +12,9 @@ package de.planmarshall.runtime.job;
 import static de.planmarshall.runtime.job.JobEnrolmentFixture.SCRIPT_BINDING;
 import static de.planmarshall.runtime.test.HostToolCalls.git;
 import static de.planmarshall.runtime.testing.generators.RuntimeGenerators.words;
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -30,6 +33,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -38,7 +42,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.planmarshall.core.build.IgnoredPathSource;
 import de.planmarshall.core.buildsystem.BuildSystemRecords;
+import de.planmarshall.core.discovery.DiscoveryOutcome;
+import de.planmarshall.core.discovery.ModuleDiscovery;
+import de.planmarshall.core.domain.DiscoveredModuleFacts;
 import de.planmarshall.core.store.JobRecord.TemplateSource;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ProjectEnrolment.ArgumentSchema;
@@ -48,6 +56,7 @@ import de.planmarshall.core.store.ProjectEnrolment.BuildSystem;
 import de.planmarshall.core.store.ProjectEnrolment.HostToolName;
 import de.planmarshall.core.store.ProjectEnrolment.SchemaType;
 import de.planmarshall.core.store.ProjectEnrolment.WrapperName;
+import de.planmarshall.core.store.WorkspaceRoots;
 import de.planmarshall.runtime.job.JobRefusal.Reason;
 import de.planmarshall.runtime.job.JobRequest.Fields;
 import de.planmarshall.runtime.job.JobRequest.HostToolBuild;
@@ -740,6 +749,38 @@ class ArgumentCheckTest {
             assertCollidedRootToldApart("app", "app-6c86edd0", "app", Set.of("app", "app-6c86edd0"));
             assertCollidedRootToldApart("app-00000000", "app-00000000-6c86edd0", "app-00000000",
                     Set.of("app-00000000", "app-00000000-6c86edd0"));
+        }
+
+        @Test
+        @DisplayName("discovery's root module id handoff decides the npm root and member")
+        void discoveryRootIdHandoffDecidesRootAndMember() throws Exception {
+            Files.writeString(fixture.root.resolve("package.json"),
+                    "{\"name\":\"app-00000000\",\"workspaces\":[\"packages/*\"]}");
+            var memberDir = Files.createDirectories(fixture.root.resolve("packages/x"));
+            Files.writeString(memberDir.resolve("package.json"), "{\"name\":\"app-00000000-6c86edd0\"}");
+            IgnoredPathSource ignored = createMock(IgnoredPathSource.class);
+            expect(ignored.ignoredPaths()).andReturn(List.of());
+            replay(ignored);
+            var outcome = ModuleDiscovery.discover(new WorkspaceRoots(fixture.root, Set.of(fixture.worktree)),
+                    fixture.root, ignored);
+            var snapshot = assertInstanceOf(DiscoveryOutcome.Discovered.class, outcome,
+                    "the handoff fixture project is discovered").snapshot();
+            var rootId = ModuleDiscovery.rootModuleId(snapshot).orElseThrow();
+            var modules = snapshot.modules().stream().map(DiscoveredModuleFacts::moduleId)
+                    .collect(Collectors.toSet());
+            var rootRequest = new JobRequest(fixture.project, fixture.root.toString(), Set.of(fixture.worktree),
+                    modules, new HostToolBuild("module-tests", rootId), rootId);
+            var memberRequest = new JobRequest(fixture.project, fixture.root.toString(), Set.of(fixture.worktree),
+                    modules, new HostToolBuild("module-tests", "app-00000000-6c86edd0"), rootId);
+
+            var root = passedNpm(rootRequest);
+            var member = passedNpm(memberRequest);
+
+            assertAll(
+                    () -> assertEquals(List.of("run", "test"), root.arguments(),
+                            "the discovered root omits the workspace group"),
+                    () -> assertEquals(List.of("run", "test", "--workspace", "app-00000000-6c86edd0"),
+                            member.arguments(), "the discovered member keeps its group"));
         }
 
         private void assertCollidedRootToldApart(String rootName, String memberId, String rootId,

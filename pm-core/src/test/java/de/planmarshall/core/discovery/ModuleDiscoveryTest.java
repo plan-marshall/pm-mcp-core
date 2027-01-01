@@ -73,7 +73,11 @@ class ModuleDiscoveryTest {
                 () -> assertEquals("module-", ModuleDiscovery.moduleId(""),
                         "an empty name becomes the module id prefix"),
                 () -> assertEquals("a".repeat(57), ModuleDiscovery.moduleId("a".repeat(60)),
-                        "a long name is truncated to 57 characters"));
+                        "a long name is truncated to 57 characters"),
+                () -> assertTrue(ModuleDiscovery.hasCollisionSuffix("dup-x-078d078d"),
+                        "the suffixed collision id is recognised"),
+                () -> assertFalse(ModuleDiscovery.hasCollisionSuffix("app"),
+                        "the plain module id is not a collision suffix"));
     }
 
     @Test
