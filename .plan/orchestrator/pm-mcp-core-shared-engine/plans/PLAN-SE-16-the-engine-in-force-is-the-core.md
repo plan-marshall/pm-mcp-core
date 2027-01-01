@@ -60,7 +60,7 @@ One pull request. One commit per deliverable, unless one says otherwise. Each de
 ## Claim Labels
 
 - OBSERVED: pm writes ENTERED, LEFT, CALLED and RETURNED lines within one advance, LEFT with the outcome and the reason.
-  - verdict: corroborated | checked_at: 614279637 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: StatePassage.java: LEFT 143, CALLED 159, ENTERED 181, RETURNED 357
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: StatePassage.java: LEFT 143, CALLED 159, ENTERED 181, RETURNED 357
 
 ## Expected Surface
 

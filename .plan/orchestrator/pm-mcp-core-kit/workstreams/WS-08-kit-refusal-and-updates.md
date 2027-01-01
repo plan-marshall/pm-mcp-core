@@ -24,7 +24,7 @@ fixed environment values of a server template, which are part of what an item pi
 
 | Plan | Notes |
 |------|-------|
-| PLAN-KIT-20-a-registered-item-is-refused-when-it-changed | first; takes over deliverable 6 of PLAN-KIT-16 |
-| PLAN-KIT-21-updates-under-a-remembered-consent | after PLAN-KIT-20: the consents, the pin of a release, what a licence was read from, what a remote call sends |
-| PLAN-KIT-22-fixed-environment-values-of-a-server-template | after PLAN-KIT-20; also the licence a template states |
+| PLAN-KIT-20-a-registered-item-is-refused-when-it-changed | shipped 2027-01-01 (#1374); leftovers in PLAN-KIT-22, 23 and 24 |
+| PLAN-KIT-21-updates-under-a-remembered-consent | next: the consents, the pin of a release, what a licence was read from, what a remote call sends |
+| PLAN-KIT-22-fixed-environment-values-of-a-server-template | after PLAN-KIT-21; also the licence a template states, and the leftovers of PLAN-KIT-20 at the launcher |
 | PLAN-KIT-24-the-unattended-update-of-an-item | after PLAN-KIT-21 and 22; cut out of PLAN-KIT-21 on 2026-12-30 |

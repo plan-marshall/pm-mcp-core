@@ -56,6 +56,7 @@ One pull request. One commit per deliverable, unless one says otherwise. Each de
 ## Claim Labels
 
 - HYPOTHESIS: `InstanceHeader`, `CallFrame`, `ArgSource`, `SourceLocation`, `Diagnostic` and `InstanceHeaderReader` are among the types pm keeps; the list is read from `main` after PLAN-SE-07 (verify-at-outline).
+  - verdict: unverifiable | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: read from main after PLAN-SE-07, as the claim says
 
 ## Expected Surface
 
