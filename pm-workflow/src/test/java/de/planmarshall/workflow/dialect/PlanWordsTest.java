@@ -51,10 +51,11 @@ class PlanWordsTest {
     }
 
     @Test
-    @DisplayName("names the unit types, relations with their forms, and the outcome class of the product")
+    @DisplayName("names the unit types, relations, outcome class, input types and placeholders of the product")
     void namesTheWordsOfTheLanguage() {
         var words = PlanWords.words();
 
+        // The words and identifiers are the contract of the workflow language of the product.
         assertAll(
                 () -> assertEquals(Set.of("workflow", "recipe", "subworkflow", "system", "task", "instance"),
                         words.unitTypes(), "the six unit types of the product"),
@@ -69,6 +70,8 @@ class PlanWordsTest {
                 () -> assertTrue(words.placeholders().test("entity"), "the entity placeholder is named"),
                 () -> assertTrue(words.placeholders().test("other"), "any identifier is a placeholder"),
                 () -> assertTrue(words.placeholders().test("state"), "a reserved word is an identifier"),
+                () -> assertFalse(words.placeholders().test("Other"), "an uppercase word is no identifier"),
+                () -> assertFalse(words.placeholders().test("other.x"), "a dotted word is no identifier"),
                 () -> assertTrue(words.frontmatterKeys().containsAll(List.of("name", "icon", "reads_config",
                         "input_default", "slot_type", "signature")), "the frontmatter keys of the product"));
     }

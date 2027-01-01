@@ -47,6 +47,7 @@ class PlanUnitVerifierTest {
                 auto test.proceed
                     done -> demo.done
             state demo.done terminal done success
+            state demo.finished terminal done success
             state plan.aborted terminal aborted failure
             state epic.aborted terminal aborted failure
             state demo.stray
@@ -57,13 +58,16 @@ class PlanUnitVerifierTest {
     @Test
     @DisplayName("takes the abort terminals for states the engine enters and refuses another unreached state")
     void abortTerminalsAreEnteredByTheEngine() {
-        var findings = PlanUnitVerifier.verify(Map.of("demo.pmwf", ABORT_TERMINALS), PlanDialectTest.context())
-                .stream().filter(finding -> "verify.graph".equals(finding.rule())).toList();
+        var messages = PlanUnitVerifier.verify(Map.of("demo.pmwf", ABORT_TERMINALS), PlanDialectTest.context())
+                .stream().filter(finding -> "verify.graph".equals(finding.rule()))
+                .map(PlanUnitVerifier.CoreFinding::message).toList();
 
         assertAll(
-                () -> assertEquals(1, findings.size(), "only the stray state is unreached"),
-                () -> assertTrue(findings.getFirst().message().contains("'demo.stray'"),
-                        "the finding names the stray state"));
+                () -> assertEquals(2, messages.size(), "the stray state and the terminal are unreached"),
+                () -> assertTrue(messages.stream().anyMatch(message -> message.contains("'demo.stray'")),
+                        "the finding names the stray state"),
+                () -> assertTrue(messages.stream().anyMatch(message -> message.contains("'demo.finished'")),
+                        "the finding names the unreachable terminal"));
     }
 
     @Test
