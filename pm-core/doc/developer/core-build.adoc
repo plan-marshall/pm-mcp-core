@@ -620,6 +620,9 @@ and the optional exclusion reason. The status table is:
 |`TIMED_OUT` (PIT), `Timeout`/`TimedOut` (JSON)
 |`TIMED_OUT`: never counted as killed although the tool's score counts it so
 
+|`KILLED` (PIT), `Killed` (JSON)
+|`KILLED`: the mutant's tests ran and failed, so it is detected
+
 |`IGNORED`/`EXCLUDED` (PIT), `Ignored` (JSON)
 |`IGNORED`: an exclusion naming the report's reason (its `statusReason`) or the status alone
 
@@ -644,22 +647,28 @@ never is either.
 a `DTD` event and an entity reference**, unlike the coverage parsers which tolerate a `DOCTYPE`: a mutation report is
 read only without a DTD. The root must be `mutations`; each direct `mutation` child reads its `status` attribute (or a
 `status` child element) and the `sourceFile`, `mutatedClass`, `mutatedMethod`, `methodDescription`, `lineNumber`,
-`mutator` and optional `statusReason` child elements. A missing `sourceFile`, `lineNumber`, `mutator` or status, a
-non-numeric or non-positive line and an unknown status refuse the report naming `pit-xml`. Only the text of those known
-child elements is collected; a `source`, `lineContent` or any other element's text is skipped and never held. A report
-without mutants is a valid parsed report with an empty list.
+`mutator` and optional `statusReason` child elements. A `mutation` that is not a direct child of the root or is nested
+in another mutation refuses the report naming `pit-xml`. A missing `sourceFile`, `lineNumber`, `mutator` or status, a
+non-numeric or non-positive line and an unknown status refuse the report naming `pit-xml`. Only the text directly
+inside those known child elements is collected; a nested element's text, a `source`, `lineContent` or any other
+element's text is skipped and never held. A report without mutants is a valid parsed report with an empty list. PIT's
+`methodDescription` is kept unchanged as the mutant's `signature`; it is a JVM descriptor such as `(II)I`, and
+`MutationStep.fromReport` matches it literally against `MethodRun.signature` and `ChangedMember.signature`, so a
+changed-member derivation that feeds a PIT report must supply the descriptor.
 
 === Mutation-report JSON (`mutation-report-json`)
 
 `MutationReportJsonParser` streams the mutation-testing-report-schema JSON with Jackson and strict duplicate detection
 (so a repeated key is refused and a later status can never override an earlier one). The root `files` object maps each
-file path to its file entry; every mutant of its `mutants` array reads `mutatorName`, `status`, optional `statusReason`
-and `location.start`/`location.end` line numbers into the shared mutant. The mutant needs no class, method or signature
-and locates by file and line range; the file path is the `files` key. `source` fields of files and test files, and every
-other unknown field, are skipped and never stored in the parsed report. `Pending`, a missing status, an unknown status,
-a missing mutator name or location, and a line below 1 or an end line before the start line refuse the report naming
-`mutation-report-json`. A report whose `files` object is empty, or whose files carry no mutant, is a valid parsed report
-with an empty list.
+file path to its file entry, which carries its `mutants` array; a file entry without a `mutants` array refuses the
+report, while an explicit empty array is accepted. Every mutant of the array reads `mutatorName`, `status`, optional
+`statusReason` and `location.start`/`location.end` line numbers into the shared mutant. `location.end` is exclusive: a
+multiline location ending at column 1 yields the preceding line as the inclusive end line, while an end past column 1
+keeps its end line. The mutant needs no class, method or signature and locates by file and line range; the file path is
+the `files` key. `source` fields of files and test files, and every other unknown field, are skipped and never stored
+in the parsed report. `Pending`, a missing status, an unknown status, a missing mutator name or location, and a line
+below 1 or an end line before the start line refuse the report naming `mutation-report-json`. A report whose `files`
+object is empty, or whose files carry no mutant, is a valid parsed report with an empty list.
 
 === The bounded, fresh read and its refusals
 

@@ -842,6 +842,59 @@ class MutationStepTest {
     }
 
     @Test
+    @DisplayName("an excluded member without an exclusion file path files with the member path")
+    void excludedMemberWithoutExclusionPathUsesMemberPath() {
+        var className = word() + "." + word();
+        var filePath = pathFor(className);
+        var method = word();
+        var setting = word();
+        var member = new ChangedMember(filePath, className, method, 1, 10, "(I)V");
+        var run = completedRun(List.of(), List.of(), List.of(), List.of(),
+                List.of(Exclusion.builder().target(className + "#" + method).setting(setting).build()),
+                new DerivedMembers(List.of(member)), 0);
+        var filed = new ArrayList<Finding>();
+
+        var result = MutationStep.complete(run, () -> "F-" + Generators.integers(1, 999).next(), filed::add,
+                instant());
+        var excluded = result.notMutated().stream().filter(entry -> entry.kind() == NotMutatedKind.EXCLUDED)
+                .findFirst().orElseThrow();
+
+        assertAll(
+                () -> assertEquals(filePath, excluded.filePath(),
+                        "The excluded entry falls back to the member file path"),
+                () -> assertEquals(1, filed.size(), "One excluded finding is filed"),
+                () -> assertEquals(filePath, filed.getFirst().filePath(),
+                        "The excluded finding carries the member file path"),
+                () -> assertEquals(1, filed.getFirst().line(),
+                        "The excluded finding carries the member start line"));
+    }
+
+    @Test
+    @DisplayName("an unmatched class or method exclusion with a file path keeps its target")
+    void unmatchedMethodExclusionWithFilePathKeepsTarget() {
+        var className = word() + "." + word();
+        var method = word();
+        var filePath = pathFor(className);
+        var setting = word();
+        var target = className + "#" + method;
+        var run = completedRun(List.of(), List.of(), List.of(), List.of(),
+                List.of(Exclusion.builder().target(target).filePath(filePath).setting(setting).build()),
+                new NotDerivedMembers("no language server for " + word()), 0);
+
+        var result = MutationStep.complete(run, () -> "F-" + Generators.integers(1, 999).next(), _ -> {
+        }, instant());
+        var excluded = result.notMutated().stream().filter(entry -> entry.kind() == NotMutatedKind.EXCLUDED)
+                .findFirst().orElseThrow();
+
+        assertAll(
+                () -> assertEquals(filePath, excluded.filePath(), "The unmatched exclusion keeps its file path"),
+                () -> assertEquals(className, excluded.className(), "The unmatched exclusion keeps its class"),
+                () -> assertEquals(method, excluded.methodName(), "The unmatched exclusion keeps its method"),
+                () -> assertTrue(excluded.target().contains(target),
+                        "The rendered target keeps the class and method"));
+    }
+
+    @Test
     @DisplayName("a timed-out mutant entry carries its file path and class and renders both")
     void timedOutMutantEntryCarriesFilePathAndClass() {
         // The file path and mutator are the wire contract of a timed-out mutant.

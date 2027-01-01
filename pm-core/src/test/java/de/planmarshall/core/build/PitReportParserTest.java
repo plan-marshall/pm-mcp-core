@@ -227,6 +227,38 @@ class PitReportParserTest {
     }
 
     @Test
+    @DisplayName("never leaks nested content into a captured scalar or out of an unknown subtree")
+    void skipsNestedAndUnknownContent() {
+        String nestedSentinel = "NESTED-SCALAR-SENTINEL";
+        String wrapperSentinel = "WRAPPER-SUBTREE-SENTINEL";
+        MutationReport report = MutationReportFixtures.reportOf(PitReportParser.parse(XML_HEADER + """
+                <mutation status="SURVIVED">
+                  <sourceFile>Hidden<note>%s</note>.java</sourceFile>
+                  <mutatedClass>com.example.Hidden</mutatedClass>
+                  <mutatedMethod>read</mutatedMethod>
+                  <methodDescription>()V</methodDescription>
+                  <lineNumber>12</lineNumber>
+                  <mutator>HiddenMutator</mutator>
+                  <description><sourceFile>%s.java</sourceFile></description>
+                </mutation>
+                </mutations>
+                """.formatted(nestedSentinel, wrapperSentinel)));
+
+        assertAll(
+                () -> assertEquals(1, report.mutants().size(), "The report still yields its one mutant"),
+                () -> assertEquals("Hidden.java", report.mutants().getFirst().filePath(),
+                        "Nested text is not captured into the scalar"),
+                () -> assertEquals("com.example.Hidden", report.mutants().getFirst().className(),
+                        "The real class is still captured"),
+                () -> assertEquals(12, report.mutants().getFirst().line(),
+                        "The real line is still captured"),
+                () -> assertFalse(report.toString().contains(nestedSentinel),
+                        "The nested scalar text is not held in the report"),
+                () -> assertFalse(report.toString().contains(wrapperSentinel),
+                        "The unknown subtree text is not held in the report"));
+    }
+
+    @Test
     @DisplayName("refuses a missing report naming the format and its file name only")
     void refusesAMissingReport() {
         Path absent = directory.resolve("absent-mutations.xml");
@@ -351,6 +383,11 @@ class PitReportParserTest {
                 Arguments.of("Nested mutation", XML_HEADER + "<mutation status=\"KILLED\">" + fields
                         + "<mutation status=\"SURVIVED\">" + fields + "</mutation></mutation></mutations>",
                         "nested"),
+                Arguments.of("Mutation in unknown wrapper", XML_HEADER + "<wrapper><mutation status=\"KILLED\">"
+                        + fields + "</mutation></wrapper></mutations>", "not a direct child"),
+                Arguments.of("Mutation in nested mutations element", XML_HEADER + "<mutations><mutation "
+                        + "status=\"KILLED\">" + fields + "</mutation></mutations></mutations>",
+                        "not a direct child"),
                 Arguments.of("Empty document", "", "pit-xml"),
                 Arguments.of("Truncated document", XML_HEADER + "<mutation status=\"KILLED\">" + fields,
                         "pit-xml"));

@@ -169,10 +169,12 @@ public class MutationReportJsonParser {
 
     private static void readFile(JsonParser parser, String path, List<MutationReport.Mutant> mutants)
             throws IOException {
+        boolean mutantsSeen = false;
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
             String field = parser.currentName();
             JsonToken value = parser.nextToken();
             if (MUTANTS.equals(field)) {
+                mutantsSeen = true;
                 if (value != JsonToken.START_ARRAY) {
                     throw new IOException("the mutants of " + path + " is not an array");
                 }
@@ -188,6 +190,9 @@ public class MutationReportJsonParser {
         }
         if (parser.currentToken() != JsonToken.END_OBJECT) {
             throw new IOException("the file " + path + " is truncated");
+        }
+        if (!mutantsSeen) {
+            throw new IOException("the file " + path + " carries no mutants array");
         }
     }
 
@@ -263,15 +268,15 @@ public class MutationReportJsonParser {
     }
 
     private static Location readLocation(JsonParser parser) throws IOException {
-        @Nullable Integer startLine = null;
-        @Nullable Integer endLine = null;
+        @Nullable Position start = null;
+        @Nullable Position end = null;
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
             String field = parser.currentName();
             JsonToken token = parser.nextToken();
             if ("start".equals(field)) {
-                startLine = readPosition(parser, "location.start");
+                start = readPosition(parser, "location.start");
             } else if ("end".equals(field)) {
-                endLine = readPosition(parser, "location.end");
+                end = readPosition(parser, "location.end");
             } else {
                 skip(parser);
             }
@@ -282,17 +287,29 @@ public class MutationReportJsonParser {
         if (parser.currentToken() != JsonToken.END_OBJECT) {
             throw new IOException("the location is truncated");
         }
-        if (startLine == null) {
+        if (start == null) {
             throw new IOException("location.start.line is absent");
         }
-        return new Location(startLine, endLine);
+        @Nullable Integer inclusiveEnd = null;
+        if (end != null) {
+            int endLine = end.line();
+            if (end.line() > start.line() && end.column() != null && end.column() == 1) {
+                endLine--;
+            }
+            if (endLine < start.line()) {
+                throw new IOException("location.end.line is before start.line");
+            }
+            inclusiveEnd = endLine;
+        }
+        return new Location(start.line(), inclusiveEnd);
     }
 
-    private static int readPosition(JsonParser parser, String label) throws IOException {
+    private static Position readPosition(JsonParser parser, String label) throws IOException {
         if (parser.currentToken() != JsonToken.START_OBJECT) {
             throw new IOException(label + " is not an object");
         }
         @Nullable Integer line = null;
+        @Nullable Integer column = null;
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
             String field = parser.currentName();
             JsonToken token = parser.nextToken();
@@ -305,6 +322,15 @@ public class MutationReportJsonParser {
                     throw new IOException(label + ".line is below 1");
                 }
                 line = value;
+            } else if ("column".equals(field)) {
+                if (token != JsonToken.VALUE_NUMBER_INT) {
+                    throw new IOException(label + ".column is not a whole number");
+                }
+                int value = parser.getIntValue();
+                if (value < 0) {
+                    throw new IOException(label + ".column is below 0");
+                }
+                column = value;
             } else {
                 skip(parser);
             }
@@ -315,7 +341,7 @@ public class MutationReportJsonParser {
         if (line == null) {
             throw new IOException(label + ".line is absent");
         }
-        return line;
+        return new Position(line, column);
     }
 
     private static MutationStatus status(String value) throws IOException {
@@ -338,5 +364,8 @@ public class MutationReportJsonParser {
     }
 
     private record Location(int startLine, @Nullable Integer end) {
+    }
+
+    private record Position(int line, @Nullable Integer column) {
     }
 }

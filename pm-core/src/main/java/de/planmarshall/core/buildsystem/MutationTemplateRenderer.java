@@ -123,8 +123,8 @@ public final class MutationTemplateRenderer {
         for (var element : template.elements()) {
             switch (element) {
                 case Argv.Literal(var literal) -> arguments.add(literal
-                        .replace(ArgumentTemplateRules.JOB_DIR_PLACEHOLDER, input.jobDirectory())
-                        .replace(ArgumentTemplateRules.WORKERS_PLACEHOLDER, Integer.toString(input.workers())));
+                        .replace(ArgumentTemplateRules.WORKERS_PLACEHOLDER, Integer.toString(input.workers()))
+                        .replace(ArgumentTemplateRules.JOB_DIR_PLACEHOLDER, input.jobDirectory()));
                 case Argv.ModuleGroup(var group) -> {
                     if (module != null) {
                         for (var argument : group) {

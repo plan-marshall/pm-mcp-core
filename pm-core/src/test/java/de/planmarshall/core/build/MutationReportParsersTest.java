@@ -9,11 +9,16 @@
  */
 package de.planmarshall.core.build;
 
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -28,13 +33,16 @@ import org.junit.jupiter.api.Test;
 class MutationReportParsersTest {
 
     @Test
-    @DisplayName("compiles the two mutation report parsers under the format ids")
+    @DisplayName("compiles the mutation report parsers under the format ids")
     void compilesTheTwoParsers() {
         MutationReportParsers parsers = MutationReportParsers.compiled();
+        var expectedIds = Arrays.stream(MutationFormat.values()).map(MutationFormat::id).toList();
 
         assertAll(
-                () -> assertEquals(List.of("pit-xml", "mutation-report-json"), List.copyOf(parsers.ids()),
-                        "The compiled registry lists the two parser ids in order"),
+                () -> assertEquals(expectedIds, List.copyOf(parsers.ids()),
+                        "The compiled registry lists the format ids in order"),
+                () -> assertEquals(List.of("pit-xml", "mutation-report-json"), expectedIds,
+                        "The published format ids keep their spelling and order"),
                 () -> assertEquals("pit-xml", parsers.require("pit-xml").id(),
                         "The pit-xml parser is found by its id"),
                 () -> assertEquals("mutation-report-json", parsers.require("mutation-report-json").id(),
@@ -60,21 +68,30 @@ class MutationReportParsersTest {
     @Test
     @DisplayName("refuses a repeated id and null registry inputs")
     void refusesDuplicateIdsAndNulls() {
-        MutationReportParsers.Parser first = MutationReportParsers.compiled().require("pit-xml");
-        MutationReportParsers.Parser second = MutationReportParsers.compiled().require("mutation-report-json");
+        MutationReportParsers.Parser firstPit = parser("pit-xml");
+        MutationReportParsers.Parser secondPit = parser("pit-xml");
+        MutationReportParsers.Parser json = parser("mutation-report-json");
 
         assertAll(
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> new MutationReportParsers(List.of(first, first)),
-                        "A repeated parser id is refused at construction"),
+                        () -> new MutationReportParsers(List.of(firstPit, secondPit)),
+                        "Two parsers sharing an id are refused at construction"),
                 () -> assertThrows(NullPointerException.class,
                         () -> new MutationReportParsers(null),
                         "A null parser collection is refused"),
                 () -> assertThrows(NullPointerException.class,
-                        () -> new MutationReportParsers(List.of(first, null)),
-                        "A null parser is refused"),
+                        () -> new MutationReportParsers(Arrays.asList(firstPit, null)),
+                        "A null parser in the collection is refused"),
                 () -> assertEquals("mutation-report-json",
-                        new MutationReportParsers(List.of(first, second)).require("mutation-report-json").id(),
-                        "Two distinct parser ids are both registered"));
+                        new MutationReportParsers(List.of(firstPit, json)).require("mutation-report-json").id(),
+                        "Two distinct parser ids are both registered"),
+                () -> verify(firstPit, secondPit, json));
+    }
+
+    private static MutationReportParsers.Parser parser(String id) {
+        MutationReportParsers.Parser parser = createMock(MutationReportParsers.Parser.class);
+        expect(parser.id()).andReturn(id).anyTimes();
+        replay(parser);
+        return parser;
     }
 }

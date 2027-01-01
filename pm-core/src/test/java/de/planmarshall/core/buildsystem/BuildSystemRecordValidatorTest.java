@@ -35,6 +35,7 @@ import de.planmarshall.core.buildsystem.BuildSystemRecordRefusal.Outcome;
 import de.planmarshall.core.buildsystem.BuildSystemRecordValidator.Registries;
 import de.planmarshall.core.domain.BuildClass;
 import de.planmarshall.core.domain.BuildMapRole;
+import de.planmarshall.core.store.ArgumentTemplateRules;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.ProjectEnrolment.Argv;
 
@@ -841,7 +842,7 @@ class BuildSystemRecordValidatorTest {
                         var rules = SchemaResource.object(commandNames.get("propertyNames"));
                         var last = SchemaResource.object(SchemaResource.array(rules.get("allOf")).getLast());
                         var excluded = SchemaResource.object(last.get("not"));
-                        assertEquals(Set.of("prepare", "mutation"),
+                        assertEquals(ArgumentTemplateRules.SERVER_ONLY_VERBS,
                                 Set.copyOf(SchemaResource.array(excluded.get("enum")).stream().map(String::valueOf)
                                         .toList()),
                                 "The command-name verbs exclude the server-only verbs");

@@ -118,7 +118,7 @@ class MutationReportJsonParserTest {
     }
 
     @Test
-    @DisplayName("reads a report without mutants as an empty parsed report, never a refusal")
+    @DisplayName("reads a report with empty files or an explicit empty mutants array, never a refusal")
     void readsAReportWithoutMutants() {
         MutationReport noFiles = MutationReportFixtures.reportOf(
                 MutationReportJsonParser.parse("{\"schemaVersion\":\"2\",\"files\":{}}"));
@@ -132,6 +132,33 @@ class MutationReportJsonParserTest {
                 () -> assertEquals(0, emptyFile.mutants().size(), "A file without mutants has no mutant"),
                 () -> assertEquals(MutationFormat.MUTATION_REPORT_JSON, noFiles.format(),
                         "The empty report keeps its format"));
+    }
+
+    @Test
+    @DisplayName("converts the exclusive end position to the inclusive end line")
+    void convertsExclusiveEndLocation() {
+        MutationReport endingAtColumnOne = MutationReportFixtures.reportOf(MutationReportJsonParser.parse("""
+                {"files":{"src/a.js":{"mutants":[
+                  {"mutatorName":"M","status":"Killed",
+                   "location":{"start":{"line":5,"column":1},"end":{"line":6,"column":1}}}
+                ]}}}
+                """));
+        MutationReport endingPastColumnOne = MutationReportFixtures.reportOf(MutationReportJsonParser.parse("""
+                {"files":{"src/a.js":{"mutants":[
+                  {"mutatorName":"M","status":"Killed",
+                   "location":{"start":{"line":5,"column":1},"end":{"line":6,"column":2}}}
+                ]}}}
+                """));
+
+        assertAll(
+                () -> assertEquals(5, endingAtColumnOne.mutants().getFirst().line(),
+                        "The start line is preserved as the mutant line"),
+                () -> assertEquals(5, endingAtColumnOne.mutants().getFirst().endLine(),
+                        "An end at column 1 covers only the preceding line"),
+                () -> assertEquals(5, endingPastColumnOne.mutants().getFirst().line(),
+                        "The start line stays the same for a multiline mutant"),
+                () -> assertEquals(6, endingPastColumnOne.mutants().getFirst().endLine(),
+                        "An end past column 1 keeps the end line"));
     }
 
     @Test
@@ -252,6 +279,8 @@ class MutationReportJsonParserTest {
                 Arguments.of("Files is not an object", "{\"files\":[]}", "files is not an object"),
                 Arguments.of("File is not an object", "{\"files\":{\"src/a.js\":[]}}",
                         "is not an object"),
+                Arguments.of("Missing mutants array", "{\"files\":{\"src/a.js\":{}}}",
+                        "carries no mutants array"),
                 Arguments.of("Truncated document", "{\"files\":{\"src/a.js\":{\"mutants\":[{\"mutatorName\":"
                         + "\"M\",\"status\":\"Killed\"", "mutation-report-json"),
                 Arguments.of("Content after the document", "{\"files\":{}}{}", "content after the document"),

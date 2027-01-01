@@ -171,7 +171,7 @@ class BuildSystemRecordsParityTest {
                 () -> assertTrue(arguments.contains("-DtestStrengthThreshold=0"), "The strength threshold is zero"),
                 () -> assertTrue(arguments.contains("-DfailWhenNoMutations=false"),
                         "A run without mutants does not fail"),
-                () -> assertTrue(arguments.contains("-DwithHistory=false"), "No earlier result is reused"),
+                () -> assertTrue(arguments.contains("-DwithHistory=false"), "PIT's temporary history is disabled"),
                 () -> assertTrue(arguments.contains("-DtimestampedReports=false"),
                         "The report has no timestamped subdirectory"),
                 () -> assertTrue(arguments.contains("-DoutputFormats=XML"), "PIT writes its XML report"),

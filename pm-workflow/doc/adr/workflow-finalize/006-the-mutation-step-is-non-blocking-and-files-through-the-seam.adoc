@@ -63,9 +63,13 @@ renders them in `## Surviving Mutants`. Beside the survivors it must list the ch
    an optional file path; a range exclusion matches its target against the range's file path or its
    `<path>:<start>-<end>` entry form, and an unmatched exclusion without a file path still derives class and method
    from `#`. `ChangedMember` and `MethodRun` carry an optional declaration signature so overloads sharing a method
-   name match their own method run; when either side names no signature, class and method name match. A
-   `NO_MUTANT` or `NO_VIABLE_MUTANT` entry preserves the file path, signature and line range (including the end line
-   of a range unit) in `NotMutated`, the finding and the rendered section. Where the changed members cannot be derived
+   name match their own method run; when either side names no signature, class and method name match. At the PIT
+   conversion boundary the signature is the JVM descriptor PIT reports in `methodDescription` (for example `(II)I`)
+   and is matched literally, so the changed-member derivation must supply the descriptor. An ignored PIT mutant keeps
+   its descriptor and location as a precise target; only configuration targets are broad class or method exclusions. A
+   `NO_MUTANT` or `NO_VIABLE_MUTANT` entry preserves the file path and signature in `NotMutated`, the finding and the
+   rendered section; a method unit records its start line only (no inclusive end line, `endLine` stays `null`), while
+   a range unit keeps both endpoints. Where the changed members cannot be derived
    (no language server, incomplete index), the result carries a `NOT_DERIVED` marker entry (`not_mutated:
    not_derived`) with its reason, never an empty list, and files no finding for the marker.
 5. *`SurvivingMutantsSection` is a pure renderer.* It renders the `## Surviving Mutants` heading, each surviving

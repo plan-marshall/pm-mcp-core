@@ -17,7 +17,6 @@ import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Objects;
-import java.util.Set;
 import javax.xml.stream.XMLResolver;
 import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamException;
@@ -59,24 +58,36 @@ public class PitReportParser {
 
     private static final String MUTATION = "mutation";
 
-    private static final String SOURCE_FILE = "sourceFile";
+    /** The accepted child elements of a mutation, their wire names and the single assignment dispatch. */
+    private enum CapturedField {
+        SOURCE_FILE("sourceFile"),
+        MUTATED_CLASS("mutatedClass"),
+        MUTATED_METHOD("mutatedMethod"),
+        METHOD_DESCRIPTION("methodDescription"),
+        LINE_NUMBER("lineNumber"),
+        MUTATOR("mutator"),
+        STATUS("status"),
+        STATUS_REASON("statusReason");
 
-    private static final String MUTATED_CLASS = "mutatedClass";
+        private final String elementName;
 
-    private static final String MUTATED_METHOD = "mutatedMethod";
+        CapturedField(String elementName) {
+            this.elementName = elementName;
+        }
 
-    private static final String METHOD_DESCRIPTION = "methodDescription";
+        private String elementName() {
+            return elementName;
+        }
 
-    private static final String LINE_NUMBER = "lineNumber";
-
-    private static final String MUTATOR = "mutator";
-
-    private static final String STATUS = "status";
-
-    private static final String STATUS_REASON = "statusReason";
-
-    private static final Set<String> CAPTURED_FIELDS = Set.of(SOURCE_FILE, MUTATED_CLASS, MUTATED_METHOD,
-            METHOD_DESCRIPTION, LINE_NUMBER, MUTATOR, STATUS, STATUS_REASON);
+        private static @Nullable CapturedField of(String elementName) {
+            for (var field : values()) {
+                if (field.elementName.equals(elementName)) {
+                    return field;
+                }
+            }
+            return null;
+        }
+    }
 
     /** Every external reference reads an empty stream; DTD support is off and a DTD is refused by the walk. */
     private static final XMLResolver EMPTY_RESOLVER =
@@ -142,7 +153,8 @@ public class PitReportParser {
         boolean rootSeen = false;
         boolean rootClosed = false;
         boolean inMutation = false;
-        @Nullable String capturing = null;
+        @Nullable CapturedField capturing = null;
+        int capturingDepth = -1;
         while (reader.hasNext()) {
             int event = reader.next();
             switch (event) {
@@ -156,29 +168,40 @@ public class PitReportParser {
                             throw new IllegalArgumentException("the root element is " + local + ", not mutations");
                         }
                         rootSeen = true;
-                    } else if (MUTATION.equals(local) && inMutation) {
-                        throw new IllegalArgumentException("a mutation is nested in another mutation");
-                    } else if (MUTATION.equals(local) && MUTATIONS.equals(path.peek())) {
+                    } else if (MUTATION.equals(local)) {
+                        if (inMutation) {
+                            throw new IllegalArgumentException("a mutation is nested in another mutation");
+                        }
+                        if (!(path.size() == 1 && MUTATIONS.equals(path.peek()))) {
+                            throw new IllegalArgumentException(
+                                    "a mutation is not a direct child of the root mutations element");
+                        }
                         inMutation = true;
                         fields.reset();
-                        fields.status = attribute(reader, STATUS);
-                        fields.statusReason = attribute(reader, STATUS_REASON);
-                    } else if (inMutation && MUTATION.equals(path.peek()) && CAPTURED_FIELDS.contains(local)) {
-                        capturing = local;
-                        text.setLength(0);
+                        fields.status = attribute(reader, CapturedField.STATUS.elementName());
+                        fields.statusReason = attribute(reader, CapturedField.STATUS_REASON.elementName());
+                    } else if (inMutation && path.size() == 2 && MUTATION.equals(path.peek())) {
+                        var field = CapturedField.of(local);
+                        if (field != null) {
+                            capturing = field;
+                            capturingDepth = path.size() + 1;
+                            text.setLength(0);
+                        }
                     }
                     path.push(local);
                 }
                 case XMLStreamConstants.CHARACTERS, XMLStreamConstants.CDATA -> {
-                    if (capturing != null) {
+                    if (capturing != null && path.size() == capturingDepth) {
                         text.append(reader.getText());
                     }
                 }
                 case XMLStreamConstants.END_ELEMENT -> {
                     String local = reader.getLocalName();
-                    if (capturing != null && capturing.equals(local)) {
-                        fields.assign(local, text.toString().strip());
+                    if (capturing != null && path.size() == capturingDepth
+                            && capturing.elementName().equals(local)) {
+                        fields.assign(capturing, text.toString().strip());
                         capturing = null;
+                        capturingDepth = -1;
                         text.setLength(0);
                     }
                     if (MUTATION.equals(local) && inMutation) {
@@ -267,7 +290,7 @@ public class PitReportParser {
             statusReason = null;
         }
 
-        private void assign(String field, String value) {
+        private void assign(CapturedField field, String value) {
             switch (field) {
                 case SOURCE_FILE -> sourceFile = value;
                 case MUTATED_CLASS -> mutatedClass = value;
@@ -284,9 +307,6 @@ public class PitReportParser {
                     if (!value.isBlank()) {
                         statusReason = value;
                     }
-                }
-                default -> {
-                    // Unknown fields are never captured.
                 }
             }
         }

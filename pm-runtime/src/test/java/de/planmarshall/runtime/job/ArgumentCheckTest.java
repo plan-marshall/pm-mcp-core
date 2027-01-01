@@ -671,6 +671,20 @@ class ArgumentCheckTest {
         }
 
         @Test
+        @DisplayName("a job directory containing {workers} is inserted after the workers replacement")
+        void jobDirectoryWithWorkersPlaceholderIsNotRewritten() {
+            var input = new MutationRenderInput("src/main/java/com/acme/A.java:1-1",
+                    List.of("src/main/java"), "/tmp/{workers}/job", 3);
+            var checked = withMutation(new Argv(List.of(new Argv.Literal("mutation"),
+                    new Argv.ChangeGroup(List.of("-Dtarget={changed_classes}")), new Argv.Literal("{job_dir}"))));
+
+            var passed = passedOwn(checked, mutationRequest(input));
+
+            assertEquals(List.of("mutation", "-Dtarget=com.acme.A", "/tmp/{workers}/job"),
+                    passed.arguments(), "The job directory keeps its literal workers placeholder");
+        }
+
+        @Test
         @DisplayName("a file outside every source root starts no job when classes are asked")
         void outsideEverySourceRootRefused() {
             var input = new MutationRenderInput(B + ":1-1", List.of("a/src/main/java"), "/tmp/job-7", 3);

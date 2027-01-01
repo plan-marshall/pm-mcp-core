@@ -207,16 +207,27 @@ class EnrolmentPolicyTest {
 
         @ParameterizedTest(name = "{0}")
         @EnumSource(Place.class)
-        @DisplayName("{module} in the group, a lone brace and {} are admitted")
+        @DisplayName("{module} in the group and lone braces are admitted; an empty placeholder is refused")
         void admitted(Place place) {
             assertAll(
                     () -> assertEquals(List.of(),
                             violations(place.with(vector(literal("mvn"), group(PL, MODULE), literal("verify")))),
                             "a module group inside the vector is admitted"),
-                    () -> assertEquals(List.of(), violations(place.with(vector(literal("a{b"), literal("{}")))),
-                            "a lone brace and an empty pair are admitted"),
+                    () -> assertEquals(List.of(), violations(place.with(vector(literal("a{b"), literal("c}")))),
+                            "lone braces without a placeholder pair are admitted"),
                     () -> assertEquals(List.of(), violations(place.with(vector(literal("x}"), group("{", MODULE)))),
                             "a closing brace and a module group are admitted"));
+        }
+
+        @Test
+        @DisplayName("an empty placeholder {} is refused, naming the token")
+        void emptyPlaceholderRefused() {
+            var found = violations(canonical("verify", vector(literal("verify"), literal("{}"))));
+
+            assertAll(
+                    () -> assertEquals(1, found.size(), "An empty placeholder is one violation"),
+                    () -> assertTrue(found.getFirst().contains("{}"),
+                            "The violation names the empty placeholder token"));
         }
 
         @ParameterizedTest(name = "{0}")

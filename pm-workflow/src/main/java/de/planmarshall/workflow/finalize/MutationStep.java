@@ -472,8 +472,10 @@ public final class MutationStep {
      * run. The setting, the comment or both may be absent (the status alone when both are absent); the file path is
      * known where the report names one.
      *
-     * @param target   the class, {@code class#method}, file path or {@code path:start-end} entry that was excluded,
-     *                 non-blank
+     * @param target   the class, {@code class#method}, {@code class#method} with a signature or descriptor, file path
+     *                 or {@code path:start-end} entry that was excluded, non-blank; a per-mutant exclusion keeps its
+     *                 method descriptor or location, while a broad class or method target names a configuration
+     *                 exclusion
      * @param filePath the repository-relative path of the excluded file where known; {@code null} otherwise
      * @param setting  the configuration setting that excluded it, non-blank when present; {@code null} otherwise
      * @param comment  the comment that excluded it, non-blank when present; {@code null} otherwise
@@ -617,8 +619,8 @@ public final class MutationStep {
      * @param className  the class of the target; {@code null} for a range-based entry and for the {@code not_derived}
      *                   marker
      * @param methodName the method of the target; {@code null} for a class-level or range-based entry
-     * @param line       the line of a timed-out mutant, the start line of a changed method or the first line of a
-     *                   changed range for {@code no_mutant} and {@code no_viable_mutant}; {@code null} otherwise
+     * @param line       the line of a timed-out mutant, the start line of a changed or excluded method, or the first
+     *                   line of a changed or excluded range; {@code null} otherwise
      * @param endLine    the last line of a changed range for a range-based entry; {@code null} otherwise
      * @param mutator    the mutator of a timed-out mutant; {@code null} otherwise
      * @param setting    the configuration setting of an exclusion; {@code null} otherwise
@@ -753,13 +755,19 @@ public final class MutationStep {
      * names one and its reason ({@code survived} or {@code no_coverage}); every timed-out mutant a
      * {@link TimedOutMutant}, its count left in the tool's killed figure because {@link #complete} subtracts the
      * timed-out list from that figure. Every ignored mutant becomes an {@link Exclusion} naming the report's reason as
-     * the comment (or the status alone when the report gives none). Non-viable mutants count as generated and not viable
-     * for the unit the report locates a mutant by: a {@link MethodRun} per class, method and signature for a
-     * class-and-line report, or a {@link RangeRun} per changed range of {@link RangeMembers} for a line-range report,
-     * joining each mutant to the changed range its line span intersects. A changed range without a mutant has a
-     * {@code 0/0} range run, so {@link #complete} reports it as {@code no_mutant}; a range with generated mutants but
-     * none viable is {@code no_viable_mutant}. The run is {@link RunStatus#COMPLETED}; the parsing refusal is a
-     * {@code failed_unparsed} job fate outside this conversion, never an all-killed run.
+     * the comment (or the status alone when the report gives none). The file path of a survivor, timed-out mutant or
+     * exclusion is the matching {@link ChangedMember#filePath()} when the report locates a mutant by class, method and
+     * signature, falling back to the report's {@code sourceFile} when no member matches or when several distinct
+     * member paths match ambiguously, so a PIT basename such as {@code Calculator.java} resolves through the changed
+     * member and an unresolvable basename stays as the report names it. Mutants that compiled and ran to an outcome —
+     * killed, survived, no coverage and timed out — count as viable; non-viable and ignored mutants count as generated
+     * but not viable for the unit the report locates a mutant by: a {@link MethodRun} per class, method and signature
+     * for a class-and-line report, or a {@link RangeRun} per changed range of {@link RangeMembers} for a line-range
+     * report, joining each mutant to the changed range its line span intersects after normalizing an equivalent
+     * relative path on both sides. A changed range without a mutant has a {@code 0/0} range run, so {@link #complete}
+     * reports it as {@code no_mutant}; a range with generated mutants but none viable is {@code no_viable_mutant}. The
+     * run is {@link RunStatus#COMPLETED}; the parsing refusal is a {@code failed_unparsed} job fate outside this
+     * conversion, never an all-killed run.
      *
      * @param report         the parsed mutation report
      * @param changedMembers the changed members or changed ranges of the plan, as the step derived them
@@ -773,14 +781,15 @@ public final class MutationStep {
         var timedOut = new ArrayList<TimedOutMutant>();
         var exclusions = new ArrayList<Exclusion>();
         for (var mutant : report.mutants()) {
+            var filePath = resolveFilePath(mutant, changedMembers);
             switch (mutant.status()) {
-                case SURVIVED, NO_COVERAGE -> survivors.add(new SurvivingMutant(mutant.filePath(), mutant.line(),
+                case SURVIVED, NO_COVERAGE -> survivors.add(new SurvivingMutant(filePath, mutant.line(),
                         mutant.mutator(), mutant.className(),
                         mutant.status() == MutationStatus.SURVIVED
                                 ? SurvivingMutant.Reason.SURVIVED : SurvivingMutant.Reason.NO_COVERAGE));
-                case TIMED_OUT -> timedOut.add(new TimedOutMutant(mutant.filePath(), mutant.line(), mutant.mutator(),
+                case TIMED_OUT -> timedOut.add(new TimedOutMutant(filePath, mutant.line(), mutant.mutator(),
                         mutant.className()));
-                case IGNORED -> exclusions.add(exclusionFor(mutant, report.format()));
+                case IGNORED -> exclusions.add(exclusionFor(mutant, report.format(), filePath));
                 case KILLED, NON_VIABLE -> {
                     // Counted in the tool's killed figure or in the unit counts, not listed individually here.
                 }
@@ -805,6 +814,26 @@ public final class MutationStep {
                 .build();
     }
 
+    private static String resolveFilePath(MutationReport.Mutant mutant, ChangedMembers changedMembers) {
+        if (!(changedMembers instanceof DerivedMembers(var members)) || mutant.className() == null) {
+            return mutant.filePath();
+        }
+        var paths = new LinkedHashSet<String>();
+        for (var member : members) {
+            if (!member.className().equals(mutant.className())) {
+                continue;
+            }
+            if (mutant.methodName() != null && !member.methodName().equals(mutant.methodName())) {
+                continue;
+            }
+            if (!signatureMatches(member.signature(), mutant.signature())) {
+                continue;
+            }
+            paths.add(member.filePath());
+        }
+        return paths.size() == 1 ? paths.iterator().next() : mutant.filePath();
+    }
+
     private static List<MethodRun> methodRuns(List<MutationReport.Mutant> mutants) {
         var counts = new LinkedHashMap<MethodKey, int[]>();
         for (var mutant : mutants) {
@@ -814,7 +843,7 @@ public final class MutationStep {
             var tally = counts.computeIfAbsent(new MethodKey(mutant.className(), mutant.methodName(),
                     mutant.signature()), _ -> new int[2]);
             tally[0]++;
-            if (mutant.status() != MutationStatus.NON_VIABLE) {
+            if (viable(mutant.status())) {
                 tally[1]++;
             }
         }
@@ -839,7 +868,7 @@ public final class MutationStep {
             int generated = 0;
             int viable = 0;
             for (var mutant : mutants) {
-                if (!mutant.filePath().equals(range.filePath())) {
+                if (!normalizePath(mutant.filePath()).equals(normalizePath(range.filePath()))) {
                     continue;
                 }
                 int mutantEnd = mutant.endLine() == null ? mutant.line() : mutant.endLine();
@@ -847,7 +876,7 @@ public final class MutationStep {
                     continue;
                 }
                 generated++;
-                if (mutant.status() != MutationStatus.NON_VIABLE) {
+                if (viable(mutant.status())) {
                     viable++;
                 }
             }
@@ -856,25 +885,54 @@ public final class MutationStep {
         return runs;
     }
 
-    private static Exclusion exclusionFor(MutationReport.Mutant mutant, MutationFormat format) {
+    private static boolean viable(MutationStatus status) {
+        return switch (status) {
+            case KILLED, SURVIVED, NO_COVERAGE, TIMED_OUT -> true;
+            case NON_VIABLE, IGNORED -> false;
+        };
+    }
+
+    private static String normalizePath(String path) {
+        var normalized = path.replace('\\', '/');
+        while (normalized.startsWith("./")) {
+            normalized = normalized.substring(2);
+        }
+        return normalized;
+    }
+
+    private static Exclusion exclusionFor(MutationReport.Mutant mutant, MutationFormat format, String filePath) {
         String target;
         if (format.locatesBy() == MutationFormat.LocatesBy.CLASS_AND_LINE) {
             if (mutant.className() != null && mutant.methodName() != null) {
-                target = mutant.className() + "#" + mutant.methodName();
+                target = preciseMethodTarget(mutant.className(), mutant.methodName(), mutant.signature(),
+                        mutant.line());
             } else if (mutant.className() != null) {
                 target = mutant.className();
             } else {
-                target = mutant.filePath();
+                target = filePath;
             }
         } else {
             int end = mutant.endLine() == null ? mutant.line() : mutant.endLine();
-            target = mutant.filePath() + ":" + mutant.line() + "-" + end;
+            target = filePath + ":" + mutant.line() + "-" + end;
         }
         return Exclusion.builder()
                 .target(target)
-                .filePath(mutant.filePath())
+                .filePath(filePath)
                 .comment(mutant.exclusionReason())
                 .build();
+    }
+
+    private static String preciseMethodTarget(String className, String methodName, @Nullable String signature,
+            int line) {
+        var base = className + "#" + methodWithSignature(methodName, signature);
+        return signature == null || signature.isBlank() ? base + ":" + line : base;
+    }
+
+    private static String methodWithSignature(String methodName, @Nullable String signature) {
+        if (signature == null || signature.isBlank()) {
+            return methodName;
+        }
+        return signature.startsWith(methodName) ? signature : methodName + signature;
     }
 
     private record MethodKey(String className, String methodName, @Nullable String signature) {
@@ -994,17 +1052,76 @@ public final class MutationStep {
     private static NotMutated unmatchedExclusion(Exclusion exclusion) {
         var filePath = exclusion.filePath();
         var target = exclusion.target();
-        var hash = target.indexOf('#');
-        var className = filePath == null ? hash < 0 ? target : target.substring(0, hash) : null;
-        var methodName = filePath == null && hash >= 0 ? target.substring(hash + 1) : null;
-        return NotMutated.builder()
+        var builder = NotMutated.builder()
                 .kind(NotMutatedKind.EXCLUDED)
                 .filePath(filePath)
-                .className(className)
-                .methodName(methodName)
                 .setting(exclusion.setting())
-                .comment(exclusion.comment())
-                .build();
+                .comment(exclusion.comment());
+        var hash = target.indexOf('#');
+        if (hash >= 0) {
+            builder.className(target.substring(0, hash));
+            var methodPart = target.substring(hash + 1);
+            @Nullable Integer lineSuffix = null;
+            var colon = methodPart.indexOf(':');
+            if (colon > 0) {
+                lineSuffix = positiveIntOrNull(methodPart.substring(colon + 1));
+                if (lineSuffix != null) {
+                    methodPart = methodPart.substring(0, colon);
+                }
+            }
+            var paren = methodPart.indexOf('(');
+            if (paren > 0) {
+                builder.methodName(methodPart.substring(0, paren));
+                builder.signature(methodPart.substring(paren));
+            } else {
+                builder.methodName(methodPart);
+            }
+            if (lineSuffix != null) {
+                builder.line(lineSuffix);
+            }
+            return builder.build();
+        }
+        var range = parseRangeTarget(target);
+        if (range != null) {
+            builder.filePath(filePath == null ? range.path() : filePath);
+            builder.line(range.startLine());
+            builder.endLine(range.endLine());
+            return builder.build();
+        }
+        if (filePath == null || !normalizePath(filePath).equals(normalizePath(target))) {
+            builder.className(target);
+        }
+        return builder.build();
+    }
+
+    private static @Nullable RangeTarget parseRangeTarget(String target) {
+        var colon = target.lastIndexOf(':');
+        if (colon <= 0 || colon == target.length() - 1) {
+            return null;
+        }
+        var range = target.substring(colon + 1);
+        var dash = range.indexOf('-');
+        if (dash <= 0 || range.indexOf('-', dash + 1) >= 0) {
+            return null;
+        }
+        @Nullable Integer start = positiveIntOrNull(range.substring(0, dash));
+        @Nullable Integer end = positiveIntOrNull(range.substring(dash + 1));
+        if (start == null || end == null || end < start) {
+            return null;
+        }
+        return new RangeTarget(target.substring(0, colon), start, end);
+    }
+
+    private static @Nullable Integer positiveIntOrNull(String value) {
+        try {
+            int parsed = Integer.parseInt(value);
+            return parsed >= 1 ? parsed : null;
+        } catch (NumberFormatException _) {
+            return null;
+        }
+    }
+
+    private record RangeTarget(String path, int startLine, int endLine) {
     }
 
     private static NotMutated notDerivedEntry(String reason) {
@@ -1069,9 +1186,11 @@ public final class MutationStep {
     private static NotMutated excluded(ChangedMember member, Exclusion exclusion) {
         return NotMutated.builder()
                 .kind(NotMutatedKind.EXCLUDED)
-                .filePath(exclusion.filePath())
+                .filePath(exclusion.filePath() == null ? member.filePath() : exclusion.filePath())
                 .className(member.className())
                 .methodName(member.methodName())
+                .line(member.startLine())
+                .signature(member.signature())
                 .setting(exclusion.setting())
                 .comment(exclusion.comment())
                 .build();
@@ -1115,9 +1234,11 @@ public final class MutationStep {
             Set<Integer> consumed) {
         var classTarget = member.className();
         var methodTarget = member.className() + "#" + member.methodName();
+        var preciseMethodTarget = member.className() + "#"
+                + methodWithSignature(member.methodName(), member.signature());
         for (var index = 0; index < exclusions.size(); index++) {
             var exclusion = exclusions.get(index);
-            if (exclusion.target().equals(classTarget) || exclusion.target().equals(methodTarget)) {
+            if (matchesMemberTarget(exclusion.target(), member, classTarget, methodTarget, preciseMethodTarget)) {
                 consumed.add(index);
                 return Optional.of(exclusion);
             }
@@ -1125,13 +1246,31 @@ public final class MutationStep {
         return Optional.empty();
     }
 
+    private static boolean matchesMemberTarget(String target, ChangedMember member, String classTarget,
+            String methodTarget, String preciseMethodTarget) {
+        if (target.equals(classTarget) || target.equals(methodTarget)) {
+            return true;
+        }
+        if (target.startsWith(methodTarget + ":")) {
+            var line = positiveIntOrNull(target.substring(methodTarget.length() + 1));
+            if (line != null && line >= member.startLine() && line <= member.endLine()) {
+                return true;
+            }
+        }
+        if (member.signature() != null) {
+            return target.equals(preciseMethodTarget);
+        }
+        return target.startsWith(methodTarget + "(");
+    }
+
     private static Optional<Exclusion> exclusionForRange(List<Exclusion> exclusions, ChangedRange range,
             Set<Integer> consumed) {
-        var path = range.filePath();
-        var entry = range.entry();
+        var path = normalizePath(range.filePath());
+        var entry = normalizePath(range.entry());
         for (var index = 0; index < exclusions.size(); index++) {
             var exclusion = exclusions.get(index);
-            if (exclusion.target().equals(path) || exclusion.target().equals(entry)) {
+            var target = normalizePath(exclusion.target());
+            if (target.equals(path) || target.equals(entry)) {
                 consumed.add(index);
                 return Optional.of(exclusion);
             }

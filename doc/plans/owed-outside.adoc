@@ -641,7 +641,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The mutation step's findings binding
 |PLAN-CL-96 (deliverable 3), wiring of PLAN-CL-52 deliverable 3
-|The binding of `MutationStep.FindingFiler` to `FindingLedger.append(ScopeTransaction, Finding, Instant)` of `core.store`, allocating finding ids through the scope's counter inside the caller's transaction; the step files surviving mutants and not-mutated entries with their `file_path` where known and their `reason` (`survived`, `no_coverage` or the `not_mutated` kind).
+|The binding of `MutationStep.FindingFiler` to `FindingLedger.append(ScopeTransaction, Finding, Instant)` of `core.store`, allocating finding ids through the scope's counter inside the caller's transaction; the step files surviving mutants and not-mutated entries with their `file_path` where known and the survivor reason (`survived` or `no_coverage`) stored in the finding's `summary` (`Finding` has no mutation `reason` field), while a not-mutated entry names its kind (`not_mutated`, `no_mutant`, `no_viable_mutant`, `timed_out` or `excluded`) in the summary.
 |`plan-marshall-mcp`
 |`phase-sub-workflows`
 
@@ -659,7 +659,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The mutation step's caller
 |PLAN-CL-96 (deliverable 3), wiring of PLAN-CL-52 deliverable 3
-|The workflow unit that calls `MutationStep.decide`, `MutationStep.start` and `MutationStep.complete` in the Phase 6 sweep, passing the changed production files as the `changes` argument with the source roots, job directory and worker count, reading the report through the build-system record's `mutation_parser` (`pit-xml` or `mutation-report-json`) into `MutationStep.fromReport`, and handing the findings with their `file_path` and `reason` to the ledger binding; the unit text and its route are `plan-marshall-mcp`'s.
+|The workflow unit that calls `MutationStep.decide`, `MutationStep.start` and `MutationStep.complete` in the Phase 6 sweep, passing the changed production files as the `changes` argument with the source roots, job directory and worker count, reading the report through the build-system record's `mutation_parser` (`pit-xml` or `mutation-report-json`) into `MutationStep.fromReport`, and handing its findings (whose `file_path` and `summary` carry the file and survivor reason; `Finding` has no mutation `reason` field) to the ledger binding; the unit text and its route are `plan-marshall-mcp`'s.
 |`plan-marshall-mcp` (`default-units-and-drift-tests`)
 |`phase-sub-workflows`
 

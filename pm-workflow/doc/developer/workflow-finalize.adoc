@@ -157,13 +157,16 @@ Step). `MutationStep` is a pure step decision over recorded values:
   the report gives class and line only, `DerivedMembers` holds the `ChangedMember`s, each carrying its file path, and
   `MethodRun`s classify the changed methods; `ChangedMember` and `MethodRun` carry an optional declaration signature so
   overloads sharing a name match their own method run, and when either side names no signature, class and method name
-  match. The not-mutated classes are `no_mutant`, `no_viable_mutant`, `timed_out` (never counted as killed; the parser
+  match. At the PIT conversion boundary the signature is the JVM descriptor PIT reports in `methodDescription` (for
+  example `(II)I`); `MutationStep.fromReport` compares it literally against `MethodRun.signature` and
+  `ChangedMember.signature`, so a changed-member derivation feeding a PIT report must supply that descriptor. The not-mutated classes are `no_mutant`, `no_viable_mutant`, `timed_out` (never counted as killed; the parser
   reports the tool's killed figure including timed-out mutants and the step subtracts them) and `excluded`, which names
   its `setting`, its `comment`, or neither (the status alone); an `Exclusion` carries an optional file path, and a
   range exclusion matches its target against the range's file path or its `<path>:<start>-<end>` entry form. Known
   exclusions are listed even when the changed members cannot be derived; an unmatched exclusion without a file path
   still derives the class and method from `#`. A `NO_MUTANT` or `NO_VIABLE_MUTANT` entry preserves the file path,
-  signature and line range (and end line for a range unit), the finding and the rendered section. An underivable
+  signature and start line in the finding and the rendered section; a method unit records its start line only (its
+  `endLine` is absent), while a range unit keeps both endpoints. An underivable
   member set carries a `NOT_DERIVED` marker entry (`not_mutated: not_derived`) with its reason, never an empty list,
   and files no finding for that marker. `Result.reviewCodeFacts()` offers the mutants to `review-code`.
 * `fromReport(report, changedMembers)` is the one conversion of a parsed `core.build` `MutationReport`
@@ -171,9 +174,13 @@ Step). `MutationStep` is a pure step decision over recorded values:
   with `survived` or `no_coverage`, timed-out mutants `TimedOutMutant`, ignored mutants `Exclusion` with the report's
   reason as the comment (or the status alone). Non-viable mutants are counted as generated but not viable per
   `MethodRun` (class, method and signature) for a class-and-line report, or per `RangeRun` for a line-range report by
-  joining each mutant's line span to the changed ranges of `RangeMembers`; a changed range without a mutant gets a
-  `0/0` range run so `complete` reports `no_mutant` with no member derived, and a range with generated mutants but none
-  viable is `no_viable_mutant`. The tool's killed figure includes timed-out mutants and `complete` subtracts them; a
+  joining each mutant's line span to the changed ranges of `RangeMembers` after normalizing equivalent relative paths
+  (`./` and backslashes) on both sides; a changed range without a mutant gets a `0/0` range run so `complete` reports
+  `no_mutant` with no member derived, and a range with generated mutants but none viable is `no_viable_mutant`. A PIT
+  basename `sourceFile` resolves through the matching `ChangedMember.filePath()` (falling back to the report's
+  `sourceFile` when no member matches or several distinct paths match ambiguously). Ignored mutants count as generated
+  but never as viable, and a per-mutant PIT exclusion keeps its class, method, descriptor and location instead of
+  becoming a broad method target. The tool's killed figure includes timed-out mutants and `complete` subtracts them; a
   refused report never reaches this conversion and is never an all-killed run.
 * `SurvivingMutantsSection.render(result)` renders `## Surviving Mutants` with each surviving mutant's file, line,
   mutator and reason (and class when present), and the not-mutated entries with their markers: a range unit as
@@ -185,8 +192,9 @@ Step). `MutationStep` is a pure step decision over recorded values:
 The prune of the step for a change without production source is the composition rule `no-production-delta` of
 `workflow.plan` (ADR `workflow-plan/034`); the assembly still owes the unit text and the mutation verb mapping in its
 `PrimitiveJobs` (ADR `workflow-finalize/006`). The shipped Maven record carries the `mutation` template and names the
-`pit-xml` parser (ADR `core-buildsystem/005`), and the request carries the change list, source roots, job directory and
-worker allowance the template renders (ADR `workflow-finalize/006`).
+`pit-xml` parser (ADR `core-buildsystem/005`). `MutationStep.startRequest` supplies only `verb` and `changes`; the
+assembly must supply the source roots, job directory and worker allowance as `MutationRenderInput` when it renders the
+template (ADR `workflow-finalize/006`).
 
 == The Change-Size Writer
 

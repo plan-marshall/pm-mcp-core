@@ -64,7 +64,7 @@ public final class ArgumentTemplateRules {
     /** The refusal message when a vector carries more than one module-argument group. */
     public static final String MULTIPLE_MODULE_GROUPS = "An argument vector has at most one module-argument group";
 
-    private static final Pattern PLACEHOLDER = Pattern.compile("\\{[^{}]+}");
+    private static final Pattern PLACEHOLDER = Pattern.compile("\\{[^{}]*}");
 
     private static final Set<String> JOB_PLACEHOLDERS = Set.of(JOB_DIR_PLACEHOLDER, WORKERS_PLACEHOLDER);
 

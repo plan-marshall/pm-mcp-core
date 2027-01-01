@@ -96,8 +96,9 @@ lists the records in catalogue order. The shipped file declares `maven`, `gradle
 validates against `DiscoveryParsers.compiled().ids()`, the four log-parser ids in
 `BuildSystemRecords.COMPILED_LOG_PARSERS` (declared in this class because `pm-core` cannot depend on `pm-runtime`;
 `BuildLogParsersTest` of `pm-runtime` ties it to `BuildLogParsers.compiled().ids()`),
-`CoverageParsers.compiled().ids()` and `BuildSystemRecords.COMPILED_MUTATION_PARSERS`. `CoverageParsers` is an id-only
-registry; its dead `Parser.parse` bodies are removed.
+`CoverageParsers.compiled().ids()` and `BuildSystemRecords.COMPILED_MUTATION_PARSERS` (derived from
+`MutationReportParsers.compiled().ids()`). `CoverageParsers` is an id-only registry; its dead `Parser.parse` bodies
+are removed.
 
 |`BuildSystemRecordRefusal` |The refusal naming the file, the JSON Pointer and the closed outcome code.
 |===
@@ -127,8 +128,11 @@ carries `test-compile`, `org.pitest:pitest-maven:mutationCoverage`, the change g
 `-DmutationThreshold=0`, `-DcoverageThreshold=0`, `-DtestStrengthThreshold=0`, `-DfailWhenNoMutations=false`,
 `-DwithHistory=false`, `-DtimestampedReports=false`, `-DoutputFormats=XML`, `-DreportsDirectory={job_dir}/pit-reports`
 and `-Dthreads={workers}`. The flags settle what Job Runtime § Server-only `mutation` verb lists: no score
-threshold, no failure when no mutant is generated, no reuse of an earlier run, the job's workers and its XML report
-under the job's own directory. npm, pyproject and Gradle ship neither a `mutation` template nor a `mutation_parser`:
+threshold, no failure when no mutant is generated, PIT's temporary history off (`-DwithHistory=false`, so earlier
+results are not reused unless the project sets an explicit `historyInputFile` or `historyInputLocation`, which the
+template does not clear and which can still reuse earlier outcomes; a documented limitation), the job's workers and
+its XML report under the job's own directory. npm, pyproject and Gradle ship neither a `mutation` template nor a
+`mutation_parser`:
 their mutation call has a name only the project knows, so a project enrols one (ADR `core-buildsystem/005`). The ruff
 parser still reads concise rows; the full form and the chain rule are PLAN-AR-39's.
 

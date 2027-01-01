@@ -282,7 +282,7 @@ class MutationReportConversionTest {
     }
 
     @Test
-    @DisplayName("an ignored JSON mutant becomes an exclusion naming the report's reason")
+    @DisplayName("an ignored JSON mutant becomes an exclusion keeping its range location")
     void ignoredJsonMutantBecomesExclusion() {
         String json = """
                 {"files":{"src/a.js":{"mutants":[
@@ -296,6 +296,8 @@ class MutationReportConversionTest {
         var filed = new ArrayList<Finding>();
 
         Result result = complete(run, filed);
+        var excluded = result.notMutated().stream()
+                .filter(entry -> entry.kind() == NotMutatedKind.EXCLUDED).findFirst().orElseThrow();
 
         assertAll(
                 () -> assertEquals(1, run.exclusions().size(), "The ignored mutant becomes one exclusion"),
@@ -307,17 +309,24 @@ class MutationReportConversionTest {
                         "The exclusion carries the report's reason"),
                 () -> assertNull(run.exclusions().getFirst().setting(),
                         "A report reason fills the comment and not the setting"),
+                () -> assertEquals(4, excluded.line(), "The unmatched range exclusion keeps its start line"),
+                () -> assertEquals(5, excluded.endLine(), "The unmatched range exclusion keeps its end line"),
+                () -> assertEquals("src/a.js:4-5", excluded.target(),
+                        "The unmatched range exclusion keeps its range target"),
                 () -> assertTrue(result.notMutated().stream()
                                 .anyMatch(entry -> entry.kind() == NotMutatedKind.EXCLUDED
                                         && "ignored by comment".equals(entry.comment())),
                         "The excluded mutant is listed as a not_mutated entry"),
-                () -> assertEquals(1, filed.size(), "One excluded finding is filed"),
-                () -> assertTrue(filed.getFirst().summary().contains("ignored by comment"),
+                () -> assertTrue(result.notMutated().stream()
+                                .anyMatch(entry -> entry.kind() == NotMutatedKind.NO_VIABLE_MUTANT),
+                        "The ignored-only range has no viable mutant"),
+                () -> assertEquals(2, filed.size(), "One no_viable_mutant and one excluded finding are filed"),
+                () -> assertTrue(filed.stream().anyMatch(finding -> finding.summary().contains("ignored by comment")),
                         "The exclusion finding names the reason"));
     }
 
     @Test
-    @DisplayName("an ignored PIT mutant excludes its changed method by class and method")
+    @DisplayName("an ignored PIT mutant excludes its changed method by class, method and signature")
     void ignoredPitMutantBecomesMethodExclusion() {
         String xml = """
                 <mutations>
@@ -342,15 +351,16 @@ class MutationReportConversionTest {
 
         assertAll(
                 () -> assertEquals(1, run.exclusions().size(), "The ignored mutant becomes one exclusion"),
-                () -> assertEquals("com.example.A#run", run.exclusions().getFirst().target(),
-                        "The exclusion target is class#method"),
+                () -> assertEquals("com.example.A#run()V", run.exclusions().getFirst().target(),
+                        "The exclusion target is class#method and descriptor"),
                 () -> assertEquals("ignored by setting", run.exclusions().getFirst().comment(),
                         "The exclusion carries the report's reason"),
                 () -> assertTrue(result.notMutated().stream()
                                 .anyMatch(entry -> entry.kind() == NotMutatedKind.EXCLUDED
                                         && "com.example.A".equals(entry.className())
-                                        && "run".equals(entry.methodName())),
-                        "The changed method is excluded with its class and method"),
+                                        && "run".equals(entry.methodName())
+                                        && "()V".equals(entry.signature())),
+                        "The method exclusion keeps class, method and signature"),
                 () -> assertEquals(1, filed.size(), "One excluded finding is filed"));
     }
 
@@ -412,5 +422,329 @@ class MutationReportConversionTest {
                                         && "com.example.Calc".equals(entry.className())),
                         "The method is reported as no_viable_mutant"),
                 () -> assertEquals(1, filed.size(), "One no_viable_mutant finding is filed"));
+    }
+
+    @Test
+    @DisplayName("a PIT basename sourceFile resolves through the matching changed member")
+    void pitBasenameResolvesThroughChangedMember() {
+        String xml = """
+                <mutations>
+                <mutation status="SURVIVED">
+                  <sourceFile>Calculator.java</sourceFile>
+                  <mutatedClass>com.example.Calculator</mutatedClass>
+                  <mutatedMethod>add</mutatedMethod>
+                  <methodDescription>(II)I</methodDescription>
+                  <lineNumber>11</lineNumber>
+                  <mutator>MathMutator</mutator>
+                </mutation>
+                <mutation status="TIMED_OUT">
+                  <sourceFile>Calculator.java</sourceFile>
+                  <mutatedClass>com.example.Calculator</mutatedClass>
+                  <mutatedMethod>add</mutatedMethod>
+                  <methodDescription>(II)I</methodDescription>
+                  <lineNumber>13</lineNumber>
+                  <mutator>SlowMutator</mutator>
+                </mutation>
+                <mutation status="IGNORED">
+                  <sourceFile>Calculator.java</sourceFile>
+                  <mutatedClass>com.example.Calculator</mutatedClass>
+                  <mutatedMethod>add</mutatedMethod>
+                  <methodDescription>(II)I</methodDescription>
+                  <lineNumber>12</lineNumber>
+                  <mutator>CommentMutator</mutator>
+                  <statusReason>ignored by comment</statusReason>
+                </mutation>
+                </mutations>
+                """;
+        String filePath = "src/main/java/com/example/Calculator.java";
+        MutationReport report = parsed(PitReportParser.parse(xml));
+        MutationRun run = MutationStep.fromReport(report, new DerivedMembers(List.of(
+                new ChangedMember(filePath, "com.example.Calculator", "add", 1, 20, "(II)I"))));
+        var filed = new ArrayList<Finding>();
+
+        Result result = complete(run, filed);
+
+        assertAll(
+                () -> assertEquals(filePath, run.survivingMutants().getFirst().filePath(),
+                        "The survivor uses the changed member path"),
+                () -> assertEquals(filePath, run.timedOutMutants().getFirst().filePath(),
+                        "The timed out mutant uses the changed member path"),
+                () -> assertEquals(filePath, run.exclusions().getFirst().filePath(),
+                        "The exclusion uses the changed member path"),
+                () -> assertTrue(result.notMutated().stream().filter(entry -> entry.kind() == NotMutatedKind.TIMED_OUT)
+                                .allMatch(entry -> filePath.equals(entry.filePath())),
+                        "The timed_out entry uses the changed member path"),
+                () -> assertEquals(3, filed.size(), "One survivor, one timed_out and one excluded finding filed"),
+                () -> assertTrue(filed.stream().allMatch(finding -> filePath.equals(finding.filePath())),
+                        "Every finding carries the resolved changed member path"));
+    }
+
+    @Test
+    @DisplayName("a PIT basename with no matching changed member stays the report's sourceFile")
+    void pitBasenameWithoutMatchingMemberStaysAsReported() {
+        String xml = """
+                <mutations>
+                <mutation status="SURVIVED">
+                  <sourceFile>Calculator.java</sourceFile>
+                  <mutatedClass>com.example.Calculator</mutatedClass>
+                  <mutatedMethod>add</mutatedMethod>
+                  <methodDescription>(II)I</methodDescription>
+                  <lineNumber>11</lineNumber>
+                  <mutator>MathMutator</mutator>
+                </mutation>
+                </mutations>
+                """;
+        MutationReport report = parsed(PitReportParser.parse(xml));
+        MutationRun run = MutationStep.fromReport(report, new DerivedMembers(List.of()));
+        var filed = new ArrayList<Finding>();
+
+        complete(run, filed);
+
+        assertAll(
+                () -> assertEquals("Calculator.java", run.survivingMutants().getFirst().filePath(),
+                        "The unmatched basename stays the report's sourceFile"),
+                () -> assertEquals("Calculator.java", filed.getFirst().filePath(),
+                        "The filed finding keeps the report's basename"));
+    }
+
+    @Test
+    @DisplayName("ambiguous changed member paths fall back to the report's sourceFile")
+    void pitAmbiguousChangedMemberPathsFallBackToSourceFile() {
+        String xml = """
+                <mutations>
+                <mutation status="SURVIVED">
+                  <sourceFile>Calculator.java</sourceFile>
+                  <mutatedClass>com.example.Calculator</mutatedClass>
+                  <mutatedMethod>add</mutatedMethod>
+                  <methodDescription>(II)I</methodDescription>
+                  <lineNumber>11</lineNumber>
+                  <mutator>MathMutator</mutator>
+                </mutation>
+                </mutations>
+                """;
+        MutationReport report = parsed(PitReportParser.parse(xml));
+        MutationRun run = MutationStep.fromReport(report, new DerivedMembers(List.of(
+                new ChangedMember("src/main/java/com/example/Calculator.java", "com.example.Calculator", "add",
+                        1, 20, "(II)I"),
+                new ChangedMember("src/test/java/com/example/Calculator.java", "com.example.Calculator", "add",
+                        1, 20, "(II)I"))));
+
+        assertEquals("Calculator.java", run.survivingMutants().getFirst().filePath(),
+                "An ambiguous member path match falls back to the sourceFile");
+    }
+
+    @Test
+    @DisplayName("ignored and CompileError mutants in a range yield no_viable_mutant")
+    void ignoredAndCompileErrorYieldNoViableMutant() {
+        String json = """
+                {"files":{"src/a.js":{"mutants":[
+                  {"mutatorName":"StringLiteral","status":"Ignored","statusReason":"ignored by comment",
+                   "location":{"start":{"line":4,"column":1},"end":{"line":5,"column":2}}},
+                  {"mutatorName":"ArithmeticOperator","status":"CompileError",
+                   "location":{"start":{"line":6,"column":1},"end":{"line":6,"column":2}}}
+                ]}}}
+                """;
+        MutationReport report = parsed(MutationReportJsonParser.parse(json));
+        MutationRun run = MutationStep.fromReport(report, new RangeMembers(List.of(
+                new ChangedRange("src/a.js", 1, 10))));
+        var filed = new ArrayList<Finding>();
+
+        Result result = complete(run, filed);
+
+        assertAll(
+                () -> assertEquals(2, run.rangeRuns().getFirst().generatedMutants(),
+                        "Both mutants belong to the changed range"),
+                () -> assertEquals(0, run.rangeRuns().getFirst().viableMutants(),
+                        "Neither the ignored nor the compile error mutant is viable"),
+                () -> assertTrue(result.notMutated().stream()
+                                .anyMatch(entry -> entry.kind() == NotMutatedKind.NO_VIABLE_MUTANT
+                                        && "src/a.js".equals(entry.filePath())),
+                        "The range is reported as no_viable_mutant"),
+                () -> assertEquals(1, run.exclusions().size(), "The ignored mutant stays one exclusion entry"));
+    }
+
+    @Test
+    @DisplayName("an ignored PIT mutant is not viable in the method accumulator")
+    void ignoredPitMutantIsNotViableInMethodAccumulator() {
+        String xml = """
+                <mutations>
+                <mutation status="IGNORED">
+                  <sourceFile>src/main/java/com/example/Calc.java</sourceFile>
+                  <mutatedClass>com.example.Calc</mutatedClass>
+                  <mutatedMethod>add</mutatedMethod>
+                  <methodDescription>(II)I</methodDescription>
+                  <lineNumber>11</lineNumber>
+                  <mutator>CommentMutator</mutator>
+                  <statusReason>ignored by comment</statusReason>
+                </mutation>
+                <mutation status="NON_VIABLE">
+                  <sourceFile>src/main/java/com/example/Calc.java</sourceFile>
+                  <mutatedClass>com.example.Calc</mutatedClass>
+                  <mutatedMethod>add</mutatedMethod>
+                  <methodDescription>(II)I</methodDescription>
+                  <lineNumber>12</lineNumber>
+                  <mutator>MathMutator</mutator>
+                </mutation>
+                </mutations>
+                """;
+        MutationReport report = parsed(PitReportParser.parse(xml));
+        MutationRun run = MutationStep.fromReport(report, new DerivedMembers(List.of(
+                new ChangedMember("src/main/java/com/example/Calc.java", "com.example.Calc", "add", 1, 20,
+                        "(II)I"))));
+
+        assertAll(
+                () -> assertEquals(1, run.methodRuns().size(), "One method unit is aggregated"),
+                () -> assertEquals(2, run.methodRuns().getFirst().generatedMutants(),
+                        "Both mutants are generated for the method"),
+                () -> assertEquals(0, run.methodRuns().getFirst().viableMutants(),
+                        "Neither the ignored nor the non-viable mutant is viable"));
+    }
+
+    @Test
+    @DisplayName("PIT methodDescription descriptors match changed member signatures literally")
+    void pitMethodDescriptionMatchesDescriptorSignature() {
+        String xml = """
+                <mutations>
+                <mutation status="SURVIVED">
+                  <sourceFile>src/main/java/com/example/Calc.java</sourceFile>
+                  <mutatedClass>com.example.Calc</mutatedClass>
+                  <mutatedMethod>add</mutatedMethod>
+                  <methodDescription>(II)I</methodDescription>
+                  <lineNumber>11</lineNumber>
+                  <mutator>MathMutator</mutator>
+                </mutation>
+                </mutations>
+                """;
+        String filePath = "src/main/java/com/example/Calc.java";
+        MutationReport report = parsed(PitReportParser.parse(xml));
+        MutationRun run = MutationStep.fromReport(report, new DerivedMembers(List.of(
+                new ChangedMember(filePath, "com.example.Calc", "add", 1, 20, "(II)I"),
+                new ChangedMember(filePath, "com.example.Calc", "add", 21, 40, "(J)J"))));
+        var filed = new ArrayList<Finding>();
+
+        Result result = complete(run, filed);
+
+        assertAll(
+                () -> assertEquals("(II)I", run.methodRuns().getFirst().signature(),
+                        "The method run keeps the JVM descriptor signature"),
+                () -> assertEquals(0, result.notMutated().stream()
+                                .filter(entry -> "(II)I".equals(entry.signature())).count(),
+                        "The matching descriptor signature is judged"),
+                () -> assertEquals(1, result.notMutated().stream()
+                                .filter(entry -> entry.kind() == NotMutatedKind.NO_MUTANT
+                                        && "(J)J".equals(entry.signature())).count(),
+                        "The other descriptor overload has no mutant"));
+    }
+
+    @Test
+    @DisplayName("equivalent relative paths join JSON mutants to changed ranges")
+    void equivalentRelativePathsJoinRanges() {
+        String json = """
+                {"files":{
+                  "./src/a.js":{"mutants":[
+                    {"mutatorName":"ArithmeticOperator","status":"Survived",
+                     "location":{"start":{"line":10,"column":1},"end":{"line":10,"column":2}}}
+                  ]},
+                  "src\\\\b.js":{"mutants":[
+                    {"mutatorName":"StringLiteral","status":"Killed",
+                     "location":{"start":{"line":2,"column":1},"end":{"line":2,"column":2}}}
+                  ]}
+                }}
+                """;
+        MutationReport report = parsed(MutationReportJsonParser.parse(json));
+        MutationRun run = MutationStep.fromReport(report, new RangeMembers(List.of(
+                new ChangedRange("src/a.js", 1, 10), new ChangedRange("src/b.js", 1, 5))));
+        var filed = new ArrayList<Finding>();
+
+        Result result = complete(run, filed);
+
+        assertAll(
+                () -> assertEquals(2, run.rangeRuns().size(), "Both changed ranges get a range run"),
+                () -> assertEquals(1, run.rangeRuns().get(0).generatedMutants(),
+                        "The leading ./ path matches the changed range"),
+                () -> assertEquals(1, run.rangeRuns().get(0).viableMutants(),
+                        "The survived mutant is viable for the matched range"),
+                () -> assertEquals(1, run.rangeRuns().get(1).generatedMutants(),
+                        "The backslash path matches the changed range"),
+                () -> assertEquals(1, run.rangeRuns().get(1).viableMutants(),
+                        "The killed mutant is viable for the matched range"),
+                () -> assertTrue(result.notMutated().isEmpty(), "No matched range is reported as not_mutated"),
+                () -> assertEquals(1, filed.size(), "One survivor finding is filed"));
+    }
+
+    @Test
+    @DisplayName("an ignored PIT mutant excludes only its own overload")
+    void ignoredPitMutantExcludesOnlyItsOverload() {
+        String xml = """
+                <mutations>
+                <mutation status="IGNORED">
+                  <sourceFile>src/main/java/com/example/A.java</sourceFile>
+                  <mutatedClass>com.example.A</mutatedClass>
+                  <mutatedMethod>run</mutatedMethod>
+                  <methodDescription>()V</methodDescription>
+                  <lineNumber>5</lineNumber>
+                  <mutator>CallMutator</mutator>
+                  <statusReason>ignored by comment</statusReason>
+                </mutation>
+                <mutation status="NON_VIABLE">
+                  <sourceFile>src/main/java/com/example/A.java</sourceFile>
+                  <mutatedClass>com.example.A</mutatedClass>
+                  <mutatedMethod>run</mutatedMethod>
+                  <methodDescription>(I)V</methodDescription>
+                  <lineNumber>15</lineNumber>
+                  <mutator>MathMutator</mutator>
+                </mutation>
+                </mutations>
+                """;
+        String filePath = "src/main/java/com/example/A.java";
+        MutationReport report = parsed(PitReportParser.parse(xml));
+        MutationRun run = MutationStep.fromReport(report, new DerivedMembers(List.of(
+                new ChangedMember(filePath, "com.example.A", "run", 1, 10, "()V"),
+                new ChangedMember(filePath, "com.example.A", "run", 11, 20, "(I)V"))));
+        var filed = new ArrayList<Finding>();
+
+        Result result = complete(run, filed);
+
+        assertAll(
+                () -> assertEquals(2, result.notMutated().size(), "Both changed overloads are classified"),
+                () -> assertTrue(result.notMutated().stream()
+                                .anyMatch(entry -> entry.kind() == NotMutatedKind.EXCLUDED
+                                        && "()V".equals(entry.signature())),
+                        "The overload with the ignored mutant is excluded"),
+                () -> assertTrue(result.notMutated().stream()
+                                .anyMatch(entry -> entry.kind() == NotMutatedKind.NO_VIABLE_MUTANT
+                                        && "(I)V".equals(entry.signature())),
+                        "The other overload is no_viable_mutant, not excluded"));
+    }
+
+    @Test
+    @DisplayName("a broad method exclusion still excludes every overload of the method")
+    void broadMethodExclusionExcludesEveryOverload() {
+        String filePath = "src/main/java/com/example/A.java";
+        var members = new DerivedMembers(List.of(
+                new ChangedMember(filePath, "com.example.A", "run", 1, 10, "()V"),
+                new ChangedMember(filePath, "com.example.A", "run", 11, 20, "(I)V")));
+        MutationRun run = MutationRun.builder()
+                .status(RunStatus.COMPLETED)
+                .killedMutants(0)
+                .survivingMutants(List.of())
+                .timedOutMutants(List.of())
+                .methodRuns(List.of(
+                        new MutationStep.MethodRun("com.example.A", "run", 1, 1, "()V"),
+                        new MutationStep.MethodRun("com.example.A", "run", 1, 1, "(I)V")))
+                .rangeRuns(List.of())
+                .exclusions(List.of(MutationStep.Exclusion.builder().target("com.example.A#run")
+                        .filePath(filePath).setting("mutators.off").build()))
+                .changedMembers(members)
+                .build();
+        var filed = new ArrayList<Finding>();
+
+        Result result = complete(run, filed);
+
+        assertAll(
+                () -> assertEquals(2, result.notMutated().size(), "Both overloads are listed once"),
+                () -> assertTrue(result.notMutated().stream()
+                                .allMatch(entry -> entry.kind() == NotMutatedKind.EXCLUDED),
+                        "The broad configuration exclusion matches every overload"));
     }
 }
