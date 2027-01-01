@@ -193,7 +193,7 @@ public class FreshnessGate {
             if (verdict.status() == Status.UNDECIDABLE) {
                 return Optional.of(verdict);
             }
-            evaluation.record(verdict, job.buildSystem());
+            evaluation.recordVerdict(verdict, job.buildSystem());
         }
         return Optional.empty();
     }
@@ -227,7 +227,7 @@ public class FreshnessGate {
             missingModules.putIfAbsent("", new TreeSet<>());
         }
 
-        private void record(FreshnessVerdict verdict, String buildSystem) {
+        private void recordVerdict(FreshnessVerdict verdict, String buildSystem) {
             if (verdict.status() != Status.STALE) {
                 recordBasis(verdict.basis());
                 return;
@@ -270,17 +270,36 @@ public class FreshnessGate {
                     ? FreshnessVerdict.fresh(aggregatedBasis)
                     : FreshnessVerdict.treeModified(List.copyOf(modifyingPaths));
         }
-    }
 
-    private static GateJobs.@Nullable Job missingJob(TreeMap<String, TreeSet<String>> missingModules) {
-        if (missingModules.isEmpty()) {
-            return null;
+        private static GateJobs.@Nullable Job missingJob(TreeMap<String, TreeSet<String>> missingModules) {
+            if (missingModules.isEmpty()) {
+                return null;
+            }
+            var entry = missingModules.firstEntry();
+            if (entry.getKey().isEmpty()) {
+                return null;
+            }
+            return new GateJobs.Job(entry.getKey(), Set.copyOf(entry.getValue()));
         }
-        var entry = missingModules.firstEntry();
-        if (entry.getKey().isEmpty()) {
-            return null;
+
+        private static Reason higherPriority(@Nullable Reason current, Reason candidate) {
+            if (current == null) {
+                return candidate;
+            }
+            return priority(candidate) < priority(current) ? candidate : current;
         }
-        return new GateJobs.Job(entry.getKey(), Set.copyOf(entry.getValue()));
+
+        private static int priority(Reason reason) {
+            return switch (reason) {
+                case LEDGER_UNREADABLE -> 0;
+                case UNRECOGNIZED_BUILD_NOTATION -> 1;
+                case LAST_BUILD_FAILED -> 2;
+                case NO_SUCCESSFUL_BUILD -> 3;
+                case MISSING_MODULE_BUILD -> 4;
+                case TREE_MODIFIED_SINCE_BUILD -> 5;
+                case WORKTREE_SHA_UNAVAILABLE -> 6;
+            };
+        }
     }
 
     private static FreshnessVerdict evaluateUnit(Input input, String notation, String buildSystem,
@@ -406,13 +425,6 @@ public class FreshnessGate {
                 .toList();
     }
 
-    private static Reason higherPriority(@Nullable Reason current, Reason candidate) {
-        if (current == null) {
-            return candidate;
-        }
-        return priority(candidate) < priority(current) ? candidate : current;
-    }
-
     private static boolean hasGateRow(List<ChangeLedgerRecord> rows, String notation, String buildSystem) {
         for (var row : rows) {
             if ((isGateCandidate(row) || row.kind() == Kind.BASELINE_RED) && notation.equals(row.gateKind())
@@ -421,17 +433,5 @@ public class FreshnessGate {
             }
         }
         return false;
-    }
-
-    private static int priority(Reason reason) {
-        return switch (reason) {
-            case LEDGER_UNREADABLE -> 0;
-            case UNRECOGNIZED_BUILD_NOTATION -> 1;
-            case LAST_BUILD_FAILED -> 2;
-            case NO_SUCCESSFUL_BUILD -> 3;
-            case MISSING_MODULE_BUILD -> 4;
-            case TREE_MODIFIED_SINCE_BUILD -> 5;
-            case WORKTREE_SHA_UNAVAILABLE -> 6;
-        };
     }
 }
