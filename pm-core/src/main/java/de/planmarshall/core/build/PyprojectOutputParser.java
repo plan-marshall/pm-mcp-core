@@ -546,15 +546,15 @@ public class PyprojectOutputParser {
 
     /**
      * Whether the regex-matched title token is a rule name a ruff title carries: a rule code, or a lowercase rule name
-     * with its colon. {@code error:} is the mypy diagnostic prefix, not a ruff title.
+     * with its colon. {@code error:} and {@code note:} are the mypy diagnostic prefixes, not ruff titles.
      */
     private static boolean isRuffTitleToken(String token) {
         if (!token.endsWith(":")) {
             return true;
         }
         String name = token.substring(0, token.length() - 1);
-        if ("error".equals(name) || name.isEmpty() || name.startsWith("-") || name.endsWith("-")
-                || name.contains("--")) {
+        if ("error".equals(name) || "note".equals(name) || name.isEmpty() || name.startsWith("-")
+                || name.endsWith("-") || name.contains("--")) {
             return false;
         }
         for (int index = 0; index < name.length(); index++) {

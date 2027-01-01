@@ -454,6 +454,20 @@ class PyprojectOutputParserTest extends ParsedBuildPortedTest {
     }
 
     @Test
+    @DisplayName("a column-numbered mypy note is never read as a concise ruff row")
+    void mypyNoteIsNotARuffRow() {
+        ParsedBuild build = PyprojectOutputParser.parse("""
+                src/main.py:1:1: error: Incompatible types
+                src/main.py:1:1: note: Did you mean to use a different type?
+                """);
+
+        assertAll("a mypy note line",
+                () -> assertEquals(1, build.diagnostics().size(), "Only the mypy error files a diagnostic"),
+                () -> assertEquals("Incompatible types", build.diagnostics().getFirst().message(),
+                        "The mypy error keeps its message"));
+    }
+
+    @Test
     @DisplayName("a source excerpt line is never read as a concise ruff row")
     void excerptLineIsNeverAConciseRow() {
         ParsedBuild build = PyprojectOutputParser.parse("""
