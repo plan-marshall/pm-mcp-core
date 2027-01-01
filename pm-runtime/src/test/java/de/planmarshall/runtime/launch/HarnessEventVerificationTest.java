@@ -116,6 +116,41 @@ class HarnessEventVerificationTest {
     }
 
     @Test
+    @DisplayName("a mapping with blocks reports the kinds its array elements carry")
+    void blocksMapping() {
+        var events = """
+                {
+                  "kind_pointer": "/type",
+                  "blocks": { "pointer": "/message/content", "kind_pointer": "/type" },
+                  "kinds": {
+                    "text": { "match": ["text"], "text": "/text" },
+                    "tool_call": { "match": ["tool_use"], "tool": "/name", "target": [] },
+                    "tool_result": { "match": ["tool_use"], "size": "/size", "is_error": "/failed" },
+                    "file_changed": { "match": ["file"], "path": "/path" },
+                    "turn": { "match": ["result"], "stop_reason": "/stop_reason" }
+                  }
+                }
+                """;
+        var mapping = ActivityEventMapping.of(
+                JsonDocument.parse(events.getBytes(StandardCharsets.UTF_8), "events")).orElseThrow();
+        var output = List.of(
+                "{\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"hi\"},"
+                        + "{\"type\":\"tool_use\",\"name\":\"run\",\"size\":4,\"failed\":false},"
+                        + "{\"type\":\"file\",\"path\":\"a/X.java\"}]}}",
+                "{\"stop_reason\":\"end_turn\",\"message\":{\"content\":[{\"type\":\"result\"}]}}");
+
+        var result = HarnessEventVerification.verify(mapping, Map.of(), output);
+
+        assertAll(
+                () -> assertTrue(result.passed(), "the blocks output carries every declared kind"),
+                () -> assertEquals("reported", result.kinds().get("text"), "the text block is reported"),
+                () -> assertEquals("reported", result.kinds().get("tool_call"), "the tool call is reported"),
+                () -> assertEquals("reported", result.kinds().get("tool_result"), "the tool result is reported"),
+                () -> assertEquals("reported", result.kinds().get("file_changed"), "the file change is reported"),
+                () -> assertEquals("reported", result.kinds().get("turn"), "the turn is reported"));
+    }
+
+    @Test
     @DisplayName("a harness without an event stream is not measured by the stage")
     void noEvents() {
         var result = HarnessEventVerification.verify(null, Map.of(), recorded());

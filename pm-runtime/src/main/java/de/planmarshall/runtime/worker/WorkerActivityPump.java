@@ -82,7 +82,9 @@ public final class WorkerActivityPump {
     private long offset;
     private int unmapped;
     private int batchSkipped;
+    private int batchEntries;
     private int batchObserved;
+    private int batchRegistered;
     private long batchOffset = -1;
     private @Nullable Ended ended;
     private boolean baselineWarned;
@@ -248,6 +250,7 @@ public final class WorkerActivityPump {
     public synchronized int pump(String queueTaskId, String generationId, int attempt, JobLog log) {
         Objects.requireNonNull(queueTaskId, QUEUE_TASK_ARGUMENT);
         Objects.requireNonNull(log, "log");
+        deliverPending(queueTaskId);
         noteHandover(queueTaskId, attempt, log);
         if (!closeHandedOver(generationId, log)) {
             // The previous attempt's tail cannot be read yet: switching now would append its lines to the next task.
@@ -512,7 +515,9 @@ public final class WorkerActivityPump {
      * off-track signal the end raised is such a step. A retry of a finish that threw after the commit therefore
      * appends no second end: it completes the rest of the finish and answers the end that is in the journal. A retry
      * that names another end appends that one, because the journal does not hold it (the operator's L9 decision: the
-     * retry compares its own end with the committed one, never answering an earlier end unread).
+     * retry compares its own end with the committed one, never answering an earlier end unread). A pending off-track
+     * report is delivered after the end is in the journal, so a report that keeps failing cannot keep the attempt's end
+     * out of it; the retry delivers the report and completes the cleanup.
      *
      * @param queueTaskId  the task the worker held
      * @param generationId the worker's generation
@@ -533,6 +538,7 @@ public final class WorkerActivityPump {
                 .kind(ActivityEntry.Kind.ATTEMPT_END)
                 .end(end.wireName())
                 .unmappedLines(ownUnmapped), entry -> ended = new Ended(queueTaskId, entry));
+        recorder.deliverPending(queueTaskId);
         unmapped = 0;
         task = null;
         keyBlockOpen = false;
@@ -573,7 +579,9 @@ public final class WorkerActivityPump {
         offset = lines.nextOffset();
         batchOffset = -1;
         batchSkipped = 0;
+        batchEntries = 0;
         batchObserved = 0;
+        batchRegistered = 0;
     }
 
     private int appendLines(String queueTaskId, String generationId, int attempt, JobLog.Lines lines, boolean closed) {
@@ -581,15 +589,23 @@ public final class WorkerActivityPump {
             // A new batch: nothing of it has been appended yet.
             batchOffset = offset;
             batchSkipped = 0;
+            batchEntries = 0;
             batchObserved = 0;
+            batchRegistered = 0;
         }
         var appended = 0;
-        // Register the batch's harness paths before the first take of the batch: a harness line that follows an earlier
-        // tool_result of the same batch names a write the take already sees, so the runtime would append the same write
-        // a second time. Registering them first makes one write one entry whichever line of the batch reported it.
+        // Register each line's harness paths once, before the first take of the batch: a harness line that follows an
+        // earlier tool_result of the same batch names a write the take already sees, so the runtime would append the
+        // same write a second time. A retry does not register any line again, so a later write to a path a line named
+        // is still observed after the earlier take has retired that report.
+        var lineIndex = 0;
         for (var line : lines.lines()) {
-            mapper.changedPath(line).ifPresent(this::observerReported);
+            lineIndex++;
+            if (lineIndex > batchRegistered) {
+                mapper.changedPaths(line).forEach(this::observerReported);
+            }
         }
+        batchRegistered = lines.lines().size();
         var index = 0;
         for (var line : lines.lines()) {
             index++;
@@ -605,15 +621,26 @@ public final class WorkerActivityPump {
         return appended;
     }
 
+    /** Delivers a pending report without keeping the pump from reading; a failing one stays pending for a later pass. */
+    private void deliverPending(String queueTaskId) {
+        try {
+            recorder.deliverPending(queueTaskId);
+        } catch (OffTrackReportFailure _) {
+            // The report stays pending and is tried again on a later pass.
+        }
+    }
+
     /**
      * Appends one line of the batch and its observation, and records how much of the batch is committed so a retry
-     * resumes after it.
+     * resumes behind the last entry written: a failure in the middle of a line leaves the entries already written and
+     * the retry appends the rest of the line, so none stands twice.
      *
      * @return the number of entries appended
      */
     private int appendLine(String queueTaskId, String generationId, int attempt, String line, boolean closed,
             int index) {
         var appended = 0;
+        deliverPending(queueTaskId);
         if (appendModelChange(queueTaskId, generationId, attempt, line, closed)) {
             appended++;
         }
@@ -623,25 +650,33 @@ public final class WorkerActivityPump {
         if (mapped.isEmpty()) {
             unmapped++;
             batchSkipped = index;
+            batchEntries = 0;
             return appended;
         }
-        var entry = builder(mapped.get());
-        var open = keyBlockOpenBehind(mapped.get(), line);
-        if (closed) {
-            recorder.appendClosed(queueTaskId, attempt, entry);
-        } else {
-            recorder.append(queueTaskId, generationId, entry);
+        var open = keyBlockOpenBehind(line);
+        for (var position = batchEntries; position < mapped.size(); position++) {
+            var entry = builder(mapped.get(position));
+            var committed = position + 1;
+            if (closed) {
+                // Committed: a retry of a failed line resumes behind this entry, before any lock cleanup can throw.
+                recorder.appendClosed(queueTaskId, attempt, entry, _ -> batchEntries = committed);
+            } else {
+                // Committed: a retry of a failed line resumes behind this entry, before any report or close can throw.
+                recorder.append(queueTaskId, generationId, entry, _ -> batchEntries = committed);
+            }
+            appended++;
         }
-        // Kept only behind the append, like the count: a pass repeated after a failed append reads the line again, with
-        // the mark as it was before the line. The next read of the log goes on from it.
-        keyBlockOpen = open;
-        appended++;
+        // Every entry of the line stands: mark the line done and the key-block mark behind it. A pass repeated after
+        // the reply feed or the observation threw goes on behind the line.
         batchSkipped = index;
-        var observed = !closed && mapped.get().kind() == ActivityEntry.Kind.TOOL_RESULT;
+        batchEntries = 0;
+        keyBlockOpen = open;
+        var observed = !closed
+                && mapped.stream().anyMatch(entry -> entry.kind() == ActivityEntry.Kind.TOOL_RESULT);
         if (observed) {
             batchObserved = index;
         }
-        feedReply(queueTaskId, line, mapped.get().kind());
+        feedReply(queueTaskId, line, mapped);
         if (observed) {
             appended += observe(queueTaskId, generationId);
             batchObserved = 0;
@@ -649,33 +684,44 @@ public final class WorkerActivityPump {
         return appended;
     }
 
-    /** Whether a key block is open behind the line: only a text opens, continues or closes one. */
-    private boolean keyBlockOpenBehind(ActivityEventMapper.Mapped mapped, String line) {
-        if (mapped.kind() != ActivityEntry.Kind.TEXT) {
-            return keyBlockOpen;
-        }
-        // The markers are looked for in the text the entry is masked from, without its escape sequences.
+    /**
+     * Whether a key block is open behind the line: only a text opens, continues or closes one. The whole line is read,
+     * so a text the per-line entry bound excluded still updates the state for the lines behind it.
+     */
+    private boolean keyBlockOpenBehind(String line) {
+        // The markers are looked for in the text the entries are masked from, without its escape sequences.
         return mapper.wholeText(line).map(BuildLogText::stripAnsi)
                 .map(text -> SecretRedactor.leavesKeyBlockOpen(text, keyBlockOpen))
                 .orElse(keyBlockOpen);
     }
 
     /**
-     * Feeds the reply of a chat the line of its task: the whole text of a line of the kind {@code text}, neither cut nor
-     * masked, since the reply masks its own text and a mask laid on a piece first can hide what a later piece completes;
-     * the kind of every other line, from which the reply derives a step. The feed follows the journal's entry of the
-     * line and is made once: the line counts as appended before the sink is called, so a pass that is repeated after a
-     * sink threw goes on behind the line, and no piece is fed twice.
+     * Feeds the reply of a chat the entries of its task's line: the whole text of the line's text blocks, joined and
+     * neither cut nor masked, since the reply masks its own text and a mask laid on a piece first can hide what a later
+     * piece completes, once; and the kind of every other entry, from which the reply derives a step. The feed follows
+     * the journal's entries of the line and is made once: the line counts as appended before the sink is called, so a
+     * pass that is repeated after a sink threw goes on behind the line, and no piece is fed twice.
      */
-    private void feedReply(String queueTaskId, String line, ActivityEntry.Kind kind) {
+    private void feedReply(String queueTaskId, String line, List<ActivityEventMapper.Mapped> mapped) {
         var reply = replies.replyOf(queueTaskId).orElse(null);
         if (reply == null) {
             return;
         }
-        if (kind == ActivityEntry.Kind.TEXT) {
-            mapper.wholeText(line).ifPresent(reply::text);
-        } else {
-            reply.step(kind);
+        var text = mapper.wholeText(line);
+        var textFed = false;
+        for (var entry : mapped) {
+            if (entry.kind() == ActivityEntry.Kind.TEXT) {
+                if (!textFed) {
+                    text.ifPresent(reply::text);
+                    textFed = true;
+                }
+            } else {
+                reply.step(entry.kind());
+            }
+        }
+        // The per-line entry bound can drop every text entry; the reply still gets the whole text of the line.
+        if (!textFed) {
+            text.ifPresent(reply::text);
         }
     }
 
@@ -741,14 +787,13 @@ public final class WorkerActivityPump {
                 .kind(ActivityEntry.Kind.MODEL_DIFFERS)
                 .launchModel(change.launch())
                 .servedModel(change.served());
+        // The watch advances once the entry is committed, before a cleanup failure can reach us: a failed write leaves
+        // the change pending, and the retry of the same line offers it again instead of losing it.
         if (closed) {
-            recorder.appendClosed(queueTaskId, attempt, entry);
+            recorder.appendClosed(queueTaskId, attempt, entry, _ -> watch.recorded());
         } else {
-            recorder.append(queueTaskId, generationId, entry);
+            recorder.append(queueTaskId, generationId, entry, _ -> watch.recorded());
         }
-        // The watch advances only after the entry is written: a failed write leaves the change pending, and the retry of
-        // the same line offers it again instead of losing it.
-        watch.recorded();
         return true;
     }
 

@@ -1,0 +1,65 @@
+= ADR 030: The Events Mapping Names Blocks and May Carry Several Kinds per Line
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-31
+
+== Context
+
+A harness writes several activities in one output line: `claude` puts the text and the `tool_use` blocks of an
+`assistant` message into one `content` array, `user` puts the `tool_result` blocks there, and OpenCode 2.x writes the
+call and its result as one `tool_use` line. The events mapping `headless.events` had one `kind_pointer` for the whole
+line, `ActivityEventMapping.kindOf` gave at most one kind and `ActivityEventMapper.map` one entry per line, so the
+mappings in the shipped profiles matched no recorded line with a tool call (inbox `ui-improvements-3-orchestrator-001`
+point 1).
+
+== Decision
+
+`headless.events` gains the optional member `blocks`, an object of two JSON Pointers: `pointer` to an array in the line
+and `kind_pointer` relative to one element of it. On a line in which that array stands, the elements give the entries
+in the array's order through the block's `kind_pointer` and the kind pointers of that kind are read in the element;
+the line's own kind still gives its `turn` once behind the elements when it matches the `turn` kind and no element gave
+one, because the usage and the stop reason of a `turn` stay pointers into the line. A line in which the array does not
+stand is read through the line's own `kind_pointer` as before, and so is a profile without the member.
+
+A kind value may stand in the `match` of more than one kind: the line or the element then gives one entry per kind, in
+the closed order `text`, `tool_call`, `tool_result`, `file_changed`, `turn`; a kind whose required pointer resolves to
+nothing gives no entry. `ActivityEventMapper.map` answers a list in the order of the line, bounded per line at
+`ActivityEventMapper.MAX_ENTRIES_PER_LINE` (256) and `changedPaths` the changed paths of the line; `wholeText` joins the
+texts of the line's text blocks. `WorkerActivityPump` appends the entries of a line in order, resumes a failed append
+behind the last entry written, feeds a reply once with the joined text and observes the worktree once behind the line;
+a line counts as unmapped only when it gave no entry. `HarnessEventVerification` reads the entries of the blocks.
+
+The schema change is in place under `schema_version: 1` (standing rule R13): `harness-profile-v1.schema.json` gains
+`headless.events.blocks` with the new digest
+`d57dac85464ff512df28f57acfe5335ccbf51aff51ecd491a2a52a6838e472c3`, and the pin of `ConfigFileKindPinTest` names this
+ADR.
+
+== Alternatives Considered
+
+Separate top-level members per kind (`blocks` per kind) were rejected: one array pointer and one kind pointer per line
+suffice and keep the mapping one object. Keeping one kind per line and one `match` list per kind was rejected because
+OpenCode 2.x maps the call and its result from the same `tool_use` value. Giving a block's `turn` its own stop reason
+and usage pointer inside the element was rejected: usage and stop reason are read on the line and the turn stays one
+entry. An unbounded list per line was rejected: a hostile line could allocate one entry per block without bound, so the
+mapper answers at most 256 entries per line and documents it.
+
+== Consequences
+
+`ActivityEventMapping.kindOf` returns the list `kindsOf` in the closed kind order; the mapper, the pump, the profile
+verification and their tests read the list. The profiles of `pm-api` (the clients') are to declare `blocks` for
+`claude` and for OpenCode 2.x; that declaration is owed to the clients
+(`link:../../../../doc/plans/owed-outside.adoc[Owed Outside]`), and this repository's profile schema and validator
+accept it. The specification states the member and the two cases.
+
+== Source
+
+`PLAN-CL-126` deliverable 2; `doc/specification/harness-profiles/01-profile-schema.adoc` § What a Worker Does;
+`pm-core/src/main/java/de/planmarshall/core/queue/ActivityEventMapping.java`;
+`pm-runtime/src/main/java/de/planmarshall/runtime/worker/ActivityEventMapper.java`;
+`pm-runtime/src/main/java/de/planmarshall/runtime/worker/WorkerActivityPump.java`.

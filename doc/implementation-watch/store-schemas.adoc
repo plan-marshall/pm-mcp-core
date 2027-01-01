@@ -853,8 +853,8 @@ of `0`: each reason of the table of the groups has at least one row. Matched con
 away, the answer names that reason under `unmeasured`.
 Source:: PLAN-CL-111, deliverables 2 and 5.
 Remaining:: `PlanTime` and `TimeGroup` of `de.planmarshall.workflow.plan` are pinned by `PlanTimeTest` (the unrecorded CI
-wait is named and is no runtime), `CatalogueWaitsTest` (the named states are states of the catalogue) and
-`TimeGroupTest` (the table, held as a literal, and the code). Open is the assembly's half: the writers of `ci`, `merge_queue`,
+wait is named and is no runtime), `CatalogueWaitsTest` (the named states are held as literals and compared with the
+table) and `TimeGroupTest` (the table, held as a literal, and the code). Open is the assembly's half: the writers of `ci`, `merge_queue`,
 `merge_mutex`, `provider_rate_limit`, `prerequisite` and `review_bot_window`, and beside these six reasons the writers
 of the builds of the composite states `execute.verify-sweep`, `land.verify-sweep` and
 `finalize.pre-push-quality-gate` and of the gathering of a remediation, for which the engine records no row

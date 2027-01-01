@@ -299,8 +299,8 @@ class PyprojectOutputParserTest extends ParsedBuildPortedTest {
     }
 
     /**
-     * Recorded: what ruff 0.17.8 printed on 2026-12-27 for {@code python -m ruff check . --output-format=concise}, the
-     * format the parser reads a located row from.
+     * Recorded: what ruff 0.17.8 printed on 2026-12-27 for {@code python -m ruff check . --output-format=concise}, one
+     * form the parser reads a located row from.
      */
     private static final String RUFF_CONCISE = """
             src/main.py:1:1: I001 [*] Import block is un-sorted or un-formatted
@@ -327,7 +327,7 @@ class PyprojectOutputParserTest extends ParsedBuildPortedTest {
             """;
 
     @Test
-    @DisplayName("the log of the concise ruff arguments leaves a located diagnostic for each finding")
+    @DisplayName("the concise and default ruff logs leave a located diagnostic for each finding")
     void conciseRuffArgumentsLeaveLocatedFindings() {
         ParsedBuild concise = PyprojectOutputParser.parse(RUFF_CONCISE);
         ParsedBuild byDefault = PyprojectOutputParser.parse(RUFF_DEFAULT);
@@ -338,7 +338,51 @@ class PyprojectOutputParserTest extends ParsedBuildPortedTest {
                                 .toList(),
                         "Each finding names its file and its line"),
                 () -> assertTrue(concise.everyFailureFiled(), "The count agrees with the located findings"),
-                () -> assertTrue(byDefault.diagnostics().isEmpty(), "The default format leaves no located finding"),
-                () -> assertFalse(byDefault.everyFailureFiled(), "A count without findings is no evidence"));
+                () -> assertEquals(1, byDefault.diagnostics().size(),
+                        "The default format leaves one located finding"),
+                () -> assertEquals("src/main.py:1:8", byDefault.diagnostics().getFirst().file() + ":"
+                        + byDefault.diagnostics().getFirst().line() + ":" + byDefault.diagnostics().getFirst().column(),
+                        "The default finding names its place"),
+                () -> assertTrue(byDefault.everyFailureFiled(), "The count agrees with the located finding"));
+    }
+
+    @Test
+    @DisplayName("the recorded full format of ruff yields the same located findings as the concise one")
+    void recordedRuffFullFormatYieldsLocatedFindings() {
+        // Contract: the recorded logs of ruff 0.17.8 under recorded/ruff, named by the README beside them.
+        ParsedBuild full = PyprojectOutputParser.parse(
+                BuildLogFixtures.read("recorded/ruff", "ruff-0.17.8-full.log"));
+        ParsedBuild concise = PyprojectOutputParser.parse(
+                BuildLogFixtures.read("recorded/ruff", "ruff-0.17.8-concise.log"));
+
+        assertAll("the recorded ruff logs",
+                () -> assertEquals(List.of("src/main.py:1", "src/main.py:2", "src/main.py:6", "tests/test_x.py:2"),
+                        full.diagnostics().stream().map(diagnostic -> diagnostic.file() + ":" + diagnostic.line())
+                                .toList(),
+                        "The full form names every file and line"),
+                () -> assertEquals(List.of(8, 8, 12, 12),
+                        full.diagnostics().stream().map(Diagnostic::column).toList(),
+                        "The full form carries every column"),
+                () -> assertEquals(concise.diagnostics(), full.diagnostics(),
+                        "Both formats file the same diagnostics"),
+                () -> assertEquals(concise.examinedPopulation(), full.examinedPopulation(),
+                        "Both formats name the same modules"),
+                () -> assertTrue(full.everyFailureFiled(), "The full count agrees with the findings"),
+                () -> assertEquals(BuildStatus.FAILURE, full.status(), "The recorded red log has failure status"));
+    }
+
+    @Test
+    @DisplayName("a ruff location without its title names no ruff module")
+    void fullRuffDetectionNeedsTitleForModulePopulation() {
+        ParsedBuild build = PyprojectOutputParser.parse("""
+                 --> mod_b/example.py:1:1
+                PASSED mod_a/test_example.py::test_ok
+                === 1 passed in 0.01s ===
+                """);
+
+        assertAll("the title gates the ruff module",
+                () -> assertEquals(List.of(), build.diagnostics(), "A location without a title is no ruff finding"),
+                () -> assertEquals(ExaminedPopulation.of(List.of("mod_a")), build.examinedPopulation(),
+                        "Only the pytest module is examined"));
     }
 }
