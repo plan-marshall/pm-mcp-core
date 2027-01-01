@@ -358,7 +358,6 @@ public class PyprojectOutputParser {
         List<String> boundedLines = List.of(bounded.split("\n", -1));
         List<String> lines = withoutCarriageReturns(boundedLines);
         List<Diagnostic> mypy = List.of();
-        List<Diagnostic> ruff = List.of();
         List<Diagnostic> pytest = List.of();
         var examined = new ArrayList<String>();
         @Nullable TestCounts testCounts = null;
@@ -368,7 +367,7 @@ public class PyprojectOutputParser {
             examined.addAll(mypyModules(lines));
         }
         var ruffScan = scanRuff(lines);
-        ruff = ruffScan.diagnostics();
+        List<Diagnostic> ruff = ruffScan.diagnostics();
         examined.addAll(ruffScan.modules());
         // the population reads the short-summary paths independently of the diagnostics guard: a skip-only log names its
         // module too, and its guard is the pattern itself (ADR core-build/019)
@@ -427,22 +426,26 @@ public class PyprojectOutputParser {
                 continue;
             }
             var place = fullRuffPlace(lines.get(index));
-            if (place == null) {
-                continue;
+            if (place != null) {
+                unrecognized = recordFullRuffPlace(lines, index, place, diagnostics, modules, seen) || unrecognized;
             }
-            String title = index > 0 ? lines.get(index - 1).strip() : "";
-            var titleMatcher = RUFF_TITLE.matcher(title);
-            if (!titleMatcher.matches() || !isRuffTitleToken(titleMatcher.group(1))) {
-                unrecognized = true;
-                continue;
-            }
-            modules.add(SkippedTest.moduleOf(place.file()));
-            add(diagnostics, seen, Diagnostic.builder().file(place.file()).line(place.line())
-                    .column(place.column())
-                    .message(DiagnosticCollector.storedOrEmpty(title).orElse(NO_VISIBLE_MESSAGE))
-                    .category(Category.LINT_ERROR).severity(Severity.ERROR).build());
         }
         return new RuffScan(List.copyOf(diagnostics), List.copyOf(modules), unrecognized);
+    }
+
+    private static boolean recordFullRuffPlace(List<String> lines, int index, RuffPlace place,
+            List<Diagnostic> diagnostics, List<String> modules, Set<String> seen) {
+        String title = index > 0 ? lines.get(index - 1).strip() : "";
+        var titleMatcher = RUFF_TITLE.matcher(title);
+        if (!titleMatcher.matches() || !isRuffTitleToken(titleMatcher.group(1))) {
+            return true;
+        }
+        modules.add(SkippedTest.moduleOf(place.file()));
+        add(diagnostics, seen, Diagnostic.builder().file(place.file()).line(place.line())
+                .column(place.column())
+                .message(DiagnosticCollector.storedOrEmpty(title).orElse(NO_VISIBLE_MESSAGE))
+                .category(Category.LINT_ERROR).severity(Severity.ERROR).build());
+        return false;
     }
 
     private record RuffPlace(String file, int line, int column) {

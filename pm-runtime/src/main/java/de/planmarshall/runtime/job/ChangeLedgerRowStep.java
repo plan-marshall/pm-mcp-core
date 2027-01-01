@@ -459,15 +459,11 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         if (byCommand && moduleScope != null && !input.derived().modules().equals(List.of(moduleScope))) {
             return scopeNotStated(moduleScope);
         }
-        boolean populationPassed;
-        if (byCommand && modules.isEmpty()) {
-            populationPassed = true;
-        } else {
+        if (!(byCommand && modules.isEmpty())) {
             var population = byCommand
                     ? FootprintLabels.evaluateCommandScope(buildSystem, moduleScope, modules)
                     : populationEvaluator.evaluate(input.parsedBuild().examinedPopulation(), modules);
-            populationPassed = population.passed();
-            if (!populationPassed) {
+            if (!population.passed()) {
                 return "population " + population.verdict();
             }
         }

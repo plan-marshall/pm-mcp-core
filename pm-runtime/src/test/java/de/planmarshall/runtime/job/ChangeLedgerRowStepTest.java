@@ -2765,7 +2765,7 @@ class ChangeLedgerRowStepTest {
                 .discoveredModules(List.of(discoveredModule("wire", "npm", "wire/package.json")))
                 .build();
 
-        var outcome = settle(step(input), Fate.SUCCEEDED);
+        settle(step(input), Fate.SUCCEEDED);
 
         var rows = rows();
         assertAll("the npm run's own part",

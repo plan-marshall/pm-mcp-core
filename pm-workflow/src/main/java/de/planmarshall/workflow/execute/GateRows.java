@@ -64,25 +64,36 @@ class GateRows {
         }
         var found = new LinkedHashSet<ChangeLedgerRecord>();
         for (var job : jobs) {
-            if (job.modules().isEmpty()) {
-                Optional<ChangeLedgerRecord> wholeTree = latestFor(rows, gateKind, worktreeSha, job.buildSystem(),
-                        null);
-                if (wholeTree.isEmpty()) {
-                    return Optional.empty();
-                }
-                found.add(wholeTree.get());
-            } else {
-                for (var module : job.modules()) {
-                    Optional<ChangeLedgerRecord> row = latestFor(rows, gateKind, worktreeSha, job.buildSystem(),
-                            module);
-                    if (row.isEmpty()) {
-                        return Optional.empty();
-                    }
-                    found.add(row.get());
-                }
+            if (!collectJobRows(rows, gateKind, worktreeSha, job, found)) {
+                return Optional.empty();
             }
         }
-        return Optional.of(List.copyOf(new ArrayList<>(found)));
+        return Optional.of(List.copyOf(found));
+    }
+
+    private static boolean collectJobRows(List<ChangeLedgerRecord> rows, String gateKind, String worktreeSha,
+            GateJobs.Job job, Set<ChangeLedgerRecord> found) {
+        if (job.modules().isEmpty()) {
+            var wholeTree = latestFor(rows, gateKind, worktreeSha, job.buildSystem(), null);
+            if (wholeTree.isEmpty()) {
+                return false;
+            }
+            found.add(wholeTree.get());
+            return true;
+        }
+        return collectModuleRows(rows, gateKind, worktreeSha, job, found);
+    }
+
+    private static boolean collectModuleRows(List<ChangeLedgerRecord> rows, String gateKind, String worktreeSha,
+            GateJobs.Job job, Set<ChangeLedgerRecord> found) {
+        for (var module : job.modules()) {
+            var row = latestFor(rows, gateKind, worktreeSha, job.buildSystem(), module);
+            if (row.isEmpty()) {
+                return false;
+            }
+            found.add(row.get());
+        }
+        return true;
     }
 
     /**
@@ -110,14 +121,9 @@ class GateRows {
             String worktreeSha, String buildSystem, @Nullable String module) {
         @Nullable ChangeLedgerRecord latest = null;
         for (var row : rows) {
-            if (row.kind() != Kind.BUILD && row.kind() != Kind.BASELINE_RED) {
-                continue;
-            }
-            if (!gateKind.equals(row.gateKind()) || !buildSystem.equals(row.buildSystem())
-                    || !worktreeSha.equals(row.worktreeSha())) {
-                continue;
-            }
-            if (coversModule(row, module)) {
+            if ((row.kind() == Kind.BUILD || row.kind() == Kind.BASELINE_RED)
+                    && gateKind.equals(row.gateKind()) && buildSystem.equals(row.buildSystem())
+                    && worktreeSha.equals(row.worktreeSha()) && coversModule(row, module)) {
                 latest = row;
             }
         }
