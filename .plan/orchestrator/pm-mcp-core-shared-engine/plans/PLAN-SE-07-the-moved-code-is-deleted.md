@@ -63,7 +63,7 @@ One pull request. A commit deletes the code together with the tests of that code
 ## Claim Labels
 
 - OBSERVED: No test opens a file of the specification; `ReservedKeywordsTest` and others hold their lists as literals and name the section in a comment.
-  - verdict: corroborated | checked_at: f6eb2576a | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: DocumentReadScanTest in each module; GrammarProductionsHaveAPlaceTest holds its 78 names as a list
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: DocumentReadScanTest covers two more documents since f6eb2576a; no test opens one
 
 ## Expected Surface
 

@@ -61,7 +61,7 @@ One pull request. One commit per deliverable, unless one says otherwise. Each de
 ## Claim Labels
 
 - OBSERVED: The verifier of the core takes further checks with their own rule ids and reports them in the same pass.
-  - verdict: corroborated | checked_at: e53ca6935 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: cui-workflow@60b736b spi/Dialect.java:447; Verifier.java:131
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@60b736b spi/Dialect.java:447; Verifier.java:131
 
 ## Expected Surface
 
