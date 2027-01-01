@@ -2622,6 +2622,39 @@ link:../pm-workflow/doc/adr/workflow-epic/014-the-epic-branch-resync-is-a-merge-
 link:../pm-workflow/doc/adr/workflow-land/001-a-landing-is-stamped-from-the-observed-pull-request.adoc[ADR workflow-land/001],
 link:../pm-core/doc/adr/core-store/129-the-epic-landing-state-is-one-project-level-record-under-the-epics-worktree-lock.adoc[ADR core-store/129]
 
+Implementation (of the revision of the two epic drafts and the refused start's free alternative of PM-WF-15: the
+decomposition and review drafts carry a revision raised by every write, a stale write is refused `conflict` with the
+current revision and the current draft under the epic lock, a durable counter never reuses a revision of an earlier
+draft, `DecompositionCommit` reads the stored draft at the agreed revision and resumes after its deletion,
+`ReviewCommit` refuses a draft that is not the stored one with conflict, `EpicEndedPlanReaction.proposal` recognises
+its own proposal by content, and `StartGate` names a free alternative of a taken changeable identifier inside the
+slug grammar; the entry write of the alternative and the routes are owed outside):
+link:../pm-core/src/main/java/de/planmarshall/core/store/DecompositionDraft.java[DecompositionDraft],
+link:../pm-core/src/main/java/de/planmarshall/core/store/DecompositionDraftStore.java[DecompositionDraftStore],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReviewDraft.java[ReviewDraft],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReviewDraftStore.java[ReviewDraftStore],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/DecompositionCommit.java[DecompositionCommit],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/ReviewCommit.java[ReviewCommit],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/StartGate.java[StartGate]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/DecompositionDraftStoreTest.java[DecompositionDraftStoreTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ReviewDraftStoreTest.java[ReviewDraftStoreTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/DecompositionCommitTest.java[DecompositionCommitTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/ReviewCommitTest.java[ReviewCommitTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicEndedPlanReactionTest.java[EpicEndedPlanReactionTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/StartGateTest.java[StartGateTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/dsl/WorkflowParserTest.java[WorkflowParserTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/OperatorLinksTest.java[OperatorLinksTest]
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_decomposition_draft_and_the_staged_specification[Scope Stores Developer Guide § The Decomposition Draft and the Staged Specification],
+link:../pm-core/doc/developer/core-store.adoc#_the_review_draft[§ The Review Draft],
+link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_decomposition_its_checks_the_commit_and_the_re_cut[Epic Package Developer Guide § The Decomposition, Its Checks, the Commit and the Re-cut],
+link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_review_commit[§ The Review Commit],
+link:../pm-workflow/doc/developer/workflow-primitive.adoc#_main_types[Primitive Package Developer Guide § Main Types],
+link:../pm-core/doc/adr/core-store/185-the-epic-drafts-carry-a-revision-and-refuse-a-stale-write.adoc[ADR core-store/185],
+link:../pm-workflow/doc/adr/workflow-epic/021-the-decomposition-commit-reads-the-stored-draft-at-the-agreed-revision.adoc[ADR workflow-epic/021],
+link:../pm-workflow/doc/adr/workflow-primitive/003-the-refused-start-names-a-free-alternative.adoc[ADR workflow-primitive/003]
+
 Implementation (the readings of a register review and the registration a landing submit calls, PLAN-CL-126 deliverable
 5: the reading of a register's review takes `disposition_origin` from `ReviewDraft.Item.origin()` (`ChatOrigin`),
 `draft` from the promoted item's `ReviewDraft.Item.disposition().row()` (`DraftedRow`, named by

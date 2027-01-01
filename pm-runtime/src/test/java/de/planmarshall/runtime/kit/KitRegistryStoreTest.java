@@ -301,7 +301,7 @@ class KitRegistryStoreTest {
             assertAll(
                     () -> assertEquals(1L, conflict.currentRevision(), "the conflict names the current revision"),
                     () -> assertEquals(KitRegistryCodec.Document.of(List.of(first), List.of(), 1L),
-                            conflict.currentValue(), "the conflict carries the current value"),
+                            conflict.currentValue().orElseThrow(), "the conflict carries the current value"),
                     () -> assertArrayEquals(before, document(), "a refused write leaves the document"));
         }
 

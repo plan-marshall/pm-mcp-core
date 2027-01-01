@@ -434,7 +434,8 @@ final class CreateScopeFixture {
                 .project(StartGate.ProjectFacts.builder().enrolled(true).setupComplete(true)
                         .integrations(List.of(new StartGate.Integration("git", true))).build())
                 .config(StartGate.ConfigFacts.clean()).planId(planId).planLocation(StartPortDoubles.everyIdFree())
-                .epicQueueRows(StartPortDoubles.noRows()).fromEpicRow(false).epicRowLaunchable(true)
+                .epicQueueRows(StartPortDoubles.noRows()).fromEpicRow(false)
+                .mutability(StartGate.IdentifierMutability.CHANGEABLE).epicRowLaunchable(true)
                 .lifecycle(StartGate.LifecycleState.ADMITTED).manifest(SourceManifest.empty())
                 .missingSourceIds(Set.of()).localChangesEmpty(false).landing("landing.pull-request");
     }

@@ -53,6 +53,7 @@ import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.store.DecompositionDraft;
 import de.planmarshall.core.store.DecompositionDraft.Row;
 import de.planmarshall.core.store.DecompositionDraft.Run;
+import de.planmarshall.core.store.DecompositionDraftCodec;
 import de.planmarshall.core.store.DecompositionDraftStore;
 import de.planmarshall.core.store.EpicHeader;
 import de.planmarshall.core.store.EpicHeader.Lifecycle;
@@ -78,6 +79,7 @@ import de.planmarshall.core.store.ReferencesRecord;
 import de.planmarshall.core.store.ReferencesRecord.UnplannedChange;
 import de.planmarshall.core.store.ReportFrom;
 import de.planmarshall.core.store.ReportKind;
+import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.epic.EpicEndedPlanReaction.FollowUpStaging;
 import de.planmarshall.workflow.epic.EpicEndedPlanReaction.Landed;
@@ -356,7 +358,8 @@ class EpicEndedPlanReactionTest {
         }
 
         private DecompositionDraft proposal(List<Row> rows, List<String> dropped) {
-            return DecompositionDraft.builder().formatVersion(DecompositionDraft.FORMAT_VERSION).run(Run.RECUT)
+            return DecompositionDraft.builder().formatVersion(DecompositionDraft.FORMAT_VERSION).revision(1L)
+                    .run(Run.RECUT)
                     .instruction(null).intent(null).rows(rows).sections(Map.of()).workstreams(List.of())
                     .dropped(dropped).operatorDropped(List.of()).updatedAt(AT).build();
         }
@@ -430,12 +433,32 @@ class EpicEndedPlanReactionTest {
         }
 
         @Test
+        @DisplayName("that is repeated after a restart with another revision and instant still finds its own proposal")
+        void repeatedProposalIsRecognisedByContent() {
+            stage(planA, Status.STAGED, List.of(), FILE_A);
+            stage(planB, Status.STAGED, List.of(), FILE_B);
+            var drop = proposal(List.of(rowOf(committed(planA))), List.of(planB));
+            var first = reaction().proposal(drop, view);
+            var sameContent = DecompositionDraft.builder()
+                    .formatVersion(drop.formatVersion()).revision(drop.revision() + 5L).run(drop.run())
+                    .instruction(drop.instruction()).intent(drop.intent()).rows(drop.rows())
+                    .sections(drop.sections()).workstreams(drop.workstreams()).dropped(drop.dropped())
+                    .operatorDropped(drop.operatorDropped()).updatedAt(drop.updatedAt().plusSeconds(7)).build();
+
+            var second = reaction().proposal(sameContent, view);
+
+            assertAll("the repeated proposal",
+                    () -> assertTrue(first.waitsForReview(), "the first proposal waits in the draft store"),
+                    () -> assertTrue(second.waitsForReview(), "the restarted proposal is recognised by content"));
+        }
+
+        @Test
         @DisplayName("that needs the review is not saved over another open draft")
         void openDraftIsKept() {
             stage(planA, Status.STAGED, List.of(), FILE_A);
             stage(planB, Status.STAGED, List.of(), FILE_B);
             var open = proposal(List.of(rowOf(committed(planB))), List.of(planA));
-            drafts.write(open);
+            drafts.write(open, 0L);
             var drop = proposal(List.of(rowOf(committed(planA))), List.of(planB));
 
             var result = reaction().proposal(drop, view);
@@ -443,6 +466,38 @@ class EpicEndedPlanReactionTest {
             assertAll("the proposal beside an open draft",
                     () -> assertFalse(result.waitsForReview(), "the proposal is not saved"),
                     () -> assertEquals(open, drafts.read().orElseThrow(), "the open draft is kept"));
+        }
+
+        @Test
+        @DisplayName("that finds a journaled open draft recovers it before reading")
+        void recoveredJournalIsAnOpenDraft() {
+            stage(planA, Status.STAGED, List.of(), FILE_A);
+            stage(planB, Status.STAGED, List.of(), FILE_B);
+            var open = proposal(List.of(rowOf(committed(planB))), List.of(planA));
+            writePendingCreation(open);
+            var drop = proposal(List.of(rowOf(committed(planA))), List.of(planB));
+
+            var result = reaction().proposal(drop, view);
+
+            assertAll("the journaled open draft",
+                    () -> assertFalse(result.waitsForReview(), "the proposal is not saved over the recovered draft"),
+                    () -> assertEquals(open, drafts.read().orElseThrow(), "the recovered draft is kept"),
+                    () -> assertFalse(Files.exists(scope.journalFile()), "the pending journal is recovered"));
+        }
+
+        private void writePendingCreation(DecompositionDraft pending) {
+            var hook = (ScopeTransaction.StepHook) (step, target) -> {
+                if (step == ScopeTransaction.Step.JOURNAL) {
+                    throw new IllegalStateException("stop after journal");
+                }
+            };
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(epicLock);
+                var write = ScopeTransaction.open(transaction, scope, audit, CLOCK, hook);
+                write.create(DecompositionDraftStore.FILE_NAME, DecompositionDraftCodec.write(pending));
+                assertThrows(IllegalStateException.class, write::commit, "the write stops after the journal");
+            }
+            assertTrue(Files.exists(scope.journalFile()), "the pending journal remains after the stop");
         }
     }
 

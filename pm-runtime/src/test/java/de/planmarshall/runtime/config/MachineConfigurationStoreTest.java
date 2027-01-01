@@ -211,7 +211,7 @@ class MachineConfigurationStoreTest {
                         "the conflict must name the stale revision"),
                 () -> assertEquals(revision, conflict.currentRevision(),
                         "the conflict must name the current revision"),
-                () -> assertEquals(ProviderDefaults.none(), conflict.currentValue(),
+                () -> assertEquals(ProviderDefaults.none(), conflict.currentValue().orElseThrow(),
                         "the conflict must carry the current value"),
                 () -> assertEquals(document, Files.readString(file, UTF_8),
                         "a refused write must leave the document"));
@@ -607,7 +607,7 @@ class MachineConfigurationStoreTest {
 
             assertAll("the refused write",
                     () -> assertEquals(revision, conflict.currentRevision(), "the conflict names the current revision"),
-                    () -> assertEquals(store.readEcosystems(), conflict.currentValue(),
+                    () -> assertEquals(store.readEcosystems(), conflict.currentValue().orElseThrow(),
                             "the conflict carries the current reading"),
                     () -> assertEquals(document, Files.readString(file, UTF_8), "the document is left as it was"));
         }

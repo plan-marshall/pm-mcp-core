@@ -61,6 +61,7 @@ import de.planmarshall.core.store.ReviewDraft.Proposal;
 @UtilityClass
 public class ReviewDraftCodec {
 
+    private static final String FIELD_REVISION = "revision";
     private static final String FIELD_REGISTER = "register";
     private static final String FIELD_ITEMS = "items";
     private static final String FIELD_UPDATED_AT = "updated_at";
@@ -88,7 +89,7 @@ public class ReviewDraftCodec {
     private static final String UNDECLARED_VALUE = "'%s' has the undeclared value '%s'";
 
     /** The members of the draft, in the order of the schema. */
-    public static final List<String> MEMBERS = List.of(FIELD_FORMAT_VERSION, FIELD_REGISTER, FIELD_ITEMS,
+    public static final List<String> MEMBERS = List.of(FIELD_FORMAT_VERSION, FIELD_REVISION, FIELD_REGISTER, FIELD_ITEMS,
             FIELD_UPDATED_AT);
 
     /** The members the draft requires: every member. */
@@ -125,6 +126,7 @@ public class ReviewDraftCodec {
         try (var generator = StrictJson.factory().createGenerator(out, JsonEncoding.UTF8)) {
             generator.writeStartObject();
             generator.writeNumberField(FIELD_FORMAT_VERSION, ReviewDraft.FORMAT_VERSION);
+            generator.writeNumberField(FIELD_REVISION, draft.revision());
             generator.writeStringField(FIELD_REGISTER, draft.register().wireName());
             generator.writeArrayFieldStart(FIELD_ITEMS);
             for (var item : draft.items()) {
@@ -272,6 +274,7 @@ public class ReviewDraftCodec {
             var field = nextField(parser, seen);
             switch (field) {
                 case FIELD_FORMAT_VERSION -> draft.formatVersion(ReviewDraft.FORMAT_VERSION);
+                case FIELD_REVISION -> draft.revision(StrictJson.integer(parser, field));
                 case FIELD_REGISTER -> draft.register(register(string(parser, field)));
                 case FIELD_ITEMS -> draft.items(array(parser, field, ReviewDraftCodec::readItem));
                 case FIELD_UPDATED_AT -> draft.updatedAt(StrictJson.instant(parser, field));

@@ -214,7 +214,7 @@ class EpicSelectionStoreTest {
                 "an old revision should be refused");
 
         assertEquals(1L, conflict.currentRevision(), "the conflict should name the revision");
-        assertEquals(first, conflict.currentValue(), "the conflict should carry the selection");
+        assertEquals(first, conflict.currentValue().orElseThrow(), "the conflict should carry the selection");
         assertEquals(first, store.read(), "the first selection should stay");
     }
 

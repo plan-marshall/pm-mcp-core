@@ -206,10 +206,10 @@ class ConsentStoreTest {
                 () -> assertEquals(409, conflict.status(), "the conflict status is 409"),
                 () -> assertEquals(0L, conflict.expectedRevision(), "the refusal names the expected revision"),
                 () -> assertEquals(1L, conflict.currentRevision(), "the refusal names the current revision"),
-                () -> assertInstanceOf(ConsentStore.Snapshot.class, conflict.currentValue(),
+                () -> assertInstanceOf(ConsentStore.Snapshot.class, conflict.currentValue().orElseThrow(),
                         "the refusal carries the current snapshot"),
                 () -> assertEquals(List.of(ConsentKind.SCAN_HARNESSES),
-                        ((ConsentStore.Snapshot) conflict.currentValue()).consents().stream()
+                        ((ConsentStore.Snapshot) conflict.currentValue().orElseThrow()).consents().stream()
                                 .map(Consent::kind).toList(), "the snapshot carries the stored kind"),
                 () -> assertEquals(1, store.read().consents().size(), "the store keeps its one entry"));
     }

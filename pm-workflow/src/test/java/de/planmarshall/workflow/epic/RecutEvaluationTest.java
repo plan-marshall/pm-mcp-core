@@ -497,7 +497,7 @@ class RecutEvaluationTest {
                         "neither is not pending"));
         assertFalse(RecutEvaluation.decompositionPendingPredicate(drafts, () -> false).getAsBoolean(),
                 "an empty store with no recut proposal is not pending");
-        drafts.write(draft);
+        drafts.write(draft, 0L);
         assertTrue(RecutEvaluation.decompositionPendingPredicate(drafts, () -> false).getAsBoolean(),
                 "a stored draft is pending");
     }

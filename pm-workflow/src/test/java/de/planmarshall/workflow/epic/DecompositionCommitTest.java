@@ -48,6 +48,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.config.SettingsConflict;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.store.ChatOrigin;
@@ -253,9 +254,9 @@ class DecompositionCommitTest {
         var planA = planId("plan-a");
         var planB = planId("plan-b");
         var draft = firstDraft(planA, planB);
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
 
-        commit(null).commit(draft, view);
+        commit(null).commit(written, view);
 
         var header = headers.read().orElseThrow();
         var rows = queue.list().rows();
@@ -276,6 +277,298 @@ class DecompositionCommitTest {
     }
 
     @Test
+    @DisplayName("a repeated commit of the deleted draft reads the ledger as done")
+    void repeatedCommitOfDeletedDraftIsDone() {
+        var planA = planId("plan-a");
+        var dropped = planId("plan-dropped");
+        queue.create(position -> committedRow(dropped, position, Status.STAGED, FILE_B));
+        EpicSpec.write(ledgerDirectory.resolve("spec.md"), Map.of(dropped, PARSED));
+        var sections = new LinkedHashMap<String, String>();
+        sections.put(planA, PARSED + "\n\n");
+        var draft = draft(intent(), List.of(row(planA, null, FILE_A)), sections,
+                List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of(dropped));
+        var written = drafts.write(draft, 0L);
+        var first = commit(null).commit(written, view);
+        var second = commit(null).commit(written, view);
+
+        assertAll("the repeated commit",
+                () -> assertEquals(first, second, "the repeated commit returns the same header"),
+                () -> assertTrue(drafts.read().isEmpty(), "no draft is stored after the repeated commit"),
+                () -> assertEquals(Status.RETIRED, queue.read(dropped).orElseThrow().status(),
+                        "the dropped row stays retired on the repeated commit"),
+                () -> assertEquals(PARSED, EpicSpec.read(ledgerDirectory.resolve("spec.md")).get(planA),
+                        "the section is stored in canonical form"));
+    }
+
+    @Test
+    @DisplayName("a missing draft whose committed marker names another draft is refused")
+    void mismatchedCommittedMarkerIsRefused() throws Exception {
+        var planA = planId("plan-a");
+        var draft = draft(intent(), List.of(row(planA, null, FILE_A)), Map.of(planA, PARSED),
+                List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of());
+        var written = drafts.write(draft, 0L);
+        commit(null).commit(written, view);
+        Files.writeString(scope.pathBase().resolve(DecompositionDraftStore.COMMITTED_FILE_NAME), "0".repeat(64));
+
+        var refusal = assertThrows(IllegalStateException.class, () -> commit(null).commit(written, view),
+                "a marker of another draft refuses the repeated commit");
+
+        assertEquals("No saved decomposition draft exists for the commit", refusal.getMessage(),
+                "the refusal names the missing saved draft");
+    }
+
+    @Test
+    @DisplayName("an empty draft whose marker matches is not read as applied")
+    void emptyDraftIsNotApplied() {
+        var draft = draft(intent(), List.of(), Map.of(),
+                List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of());
+        var written = drafts.write(draft, 0L);
+        assertTrue(drafts.delete(), "the empty draft is deleted without a commit");
+
+        var refusal = assertThrows(IllegalStateException.class, () -> commit(null).commit(written, view),
+                "an empty deleted draft is not applied");
+
+        assertEquals("No saved decomposition draft exists for the commit", refusal.getMessage(),
+                "the empty draft is refused as uncommitted");
+    }
+
+    @Test
+    @DisplayName("a changed or missing committed intent is not read as applied")
+    void changedIntentIsNotApplied() {
+        var planA = planId("plan-a");
+        var draft = draft(intent(), List.of(row(planA, null, FILE_A)), Map.of(planA, PARSED),
+                List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of());
+        var written = drafts.write(draft, 0L);
+        commit(null).commit(written, view);
+        headers.update(current -> current.withDecomposition(null, current.workstreams(), current.lifecycle()));
+        var missing = assertThrows(IllegalStateException.class, () -> commit(null).commit(written, view),
+                "a missing intent is not applied");
+        var other = new EpicIntent(DESTINATION + " changed", DONE_WHEN, List.of(NON_GOAL), List.of(),
+                List.of(new SourceClaim(SOURCE_CLAIM_TEXT, NON_GOAL, null)));
+        headers.update(current -> current.withDecomposition(other, current.workstreams(), current.lifecycle()));
+        var changed = assertThrows(IllegalStateException.class, () -> commit(null).commit(written, view),
+                "a changed intent is not applied");
+
+        assertAll("the intent mismatches",
+                () -> assertEquals("No saved decomposition draft exists for the commit", missing.getMessage(),
+                        "the missing intent is refused as uncommitted"),
+                () -> assertEquals("No saved decomposition draft exists for the commit", changed.getMessage(),
+                        "the changed intent is refused as uncommitted"));
+    }
+
+    @Test
+    @DisplayName("changed committed workstreams are not read as applied")
+    void changedWorkstreamsAreNotApplied() {
+        var planA = planId("plan-a");
+        var draft = draft(intent(), List.of(row(planA, null, FILE_A)), Map.of(planA, PARSED),
+                List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of());
+        var written = drafts.write(draft, 0L);
+        commit(null).commit(written, view);
+        headers.update(current -> current.withDecomposition(current.intent(),
+                List.of(new Workstream("ws-other", WORKSTREAM_TITLE, 2)), current.lifecycle()));
+
+        var refusal = assertThrows(IllegalStateException.class, () -> commit(null).commit(written, view),
+                "changed workstreams are not applied");
+
+        assertEquals("No saved decomposition draft exists for the commit", refusal.getMessage(),
+                "the changed workstreams are refused as uncommitted");
+    }
+
+    @Test
+    @DisplayName("a changed committed lifecycle is not read as applied")
+    void changedLifecycleIsNotApplied() {
+        var planA = planId("plan-a");
+        var draft = draft(intent(), List.of(row(planA, null, FILE_A)), Map.of(planA, PARSED),
+                List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of());
+        var written = drafts.write(draft, 0L);
+        commit(null).commit(written, view);
+        headers.update(current -> current.terminated(TerminalReason.COMPLETED, AT));
+
+        var refusal = assertThrows(IllegalStateException.class, () -> commit(null).commit(written, view),
+                "a changed lifecycle is not applied");
+
+        assertEquals("No saved decomposition draft exists for the commit", refusal.getMessage(),
+                "the changed lifecycle is refused as uncommitted");
+    }
+
+    @Test
+    @DisplayName("a changed intent kept by a draft without intent is not read as applied")
+    void changedPreservedIntentIsNotApplied() {
+        var planA = planId("plan-a");
+        headers.update(current -> current.withDecomposition(intent(), current.workstreams(), Lifecycle.ACTIVE));
+        var draft = draft(Run.AGAIN, null, List.of(row(planA, null, FILE_A)), Map.of(planA, PARSED),
+                List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of());
+        var written = drafts.write(draft, 0L);
+        commit(null).commit(written, view);
+        var other = new EpicIntent(DESTINATION + " changed", DONE_WHEN, List.of(NON_GOAL), List.of(),
+                List.of(new SourceClaim(SOURCE_CLAIM_TEXT, NON_GOAL, null)));
+        headers.update(current -> current.withDecomposition(other, current.workstreams(), current.lifecycle()));
+
+        var refusal = assertThrows(IllegalStateException.class, () -> commit(null).commit(written, view),
+                "a changed preserved intent is not applied");
+
+        assertEquals("No saved decomposition draft exists for the commit", refusal.getMessage(),
+                "the changed preserved intent is refused as uncommitted");
+    }
+
+    @Test
+    @DisplayName("a missing committed row is not read as applied")
+    void missingRowIsNotApplied() throws Exception {
+        var planA = planId("plan-a");
+        var draft = draft(intent(), List.of(row(planA, null, FILE_A)), Map.of(planA, PARSED),
+                List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of());
+        var written = drafts.write(draft, 0L);
+        commit(null).commit(written, view);
+        Files.delete(ledgerDirectory.resolve("queue").resolve(planA + ".json"));
+
+        var refusal = assertThrows(IllegalStateException.class, () -> commit(null).commit(written, view),
+                "a missing row is not applied");
+
+        assertEquals("No saved decomposition draft exists for the commit", refusal.getMessage(),
+                "the missing row is refused as uncommitted");
+    }
+
+    @Test
+    @DisplayName("a committed row that is no longer staged is not read as applied")
+    void changedRowStatusIsNotApplied() {
+        var planA = planId("plan-a");
+        var draft = draft(intent(), List.of(row(planA, null, FILE_A)), Map.of(planA, PARSED),
+                List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of());
+        var written = drafts.write(draft, 0L);
+        commit(null).commit(written, view);
+        queue.replace(queue.read(planA).orElseThrow().withStatus(Status.RUNNING, AT.plusSeconds(1)));
+
+        var refusal = assertThrows(IllegalStateException.class, () -> commit(null).commit(written, view),
+                "a row that is no longer staged is not applied");
+
+        assertEquals("No saved decomposition draft exists for the commit", refusal.getMessage(),
+                "the changed row status is refused as uncommitted");
+    }
+
+    @Test
+    @DisplayName("a committed row whose fields changed is not read as applied")
+    void changedRowFieldsAreNotApplied() {
+        var planA = planId("plan-a");
+        var draft = draft(intent(), List.of(row(planA, null, FILE_A)), Map.of(planA, PARSED),
+                List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of());
+        var written = drafts.write(draft, 0L);
+        commit(null).commit(written, view);
+        var committed = queue.read(planA).orElseThrow();
+        queue.replace(committed.withStaging(List.of(), new DeclaredSurface(List.of(FILE_B), List.of()),
+                AT.plusSeconds(1)));
+
+        var refusal = assertThrows(IllegalStateException.class, () -> commit(null).commit(written, view),
+                "changed row fields are not applied");
+
+        assertEquals("No saved decomposition draft exists for the commit", refusal.getMessage(),
+                "the changed row fields are refused as uncommitted");
+    }
+
+    @Test
+    @DisplayName("a committed new row whose origin changed is not read as applied")
+    void changedNewRowOriginIsNotApplied() {
+        var planA = planId("plan-a");
+        var draft = draft(intent(), List.of(row(planA, null, FILE_A)), Map.of(planA, PARSED),
+                List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of());
+        var written = drafts.write(draft, 0L);
+        commit(null).commit(written, view);
+        queue.replace(withOrigin(queue.read(planA).orElseThrow(), CoreGenerators.chatOrigins().next()));
+
+        var refusal = assertThrows(IllegalStateException.class, () -> commit(null).commit(written, view),
+                "a changed new row origin is not applied");
+
+        assertEquals("No saved decomposition draft exists for the commit", refusal.getMessage(),
+                "the changed new row origin is refused as uncommitted");
+    }
+
+    @Test
+    @DisplayName("a committed amended row whose origin changed is not read as applied")
+    void changedAmendedRowOriginIsNotApplied() {
+        var plan = planId("plan-amend");
+        var staged = CoreGenerators.chatOrigins().next();
+        queue.create(position -> withOrigin(committedRow(plan, position, Status.STAGED, FILE_A), staged));
+        EpicSpec.write(ledgerDirectory.resolve("spec.md"), Map.of(plan, PARSED));
+        var header = headers.update(current -> current.withDecomposition(intent(), List.of(
+                new Workstream("ws-one", WORKSTREAM_TITLE, 1)), Lifecycle.ACTIVE));
+        var accepted = CoreGenerators.chatOrigins().next();
+        var draft = draft(Run.AGAIN, null, List.of(row(plan, plan, FILE_A, accepted)), Map.of(plan, PARSED),
+                header.workstreams(), List.of());
+        var written = drafts.write(draft, 0L);
+        commit(null).commit(written, view);
+        queue.replace(withOrigin(queue.read(plan).orElseThrow(), CoreGenerators.chatOrigins().next()));
+
+        var refusal = assertThrows(IllegalStateException.class, () -> commit(null).commit(written, view),
+                "a changed amended row origin is not applied");
+
+        assertEquals("No saved decomposition draft exists for the commit", refusal.getMessage(),
+                "the changed amended row origin is refused as uncommitted");
+    }
+
+    @Test
+    @DisplayName("a changed origin kept by an amendment without origin is not read as applied")
+    void changedPreservedOriginIsNotApplied() {
+        var plan = planId("plan-amend");
+        var staged = CoreGenerators.chatOrigins().next();
+        queue.create(position -> withOrigin(committedRow(plan, position, Status.STAGED, FILE_A), staged));
+        EpicSpec.write(ledgerDirectory.resolve("spec.md"), Map.of(plan, PARSED));
+        var header = headers.update(current -> current.withDecomposition(intent(), List.of(
+                new Workstream("ws-one", WORKSTREAM_TITLE, 1)), Lifecycle.ACTIVE));
+        var draft = draft(Run.AGAIN, null, List.of(row(plan, plan, FILE_A, null)), Map.of(plan, PARSED),
+                header.workstreams(), List.of());
+        var written = drafts.write(draft, 0L);
+        commit(null).commit(written, view);
+        queue.replace(withOrigin(queue.read(plan).orElseThrow(), CoreGenerators.chatOrigins().next()));
+
+        var refusal = assertThrows(IllegalStateException.class, () -> commit(null).commit(written, view),
+                "a changed preserved origin is not applied");
+
+        assertEquals("No saved decomposition draft exists for the commit", refusal.getMessage(),
+                "the changed preserved origin is refused as uncommitted");
+    }
+
+    @Test
+    @DisplayName("a dropped row that is not retired or is missing is not read as applied")
+    void droppedRowNotRetiredOrMissingIsNotApplied() throws Exception {
+        var planA = planId("plan-a");
+        var dropped = planId("plan-dropped");
+        queue.create(position -> committedRow(dropped, position, Status.STAGED, FILE_B));
+        EpicSpec.write(ledgerDirectory.resolve("spec.md"), Map.of(dropped, PARSED));
+        var draft = draft(intent(), List.of(row(planA, null, FILE_A)), Map.of(planA, PARSED),
+                List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of(dropped));
+        var written = drafts.write(draft, 0L);
+        commit(null).commit(written, view);
+        queue.replace(queue.read(dropped).orElseThrow().withStatus(Status.STAGED, AT.plusSeconds(1)));
+        var notRetired = assertThrows(IllegalStateException.class, () -> commit(null).commit(written, view),
+                "a dropped row that is staged again is not applied");
+        Files.delete(ledgerDirectory.resolve("queue").resolve(dropped + ".json"));
+        var missing = assertThrows(IllegalStateException.class, () -> commit(null).commit(written, view),
+                "a missing dropped row is not applied");
+
+        assertAll("the dropped row mismatches",
+                () -> assertEquals("No saved decomposition draft exists for the commit", notRetired.getMessage(),
+                        "the non-retired dropped row is refused as uncommitted"),
+                () -> assertEquals("No saved decomposition draft exists for the commit", missing.getMessage(),
+                        "the missing dropped row is refused as uncommitted"));
+    }
+
+    @Test
+    @DisplayName("a committed section whose content changed is not read as applied")
+    void changedSectionIsNotApplied() {
+        var planA = planId("plan-a");
+        var draft = draft(intent(), List.of(row(planA, null, FILE_A)), Map.of(planA, PARSED),
+                List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of());
+        var written = drafts.write(draft, 0L);
+        commit(null).commit(written, view);
+        EpicSpec.write(ledgerDirectory.resolve("spec.md"), Map.of(planA, RESCOPED));
+
+        var refusal = assertThrows(IllegalStateException.class, () -> commit(null).commit(written, view),
+                "a changed section is not applied");
+
+        assertEquals("No saved decomposition draft exists for the commit", refusal.getMessage(),
+                "the changed section is refused as uncommitted");
+    }
+
+    @Test
     @DisplayName("a plan id of the longest valid length, 64 characters, is staged, checked and committed")
     void longestValidPlanIdIsStagedCheckedAndCommitted() {
         // 64 characters: the longest plan id. Its ordinal PLAN-<id> holds 69, the bound of the queue row schema.
@@ -289,8 +582,8 @@ class DecompositionCommitTest {
                 .prerequisites(List.of()).workstreamId("ws-one").doneWhen(ROW_DONE_WHEN).build(), context, AT);
         var draft = assertInstanceOf(DecompositionSubmits.Accepted.class, staged, "the long plan id is staged")
                 .draft();
-        drafts.write(draft);
-        commit(null).commit(draft, view);
+        var written = drafts.write(draft, 0L);
+        commit(null).commit(written, view);
 
         var row = queue.list().rows().getFirst();
         assertAll("the longest plan id",
@@ -320,9 +613,9 @@ class DecompositionCommitTest {
         sections.put(planB, PARSED);
         var draft = draft(intent(), List.of(row(planA, null, FILE_A, origin), row(planB, null, FILE_B, null)),
                 sections, List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of());
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
 
-        commit(null).commit(draft, view);
+        commit(null).commit(written, view);
 
         assertAll("the committed rows' origins",
                 () -> assertEquals(origin, queue.read(planA).orElseThrow().origin(),
@@ -347,9 +640,9 @@ class DecompositionCommitTest {
         sections.put(plain, PARSED);
         var draft = draft(Run.AGAIN, null, List.of(row(fromChat, fromChat, FILE_C, accepted),
                 row(plain, plain, FILE_D, null)), sections, header.workstreams(), List.of());
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
 
-        commit(null).commit(draft, view);
+        commit(null).commit(written, view);
 
         assertAll("the amended rows' origins",
                 () -> assertEquals(accepted, queue.read(fromChat).orElseThrow().origin(),
@@ -372,9 +665,9 @@ class DecompositionCommitTest {
         sections.put(plan, PARSED);
         var draft = draft(Run.AGAIN, null, List.of(row(plan, plan, FILE_A, accepted)), sections,
                 header.workstreams(), List.of());
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
 
-        commit(null).commit(draft, view);
+        commit(null).commit(written, view);
 
         assertEquals(accepted, queue.read(plan).orElseThrow().origin(),
                 "the row with unchanged fields names the chat");
@@ -393,10 +686,10 @@ class DecompositionCommitTest {
         var draft = draft(intent(), List.of(row(added, null, FILE_A, null),
                         row(conflicting, null, FILE_B, CoreGenerators.chatOrigins().next())), sections,
                 List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of());
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
         var commit = commit(null);
 
-        assertThrows(IllegalStateException.class, () -> commit.commit(draft, view),
+        assertThrows(IllegalStateException.class, () -> commit.commit(written, view),
                 "a staged row of another origin is refused");
 
         assertAll("nothing is written before the refusal",
@@ -419,9 +712,9 @@ class DecompositionCommitTest {
                 new Workstream("ws-one", WORKSTREAM_TITLE, 1)), Lifecycle.ACTIVE));
         var draft = draft(Run.AGAIN, null, List.of(row(dependant, dependant, FILE_B)), Map.of(dependant, PARSED),
                 header.workstreams(), List.of());
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
 
-        commit(null).commit(draft, view);
+        commit(null).commit(written, view);
 
         assertNull(queue.read(dependant).orElseThrow().held(), "the hold ends with its edge");
     }
@@ -465,9 +758,9 @@ class DecompositionCommitTest {
         var added = row(newPlan, null, FILE_E);
         var draft = draft(Run.AGAIN, null, List.of(amended, added), sections,
                 headerBefore.workstreams(), List.of(dropped));
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
 
-        commit(null).commit(draft, view);
+        commit(null).commit(written, view);
 
         var rows = queue.list().rows();
         var byId = new LinkedHashMap<String, EpicQueueRow>();
@@ -500,9 +793,9 @@ class DecompositionCommitTest {
                 .build();
         var draft = draft(null, List.of(oldRow), Map.of(planA, PARSED),
                 List.of(new Workstream("ws-new", Generators.letterStrings(5, 30).next(), 2)), List.of());
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
 
-        commit(null).commit(draft, view);
+        commit(null).commit(written, view);
 
         var header = headers.read().orElseThrow();
         assertAll("the merged workstreams",
@@ -527,8 +820,9 @@ class DecompositionCommitTest {
         sections.put(running, RESCOPED);
         var draft = draft(intent(), List.of(row(staged, null, FILE_B)), sections,
                 List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of());
+        var written = drafts.write(draft, 0L);
 
-        assertThrows(IllegalStateException.class, () -> commit(null).commit(draft, view),
+        assertThrows(IllegalStateException.class, () -> commit(null).commit(written, view),
                 "a changed running section is refused");
 
         assertArrayEquals(beforeSpec, Files.readAllBytes(ledgerDirectory.resolve("spec.md")),
@@ -543,8 +837,9 @@ class DecompositionCommitTest {
         var before = ledgerSnapshot();
         var draft = draft(intent(), List.of(row(running, running, FILE_B)),
                 Map.of(running, PARSED), List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of());
+        var written = drafts.write(draft, 0L);
 
-        assertThrows(RuntimeException.class, () -> commit(null).commit(draft, view),
+        assertThrows(RuntimeException.class, () -> commit(null).commit(written, view),
                 "a change to a running row is refused");
 
         assertEquals(before.keySet(), ledgerSnapshot().keySet(), "the ledger files are unchanged");
@@ -554,8 +849,8 @@ class DecompositionCommitTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = Step.class, names = "DRAFT_DELETE", mode = EnumSource.Mode.EXCLUDE)
-    @DisplayName("a crash between each pair of writes resumes to the same ledger")
+    @EnumSource(Step.class)
+    @DisplayName("a crash between each pair of writes, and after the last, resumes to the same ledger")
     void crashResumesToSameLedger(Step crashAt) throws Exception {
         var planA = planId("plan-a");
         var planB = planId("plan-b");
@@ -595,25 +890,25 @@ class DecompositionCommitTest {
         EpicSpec.write(cleanLedger.resolve("spec.md"), Map.of(staged, PARSED, dropped, PARSED));
         EpicSpec.write(crashLedger.resolve("spec.md"), Map.of(staged, PARSED, dropped, PARSED));
         var sections = new LinkedHashMap<String, String>();
-        sections.put(planA, PARSED);
-        sections.put(planB, PARSED);
+        sections.put(planA, PARSED + "\n");
+        sections.put(planB, PARSED + "\n");
         sections.put(staged, PARSED);
         sections.put(dropped, PARSED);
         var draft = draft(intent(), List.of(row(planA, null, FILE_D), row(planB, null, FILE_E)),
                 sections, List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of(dropped));
-        new DecompositionDraftStore(cleanScope, cleanLocks, cleanSink, CLOCK).write(draft);
-        new DecompositionDraftStore(crashScope, crashLocks, crashSink, CLOCK).write(draft);
+        var cleanDraft = new DecompositionDraftStore(cleanScope, cleanLocks, cleanSink, CLOCK).write(draft, 0L);
+        var crashDraft = new DecompositionDraftStore(crashScope, crashLocks, crashSink, CLOCK).write(draft, 0L);
         new DecompositionCommit(cleanLedger, cleanScope, cleanLocks, cleanSink, CLOCK, null, false)
-                .commit(draft, view);
+                .commit(cleanDraft, view);
         var crashed = new DecompositionCommit(crashLedger, crashScope, crashLocks, crashSink, CLOCK, null, false,
                 step -> {
                     if (step == crashAt) {
                         throw new CommitCrash(step);
                     }
                 });
-        assertThrows(CommitCrash.class, () -> crashed.commit(draft, view), "the crash stops the commit");
+        assertThrows(CommitCrash.class, () -> crashed.commit(crashDraft, view), "the crash stops the commit");
         new DecompositionCommit(crashLedger, crashScope, crashLocks, crashSink, CLOCK, null, false)
-                .commit(draft, view);
+                .commit(crashDraft, view);
 
         assertAll("the resumed ledger at " + crashAt,
                 () -> assertSameLedger(cleanLedger, crashLedger),
@@ -631,10 +926,10 @@ class DecompositionCommitTest {
         sections.put(planB, PARSED);
         var draft = draft(intent(), List.of(row(planA, null, FILE_A), row(planB, null, FILE_A)), sections,
                 List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of());
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
         var before = ledgerSnapshot();
 
-        var refusal = assertThrows(IllegalStateException.class, () -> commit(null).commit(draft, view),
+        var refusal = assertThrows(IllegalStateException.class, () -> commit(null).commit(written, view),
                 "the failing surface check refuses the commit");
 
         assertAll("the refused commit",
@@ -670,9 +965,10 @@ class DecompositionCommitTest {
         var planA = planId("plan-a");
         var draft = draft(intent(), List.of(row(planA, null, FILE_A)), Map.of(planA, PARSED),
                 List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of());
+        var written = drafts.write(draft, 0L);
         var commit = new DecompositionCommit(ledgerDirectory, scope, locks, auditSink, CLOCK, null, true);
 
-        var refusal = assertThrows(IllegalStateException.class, () -> commit.commit(draft, view),
+        var refusal = assertThrows(IllegalStateException.class, () -> commit.commit(written, view),
                 "a released project refuses the commit");
 
         assertAll("the released project refusal",
@@ -688,12 +984,38 @@ class DecompositionCommitTest {
         var planA = planId("plan-a");
         var draft = draft(intent(), List.of(row(planA, null, FILE_A)), Map.of(planA, PARSED),
                 List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of());
+        var written = drafts.write(draft, 0L);
         var commit = new DecompositionCommit(ledgerDirectory, scope, locks, auditSink, CLOCK, "released", false);
 
-        var refusal = assertThrows(IllegalStateException.class, () -> commit.commit(draft, view),
+        var refusal = assertThrows(IllegalStateException.class, () -> commit.commit(written, view),
                 "an epic ended in the machine scope refuses the commit");
 
         assertEquals("epic_ended", refusal.getMessage(), "the refusal is epic_ended");
+    }
+
+    @Test
+    @DisplayName("an edit made between the review and the agreement makes the agreement a conflict")
+    void anEditBeforeTheAgreementMakesItAConflict() throws Exception {
+        var planA = planId("plan-a");
+        var draft = draft(intent(), List.of(row(planA, null, FILE_A)), Map.of(planA, PARSED),
+                List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of());
+        var agreed = drafts.write(draft, 0L);
+        var edited = drafts.write(draft(Run.AGAIN, intent(), draft.rows(), draft.sections(), draft.workstreams(),
+                List.of()), agreed.revision());
+        var ledgerBefore = ledgerSnapshot();
+
+        var conflict = assertThrows(SettingsConflict.class, () -> commit(null).commit(agreed, view),
+                "the older agreement is refused conflict");
+
+        assertAll("the conflict",
+                () -> assertEquals(agreed.revision(), conflict.expectedRevision(), "the agreement revision is named"),
+                () -> assertEquals(edited.revision(), conflict.currentRevision(), "the current revision is named"),
+                () -> assertEquals(edited, conflict.currentValue().orElseThrow(), "the current draft is carried"),
+                () -> assertEquals(ledgerBefore.keySet(), ledgerSnapshot().keySet(), "no ledger file is created"),
+                () -> assertEquals(Optional.of(edited), drafts.read(), "the current draft stays stored"));
+        for (var path : ledgerBefore.keySet()) {
+            assertArrayEquals(ledgerBefore.get(path), ledgerSnapshot().get(path), "the ledger bytes are unchanged");
+        }
     }
 
     @Test

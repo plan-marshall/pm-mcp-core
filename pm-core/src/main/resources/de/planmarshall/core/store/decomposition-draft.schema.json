@@ -3,10 +3,11 @@
   "$id": "https://cuioss.de/plan-marshall-mcp/schemas/decomposition-draft.json",
   "title": "EpicDecompositionDraft",
   "type": "object",
-  "required": ["format_version", "run", "instruction", "intent", "rows", "sections", "workstreams", "dropped", "operator_dropped", "updated_at"],
+  "required": ["format_version", "revision", "run", "instruction", "intent", "rows", "sections", "workstreams", "dropped", "operator_dropped", "updated_at"],
   "additionalProperties": false,
   "properties": {
     "format_version": { "type": "integer", "const": 1 },
+    "revision": { "type": "integer", "minimum": 0, "description": "The draft's revision, raised by every write; a write names the revision it was made on and an older one is refused conflict." },
     "run": { "type": "string", "enum": ["first", "again", "recut"], "description": "first: the epic's first decomposition; again: the operator's decompose again; recut: a re-cut with its proposal as input." },
     "instruction": { "type": ["string", "null"], "maxLength": 4000, "description": "The operator's instruction of a decompose again or a draft again; null otherwise." },
     "intent": {

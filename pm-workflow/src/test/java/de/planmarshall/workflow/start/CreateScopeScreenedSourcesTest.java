@@ -125,7 +125,7 @@ class CreateScopeScreenedSourcesTest {
 
     private void assertRefused(CreateScopeSequence.Outcome outcome, String reason) {
         assertAll("the refused creation",
-                () -> assertEquals(new Refused(new StartGate.Refused(reason, null, LESSON_SOURCE)), outcome,
+                () -> assertEquals(new Refused(new StartGate.Refused(reason, null, LESSON_SOURCE, null)), outcome,
                         "the creation should be refused as at the gate"),
                 () -> assertFalse(Files.exists(fixture.planDirectory(planId)), "no file of a plan should exist"),
                 () -> assertTrue(fixture.entries.read(entryId).isPresent(), "the entry should stay"),

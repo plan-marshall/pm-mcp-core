@@ -2363,6 +2363,18 @@ Items whose recipient repository has no package for them. The operator names the
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
 
+|The draft revisions on the epic routes, the state representation's onboarding and task members, and the consent-kind link ids
+|PLAN-CL-128 deliverable 5(g) (ADR `core-store/185`; `core-store.adoc` § The Decomposition Draft and § The Review Draft; `workflow-epic.adoc` § The Decomposition Commit; `workflow-primitive.adoc` § Start Gate)
+|The routes of the local API that write the epic decomposition draft and the review draft hand the draft's `revision` in and answer a `SettingsConflict` as `conflict` with the current revision and the current draft (`DecompositionDraftStore.write(draft, revision)` and `ReviewDraftStore.write(draft, revision)` return the written draft at its assigned revision). The state representation carries the two members: `onboard_run` for the machine scope, as `WorkflowStatus.onboardRun()` has it, and `task` where the state's task runs, with the role of the task and the `offered_at` of its present attempt. The operator links of a state that asks several consents carry the consent kind behind the colon (`yes:<kind>`, `yes_remember:<kind>`, `no:<kind>`), as the grammar of a unit's links and `OperatorLinks.linkOf` accept them, while a state with one consent keeps the plain `yes`, `yes_remember` and `no`
+|`plan-marshall-mcp` (`pm-mcp-server`, the state representation and the link endpoints)
+|none
+
+|The free alternative of a refused start in the entry's options and the identifier mutability
+|PLAN-CL-128 deliverable 4(c) (`StartGate.Refused.alternative`, `StartGate.RecheckInput.mutability`; State Catalogue 09, `start.ready`)
+|A `Refused` with `plan_id_taken` carries the free alternative in `alternative()` beside the detail naming the identifier, the cause and the alternative; the assembly writes it as the proposal of the entry (`options`) and leaves the refusal in `commit_refused` until the next `create`, and a `create` without `plan_slug` takes what is shown. The assembly sets `RecheckInput.mutability` to `FIXED` for a recipe's or a pull request's identifier and `CHANGEABLE` otherwise; a recipe plan is refused without an alternative by `RecipeStart`, and an epic-row start keeps `fromEpicRow(true)` and takes none
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
 |The caller that serves `skill://pm/ext/`
 |PLAN-KIT-20 deliverable 2 (ADR `runtime-kit/021`)
 |The route that serves a registered skill calls `KitSkillRead.read` before serving it, and supplies the adapter of the port `KitIntakePorts.SkillRules`; the read compares the machine skill directory with the recorded digests and runs level 1, refusing the read and marking the item `refused`. The read is in `pm-runtime` package `runtime.kit`
