@@ -320,7 +320,7 @@ public final class UpstreamServerLauncher {
             return instance;
         }
         var reservation = ((UpstreamServerRegistry.Claim.Leader) claim).reservation();
-        var instanceId = UpstreamServerInstance.newId();
+        var instanceId = reservation.instanceId();
         WorkerEgressProxy proxy = null;
         Process spawned = null;
         var registered = false;

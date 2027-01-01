@@ -15,7 +15,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.experimental.UtilityClass;
@@ -59,7 +58,7 @@ public final class HarnessEventVerification {
             return new Result(true, Map.of());
         }
         var mapper = new ActivityEventMapper(mapping, usagePointers);
-        var seen = outputLines.stream().map(mapper::map).flatMap(Optional::stream)
+        var seen = outputLines.stream().flatMap(line -> mapper.map(line).stream())
                 .map(ActivityEventMapper.Mapped::kind).toList();
         var results = new LinkedHashMap<String, String>();
         for (var kind : ActivityEntry.Kind.values()) {

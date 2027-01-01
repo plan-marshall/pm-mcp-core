@@ -44,7 +44,9 @@ be shown is the answer of the classes that change it:
   its masked value. The labels and flags are the redactor's own, so a label it masks is a label the reply waits for.
 
 What that yields is stored as the turn's text, and what it adds to the text before is announced as a delta. A delta is
-appended by the clients and takes nothing back. Should a longer text be masked differently from its start all the same,
+appended by the clients and takes nothing back; it carries `offset`, the length of the text announced before the piece
+in UTF-16 code units, so a client places the piece by its offset and the pieces laid at their offsets give the whole
+text. Should a longer text be masked differently from its start all the same,
 the turn takes the new text and nothing is announced that does not go on from the pieces before; the end of the reply
 announces the whole text.
 

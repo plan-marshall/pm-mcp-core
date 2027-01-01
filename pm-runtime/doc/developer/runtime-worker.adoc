@@ -1241,8 +1241,19 @@ _Requirements:_ link:{req}/16-model-work.adoc#PM-WORK-7[PM-WORK-7]
 
 link:{src}/ActivityEventMapper.java[`ActivityEventMapper`] maps one line of the worker's output stream onto the closed
 activity kinds through the profile's `headless.events` projection (`core.queue.ActivityEventMapping`, projected by
-`launch.HeadlessBlock`). It reads only the declared pointers: the tool's name and its target, never its arguments, and
-the size and failure of a tool result, never its content. A line that matches no mapping is counted, never shown.
+`launch.HeadlessBlock`). A line whose kind value matches several kinds gives one entry per kind in the closed order
+`text`, `tool_call`, `tool_result`, `file_changed`, `turn`, and a kind whose required pointer resolves to nothing gives no
+entry. The optional `blocks` member of the events block names a pointer to an array in the line and the kind pointer
+relative to one element: on a line in which that array stands the elements give the entries in the array's order and
+the pointers of a kind are read in the element; the line's own kind still gives its `turn` once behind the elements
+when it matches the turn kind and no element gave one, because a turn's usage and stop reason stay pointers into the
+line; a line without the array is
+read as a whole through the line's own kind pointer, and so is a profile without the member (ADR `core-profile/030`,
+link:../../../pm-core/doc/adr/core-queue/007-the-events-mapping-is-projected.adoc[ADR `core-queue/007`]). `map` answers
+the entries in the order of the line, at most `ActivityEventMapper.MAX_ENTRIES_PER_LINE` (256) of them;
+`changedPaths(line)` answers the paths of the line's `file_changed` entries from the same admitted entry sequence (a
+path whose entry the bound drops is not registered), and `wholeText(line)` joins the texts of its text blocks uncut. The mapper reads only the declared pointers: the tool's name and its target, never its arguments,
+and the size and failure of a tool result, never its content. A line that matches no mapping is counted, never shown.
 The text of an entry is cut to `ActivityEntry.TEXT_BOUND`; `wholeText(line)` gives the text a line reports uncut, for the
 reply of a chat, which masks and bounds it itself. The mapper is given a line as the worker wrote it. It masks the
 text, the target and the path it maps, whole and before it cuts them to their bound: a cut can take from a credential
@@ -1250,24 +1261,40 @@ what makes it recognisable, as the `@` behind the password of a URL. The journal
 written.
 
 link:{src}/WorkerActivityPump.java[`WorkerActivityPump`] drives the reading while the worker runs: it keeps the byte
-offset of the worker's `JobLog`, maps the complete lines the log gained, appends each through the recorder, and appends
-the `attempt_end` entry with the count of unmatched lines when the attempt ends
-(link:../adr/runtime-worker/011-the-stream-reader-is-a-pump-over-the-job-log.adoc[ADR 011]). The pump reads the lines
+offset of the worker's `JobLog`, maps the complete lines the log gained, appends the entries of each line in order
+through the recorder, and appends the `attempt_end` entry with the count of unmatched lines when the attempt ends
+(link:../adr/runtime-worker/011-the-stream-reader-is-a-pump-over-the-job-log.adoc[ADR 011]). A line counts as unmapped
+only when it gave no entry; an append that fails in the middle of a line resumes behind the last entry written, so no
+entry stands twice; the reply of a chat is fed the joined text of the line's text blocks once and the steps of its
+other entries in order, and the file-change observation runs once behind a line, not once per tool result. The
+`batchEntries` of the pump remembers how many entries of the line after `batchSkipped` were committed before a failed
+pass; it advances from the recorder's write callback once the journal write has succeeded and before an off-track
+report can throw, so a retry resumes behind that entry too. `ActivityJournal.appendNext` calls that commit signal
+before the lock transaction releases its locks, for an open and a closed append alike, so a cleanup failure after the
+write still leaves the checkpoint advanced; when the journal is over its bound, compaction can drop a text entry the
+kept entries no longer hold. The recorder keeps the signals detected for such a committed entry until `deliverPending`
+reports them on the retry. A batch registers each line's harness paths once, so a retried batch does not register a
+later line's path again and a write made after the failed pass is still observed. The pump reads the lines
 unmasked (`JobLog.readRawLines`), because the stream is one JSON document per line: a mask laid over a line can break
 its document, and a mask over the read window let a quote that one event opened behind a credential label
 (`grep "password='"`) hide every event up to the next quote, uncounted. A raw line does not leave `runtime.worker`. What
-leaves is a value: the entry of a line, whose text, targets and model identifiers the recorder and the journal mask part
-by part (`SecretRedactor.redact(ActivityEntry)`), and whose text the pump masks up to the end of a key block that an
-earlier text of the same attempt left open (`SecretRedactor.leavesKeyBlockOpen`, `redactKeyBlockContinuation`), because a
-stream gives the lines of one block as events of their own and two reads of the log can part them anywhere: the mark
-belongs to the attempt, lasts until a text closes the block or the attempt ends, and is kept only behind the append of
-its line, so a repeated pass reads it as it was. A block that never closes masks the later texts of that attempt
+leaves is a value: the entry of a line, whose targets and model identifiers the recorder and the journal mask part by
+part (`SecretRedactor.redact(ActivityEntry)`), and whose text the mapper masks across the joined text of the line's text
+blocks with their escape sequences stripped (`SecretRedactor.redactTextParts`), so a key-block marker, a credential
+assignment or an escape sequence split across two blocks still masks its value or is removed; a text that follows a key
+block an earlier text of the same attempt left open is masked up to the end of that block
+(`SecretRedactor.leavesKeyBlockOpen`, `redactKeyBlockContinuation`), because a stream gives the lines of one block as
+events of their own and two reads of the log can part them anywhere: the mark belongs to the attempt, lasts until a text
+closes the block or the attempt ends, is read from the whole line even when the entry bound dropped its text entry, and
+is kept only behind the append of its line, so a repeated pass reads it as it was. A block that never closes masks the
+later texts of that attempt
 (link:../../../pm-core/doc/adr/core-build/009-the-redactor-shapes-the-diagnostic-redaction-and-the-input-bounds.adoc[ADR core-build/009]); a path for the file-change observation, which
 compares it and writes nothing of it; a model identifier for the watch, which the pump masks before it hands it on; and the whole text of a line for the reply of a chat. A line that matches no mapping is counted, and its content
 is never logged. The feed of a reply is the pump's as well: the composition gives the pump a `ReplyFeed`, which names the
-`core.spi.ChatReplySink` of the reply a `chat-reply` task writes, and the pump calls `text` with the whole text of each
-line of the kind `text`, neither cut nor masked, and `step` with the kind of every other mapped line, in the order of the
-lines and after the journal's entry of the line. The reply masks its own text; a piece masked before it reached the reply
+`core.spi.ChatReplySink` of the reply a `chat-reply` task writes, and the pump calls `text` once with the joined whole
+text of the line's text blocks, neither cut nor masked, also when the entry bound drops every text entry, and `step`
+with the kind of every other entry of the line, in the order of the lines and entries and after the journal's entries
+of the line. The reply masks its own text; a piece masked before it reached the reply
 could lose its line, and with it a part of the reply. A line is fed once: it counts as appended before the sink is
 called, so a pass repeated after a sink threw goes on behind it. The offset belongs to the
 attempt it was read for: the pump closes that attempt — its tail and its end — before it reads another task. The
@@ -1292,14 +1319,18 @@ link:{src}/ActivityRecorder.java[`ActivityRecorder`] is the harness-side write p
 scope: the journal hands it the attempt's entries inside its own transaction, it evaluates the off-track signals there,
 and it reports each to `WorkerProtocol.offTrack` after the lock (the task protocol writes its own server entries,
 including the `signal` entry) (link:../adr/runtime-worker/010-the-activity-recorder-evaluates-signals-at-the-entry.adoc[ADR
-010]).
+010]). A final refusal of the report — the attempt ended or the generation fenced — returns normally and records
+nothing; only a failure that can succeed on a retry throws. A report that throws keeps its signal pending for the next
+pass; the pump does not let a pending report that keeps failing keep it from reading the next lines. `finish` appends
+the attempt's end before it delivers a pending report, so a report that keeps failing cannot keep the end out of the
+journal; the supervision path still completes the generation's end after such a failure.
 
 link:{src}/FileChangeObserver.java[`FileChangeObserver`], over the `WorkTreeStatus` port, is the runtime's own
 observation of the work tree (link:../adr/runtime-worker/028-the-observation-runs-a-sanitised-git-in-a-worker-writable-tree.adoc[ADR
 028]): it takes a baseline at the attempt's start — which is the hand-over of the task, not the first log read
-(link:../adr/runtime-worker/029-the-observation-begins-when-the-task-is-handed-over.adoc[ADR 029]) — and again after
-every `tool_result` entry, compares each path's presence and digest, and returns the paths a runtime `file_changed`
-entry is owed for. A path the harness reported since the previous take is deduplicated, so one write is one entry; the
+(link:../adr/runtime-worker/029-the-observation-begins-when-the-task-is-handed-over.adoc[ADR 029]) — and again behind
+every line that carries a `tool_result` entry, once per line and not once per result, compares each path's presence
+and digest, and returns the paths a runtime `file_changed` entry is owed for. A path the harness reported since the previous take is deduplicated, so one write is one entry; the
 paths a pass's harness lines name are registered before that pass's first observation, so a batched read counts a write
 once whichever line of the batch reported it; both sides of the dedup are normalised against the working directory, so
 an absolute or `./`-prefixed harness pointer meets git's repository-relative path. That normalisation rests on the

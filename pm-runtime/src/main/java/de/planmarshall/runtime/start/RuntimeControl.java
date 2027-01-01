@@ -104,7 +104,9 @@ public final class RuntimeControl {
 
         /**
          * Announces an event with its details, such as the failed participants of a withdrawal; this is the one
-         * abstract method, so every implementation carries the details of an event.
+         * abstract method, so every implementation carries the details of an event. An implementation may fail with
+         * any runtime exception; when the drain's listener announces {@code runtime.draining} and throws, the drain
+         * logs the fault and announces the changed running list again on a later poll, never stopping the watcher.
          *
          * @param event   the event to announce
          * @param details the details of the event, by name
@@ -159,6 +161,8 @@ public final class RuntimeControl {
         this.audit = Objects.requireNonNull(audit, "audit");
         this.events = Objects.requireNonNull(events, "events");
         this.privilege = Objects.requireNonNull(privilege, "privilege");
+        // a changed list of what still runs is announced again under the same runtime.draining event
+        drain.setListener(_ -> events.announce(EventName.RUNTIME_DRAINING));
     }
 
     /**

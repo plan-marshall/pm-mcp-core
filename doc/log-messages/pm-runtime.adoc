@@ -150,6 +150,7 @@
 |PM_RUNTIME-193 |The working tree '%s' could not be created anew: %s
 |PM_RUNTIME-194 |The script tree_setup does not run in '%s': %s
 |PM_RUNTIME-195 |The files of the working tree '%s' may be somebody's work and are now in '%s'
+|PM_RUNTIME-196 |Announcing a changed running list failed; it is announced again on a later poll: %s
 |===
 
 === ERROR Level (200-299)

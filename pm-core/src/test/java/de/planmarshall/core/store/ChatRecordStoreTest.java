@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -26,7 +27,12 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.LockSupport;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.easymock.EasyMock;
@@ -41,6 +47,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import de.planmarshall.core.id.ChatId;
 import de.planmarshall.core.store.ChatRecord.Scope;
 import de.planmarshall.core.store.ChatRecord.ScopeType;
 import de.planmarshall.core.store.ChatRecord.State;
@@ -131,6 +138,92 @@ class ChatRecordStoreTest {
         } finally {
             executor.shutdownNow();
         }
+    }
+
+    @Test
+    @DisplayName("the open chat id is checked under the subject's lock and the action runs inside it")
+    void withOpenChatChecksTheIdUnderTheSubjectLock() {
+        var subject = new Subject(SubjectKind.PLAN, planId);
+        var scope = new Scope(ScopeType.PLAN, planId);
+        var other = ChatId.random();
+        var called = new AtomicBoolean();
+        var beforeOpen = store.withOpenChat(subject, scope, other, () -> danger(called));
+        var opened = store.open(subject, scope, role);
+        var matches = store.withOpenChat(subject, scope, opened.chatId(), () -> "recorded");
+        var differs = store.withOpenChat(subject, scope, other, () -> danger(called));
+        store.write(opened.toBuilder().state(State.ENDED).build());
+        var closed = store.withOpenChat(subject, scope, opened.chatId(), () -> danger(called));
+
+        assertAll("the open chat guarded action",
+                () -> assertFalse(beforeOpen.isPresent(), "a subject without a chat runs nothing"),
+                () -> assertEquals(Optional.of("recorded"), matches, "the open chat runs the action"),
+                () -> assertFalse(differs.isPresent(), "another id runs nothing"),
+                () -> assertFalse(closed.isPresent(), "a closed chat runs nothing"),
+                () -> assertFalse(called.get(), "no action runs for a chat that is not open"));
+    }
+
+    @Test
+    @DisplayName("the action holds the subject lock against a concurrent close")
+    void withOpenChatHoldsTheSubjectLockAgainstClose() throws Exception {
+        var subject = new Subject(SubjectKind.PLAN, planId);
+        var scope = new Scope(ScopeType.PLAN, planId);
+        var secondStore = new ChatRecordStore(root);
+        var opened = store.open(subject, scope, role);
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var executor = Executors.newFixedThreadPool(2);
+        try {
+            var action = executor.submit(() -> store.withOpenChat(subject, scope, opened.chatId(), () -> {
+                entered.countDown();
+                try {
+                    if (!release.await(10, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("the action was not released in time");
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("the action was interrupted", e);
+                }
+                return "recorded";
+            }));
+            assertTrue(entered.await(10, TimeUnit.SECONDS), "the action holds the subject lock");
+            var closeStarted = new CountDownLatch(1);
+            var closing = new AtomicReference<ChatRecord>();
+            var closeFailure = new AtomicReference<Throwable>();
+            var closer = Thread.ofPlatform().start(() -> {
+                closeStarted.countDown();
+                try {
+                    closing.set(secondStore.close(subject, scope, State.ENDED));
+                } catch (Throwable failure) {
+                    closeFailure.set(failure);
+                }
+            });
+            assertTrue(closeStarted.await(10, TimeUnit.SECONDS), "the close task has started");
+            assertTrue(awaitWaiting(closer), "the close thread waits for the subject lock");
+            release.countDown();
+            closer.join(TimeUnit.SECONDS.toMillis(10));
+
+            assertAll("the close waits for the guarded action",
+                    () -> assertNull(closeFailure.get(), "the close completed without a failure"),
+                    () -> assertEquals(State.ENDED, closing.get().state(), "the close completes after the action"),
+                    () -> assertEquals("recorded", action.get(10, TimeUnit.SECONDS).orElseThrow(),
+                            "the action answers inside the lock"));
+        } finally {
+            release.countDown();
+            executor.shutdownNow();
+        }
+    }
+
+    private static boolean awaitWaiting(Thread thread) {
+        var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (thread.getState() != Thread.State.WAITING && System.nanoTime() < deadline) {
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));
+        }
+        return thread.getState() == Thread.State.WAITING;
+    }
+
+    private static String danger(AtomicBoolean called) {
+        called.set(true);
+        return "called";
     }
 
     @Test
