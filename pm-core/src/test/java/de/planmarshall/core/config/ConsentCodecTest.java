@@ -86,7 +86,16 @@ class ConsentCodecTest {
                         + entry("scan_harnesses").replace("}", ", \"provider\":{\"provider_id\":\"speech\","
                         + " \"base_url\":\"https://speech.example\"}}") + "]}", "provider binding"),
                 Arguments.of("{\"format_version\":1,\"revision\":0,\"consents\":["
-                        + entry("transcribe_provider") + "]}", "missing provider binding"));
+                        + entry("transcribe_provider") + "]}", "missing provider binding"),
+                Arguments.of("{\"format_version\":1,\"revision\":0,\"consents\":["
+                        + entry("update_project_skill").replace("\"project_id\":\"" + PROJECT_TOKEN + "\", ", "") + "]}",
+                        "project"),
+                Arguments.of("{\"format_version\":1,\"revision\":0,\"consents\":["
+                        + entry("scan_toolchains").replace("}", ", \"project_id\":\"" + PROJECT_TOKEN + "\"}")
+                        + "]}", "project"),
+                Arguments.of("{\"format_version\":1,\"revision\":0,\"consents\":["
+                        + entry("update_kit_skill").replace("}", ", \"project_id\":\"" + PROJECT_TOKEN + "\"}")
+                        + "]}", "project"));
     }
 
     private static String entry(String kind) {
@@ -113,6 +122,24 @@ class ConsentCodecTest {
         var refusal = assertThrows(StoreRefusal.class, () -> ConsentCodec.read(path, bytes),
                 "a document outside the one shape is refused");
         assertEquals(path, refusal.file(), "refusal names the file it refused");
+    }
+
+    @Test
+    @DisplayName("every update consent kind and scan_toolchains survive a round trip")
+    void updateKindsRoundTrip() {
+        var granted = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
+        var project = "p" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var updateKinds = List.of(ConsentKind.UPDATE_KIT_SKILL, ConsentKind.UPDATE_KIT_SERVER,
+                ConsentKind.UPDATE_PROJECT_SKILL, ConsentKind.INSTALL_RELEASE, ConsentKind.CHECK_KIT_UPDATES);
+        var consents = new java.util.ArrayList<Consent>();
+        updateKinds.forEach(kind -> consents.add(kind.projectScoped()
+                ? Consent.project(kind, project, granted, Consent.Channel.CLI, null)
+                : Consent.machine(kind, granted, Consent.Channel.CLI, null)));
+        consents.add(Consent.machine(ConsentKind.SCAN_TOOLCHAINS, granted, Consent.Channel.CLI, null));
+
+        var read = ConsentCodec.read(file(), ConsentCodec.write(consents, 1));
+
+        assertEquals(consents, read.consents(), "every new kind survives the codec round trip");
     }
 
     @Test

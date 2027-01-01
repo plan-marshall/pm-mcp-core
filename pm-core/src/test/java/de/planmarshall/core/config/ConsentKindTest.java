@@ -42,13 +42,55 @@ class ConsentKindTest {
     }
 
     @Test
-    @DisplayName("the standing kinds are the two of transcription and the acceptance")
+    @DisplayName("the standing kinds are the two of transcription, the acceptance and the five of updates")
     void standingKinds() {
         var standing = EnumSet.noneOf(ConsentKind.class);
         Arrays.stream(ConsentKind.values()).filter(ConsentKind::standing).forEach(standing::add);
 
         assertEquals(EnumSet.of(ConsentKind.TRANSCRIBE_BROWSER, ConsentKind.TRANSCRIBE_PROVIDER,
-                ConsentKind.ACCEPT_UNENFORCED_EGRESS), standing, "three kinds allow what happens later");
+                ConsentKind.ACCEPT_UNENFORCED_EGRESS, ConsentKind.UPDATE_KIT_SKILL, ConsentKind.UPDATE_KIT_SERVER,
+                ConsentKind.UPDATE_PROJECT_SKILL, ConsentKind.INSTALL_RELEASE, ConsentKind.CHECK_KIT_UPDATES), standing,
+                "the standing kinds allow what happens later");
+    }
+
+    @Test
+    @DisplayName("the five update kinds are closed, remembered and standing")
+    void updateConsents() {
+        var kinds = EnumSet.of(ConsentKind.UPDATE_KIT_SKILL, ConsentKind.UPDATE_KIT_SERVER,
+                ConsentKind.UPDATE_PROJECT_SKILL, ConsentKind.INSTALL_RELEASE, ConsentKind.CHECK_KIT_UPDATES);
+
+        assertAll(
+                () -> assertEquals(kinds.stream().map(ConsentKind::wireName).collect(java.util.stream.Collectors.toSet()),
+                        java.util.Set.of("update_kit_skill", "update_kit_server", "update_project_skill",
+                                "install_release", "check_kit_updates"),
+                        "the update kinds use their wire names"),
+                () -> assertTrue(kinds.stream().allMatch(ConsentKind::rememberable),
+                        "every update kind is remembered in consents.json"),
+                () -> assertTrue(kinds.stream().allMatch(ConsentKind::standing),
+                        "every update kind is standing"),
+                () -> assertTrue(kinds.stream().noneMatch(ConsentKind::listedByAutoRun),
+                        "no update kind is listed by auto_run"),
+                () -> assertEquals(EnumSet.of(ConsentKind.UPDATE_PROJECT_SKILL),
+                        kinds.stream().filter(ConsentKind::projectScoped).collect(java.util.stream.Collectors
+                                .toCollection(() -> EnumSet.noneOf(ConsentKind.class))),
+                        "only update_project_skill is remembered per project"),
+                () -> assertEquals(ConsentKind.UPDATE_KIT_SERVER, ConsentKind.of("update_kit_server").orElseThrow(),
+                        "a wire name resolves to its update kind"));
+    }
+
+    @Test
+    @DisplayName("scan_toolchains is a machine onboarding consent listed by auto_run")
+    void scanToolchains() {
+        var kind = ConsentKind.SCAN_TOOLCHAINS;
+
+        assertAll(
+                () -> assertEquals(kind, ConsentKind.of("scan_toolchains").orElseThrow(),
+                        "the wire name names the closed kind"),
+                () -> assertEquals(ConsentKind.Remembered.MACHINE, kind.remembered(),
+                        "the scan is remembered for the machine"),
+                () -> assertFalse(kind.projectScoped(), "the scan belongs to no project"),
+                () -> assertFalse(kind.standing(), "the scan takes a plain yes"),
+                () -> assertTrue(kind.listedByAutoRun(), "auto_run covers the scan"));
     }
 
     @Test
