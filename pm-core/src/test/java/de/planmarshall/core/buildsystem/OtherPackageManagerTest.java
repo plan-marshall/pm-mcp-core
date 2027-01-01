@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -482,6 +483,419 @@ class OtherPackageManagerTest {
                 () -> assertFalse(inspection.reason().contains("\u202E"), "the reason has no bidi format character"),
                 () -> assertTrue(inspection.reason().contains("occurs twice"),
                         "the reason still says the member occurs twice"));
+    }
+
+    @Test
+    @DisplayName("a pnpm workspace directory is reported unchecked")
+    void pnpmWorkspaceDirectoryIsUnchecked(@TempDir Path root) throws Exception {
+        Files.createDirectories(root.resolve("pnpm-workspace.yaml"));
+
+        var inspection = assertInstanceOf(Unchecked.class, OtherPackageManager.inspect(root),
+                "a workspace directory cannot be checked");
+
+        assertTrue(inspection.reason().contains("not a regular file"),
+                "the reason names the non-file workspace");
+    }
+
+    @Test
+    @DisplayName("a pnpm workspace symlink outside the root is unchecked")
+    void pnpmWorkspaceSymlinkOutsideIsUnchecked(@TempDir Path outer) throws Exception {
+        var root = Files.createDirectories(outer.resolve("project"));
+        var outside = outer.resolve("outside.yaml");
+        Files.writeString(outside, "packages: []\n");
+        Files.createSymbolicLink(root.resolve("pnpm-workspace.yaml"), outside);
+
+        var inspection = assertInstanceOf(Unchecked.class, OtherPackageManager.inspect(root),
+                "an unconfined workspace cannot be checked");
+
+        assertTrue(inspection.reason().contains("outside the workspace"),
+                "the reason names the unconfined workspace");
+    }
+
+    @Test
+    @DisplayName("an oversized pnpm workspace is reported unchecked")
+    void oversizedPnpmWorkspaceIsUnchecked(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("pnpm-workspace.yaml"), "packages: []\n#" + "a".repeat(1024 * 1024));
+
+        var inspection = assertInstanceOf(Unchecked.class, OtherPackageManager.inspect(root),
+                "an oversized workspace cannot be checked");
+
+        assertTrue(inspection.reason().contains("larger than 1 MiB"),
+                "the unchecked reason names the workspace size bound");
+    }
+
+    @Test
+    @DisplayName("a blank pnpm workspace leaves the package to its descriptor")
+    void blankPnpmWorkspaceIsIgnored(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("pnpm-workspace.yaml"), " \n");
+        Files.writeString(root.resolve("package.json"), "{}");
+
+        assertEquals(new Npm(), OtherPackageManager.inspect(root),
+                "a blank pnpm workspace names no manager");
+    }
+
+    @Test
+    @DisplayName("a blank ancestor pnpm workspace leaves a member independent")
+    void blankAncestorPnpmWorkspaceLeavesMemberNpm(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("pnpm-workspace.yaml"), "\n");
+        var child = Files.createDirectories(root.resolve("packages/child"));
+        Files.writeString(child.resolve("package.json"), "{}");
+
+        assertEquals(new Npm(), OtherPackageManager.inspectInWorkspace(child, root),
+                "a blank ancestor workspace leaves the member npm's");
+    }
+
+    @Test
+    @DisplayName("a duplicate pnpm workspace key is reported unchecked")
+    void duplicatePnpmWorkspaceKeyIsUnchecked(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("pnpm-workspace.yaml"), "packages: []\npackages: []\n");
+
+        var inspection = assertInstanceOf(Unchecked.class, OtherPackageManager.inspect(root),
+                "a malformed pnpm workspace cannot be checked");
+
+        assertTrue(inspection.reason().contains("not valid YAML"),
+                "the reason names the invalid workspace YAML");
+    }
+
+    @Test
+    @DisplayName("a pnpm workspace that is not a mapping is reported unchecked")
+    void pnpmWorkspaceNotMappingIsUnchecked(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("pnpm-workspace.yaml"), "- packages\n");
+
+        var inspection = assertInstanceOf(Unchecked.class, OtherPackageManager.inspect(root),
+                "a non-mapping workspace cannot be checked");
+
+        assertTrue(inspection.reason().contains("not a mapping"),
+                "the reason names the workspace mapping shape");
+    }
+
+    @Test
+    @DisplayName("a non-mapping ancestor pnpm workspace is reported unchecked")
+    void nonMappingAncestorPnpmWorkspaceIsUnchecked(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("pnpm-workspace.yaml"), "- packages\n");
+        var child = Files.createDirectories(root.resolve("packages/child"));
+        Files.writeString(child.resolve("package.json"), "{}");
+
+        assertInstanceOf(Unchecked.class, OtherPackageManager.inspectInWorkspace(child, root),
+                "a non-mapping ancestor workspace cannot be checked");
+    }
+
+    @Test
+    @DisplayName("a pnpm workspace packages list of non-strings is unchecked")
+    void pnpmPackagesWithNonStringsIsUnchecked(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("pnpm-workspace.yaml"), "packages: [1]\n");
+
+        var inspection = assertInstanceOf(Unchecked.class, OtherPackageManager.inspect(root),
+                "a packages list of non-strings cannot be checked");
+
+        assertTrue(inspection.reason().contains("not a list of strings"),
+                "the reason names the packages list shape");
+    }
+
+    @Test
+    @DisplayName("an ancestor pnpm packages list of non-strings is unchecked")
+    void ancestorPnpmPackagesWithNonStringsIsUnchecked(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("pnpm-workspace.yaml"), "packages: [1]\n");
+        var child = Files.createDirectories(root.resolve("packages/child"));
+        Files.writeString(child.resolve("package.json"), "{}");
+
+        assertInstanceOf(Unchecked.class, OtherPackageManager.inspectInWorkspace(child, root),
+                "an ancestor non-string packages list cannot be checked");
+    }
+
+    @Test
+    @DisplayName("an ancestor pnpm workspace directory is reported unchecked")
+    void ancestorPnpmWorkspaceDirectoryIsUnchecked(@TempDir Path root) throws Exception {
+        Files.createDirectories(root.resolve("pnpm-workspace.yaml"));
+        var child = Files.createDirectories(root.resolve("packages/child"));
+        Files.writeString(child.resolve("package.json"), "{}");
+
+        var inspection = assertInstanceOf(Unchecked.class, OtherPackageManager.inspectInWorkspace(child, root),
+                "an ancestor workspace directory cannot be checked");
+
+        assertTrue(inspection.reason().contains("not a regular file"),
+                "the reason names the non-file ancestor workspace");
+    }
+
+    @Test
+    @DisplayName("an ancestor pnpm workspace symlink outside the root is unchecked")
+    void ancestorPnpmWorkspaceSymlinkOutsideIsUnchecked(@TempDir Path outer) throws Exception {
+        var root = Files.createDirectories(outer.resolve("project"));
+        var outside = outer.resolve("outside.yaml");
+        Files.writeString(outside, "packages: []\n");
+        Files.createSymbolicLink(root.resolve("pnpm-workspace.yaml"), outside);
+        var child = Files.createDirectories(root.resolve("packages/child"));
+        Files.writeString(child.resolve("package.json"), "{}");
+
+        var inspection = assertInstanceOf(Unchecked.class, OtherPackageManager.inspectInWorkspace(child, root),
+                "an unconfined ancestor workspace cannot be checked");
+
+        assertTrue(inspection.reason().contains("outside the workspace"),
+                "the reason names the unconfined ancestor workspace");
+    }
+
+    @Test
+    @DisplayName("an oversized ancestor pnpm workspace is reported unchecked")
+    void oversizedAncestorPnpmWorkspaceIsUnchecked(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("pnpm-workspace.yaml"), "packages: []\n#" + "a".repeat(1024 * 1024));
+        var child = Files.createDirectories(root.resolve("packages/child"));
+        Files.writeString(child.resolve("package.json"), "{}");
+
+        var inspection = assertInstanceOf(Unchecked.class, OtherPackageManager.inspectInWorkspace(child, root),
+                "an oversized ancestor workspace cannot be checked");
+
+        assertTrue(inspection.reason().contains("larger than 1 MiB"),
+                "the reason names the ancestor workspace size bound");
+    }
+
+    @Test
+    @DisplayName("a root pnpm workspace without packages still names pnpm")
+    void rootPnpmWorkspaceWithoutPackagesIsPnpm(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("pnpm-workspace.yaml"), "catalog: {}\n");
+
+        assertEquals(new Other("pnpm"), OtherPackageManager.inspect(root),
+                "a root workspace mapping still names pnpm");
+    }
+
+    @Test
+    @DisplayName("an ancestor pnpm workspace without packages leaves a member npm's")
+    void ancestorPnpmWorkspaceWithoutPackagesLeavesMemberNpm(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("pnpm-workspace.yaml"), "catalog: {}\n");
+        var child = Files.createDirectories(root.resolve("packages/child"));
+        Files.writeString(child.resolve("package.json"), "{}");
+
+        assertEquals(new Npm(), OtherPackageManager.inspectInWorkspace(child, root),
+                "a workspace mapping without packages leaves the member npm's");
+    }
+
+    @Test
+    @DisplayName("a pnpm workspace pattern that matches no member leaves it npm's")
+    void nonMatchingPnpmPatternLeavesMemberNpm(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("pnpm-workspace.yaml"), "packages: ['other/*']\n");
+        var child = Files.createDirectories(root.resolve("packages/child"));
+        Files.writeString(child.resolve("package.json"), "{}");
+
+        assertEquals(new Npm(), OtherPackageManager.inspectInWorkspace(child, root),
+                "a non-matching workspace pattern leaves the member npm's");
+    }
+
+    @Test
+    @DisplayName("an unknown package.json workspace pattern beside another manager is unchecked")
+    void unknownPackageJsonPatternBesideOtherManagerIsUnchecked(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("package.json"), "{\"workspaces\":[\"packages/[ab]\"]}");
+        Files.writeString(root.resolve("pnpm-lock.yaml"), "");
+        var child = Files.createDirectories(root.resolve("packages/a"));
+        Files.writeString(child.resolve("package.json"), "{}");
+
+        assertInstanceOf(Unchecked.class, OtherPackageManager.inspectInWorkspace(child, root),
+                "an unknown pattern beside a pnpm root cannot be checked");
+    }
+
+    @Test
+    @DisplayName("an unknown package.json workspace pattern beside an uncheckable root is unchecked")
+    void unknownPackageJsonPatternBesideUncheckableRootIsUnchecked(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("package.json"), "{\"workspaces\":[\"packages/[ab]\"]}");
+        Files.writeString(root.resolve("pnpm-workspace.yaml"), "packages: [\n");
+        var child = Files.createDirectories(root.resolve("packages/a"));
+        Files.writeString(child.resolve("package.json"), "{}");
+
+        assertInstanceOf(Unchecked.class, OtherPackageManager.inspectInWorkspace(child, root),
+                "an unknown pattern beside an unchecked root is unchecked");
+    }
+
+    @Test
+    @DisplayName("a package.json directory is reported unchecked")
+    void packageJsonDirectoryIsUnchecked(@TempDir Path packageRoot) throws Exception {
+        Files.createDirectories(packageRoot.resolve("package.json"));
+
+        var inspection = assertInstanceOf(Unchecked.class, OtherPackageManager.inspect(packageRoot),
+                "a package.json directory cannot be checked");
+
+        assertTrue(inspection.reason().contains("not a regular file"),
+                "the reason names the non-file descriptor");
+    }
+
+    @Test
+    @DisplayName("an empty package.json is reported unchecked as empty")
+    void emptyPackageJsonIsUnchecked(@TempDir Path packageRoot) throws Exception {
+        Files.writeString(packageRoot.resolve("package.json"), "");
+
+        var inspection = assertInstanceOf(Unchecked.class, OtherPackageManager.inspect(packageRoot),
+                "an empty descriptor cannot be checked");
+
+        assertTrue(inspection.reason().contains("empty"),
+                "the reason names the empty descriptor");
+    }
+
+    @Test
+    @DisplayName("a package.json array is reported unchecked")
+    void packageJsonArrayIsUnchecked(@TempDir Path packageRoot) throws Exception {
+        Files.writeString(packageRoot.resolve("package.json"), "[]");
+
+        var inspection = assertInstanceOf(Unchecked.class, OtherPackageManager.inspect(packageRoot),
+                "a JSON array descriptor cannot be checked");
+
+        assertTrue(inspection.reason().contains("not a JSON object"),
+                "the reason names the missing JSON object");
+    }
+
+    @Test
+    @DisplayName("a package.json with trailing content is reported unchecked")
+    void packageJsonTrailingContentIsUnchecked(@TempDir Path packageRoot) throws Exception {
+        Files.writeString(packageRoot.resolve("package.json"), "{} {}");
+
+        var inspection = assertInstanceOf(Unchecked.class, OtherPackageManager.inspect(packageRoot),
+                "a descriptor with trailing content cannot be checked");
+
+        assertTrue(inspection.reason().contains("content after the document"),
+                "the reason names the trailing descriptor content");
+    }
+
+    @Test
+    @DisplayName("a deeply nested package.json is reported unchecked")
+    void deeplyNestedPackageJsonIsUnchecked(@TempDir Path packageRoot) throws Exception {
+        var nested = "{\"a\":".repeat(40) + "1" + "}".repeat(40);
+        Files.writeString(packageRoot.resolve("package.json"), nested);
+
+        var inspection = assertInstanceOf(Unchecked.class, OtherPackageManager.inspect(packageRoot),
+                "a deeply nested descriptor cannot be checked");
+
+        assertTrue(inspection.reason().contains("nested too deeply"),
+                "the reason names the excessive JSON nesting");
+    }
+
+    @Test
+    @DisplayName("packageName returns the declared name or empty")
+    void packageNameAnswersDeclaredName(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("package.json"), "{\"name\":\"app\"}");
+        var empty = Files.createDirectories(root.resolve("empty"));
+
+        assertAll(
+                () -> assertEquals(Optional.of("app"), OtherPackageManager.packageName(root, root),
+                        "the declared package name is returned"),
+                () -> assertTrue(OtherPackageManager.packageName(empty, root).isEmpty(),
+                        "a missing descriptor names no package"));
+    }
+
+    @Test
+    @DisplayName("a blank packageManager field changes nothing")
+    void blankManagerFieldIsNpm(@TempDir Path packageRoot) throws Exception {
+        Files.writeString(packageRoot.resolve("package.json"), "{\"packageManager\":\"   \"}");
+
+        assertEquals(new Npm(), OtherPackageManager.inspect(packageRoot),
+                "a blank manager field names no other manager");
+    }
+
+    @ParameterizedTest(name = "{0} names {1}")
+    @CsvSource({"pnpm,pnpm", "@pnpm/exe,@pnpm/exe", "pnpm@,another package manager",
+            "pnpm@bad!,another package manager", "PNPM@1.0.0,another package manager"})
+    @DisplayName("the packageManager field accepts names or answers another manager")
+    void managerFieldShapes(String field, String manager, @TempDir Path packageRoot) throws Exception {
+        Files.writeString(packageRoot.resolve("package.json"),
+                "{\"packageManager\":\"" + field + "\"}");
+
+        assertEquals(new Other(manager), OtherPackageManager.inspect(packageRoot),
+                "the manager field answers its bounded name or fallback");
+    }
+
+    @Test
+    @DisplayName("a blank workspace pattern matches no member")
+    void blankWorkspacePatternMatchesNoMember(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("package.json"), "{\"workspaces\":[\"  \"]}");
+        Files.writeString(root.resolve("pnpm-lock.yaml"), "");
+        var child = Files.createDirectories(root.resolve("packages/child"));
+        Files.writeString(child.resolve("package.json"), "{}");
+
+        assertEquals(new Npm(), OtherPackageManager.inspectInWorkspace(child, root),
+                "a blank workspace pattern leaves the member npm's");
+    }
+
+    @Test
+    @DisplayName("a dot workspace pattern normalizes to empty and matches no member")
+    void dotWorkspacePatternMatchesNoMember(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("package.json"), "{\"workspaces\":[\"./\"]}");
+        Files.writeString(root.resolve("pnpm-lock.yaml"), "");
+        var child = Files.createDirectories(root.resolve("packages/child"));
+        Files.writeString(child.resolve("package.json"), "{}");
+
+        assertEquals(new Npm(), OtherPackageManager.inspectInWorkspace(child, root),
+                "a dot workspace pattern leaves the member npm's");
+    }
+
+    @Test
+    @DisplayName("a workspace pattern with a trailing slash and question mark matches")
+    void trailingSlashAndQuestionMarkMatch(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("package.json"), "{\"workspaces\":[\"packages/chil?/\"]}");
+        Files.writeString(root.resolve("pnpm-lock.yaml"), "");
+        var child = Files.createDirectories(root.resolve("packages/child"));
+        Files.writeString(child.resolve("package.json"), "{}");
+
+        assertEquals(new Other("pnpm"), OtherPackageManager.inspectInWorkspace(child, root),
+                "the trailing slash and wildcard pattern matches the member");
+    }
+
+    @Test
+    @DisplayName("a backslash workspace pattern is normalized to a slash")
+    void backslashWorkspacePatternMatches(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("package.json"), "{\"workspaces\":[\"packages\\\\child\"]}");
+        Files.writeString(root.resolve("pnpm-lock.yaml"), "");
+        var child = Files.createDirectories(root.resolve("packages/child"));
+        Files.writeString(child.resolve("package.json"), "{}");
+
+        assertEquals(new Other("pnpm"), OtherPackageManager.inspectInWorkspace(child, root),
+                "the backslash workspace pattern matches the member");
+    }
+
+    @Test
+    @DisplayName("a workspace pattern with an unclosed brace is taken literally")
+    void unclosedBraceWorkspacePatternIsLiteral(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("package.json"), "{\"workspaces\":[\"packages/{child\"]}");
+        Files.writeString(root.resolve("pnpm-lock.yaml"), "");
+        var child = Files.createDirectories(root.resolve("packages/child"));
+        Files.writeString(child.resolve("package.json"), "{}");
+
+        assertEquals(new Npm(), OtherPackageManager.inspectInWorkspace(child, root),
+                "an unclosed brace workspace pattern matches no member");
+    }
+
+    @Test
+    @DisplayName("a workspace pattern beyond the expansion bound is unchecked")
+    void workspacePatternBeyondExpansionBoundIsUnchecked(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("pnpm-lock.yaml"), "");
+        var pattern = "{a,b}".repeat(9);
+        Files.writeString(root.resolve("package.json"), "{\"workspaces\":[\"" + pattern + "\"]}");
+        var child = Files.createDirectories(root.resolve("packages/child"));
+        Files.writeString(child.resolve("package.json"), "{}");
+
+        var inspection = assertInstanceOf(Unchecked.class, OtherPackageManager.inspectInWorkspace(child, root),
+                "a pattern beyond the expansion bound is unchecked");
+
+        assertTrue(inspection.reason().contains("too complex"),
+                "the reason names the complex workspace pattern");
+    }
+
+    @Test
+    @DisplayName("a workspace beyond the aggregate expansion budget is unchecked")
+    void workspaceBeyondAggregateExpansionBudgetIsUnchecked(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("pnpm-lock.yaml"), "");
+        var pattern = "{a,b}".repeat(8);
+        Files.writeString(root.resolve("package.json"), "{\"workspaces\":[\"" + pattern + "\",\"" + pattern
+                + "\",\"" + pattern + "\"]}");
+        var child = Files.createDirectories(root.resolve("packages/child"));
+        Files.writeString(child.resolve("package.json"), "{}");
+
+        assertInstanceOf(Unchecked.class, OtherPackageManager.inspectInWorkspace(child, root),
+                "an aggregate expansion overflow cannot be checked");
+    }
+
+    @Test
+    @DisplayName("a working directory outside the workspace root names no manager")
+    void outsideWorkingDirectoryIsNpm(@TempDir Path outer) throws Exception {
+        var root = Files.createDirectories(outer.resolve("workspace"));
+        var outside = Files.createDirectories(outer.resolve("outside"));
+
+        assertEquals(new Npm(), OtherPackageManager.inspectInWorkspace(outside, root),
+                "a directory outside the root names no manager");
     }
 
     private static String jsonEscaped(String text) {

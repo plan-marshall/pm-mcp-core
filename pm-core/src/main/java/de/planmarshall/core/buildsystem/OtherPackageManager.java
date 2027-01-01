@@ -57,6 +57,12 @@ public class OtherPackageManager {
 
     private static final String PNPM_WORKSPACE = "pnpm-workspace.yaml";
 
+    private static final String WORKSPACE_ROOT = "workspaceRoot";
+
+    private static final String PACKAGES = "packages";
+
+    private static final String NOT_VALID_JSON = "package.json is not valid JSON";
+
     private static final String OTHER_MANAGER = "another package manager";
 
     private static final int MAX_MANAGER_FIELD_LENGTH = 512;
@@ -184,7 +190,7 @@ public class OtherPackageManager {
      */
     public static Inspection inspect(Path packageDirectory, Path workspaceRoot) {
         Objects.requireNonNull(packageDirectory, "packageDirectory");
-        Objects.requireNonNull(workspaceRoot, "workspaceRoot");
+        Objects.requireNonNull(workspaceRoot, WORKSPACE_ROOT);
         for (var lockfile : LOCKFILES) {
             var candidate = packageDirectory.resolve(lockfile.getKey());
             if (present(candidate) && !Files.isDirectory(candidate, LinkOption.NOFOLLOW_LINKS)) {
@@ -227,8 +233,8 @@ public class OtherPackageManager {
             if (!(loaded instanceof Map<?, ?> mapping)) {
                 return Optional.of(new Inspection.Unchecked("pnpm-workspace.yaml is not a mapping"));
             }
-            if (mapping.containsKey("packages")
-                    && (!(mapping.get("packages") instanceof List<?> packages)
+            if (mapping.containsKey(PACKAGES)
+                    && (!(mapping.get(PACKAGES) instanceof List<?> packages)
                     || !packages.stream().allMatch(String.class::isInstance))) {
                 return Optional.of(new Inspection.Unchecked("pnpm-workspace.yaml packages is not a list of strings"));
             }
@@ -267,7 +273,7 @@ public class OtherPackageManager {
      */
     public static Inspection inspectInWorkspace(Path workingDirectory, Path workspaceRoot) {
         Objects.requireNonNull(workingDirectory, "workingDirectory");
-        Objects.requireNonNull(workspaceRoot, "workspaceRoot");
+        Objects.requireNonNull(workspaceRoot, WORKSPACE_ROOT);
         var directory = realOrNormalized(workingDirectory);
         var boundary = realOrNormalized(workspaceRoot);
         while (true) {
@@ -290,7 +296,7 @@ public class OtherPackageManager {
      */
     public static Optional<String> packageName(Path packageDirectory, Path workspaceRoot) {
         Objects.requireNonNull(packageDirectory, "packageDirectory");
-        Objects.requireNonNull(workspaceRoot, "workspaceRoot");
+        Objects.requireNonNull(workspaceRoot, WORKSPACE_ROOT);
         return switch (readPackageJson(packageDirectory, workspaceRoot)) {
             case DescriptorRead.Read(var descriptor) -> Optional.ofNullable(descriptor.name());
             default -> Optional.empty();
@@ -379,10 +385,10 @@ public class OtherPackageManager {
         if (!(loaded instanceof Map<?, ?> mapping)) {
             return new Owner.Unchecked("pnpm-workspace.yaml is not a mapping");
         }
-        if (!mapping.containsKey("packages")) {
+        if (!mapping.containsKey(PACKAGES)) {
             return new Owner.Missing();
         }
-        if (!(mapping.get("packages") instanceof List<?> list) || !list.stream().allMatch(String.class::isInstance)) {
+        if (!(mapping.get(PACKAGES) instanceof List<?> list) || !list.stream().allMatch(String.class::isInstance)) {
             return new Owner.Unchecked("pnpm-workspace.yaml packages is not a list of strings");
         }
         var packages = list.stream().map(String.class::cast).toList();
@@ -418,7 +424,7 @@ public class OtherPackageManager {
         } catch (DescriptorParseException e) {
             return new DescriptorRead.Unchecked(descriptorReason(e));
         } catch (IllegalArgumentException _) {
-            return new DescriptorRead.Unchecked("package.json is not valid JSON");
+            return new DescriptorRead.Unchecked(NOT_VALID_JSON);
         }
     }
 
@@ -426,7 +432,7 @@ public class OtherPackageManager {
         var prefix = PACKAGE_JSON + ": ";
         var message = exception.getMessage();
         if (message == null || !message.startsWith(prefix)) {
-            return "package.json is not valid JSON";
+            return NOT_VALID_JSON;
         }
         var detail = message.substring(prefix.length());
         var duplicatePrefix = "member '";
@@ -436,7 +442,7 @@ public class OtherPackageManager {
             return "package.json: member '" + boundedText(name) + "' occurs twice";
         }
         if (detail.startsWith("not JSON")) {
-            return "package.json is not valid JSON";
+            return NOT_VALID_JSON;
         }
         if ("the document is not a JSON object".equals(detail)) {
             return "package.json is not a JSON object";
@@ -450,13 +456,7 @@ public class OtherPackageManager {
         if (detail.startsWith("nested deeper than")) {
             return "package.json is nested too deeply";
         }
-        if (detail.startsWith("not readable")) {
-            return "package.json cannot be read";
-        }
-        if (detail.startsWith("the document has ")) {
-            return "package.json is larger than 1 MiB";
-        }
-        return "package.json is not valid JSON";
+        return NOT_VALID_JSON;
     }
 
     private static String boundedText(String text) {
@@ -507,9 +507,6 @@ public class OtherPackageManager {
 
     private static WorkspaceMatch matchesWorkspace(Path member, Path owner, List<String> globs) {
         var relative = owner.relativize(member);
-        if (relative.getNameCount() == 0) {
-            return WorkspaceMatch.NOT_MATCHED;
-        }
         if (globs.size() > MAX_WORKSPACE_PATTERNS) {
             return WorkspaceMatch.TOO_LARGE;
         }
@@ -518,41 +515,40 @@ public class OtherPackageManager {
         var matched = false;
         var expansionBudget = new int[]{MAX_TOTAL_PATTERN_EXPANSIONS};
         for (var raw : globs) {
-            if (raw != null && !raw.isBlank()) {
-                var pattern = raw.strip();
-                var excluded = pattern.startsWith("!");
-                if (excluded) {
-                    pattern = pattern.substring(1);
-                }
-                if (pattern.length() > MAX_WORKSPACE_PATTERN_LENGTH) {
-                    return WorkspaceMatch.TOO_LARGE;
-                }
-                var normalized = normalizeGlob(pattern);
-                if (normalized.isEmpty()) {
-                    continue;
-                }
-                if (normalized.length() > MAX_WORKSPACE_PATTERN_LENGTH
-                        || braceGroups(normalized) > MAX_BRACE_GROUPS) {
-                    return WorkspaceMatch.TOO_LARGE;
-                }
-                if (hasUnknownForm(normalized)) {
-                    return WorkspaceMatch.UNKNOWN_FORM;
-                }
-                switch (matchesPattern(normalized, path, expansionBudget)) {
-                    case MATCHED -> matched = !excluded;
-                    case NOT_MATCHED -> {
-                        // another pattern may still match
-                    }
-                    case UNKNOWN_FORM -> {
-                        return WorkspaceMatch.UNKNOWN_FORM;
-                    }
-                    case TOO_LARGE -> {
-                        return WorkspaceMatch.TOO_LARGE;
-                    }
-                }
+            if (raw == null || raw.isBlank()) {
+                continue;
+            }
+            var pattern = raw.strip();
+            var excluded = pattern.startsWith("!");
+            if (excluded) {
+                pattern = pattern.substring(1);
+            }
+            var outcome = matchPattern(pattern, path, expansionBudget);
+            if (outcome == WorkspaceMatch.UNKNOWN_FORM || outcome == WorkspaceMatch.TOO_LARGE) {
+                return outcome;
+            }
+            if (outcome == WorkspaceMatch.MATCHED) {
+                matched = !excluded;
             }
         }
         return matched ? WorkspaceMatch.MATCHED : WorkspaceMatch.NOT_MATCHED;
+    }
+
+    private static WorkspaceMatch matchPattern(String pattern, List<String> path, int[] expansionBudget) {
+        if (pattern.length() > MAX_WORKSPACE_PATTERN_LENGTH) {
+            return WorkspaceMatch.TOO_LARGE;
+        }
+        var normalized = normalizeGlob(pattern);
+        if (normalized.isEmpty()) {
+            return WorkspaceMatch.NOT_MATCHED;
+        }
+        if (braceGroups(normalized) > MAX_BRACE_GROUPS) {
+            return WorkspaceMatch.TOO_LARGE;
+        }
+        if (hasUnknownForm(normalized)) {
+            return WorkspaceMatch.UNKNOWN_FORM;
+        }
+        return matchesPattern(normalized, path, expansionBudget);
     }
 
     private static int braceGroups(String pattern) {
@@ -665,35 +661,12 @@ public class OtherPackageManager {
     private static boolean expand(String pattern, List<String> result, int limit) {
         var open = pattern.indexOf('{');
         if (open < 0) {
-            if (result.size() >= limit) {
-                return false;
-            }
-            result.add(pattern);
-            return true;
+            return addWithinLimit(pattern, result, limit);
         }
-        var depth = 0;
-        var close = -1;
         var separators = new ArrayList<Integer>();
-        for (var index = open; index < pattern.length(); index++) {
-            var character = pattern.charAt(index);
-            if (character == '{') {
-                depth++;
-            } else if (character == '}') {
-                depth--;
-                if (depth == 0) {
-                    close = index;
-                    break;
-                }
-            } else if (character == ',' && depth == 1) {
-                separators.add(index);
-            }
-        }
+        var close = braceEnd(pattern, open, separators);
         if (close < 0) {
-            if (result.size() >= limit) {
-                return false;
-            }
-            result.add(pattern);
-            return true;
+            return addWithinLimit(pattern, result, limit);
         }
         var starts = new ArrayList<Integer>();
         starts.add(open);
@@ -707,6 +680,32 @@ public class OtherPackageManager {
                 return false;
             }
         }
+        return true;
+    }
+
+    private static int braceEnd(String pattern, int open, List<Integer> separators) {
+        var depth = 0;
+        for (var index = open; index < pattern.length(); index++) {
+            var character = pattern.charAt(index);
+            if (character == '{') {
+                depth++;
+            } else if (character == '}') {
+                depth--;
+                if (depth == 0) {
+                    return index;
+                }
+            } else if (character == ',' && depth == 1) {
+                separators.add(index);
+            }
+        }
+        return -1;
+    }
+
+    private static boolean addWithinLimit(String pattern, List<String> result, int limit) {
+        if (result.size() >= limit) {
+            return false;
+        }
+        result.add(pattern);
         return true;
     }
 

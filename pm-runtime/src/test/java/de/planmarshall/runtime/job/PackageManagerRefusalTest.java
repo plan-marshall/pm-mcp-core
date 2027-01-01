@@ -257,16 +257,16 @@ class PackageManagerRefusalTest {
         var result = runner.start(new JobRunner.StartRequest<>(JobId.Kind.BUILD, scope, "npm:verify", 60,
                 new JobRecord.BudgetDerivation(JobRecord.BudgetDerivation.Kind.FLOOR_DEFAULT, null), request, null));
         var store = JobRecordStore.ofProject(fixture.base, fixture.project);
-        var record = store.records().getFirst();
+        var jobRecord = store.records().getFirst();
 
         assertAll(
                 () -> assertEquals(new JobRunner.StartResult.Refused("verb_not_supported"), result,
                         "the runner refuses the npm job"),
-                () -> assertEquals(JobRecord.Fate.REFUSED, record.fate(),
+                () -> assertEquals(JobRecord.Fate.REFUSED, jobRecord.fate(),
                         "the job record records the refusal"),
-                () -> assertNull(record.spawnedAt(), "nothing was started for the npm job"),
-                () -> assertEquals("verb_not_supported", record.refusalReason(),
+                () -> assertNull(jobRecord.spawnedAt(), "nothing was started for the npm job"),
+                () -> assertEquals("verb_not_supported", jobRecord.refusalReason(),
                         "the record carries the code alone"),
-                () -> assertFalse(Files.exists(store.logPath(record.jobId())), "no job log was created"));
+                () -> assertFalse(Files.exists(store.logPath(jobRecord.jobId())), "no job log was created"));
     }
 }

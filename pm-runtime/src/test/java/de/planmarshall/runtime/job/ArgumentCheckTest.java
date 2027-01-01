@@ -598,8 +598,7 @@ class ArgumentCheckTest {
         private static final Argv RUN_TEST = new Argv(List.of(new Argv.Literal("run"), new Argv.Literal("test"),
                 new Argv.ModuleGroup(List.of("--workspace", "{module}"))));
 
-        private ArgumentCheck.Arguments checkNpm(ProjectEnrolment checked, DefaultTemplates defaults, String module)
-                throws IOException {
+        private ArgumentCheck.Arguments checkNpm(ProjectEnrolment checked, DefaultTemplates defaults, String module) {
             var request = new JobRequest(fixture.project, fixture.root.toString(), Set.of(fixture.worktree),
                     Set.of(module), new HostToolBuild("module-tests", module));
             var stage = ArgumentCheck.check(checked, defaults, request);
