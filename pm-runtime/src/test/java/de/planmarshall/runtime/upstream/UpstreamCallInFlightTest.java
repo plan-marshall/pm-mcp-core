@@ -55,7 +55,7 @@ import de.planmarshall.runtime.worker.WorkerTimers;
  * during the grace period of an idle end joins that end.
  * <p>
  * Contract literals that stay: the fixed {@code 900} seconds and the instants around it, the signal names, the fixture
- * MCP script with its {@code /bin/sh} shell and argument, and the {@code 50} millisecond timeout of the one test that
+ * MCP script and argument, and the {@code 50} millisecond timeout of the one test that
  * runs on the production timers. The template ids, versions and worker ids are generated; the directory name {@code worktree} is a fixture literal.
  */
 @EnableGeneratorController

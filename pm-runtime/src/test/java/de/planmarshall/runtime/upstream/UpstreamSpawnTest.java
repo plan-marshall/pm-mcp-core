@@ -56,7 +56,7 @@ import de.planmarshall.runtime.log.RuntimeLogMessages;
  * runtime-upstream/006): a slow spawn does not hold the registry for another owner, and a stop or an owner's end that
  * arrives between the spawn and its binding still ends the spawned process.
  * <p>
- * Contract literals that stay: the fixture MCP script with its {@code /bin/sh} shell and argument, and the bounds of
+ * Contract literals that stay: the fixture MCP script and argument, and the bounds of
  * the waits. The template ids, versions, digests and worker ids are generated.
  */
 @EnableGeneratorController

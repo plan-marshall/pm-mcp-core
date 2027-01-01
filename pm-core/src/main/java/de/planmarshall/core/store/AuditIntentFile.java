@@ -38,14 +38,14 @@ import de.planmarshall.core.service.LockTransaction;
  * the records again with their ids: delivery is at least once. The file is read and written only by a caller that
  * holds the lock of the store; this type does not check it again.
  * <p>
- * The JSONL stores ({@link JsonlStoreFile}) and the enrolment store ({@link EnrolmentStore}) keep their owed records
- * here; an owed record is the object {@link OwedAuditEvents} reads and writes.
+ * The JSONL stores ({@link JsonlStoreFile}), the enrolment store ({@link EnrolmentStore}) and the kit registry keep
+ * their owed records here; an owed record is the object {@link OwedAuditEvents} reads and writes.
  *
  * @param file    the intent file; kept absolute and normalized
  * @param lockKey the key of the lock that guards the store and its intent
  * @since 0.1
  */
-record AuditIntentFile(Path file, LockKey lockKey) {
+public record AuditIntentFile(Path file, LockKey lockKey) {
 
     /** The suffix that names the intent file beside its store. */
     static final String SUFFIX = ".audit-intent";
@@ -58,7 +58,7 @@ record AuditIntentFile(Path file, LockKey lockKey) {
      *
      * @throws NullPointerException if a component is {@code null}
      */
-    AuditIntentFile {
+    public AuditIntentFile {
         file = Objects.requireNonNull(file, "file").toAbsolutePath().normalize();
         Objects.requireNonNull(lockKey, "lockKey");
     }
@@ -68,7 +68,7 @@ record AuditIntentFile(Path file, LockKey lockKey) {
      * @param lockKey the key of the lock that guards the store
      * @return the intent file beside the store, {@code <store>.audit-intent}
      */
-    static AuditIntentFile beside(Path store, LockKey lockKey) {
+    public static AuditIntentFile beside(Path store, LockKey lockKey) {
         Objects.requireNonNull(store, "store");
         return new AuditIntentFile(store.resolveSibling(store.getFileName() + SUFFIX), lockKey);
     }
@@ -78,7 +78,7 @@ record AuditIntentFile(Path file, LockKey lockKey) {
      * @throws StoreRefusal         if the intent file is unreadable or of another format version, naming it
      * @throws UncheckedIOException if the intent file exists and cannot be read
      */
-    List<AuditEvent> read() {
+    public List<AuditEvent> read() {
         return StoreSnapshot.read(file).content()
                 .map(document -> StrictJson.read(file, document, FORMAT_VERSION, AuditIntentFile::readDocument))
                 .orElseGet(List::of);
@@ -93,7 +93,7 @@ record AuditIntentFile(Path file, LockKey lockKey) {
      *                                  object of those
      * @throws UncheckedIOException     if the intent cannot be written
      */
-    void write(LockTransaction transaction, List<AuditEvent> owed) {
+    public void write(LockTransaction transaction, List<AuditEvent> owed) {
         var out = new ByteArrayOutputStream();
         try (var generator = StrictJson.factory().createGenerator(out, JsonEncoding.UTF8)) {
             generator.writeStartObject();
@@ -122,7 +122,7 @@ record AuditIntentFile(Path file, LockKey lockKey) {
      * @throws IOException          if the intent file cannot be deleted or its directory not forced to disk
      * @throws UncheckedIOException if the rest cannot be written
      */
-    List<AuditEvent> handOver(LockTransaction transaction, List<AuditEvent> owed, AuditSink sink)
+    public List<AuditEvent> handOver(LockTransaction transaction, List<AuditEvent> owed, AuditSink sink)
             throws IOException {
         if (owed.isEmpty()) {
             return List.of();

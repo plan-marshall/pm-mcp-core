@@ -11,25 +11,37 @@ package de.planmarshall.runtime.kit;
 
 import static de.planmarshall.runtime.kit.KitRegistry.ShippedState.REPLACED;
 
+import java.io.IOException;
+import java.io.Serial;
 import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.config.SettingsConflict;
+import de.planmarshall.core.service.AuditEvent;
+import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.store.AtomicStoreFile;
 import de.planmarshall.core.store.StoreRefusal;
 
 /**
- * The machine's kit registry, {@code kit/registry.json} under {@code locks/kit.lock} (PM-SKILL-6). Only an operator's
- * confirmed act changes it, and every change names the {@code revision} the operator saw: the first one wins, and a later
- * one against an older revision is refused with a {@link SettingsConflict} carrying the current document.
+ * The machine's kit registry, {@code kit/registry.json} under {@code locks/kit.lock} (PM-SKILL-6). An operator's
+ * confirmed act changes most of it, and a read, comparison or start that refuses an item writes the status {@code
+ * refused} through {@link #refuse}. A change that names a {@code revision} keeps the first one winning: a later one
+ * against an older revision is refused with a {@link SettingsConflict} carrying the current document; a refusal
+ * re-reads after a conflict and writes only while its predicate accepts the entry.
  * <p>
  * The store knows neither the projects nor the credentials. Who uses an item comes from {@link KitItemUsers}, and a
  * removal returns the key of the server's credential, which its caller deletes; the files of a skill are its caller's too.
@@ -150,16 +162,238 @@ public final class KitRegistryStore {
      * @param status   its new status
      * @param revision the revision the operator saw
      * @return the registry as it was written
-     * @throws KitStoreRefusal  {@code item_unknown} if the id is not registered, {@code replacement_invalid} if the
-     *                          item replaces a shipped one and would be refused
-     * @throws KitRefusal       if the item cannot have the status
-     * @throws SettingsConflict if the document holds another revision
+     * @throws KitStoreRefusal     {@code item_unknown} if the id is not registered
+     * @throws KitRefusal          if the item cannot have the status
+     * @throws SettingsConflict    if the document holds another revision
+     * @throws IllegalArgumentException if the status is {@code refused}; a refusal is written through
+     *                             {@link #refuse(String, String, Predicate)}
      */
     public KitRegistry changeStatus(String id, KitStatus status, long revision) {
+        // The status-only operator path: a refusal is written through refuse(id, reason, stillChecked).
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(status, "status");
+        if (status.state() == KitStatus.State.REFUSED) {
+            throw new IllegalArgumentException("a refusal is written through refuse(id, reason, stillChecked)");
+        }
         return change(revision, registry -> withReplacing(registry,
                 registered(registry, id).toBuilder().status(status).build()));
+    }
+
+    /**
+     * Restores an entry a failed confirmation wrote over, keeping the revision check and skipping the replacement
+     * check: the entry restored may be a refused replacement that no ordinary update may write.
+     *
+     * @param item     the entry to restore
+     * @param revision the revision the confirmation left
+     * @return the registry as it was written
+     * @throws SettingsConflict if the document holds another revision
+     */
+    KitRegistry restoreEntry(KitItemRecord item, long revision) {
+        Objects.requireNonNull(item, "item");
+        return change(revision, registry -> with(registry, item));
+    }
+
+    /**
+     * Restores a shipped item's override a failed confirmation replaced, keeping the revision check and skipping the
+     * replacement check: the replacement may be a refused item that no ordinary replace may name.
+     *
+     * @param override the override to restore
+     * @param revision the revision the confirmation left
+     * @return the registry as it was written
+     * @throws NullPointerException if the override is {@code null}
+     * @throws SettingsConflict if the document holds another revision
+     */
+    KitRegistry restoreOverride(ShippedOverride override, long revision) {
+        Objects.requireNonNull(override, "override");
+        return change(revision, registry -> {
+            var shipped = new HashMap<>(registry.document().shipped());
+            shipped.put(override.id(), override);
+            return next(registry, registry.registered(), shipped);
+        });
+    }
+
+    /**
+     * Marks a registered item refused with the reason when it is still the entry the caller checked. A write that
+     * meets another revision reads the registry again and applies the condition to the entry as it stands then; an
+     * item that is refused already is not written again, so the revision stays.
+     *
+     * @param id           the item
+     * @param reason       why the item is refused
+     * @param stillChecked whether the entry is still the one that was checked
+     * @return whether this call wrote the refusal
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public boolean refuse(String id, String reason, Predicate<KitItemRecord> stillChecked) {
+        return refuse(id, reason, stillChecked, null);
+    }
+
+    /**
+     * Marks a registered item refused and owes an audit record with the refusal, written under the registry's lock
+     * before the registry is replaced.
+     *
+     * @param id           the item
+     * @param reason       why the item is refused
+     * @param stillChecked whether the entry is still the one that was checked
+     * @param owed         the record owed with the refusal, or {@code null}
+     * @return whether this call wrote the refusal
+     * @throws NullPointerException if a required argument is {@code null}
+     */
+    boolean refuse(String id, String reason, Predicate<KitItemRecord> stillChecked, @Nullable AuditEvent owed) {
+        Objects.requireNonNull(id, "id");
+        Objects.requireNonNull(reason, "reason");
+        Objects.requireNonNull(stillChecked, "stillChecked");
+        while (true) {
+            var registry = read();
+            var item = registry.registered().get(id);
+            if (item == null || item.status().state() == KitStatus.State.REFUSED || !stillChecked.test(item)) {
+                return false;
+            }
+            try {
+                refuseChange(registry.revision(), id, reason, stillChecked, owed);
+                return true;
+            } catch (SettingsConflict _) {
+                // another writer changed the registry meanwhile: read it again and judge the entry as it stands
+            } catch (Unchanged _) {
+                return false;
+            }
+        }
+    }
+
+    private void refuseChange(long revision, String id, String reason, Predicate<KitItemRecord> stillChecked,
+            @Nullable AuditEvent owed) {
+        if (owed == null) {
+            change(revision, current -> refusedChange(current, id, reason, stillChecked));
+        } else {
+            change(revision, current -> refusedChange(current, id, reason, stillChecked),
+                    transaction -> oweAudit(transaction, owed), this::commitOwedAudit, _ -> discardPreparedAudit());
+        }
+    }
+
+    private static KitRegistryCodec.Document refusedChange(KitRegistry current, String id, String reason,
+            Predicate<KitItemRecord> stillChecked) {
+        var entry = registered(current, id);
+        if (entry.status().state() == KitStatus.State.REFUSED || !stillChecked.test(entry)) {
+            throw new Unchanged();
+        }
+        return with(current, entry.toBuilder().status(KitStatus.refused(reason)).build());
+    }
+
+    private void oweAudit(LockTransaction transaction, AuditEvent event) {
+        file.preparedAuditIntent().write(transaction, List.of(event));
+    }
+
+    private void commitOwedAudit(LockTransaction transaction) {
+        var prepared = file.preparedAuditIntent();
+        if (!Files.exists(prepared.file())) {
+            return;
+        }
+        var intent = file.auditIntent();
+        var owed = new ArrayList<>(intent.read());
+        appendUnique(owed, prepared.read());
+        try {
+            intent.write(transaction, owed);
+            Files.deleteIfExists(prepared.file());
+        } catch (IOException e) {
+            throw new UncheckedIOException("Prepared audit intent cannot be committed: " + prepared.file(), e);
+        }
+    }
+
+    private void discardPreparedAudit() {
+        try {
+            Files.deleteIfExists(file.preparedAuditIntent().file());
+        } catch (IOException e) {
+            throw new UncheckedIOException("Prepared audit intent cannot be removed: " + file.preparedAuditIntent().file(),
+                    e);
+        }
+    }
+
+    private void promotePreparedAudit(LockTransaction transaction) {
+        var prepared = file.preparedAuditIntent();
+        if (!Files.exists(prepared.file())) {
+            return;
+        }
+        var registry = read();
+        var committed = prepared.read().stream().filter(event -> refusalCommitted(registry, event)).toList();
+        if (!committed.isEmpty()) {
+            var intent = file.auditIntent();
+            var owed = new ArrayList<>(intent.read());
+            appendUnique(owed, committed);
+            intent.write(transaction, owed);
+        }
+        try {
+            Files.deleteIfExists(prepared.file());
+        } catch (IOException e) {
+            throw new UncheckedIOException("Prepared audit intent cannot be removed: " + prepared.file(), e);
+        }
+    }
+
+    private static void appendUnique(List<AuditEvent> owed, List<AuditEvent> events) {
+        for (var event : events) {
+            var transactionId = event.details().get(AuditEvent.DETAIL_TRANSACTION_ID);
+            if (transactionId == null || owed.stream().noneMatch(other -> transactionId
+                    .equals(other.details().get(AuditEvent.DETAIL_TRANSACTION_ID)))) {
+                owed.add(event);
+            }
+        }
+    }
+
+    /**
+     * @return the intent file beside the registry that holds the audit records its refusals owe
+     */
+    Path auditIntentFile() {
+        return file.auditIntent().file();
+    }
+
+    /**
+     * Hands the audit records the registry's intent file owes over to the sink under the registry's lock.
+     *
+     * @param sink the audit sink
+     * @return the records that were handed over, in their order; empty if none was owed or the sink refused the first
+     * @throws NullPointerException if the sink is {@code null}
+     */
+    List<AuditEvent> deliverOwedAudit(AuditSink sink) {
+        Objects.requireNonNull(sink, "sink");
+        var delivered = new ArrayList<AuditEvent>();
+        file.locked(transaction -> {
+            promotePreparedAudit(transaction);
+            var intent = file.auditIntent();
+            var owed = intent.read();
+            try {
+                if (owed.isEmpty()) {
+                    Files.deleteIfExists(intent.file());
+                    return;
+                }
+                delivered.addAll(intent.handOver(transaction, owed, sink));
+            } catch (IOException e) {
+                throw new UncheckedIOException("Audit intent cannot be removed: " + intent.file(), e);
+            }
+        });
+        return delivered;
+    }
+
+    /** Whether a refusal owed in the intent stands in the registry, so a write that failed before reporting did not owe it. */
+    private boolean refusalCommitted(KitRegistry registry, AuditEvent event) {
+        if (!AuditEvent.KIT_TOOLS_CHANGED.equals(event.event())) {
+            return true;
+        }
+        var itemId = event.details().get(AuditEvent.DETAIL_ITEM_ID);
+        if (!(itemId instanceof String id)) {
+            return false;
+        }
+        var item = registry.registered().get(id);
+        return item != null && item.status().state() == KitStatus.State.REFUSED
+                && KitToolComparison.TOOLS_CHANGED.equals(item.status().reason());
+    }
+
+    /** Stops a change without writing the document. */
+    private static final class Unchanged extends RuntimeException {
+
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        Unchanged() {
+            super(null, null, false, false);
+        }
     }
 
     /**
@@ -250,9 +484,16 @@ public final class KitRegistryStore {
     }
 
     private KitRegistry change(long revision, Function<KitRegistry, KitRegistryCodec.Document> change) {
+        return change(revision, change, null, null, null);
+    }
+
+    private KitRegistry change(long revision, Function<KitRegistry, KitRegistryCodec.Document> change,
+            @Nullable Consumer<LockTransaction> beforeWrite, @Nullable Consumer<LockTransaction> afterWrite,
+            @Nullable Consumer<LockTransaction> onFailure) {
         var shipped = shippedItems.items();
         UnaryOperator<KitRegistryCodec.Document> step = document -> change.apply(KitRegistry.of(document, shipped));
-        return KitRegistry.of(file.change(revision, step), shipped);
+        var next = file.change(revision, step, this::promotePreparedAudit, beforeWrite, afterWrite, onFailure);
+        return KitRegistry.of(next, shipped);
     }
 
     private static KitRegistryCodec.Document with(KitRegistry registry, KitItemRecord item) {

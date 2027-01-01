@@ -21,6 +21,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.OpenOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -132,7 +133,8 @@ final class KitLevelOne {
         try (var entries = Files.list(directory)) {
             for (var entry : entries.sorted().toList()) {
                 var name = entry.getFileName().toString();
-                if (!Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS)) {
+                var attributes = Files.readAttributes(entry, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+                if (!attributes.isRegularFile()) {
                     structure.add(bounds(name, "no_subdirectory_or_link"));
                 } else if (files.size() == MAX_FILES) {
                     structure.add(bounds(name, "file_count"));
