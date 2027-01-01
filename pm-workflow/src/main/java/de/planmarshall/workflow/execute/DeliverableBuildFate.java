@@ -38,8 +38,8 @@ import de.planmarshall.core.store.ScopeTransaction;
  * path unclaimed ends {@code indeterminate} also when the build of the claimed modules is green.
  * <p>
  * The job runtime writes the {@code kind=build} row of a build job, and the proof of a red that is the baseline's
- * alone. {@link #settle} reads the latest row of the gate and writes a row only to hand in what the ledger lacks: the
- * row of a job that did not succeed and left none. It writes none for a job that succeeded, because the runtime
+ * alone. {@link #settle} reads, for each required module, the latest row of the gate and build system that covers it
+ * and writes a row only to hand in what the ledger lacks: the row of a job that did not succeed and left none. It writes none for a job that succeeded, because the runtime
  * withholds that row on purpose where the run does not prove the gate, and none for an end without a job, because a
  * row certifies a build and none ran. A failed build whose red a proof of the same tree covers is green. Every other
  * fate but green then enters the remediation: the status member {@code remediation_cause} is set to
@@ -111,6 +111,9 @@ public class DeliverableBuildFate {
             }
             if (scopeEndState != null && Outcome.fromWireName(scopeEndState).isEmpty()) {
                 throw new IllegalArgumentException("No end state of a build: " + scopeEndState);
+            }
+            if (gateKind != null && buildSystem == null) {
+                throw new IllegalArgumentException("A gate kind carries its build system");
             }
         }
 
