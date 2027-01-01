@@ -35,14 +35,17 @@ import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.spi.ChatCorePort;
 import de.planmarshall.core.store.ChatRecord;
+import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.job.WorkerStart;
 import de.planmarshall.runtime.launch.ChatLaunch;
+import de.planmarshall.runtime.launch.HarnessVerifier;
 import de.planmarshall.runtime.launch.HeadlessBlock;
 import de.planmarshall.runtime.launch.LaunchRequest;
 import de.planmarshall.runtime.launch.PromptComposer;
 import de.planmarshall.runtime.launch.SkillSource;
+import de.planmarshall.runtime.start.JobPrivateDirectories;
 import de.planmarshall.runtime.worker.WorkerSupervisor.StartOutcome;
 
 /**
@@ -276,14 +279,14 @@ class WorkerSupervisorLaunchTest {
                 () -> assertEquals("helper_writable", fixture.refusals.getFirst().reason().code(),
                         "the refusal names helper_writable"),
                 () -> assertTrue(fixture.refusals.getFirst().detail().contains(
-                        fixture.base.resolve("bin").resolve("claude").toString()),
+                                fixture.base.resolve("bin").resolve("claude").toString()),
                         "the refusal names the executable path"),
                 () -> assertTrue(fixture.starts.isEmpty(), "the launcher was not called"));
     }
 
     @Test
     @DisplayName("an executable whose link resolves into the write set is refused helper_writable")
-    void linkedExecutableInWriteSetIsRefused() throws IOException {
+    void linkedExecutableInWriteSetIsRefused() throws Exception {
         var real = Files.createDirectories(fixture.base.resolve("real"));
         Files.writeString(real.resolve("claude"), "#!/bin/sh\n");
         Files.createDirectories(fixture.base.resolve("bin"));
@@ -328,7 +331,7 @@ class WorkerSupervisorLaunchTest {
 
     @Test
     @DisplayName("a declared cache home is a directory of this worker alone, removed with its job directory")
-    void cacheHomeIsPerWorkerAndRemovedWithTheJob() throws IOException {
+    void cacheHomeIsPerWorkerAndRemovedWithTheJob() throws Exception {
         fixture.profileDocument(fixture.baseDocument().replace("\"data_home\": null,",
                 "\"data_home\": null, \"cache_home\": {\"variable\": \"XDG_CACHE_HOME\"},"));
         var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
@@ -338,11 +341,11 @@ class WorkerSupervisorLaunchTest {
         var cache = launch.jobPrivateDirectory().resolve("cache");
         var before = Files.isDirectory(cache);
 
-        de.planmarshall.runtime.start.JobPrivateDirectories.remove(fixture.base,
-                de.planmarshall.core.store.JobId.parse(launch.generationId()).orElseThrow());
+        JobPrivateDirectories.remove(fixture.base,
+                JobId.parse(launch.generationId()).orElseThrow());
 
         assertAll(
-                () -> assertInstanceOf(StartOutcome.Started.class, outcome, "the worker starts"),
+                () -> assertInstanceOf(StartOutcome.Started.class, outcome, "the worker starts with its cache home"),
                 () -> assertEquals(cache.toString(), launch.env().get("XDG_CACHE_HOME"),
                         "the variable names the worker's own cache directory"),
                 () -> assertTrue(before, "the cache directory exists at the start"),
@@ -351,10 +354,10 @@ class WorkerSupervisorLaunchTest {
 
     @Test
     @DisplayName("a helper variable gets the enrolled host tool path and the path joins the read set")
-    void helperVariableGetsEnrolledHostToolPathAndReadsIt() throws IOException {
+    void helperVariableGetsEnrolledHostToolPathAndReadsIt() throws Exception {
         var tool = Files.createDirectories(fixture.base.resolve("tools")).resolve("rg");
         Files.writeString(tool, "#!/bin/sh\n");
-        var digest = de.planmarshall.runtime.launch.HarnessVerifier.digestExecutable(tool).orElseThrow();
+        var digest = HarnessVerifier.digestExecutable(tool).orElseThrow();
         Files.writeString(fixture.base.resolve("host-tools.json"),
                 "{\"format_version\":1,\"revision\":1,\"tools\":{\"rg\":{\"executable_path\":\""
                         + tool.toAbsolutePath() + "\",\"sha256\":\"" + digest

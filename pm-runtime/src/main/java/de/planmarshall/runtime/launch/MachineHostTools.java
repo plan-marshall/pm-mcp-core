@@ -10,6 +10,7 @@
 package de.planmarshall.runtime.launch;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
@@ -80,7 +81,7 @@ public class MachineHostTools {
                 trustedPath(entry.getValue()).ifPresent(path -> paths.put(entry.getKey(), path));
             }
             return Map.copyOf(paths);
-        } catch (IOException | java.io.UncheckedIOException | ProfileRefusal | IllegalArgumentException _) {
+        } catch (IOException | UncheckedIOException | ProfileRefusal | IllegalArgumentException _) {
             return Map.of();
         }
     }

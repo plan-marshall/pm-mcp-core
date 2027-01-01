@@ -21,6 +21,7 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -42,6 +43,7 @@ import de.planmarshall.core.profile.LoadedProfile;
 import de.planmarshall.core.profile.ProfileSetKind;
 import de.planmarshall.core.profile.ProfileStages;
 import de.planmarshall.core.profile.VerificationRecord;
+import de.planmarshall.core.role.HarnessProfile;
 import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
@@ -603,14 +605,14 @@ class ProfileWorkerEligibilityTest {
                                 + "\"host_tool\": \"rg\"}]}")
                 .getBytes(StandardCharsets.UTF_8);
         var profile = loaded(ProfileSetKind.SHIPPED, bytes, null);
-        var facts = de.planmarshall.core.role.HarnessProfile.of(profile);
+        var facts = HarnessProfile.of(profile);
 
         var refused = ProfileWorkerEligibility.evaluate(profile, THIS_PLATFORM, facts, () -> false, Map.of());
         var admitted = ProfileWorkerEligibility.evaluate(profile, THIS_PLATFORM, facts, () -> false,
-                Map.of("rg", java.nio.file.Path.of("/usr/bin/rg")));
+                Map.of("rg", Path.of("/usr/bin/rg")));
 
         var gate = ProfileWorkerEligibility.of(profile, THIS_PLATFORM,
-                Map.of("rg", java.nio.file.Path.of("/usr/bin/rg")));
+                Map.of("rg", Path.of("/usr/bin/rg")));
 
         assertAll(
                 () -> assertFalse(refused.isEligible(), "a helper with a missing host tool is not eligible"),

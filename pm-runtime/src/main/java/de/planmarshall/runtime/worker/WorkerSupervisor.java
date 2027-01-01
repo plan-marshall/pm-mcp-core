@@ -1003,8 +1003,8 @@ public final class WorkerSupervisor implements GradingWorkers {
             planWorktree = worktree.startsWith(root) && !worktree.equals(root) ? worktree : null;
         }
         var write = JobConfinementComposer.standard(environment.base()).workerWriteSet(environment.enrolment(),
-                        jobId.get(), block.writablePaths(environment.home()), role.roleClass(), planWorktree,
-                        environment.home())
+                jobId.get(), block.writablePaths(environment.home()), role.roleClass(), planWorktree,
+                environment.home())
                 .stream().map(WorkerSupervisor::resolved).toList();
         var executable = resolved(enrolment.executablePath());
         if (inside(executable, write)) {

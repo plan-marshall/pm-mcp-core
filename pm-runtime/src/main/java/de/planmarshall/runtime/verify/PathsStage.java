@@ -14,7 +14,9 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -87,8 +89,8 @@ public final class PathsStage {
      */
     @Builder
     public record Setup(Path home, Path manifestDirectory, List<String> declaredPaths, boolean confined,
-            List<String> writablePaths, List<String> helperNames, @Nullable Path harnessExecutable,
-            @Nullable String dataHomeVariable, @Nullable String cacheHomeVariable) {
+    List<String> writablePaths, List<String> helperNames, @Nullable Path harnessExecutable,
+    @Nullable String dataHomeVariable, @Nullable String cacheHomeVariable) {
 
         /**
          * @throws NullPointerException if a component or an element is {@code null}
@@ -142,7 +144,7 @@ public final class PathsStage {
         argv.add(harness.executable().toString());
         argv.addAll(harness.headlessArguments());
         argv.add(task(setup.declaredPaths()));
-        var environment = new java.util.LinkedHashMap<String, String>();
+        var environment = new LinkedHashMap<String, String>();
         if (setup.dataHomeVariable() != null) {
             environment.put(setup.dataHomeVariable(), StageTask.WORKSPACE_TOKEN + "/data");
         }
@@ -272,9 +274,9 @@ public final class PathsStage {
     private static boolean executePermission(Path file) {
         try {
             var permissions = Files.getPosixFilePermissions(file, LinkOption.NOFOLLOW_LINKS);
-            return permissions.contains(java.nio.file.attribute.PosixFilePermission.OWNER_EXECUTE)
-                    || permissions.contains(java.nio.file.attribute.PosixFilePermission.GROUP_EXECUTE)
-                    || permissions.contains(java.nio.file.attribute.PosixFilePermission.OTHERS_EXECUTE);
+            return permissions.contains(PosixFilePermission.OWNER_EXECUTE)
+                    || permissions.contains(PosixFilePermission.GROUP_EXECUTE)
+                    || permissions.contains(PosixFilePermission.OTHERS_EXECUTE);
         } catch (UnsupportedOperationException | IOException _) {
             return Files.isExecutable(file);
         }

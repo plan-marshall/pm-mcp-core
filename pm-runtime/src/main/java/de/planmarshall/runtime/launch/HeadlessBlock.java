@@ -523,6 +523,7 @@ Map<String, String> usagePointers, @Nullable ActivityEventMapping events,
      * @param hostTool  the machine host tool the variable is rendered to; {@code null} when none
      * @since 0.1
      */
+    @Builder
     public record Helper(String name, List<String> paths, @Nullable String variable, @Nullable String hostTool) {
 
         /** Copies the paths. */

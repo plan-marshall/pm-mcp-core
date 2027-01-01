@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -26,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import org.easymock.EasyMock;
@@ -343,7 +345,7 @@ class PathsStageTest {
         @DisplayName("the task receives the fresh data and cache home variables and the planted text exists")
         void freshHomesAndPlantedTextAreGivenToTheTask() {
             var seen = new AtomicReference<StageTask>();
-            var planted = new java.util.concurrent.atomic.AtomicBoolean();
+            var planted = new AtomicBoolean();
             var setup = new PathsStage.Setup(home, runtime, List.of(DECLARED), true, List.of(), List.of(), null,
                     "XDG_DATA_HOME", "XDG_CACHE_HOME");
             runWithSetup(setup, task -> {
@@ -393,7 +395,7 @@ class PathsStageTest {
                 Files.setPosixFilePermissions(file, Set.of(PosixFilePermission.OWNER_READ,
                         PosixFilePermission.OWNER_WRITE, PosixFilePermission.OWNER_EXECUTE));
             } catch (IOException e) {
-                throw new java.io.UncheckedIOException(e);
+                throw new UncheckedIOException(e);
             }
         }
     }

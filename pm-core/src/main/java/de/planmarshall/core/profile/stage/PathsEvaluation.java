@@ -12,6 +12,7 @@ package de.planmarshall.core.profile.stage;
 import java.util.List;
 import java.util.Set;
 import lombok.Builder;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.profile.VerificationStages;
 
@@ -53,7 +54,7 @@ boolean helperAnswersAnswered) implements StageEvaluation {
         undeclaredExecutables = bounded(undeclaredExecutables, "undeclaredExecutables");
     }
 
-    private static List<String> bounded(@org.jspecify.annotations.Nullable List<String> values, String name) {
+    private static List<String> bounded(@Nullable List<String> values, String name) {
         if (values == null) {
             return List.of();
         }

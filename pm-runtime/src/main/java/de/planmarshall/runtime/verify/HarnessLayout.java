@@ -11,6 +11,7 @@ package de.planmarshall.runtime.verify;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
@@ -45,18 +46,18 @@ public final class HarnessLayout {
     private final @Nullable Path userInstruction;
 
     /** The environment variables by which the harness selects or aliases a model. */
-    private final java.util.List<String> modelVariables;
+    private final List<String> modelVariables;
 
     HarnessLayout(Path skills, @Nullable Path projects, @Nullable Path userInstruction) {
-        this(skills, projects, userInstruction, java.util.List.of());
+        this(skills, projects, userInstruction, List.of());
     }
 
     HarnessLayout(Path skills, @Nullable Path projects, @Nullable Path userInstruction,
-            java.util.List<String> modelVariables) {
+            List<String> modelVariables) {
         this.skills = skills;
         this.projects = projects;
         this.userInstruction = userInstruction;
-        this.modelVariables = java.util.List.copyOf(modelVariables);
+        this.modelVariables = List.copyOf(modelVariables);
     }
 
     /** @return this layout for a harness that keeps no memory of a working directory */
@@ -70,7 +71,7 @@ public final class HarnessLayout {
     }
 
     /** @return the environment variables by which the harness selects or aliases a model */
-    public java.util.List<String> modelVariables() {
+    public List<String> modelVariables() {
         return modelVariables;
     }
 

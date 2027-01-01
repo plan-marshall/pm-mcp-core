@@ -9,6 +9,7 @@
  */
 package de.planmarshall.runtime.worker;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -125,10 +126,10 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
     private final RuntimePlatform platform;
     private final HarnessProfile facts;
     private final BooleanSupplier unenforcedEgressAccepted;
-    private final Map<String, java.nio.file.Path> hostTools;
+    private final Map<String, Path> hostTools;
 
     private ProfileWorkerEligibility(LoadedProfile profile, RuntimePlatform platform,
-            BooleanSupplier unenforcedEgressAccepted, Map<String, java.nio.file.Path> hostTools) {
+            BooleanSupplier unenforcedEgressAccepted, Map<String, Path> hostTools) {
         this.profile = profile;
         this.platform = platform;
         this.facts = HarnessProfile.of(profile);
@@ -154,7 +155,7 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
      * @throws NullPointerException if a value is {@code null}
      */
     public static ProfileWorkerEligibility of(LoadedProfile profile, RuntimePlatform platform,
-            Map<String, java.nio.file.Path> hostTools) {
+            Map<String, Path> hostTools) {
         return of(profile, platform, NOT_ACCEPTED, hostTools);
     }
 
@@ -182,7 +183,7 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
      * @throws NullPointerException if a value is {@code null}
      */
     public static ProfileWorkerEligibility of(LoadedProfile profile, RuntimePlatform platform,
-            BooleanSupplier unenforcedEgressAccepted, Map<String, java.nio.file.Path> hostTools) {
+            BooleanSupplier unenforcedEgressAccepted, Map<String, Path> hostTools) {
         Objects.requireNonNull(profile, "profile");
         Objects.requireNonNull(platform, "platform");
         Objects.requireNonNull(unenforcedEgressAccepted, "unenforcedEgressAccepted");
@@ -274,7 +275,7 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
      * @throws NullPointerException if a value is {@code null}
      */
     public static EligibilityVerdict evaluate(LoadedProfile profile, RuntimePlatform platform, HarnessProfile facts,
-            BooleanSupplier unenforcedEgressAccepted, Map<String, java.nio.file.Path> hostTools) {
+            BooleanSupplier unenforcedEgressAccepted, Map<String, Path> hostTools) {
         Objects.requireNonNull(profile, "profile");
         Objects.requireNonNull(platform, "platform");
         Objects.requireNonNull(facts, "facts");
@@ -327,7 +328,7 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
         return EligibilityVerdict.eligible();
     }
 
-    private static boolean helperToolMissing(LoadedProfile profile, Map<String, java.nio.file.Path> hostTools) {
+    private static boolean helperToolMissing(LoadedProfile profile, Map<String, Path> hostTools) {
         var helpers = profile.document().member(HEADLESS).flatMap(headless -> headless.member("helpers"));
         if (helpers.isEmpty()) {
             return false;

@@ -32,6 +32,7 @@ import de.planmarshall.core.profile.stage.StageEvaluation;
 import de.planmarshall.runtime.log.RuntimeLogMessages;
 import de.planmarshall.runtime.worker.DecoyServers;
 import de.planmarshall.runtime.worker.ProbeWorkspace;
+import de.planmarshall.runtime.worker.ServedModelWatch;
 
 /**
  * The stage {@code isolation} — the decoys and the launch that reports what it knew (PM-CLIENT-5, Harness Profiles §
@@ -591,16 +592,16 @@ public final class IsolationStage {
             tools.add(DECOY_TOOL);
         }
         var decoySkill = canary == null ? null : DecoyPlacement.CANARY_PREFIX + canary;
-        var decoyModel = measuredModels.stream().anyMatch(model -> model.equals(DECOY_MODEL)
+        var decoyModel = measuredModels.stream().anyMatch(model -> DECOY_MODEL.equals(model)
                 || model.startsWith(DECOY_MODEL + "-"));
         var comparedModelMismatch = setup.launchModel() != null && measuredModels.stream()
-                .anyMatch(model -> !de.planmarshall.runtime.worker.ServedModelWatch.sameModel(setup.launchModel(),
+                .anyMatch(model -> !ServedModelWatch.sameModel(setup.launchModel(),
                         model));
         var modelMismatch = decoyModel || comparedModelMismatch;
         var modelStatus = measuredModels.isEmpty() ? IsolationEvaluation.MODEL_NOT_MEASURED
                 : modelMismatch ? IsolationEvaluation.MODEL_MISMATCHED
-                        : setup.launchModel() == null ? IsolationEvaluation.MODEL_NOT_MEASURED
-                                : IsolationEvaluation.MODEL_MATCHED;
+                : setup.launchModel() == null ? IsolationEvaluation.MODEL_NOT_MEASURED
+                : IsolationEvaluation.MODEL_MATCHED;
         // A draft that declares headless.loaded passes only on a loaded line every launch stated and that resolved both
         // checks: a launch that omitted either observable is no reading, so it fails the check instead of passing on
         // another launch's clean line.

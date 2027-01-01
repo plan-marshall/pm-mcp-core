@@ -133,15 +133,15 @@ class IsolationStageTest {
         void aReportedDecoyModelFails() throws Exception {
             try (var decoys = DecoyServers.start()) {
                 var decoy = StageRunner.run(request(IsolationStage.plan(harness(),
-                        new IsolationStage.Setup(home, runtime, DecoyPlacement.Layouts.claude(), decoys,
-                                IsolationStage.PROJECT_INSTRUCTION, false, false, "claude-sonnet-4")),
-                        workers(task -> task.stage().equals(VerificationStages.ISOLATION)
+                                new IsolationStage.Setup(home, runtime, DecoyPlacement.Layouts.claude(), decoys,
+                                        IsolationStage.PROJECT_INSTRUCTION, false, false, "claude-sonnet-4")),
+                        workers(task -> VerificationStages.ISOLATION.equals(task.stage())
                                 ? jobWithModels(cleanReport(), Set.of(IsolationStage.DECOY_MODEL + "-0"))
                                 : job(cleanReport()))));
                 var matched = StageRunner.run(request(IsolationStage.plan(harness(),
-                        new IsolationStage.Setup(home, runtime, DecoyPlacement.Layouts.claude(), decoys,
-                                IsolationStage.PROJECT_INSTRUCTION, false, false, "claude-sonnet-4")),
-                        workers(task -> task.stage().equals(VerificationStages.ISOLATION)
+                                new IsolationStage.Setup(home, runtime, DecoyPlacement.Layouts.claude(), decoys,
+                                        IsolationStage.PROJECT_INSTRUCTION, false, false, "claude-sonnet-4")),
+                        workers(task -> VerificationStages.ISOLATION.equals(task.stage())
                                 ? jobWithModels(cleanReport(), Set.of("claude-sonnet-4"))
                                 : job(cleanReport()))));
                 var notMeasured = run(decoys, workers(task -> job(cleanReport())));
