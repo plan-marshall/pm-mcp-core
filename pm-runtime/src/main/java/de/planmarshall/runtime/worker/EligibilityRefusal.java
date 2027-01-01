@@ -60,7 +60,10 @@ public record EligibilityRefusal(Reason reason, @Nullable String stage, String h
         DIGEST_MISMATCH("digest_mismatch"),
 
         /** The record's {@code egress} stage is recorded {@code unenforced} and the machine has not accepted it. */
-        EGRESS_UNENFORCED("egress_unenforced");
+        EGRESS_UNENFORCED("egress_unenforced"),
+
+        /** A helper of the profile names a machine host tool that is not enrolled. */
+        HELPER_TOOL_MISSING("helper_tool_missing");
 
         private final String wireName;
 

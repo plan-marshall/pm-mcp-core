@@ -593,6 +593,34 @@ class ProfileWorkerEligibilityTest {
                 "a declared events stage must have run");
     }
 
+    @Test
+    @DisplayName("a helper whose host tool is not enrolled is refused helper_tool_missing")
+    void missingHelperToolRefuses() {
+        var bytes = new String(document(true, ""), StandardCharsets.UTF_8)
+                .replace("\"headless\": {\"classes\": {}}",
+                        "\"headless\": {\"classes\": {}, \"helpers\": [{\"name\": \"rg\", "
+                                + "\"paths\": [\"~/.cache/acme/bin\"], \"variable\": \"RG_PATH\", "
+                                + "\"host_tool\": \"rg\"}]}")
+                .getBytes(StandardCharsets.UTF_8);
+        var profile = loaded(ProfileSetKind.SHIPPED, bytes, null);
+        var facts = de.planmarshall.core.role.HarnessProfile.of(profile);
+
+        var refused = ProfileWorkerEligibility.evaluate(profile, THIS_PLATFORM, facts, () -> false, Map.of());
+        var admitted = ProfileWorkerEligibility.evaluate(profile, THIS_PLATFORM, facts, () -> false,
+                Map.of("rg", java.nio.file.Path.of("/usr/bin/rg")));
+
+        var gate = ProfileWorkerEligibility.of(profile, THIS_PLATFORM,
+                Map.of("rg", java.nio.file.Path.of("/usr/bin/rg")));
+
+        assertAll(
+                () -> assertFalse(refused.isEligible(), "a helper with a missing host tool is not eligible"),
+                () -> assertEquals(EligibilityRefusal.Reason.HELPER_TOOL_MISSING,
+                        assertInstanceOf(EligibilityVerdict.Refused.class, refused, "the verdict is a refusal")
+                                .refusal().reason(), "the refusal names helper_tool_missing"),
+                () -> assertTrue(admitted.isEligible(), "with the enrolled tool the harness is eligible"),
+                () -> assertTrue(gate.verdict().isEligible(), "the gate with the host tools admits the harness"));
+    }
+
     private static EligibilityRefusal refusalOf(LoadedProfile profile) {
         var verdict = ProfileWorkerEligibility.of(profile, THIS_PLATFORM).verdict();
 

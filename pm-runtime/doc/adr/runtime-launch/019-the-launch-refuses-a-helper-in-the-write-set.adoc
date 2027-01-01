@@ -1,0 +1,45 @@
+= ADR runtime-launch/019: The Launch Refuses a Helper in the Composed Write Set
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-31
+
+== Context
+
+A harness runs helper programs of its own (`opencode` keeps `rg` in its cache). A confined worker whose composed
+write set holds the enrolled harness executable, the executable behind a link, or a declared helper path could replace
+a program every later worker and the operator's own harness run. The profile's `headless.helpers` and
+`headless.cache_home` name such a program and the cache home that keeps it per worker.
+
+== Decision
+
+`HeadlessBlock` projects `helpers` and `cache_home`. `WorkerSupervisor` composes the write set the launcher would
+receive for a start and refuses the start before composing the launch with `helper_writable`, naming the path, when the
+resolved executable or a declared helper path lies in it. `LaunchComposer` sets a declared cache home to a directory
+below the worker's job-private directory, created with the job and removed with it, and renders a helper's variable to
+the absolute path of the enrolled machine host tool, which joins the worker's read set. A helper whose host tool is not
+enrolled makes the harness ineligible with `helper_tool_missing` and refuses the launch with the same reason. The
+`host-tools.schema.json` closed name list gains `rg`, in place under its unversioned shape and with the new digest
+`aa78df52591d033f269207e8bb8ea447802fa2c4e1b34644f8ce603ae249bccf`, which the pin of `ConfigFileKindPinTest` names by
+this ADR.
+
+== Alternatives Considered
+
+Refusing only at profile validation was rejected: the composed write set depends on the role class, the plan worktree
+and the job-private directory, so only the assembled set tells the truth.
+
+== Consequences
+
+A worker of a profile whose helper lies in a writable path is refused before its first launch; a helper with an
+enrolled host tool runs from the pinned path the worker may read and never write. The stage `paths` reports every
+executable file left below the write set and the two per-worker homes.
+
+== Source
+
+PLAN-CL-123 deliverable 2; `doc/specification/harness-profiles/01-profile-schema.adoc` § Helper Executables;
+`pm-runtime/src/main/java/de/planmarshall/runtime/worker/WorkerSupervisor.java`.

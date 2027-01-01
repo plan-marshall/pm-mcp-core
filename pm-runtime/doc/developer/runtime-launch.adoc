@@ -457,3 +457,18 @@ accepts `client_id` where `harness_id` is absent and refuses a document that car
 * `doc/specification/timeouts/02-runtime-leases-operator-web.adoc#model-slot-lease` (Model slot lease)
 * `doc/specification/timeouts/01-job-budgets-and-waits.adoc#model-slot-wait` (Model Slot Wait)
 * `doc/specification/harness-profiles/01-profile-schema.adoc` (Profile Schema, Update Evidence)
+
+== Helper Executables, the Cache Home and the Composed Write Set
+
+`HeadlessBlock` projects `headless.helpers` and `headless.cache_home`. `LaunchComposer` creates a declared cache home as
+`<job-private>/cache` with the job and sets its variable; a helper's variable is rendered to the absolute path of the
+enrolled machine host tool from `<PM_MCP_BASE>/host-tools.json` (`MachineHostTools`), and the supervisor adds that path
+to the worker's read set. `WorkerSupervisor` composes the write set the launcher would receive for a start and refuses
+the start with `helper_writable`, naming the path, when the resolved harness executable or a declared helper path lies
+in the composed set; a helper whose host tool is not enrolled refuses with `helper_tool_missing`, as the harness list
+marks the row (ADR `runtime-launch/019`). The supervisor computes the write set through
+`JobConfinementComposer.workerWriteSet` with the same steps as the worker confinement, and the comparison stands while
+the runner uses the standard composer. `JobConfinementComposer` adds `<job-private>/cache` to a worker's write set.
+`WorkerSupervisorLaunchTest`, `LaunchComposerTest`, `HarnessListingsTest`, `HeadlessBlockTest` and
+`ProfileWorkerEligibilityTest` prove the refusal, the cache home, the matched control without helpers and the host tool
+path.

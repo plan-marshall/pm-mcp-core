@@ -63,7 +63,7 @@ class HeadlessBlockRecordsTest {
         var constructed = new HeadlessBlock(executable, argv, classArgs, agentMode, mcpConfig, env, outputFormat,
                 modelTiers, modelEfforts, resourceTools, dataHome, sessionResidue, resumeArgv, capabilities,
                 updateEvidence, supportedVersions, versionProbeArgv, versionPattern, endpoints, writablePaths,
-                readablePaths, usagePointers, null, null);
+                readablePaths, usagePointers, null, null, List.of(), null);
         var built = HeadlessBlock.builder()
                 .executable(executable)
                 .argv(argv)

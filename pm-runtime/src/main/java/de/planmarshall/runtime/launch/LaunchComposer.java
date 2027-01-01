@@ -454,6 +454,22 @@ public final class LaunchComposer {
             createDirectories(data);
             env.put(dataHome.variable(), data.toString());
         }
+        var cacheHome = request.block().cacheHome();
+        if (cacheHome != null) {
+            var cache = jobPrivate.resolve("cache");
+            createDirectories(cache);
+            env.put(cacheHome.variable(), cache.toString());
+        }
+        for (var helper : request.block().helpers()) {
+            if (helper.variable() != null && helper.hostTool() != null) {
+                var tool = request.hostTools().get(helper.hostTool());
+                if (tool == null) {
+                    throw new CompositionException("the helper host tool '%s' is not enrolled"
+                            .formatted(helper.hostTool()), LaunchRefusal.HELPER_TOOL_MISSING);
+                }
+                env.put(helper.variable(), tool.toAbsolutePath().normalize().toString());
+            }
+        }
         return env;
     }
 

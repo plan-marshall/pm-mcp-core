@@ -125,13 +125,15 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
     private final RuntimePlatform platform;
     private final HarnessProfile facts;
     private final BooleanSupplier unenforcedEgressAccepted;
+    private final Map<String, java.nio.file.Path> hostTools;
 
     private ProfileWorkerEligibility(LoadedProfile profile, RuntimePlatform platform,
-            BooleanSupplier unenforcedEgressAccepted) {
+            BooleanSupplier unenforcedEgressAccepted, Map<String, java.nio.file.Path> hostTools) {
         this.profile = profile;
         this.platform = platform;
         this.facts = HarnessProfile.of(profile);
         this.unenforcedEgressAccepted = unenforcedEgressAccepted;
+        this.hostTools = Objects.requireNonNull(hostTools, "hostTools");
     }
 
     /**
@@ -141,7 +143,19 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
      * @throws NullPointerException if a value is {@code null}
      */
     public static ProfileWorkerEligibility of(LoadedProfile profile, RuntimePlatform platform) {
-        return of(profile, platform, NOT_ACCEPTED);
+        return of(profile, platform, NOT_ACCEPTED, Map.of());
+    }
+
+    /**
+     * @param profile   the effective profile of the harness the supervisor would start a worker on
+     * @param platform  the platform the runtime runs on
+     * @param hostTools the enrolled machine host tools' absolute paths by name
+     * @return the gate over the profile, the platform and the enrolled host tools
+     * @throws NullPointerException if a value is {@code null}
+     */
+    public static ProfileWorkerEligibility of(LoadedProfile profile, RuntimePlatform platform,
+            Map<String, java.nio.file.Path> hostTools) {
+        return of(profile, platform, NOT_ACCEPTED, hostTools);
     }
 
     /**
@@ -156,10 +170,24 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
      */
     public static ProfileWorkerEligibility of(LoadedProfile profile, RuntimePlatform platform,
             BooleanSupplier unenforcedEgressAccepted) {
+        return of(profile, platform, unenforcedEgressAccepted, Map.of());
+    }
+
+    /**
+     * @param profile                  the effective profile of the harness the supervisor would start a worker on
+     * @param platform                 the platform the runtime runs on
+     * @param unenforcedEgressAccepted whether the operator's acceptance of unenforced egress holds for the machine
+     * @param hostTools                the enrolled machine host tools' absolute paths by name
+     * @return the gate over the profile, the platform, the acceptance and the host tools
+     * @throws NullPointerException if a value is {@code null}
+     */
+    public static ProfileWorkerEligibility of(LoadedProfile profile, RuntimePlatform platform,
+            BooleanSupplier unenforcedEgressAccepted, Map<String, java.nio.file.Path> hostTools) {
         Objects.requireNonNull(profile, "profile");
         Objects.requireNonNull(platform, "platform");
         Objects.requireNonNull(unenforcedEgressAccepted, "unenforcedEgressAccepted");
-        return new ProfileWorkerEligibility(profile, platform, unenforcedEgressAccepted);
+        Objects.requireNonNull(hostTools, "hostTools");
+        return new ProfileWorkerEligibility(profile, platform, unenforcedEgressAccepted, hostTools);
     }
 
     /**
@@ -169,7 +197,7 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
      * @throws NullPointerException if the profile is {@code null}
      */
     public static ProfileWorkerEligibility of(LoadedProfile profile) {
-        return of(profile, RuntimePlatform.current(), NOT_ACCEPTED);
+        return of(profile, RuntimePlatform.current(), NOT_ACCEPTED, Map.of());
     }
 
     /**
@@ -187,7 +215,7 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
 
     /** @return the verdict over the profile's claims */
     public EligibilityVerdict verdict() {
-        return evaluate(profile, platform, facts, unenforcedEgressAccepted);
+        return evaluate(profile, platform, facts, unenforcedEgressAccepted, hostTools);
     }
 
     /** @return the profile the gate guards */
@@ -213,7 +241,7 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
      * @throws NullPointerException if a value is {@code null}
      */
     public static EligibilityVerdict evaluate(LoadedProfile profile, RuntimePlatform platform, HarnessProfile facts) {
-        return evaluate(profile, platform, facts, NOT_ACCEPTED);
+        return evaluate(profile, platform, facts, NOT_ACCEPTED, Map.of());
     }
 
     /**
@@ -230,10 +258,31 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
      */
     public static EligibilityVerdict evaluate(LoadedProfile profile, RuntimePlatform platform, HarnessProfile facts,
             BooleanSupplier unenforcedEgressAccepted) {
+        return evaluate(profile, platform, facts, unenforcedEgressAccepted, Map.of());
+    }
+
+    /**
+     * The predicate with the enrolled machine host tools: a profile whose helper names a host tool that is not enrolled
+     * is refused {@code helper_tool_missing}, whatever its record claims.
+     *
+     * @param profile                  the profile whose claims are examined
+     * @param platform                 the platform the runtime runs on
+     * @param facts                    the facts projected from the profile
+     * @param unenforcedEgressAccepted whether the operator's acceptance of unenforced egress holds for the machine
+     * @param hostTools                the enrolled machine host tools' absolute paths by name
+     * @return the verdict
+     * @throws NullPointerException if a value is {@code null}
+     */
+    public static EligibilityVerdict evaluate(LoadedProfile profile, RuntimePlatform platform, HarnessProfile facts,
+            BooleanSupplier unenforcedEgressAccepted, Map<String, java.nio.file.Path> hostTools) {
         Objects.requireNonNull(profile, "profile");
         Objects.requireNonNull(platform, "platform");
         Objects.requireNonNull(facts, "facts");
         Objects.requireNonNull(unenforcedEgressAccepted, "unenforcedEgressAccepted");
+        Objects.requireNonNull(hostTools, "hostTools");
+        if (helperToolMissing(profile, hostTools)) {
+            return refuse(EligibilityRefusal.Reason.HELPER_TOOL_MISSING, null, profile);
+        }
         if (profile.kind() == ProfileSetKind.SHIPPED) {
             return EligibilityVerdict.eligible();
         }
@@ -276,6 +325,21 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
             }
         }
         return EligibilityVerdict.eligible();
+    }
+
+    private static boolean helperToolMissing(LoadedProfile profile, Map<String, java.nio.file.Path> hostTools) {
+        var helpers = profile.document().member(HEADLESS).flatMap(headless -> headless.member("helpers"));
+        if (helpers.isEmpty()) {
+            return false;
+        }
+        for (var helper : helpers.get().elements()) {
+            var variable = helper.member("variable").flatMap(JsonNode::text);
+            var hostTool = helper.member("host_tool").flatMap(JsonNode::text);
+            if (variable.isPresent() && hostTool.isPresent() && !hostTools.containsKey(hostTool.get())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
