@@ -75,25 +75,25 @@ Four waits decide too early or never. A CI run that has not started yet is taken
 ## Claim Labels
 
 - OBSERVED: `CompositeWaitEvaluator.evaluate` turns `NOT_TRIGGERED` into a CI failure at once, and its `Input` carries no instant.
-  - verdict: corroborated | checked_at: 4b2c0ac2b | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: CompositeWaitEvaluator.java:503
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: CompositeWaitEvaluator.java:503
 - OBSERVED: `CompositeWaitEvaluator.passedCi` answers `NOT_CONFIGURED` with `all_green` and does not read the open findings there.
-  - verdict: corroborated | checked_at: 42d35319c | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: CompositeWaitEvaluator.java:525
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: CompositeWaitEvaluator.java:525
 - OBSERVED: `PlanTime.Now` holds the node, the instant of its entry and the waits, and is the same for a state that works and for one that waits for something unrecorded; `RunningWork.PlanEntry` takes the first wait from it alone.
-  - verdict: corroborated | checked_at: 3343202a4 | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: PlanTime.java:162; RunningWork.java:151, :293; PlanTimeReading.java:318-324
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: PlanTime.java:162; RunningWork.java:151, :293; PlanTimeReading.java:318-324
 - OBSERVED: the address of a subject is an identifier, while the entries of `needs_operator` carry the path of the resource.
-  - verdict: corroborated | checked_at: 1716a14e9 | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: PlanTimeReading.java:206-213, :275-289, :341-349; PlanNeedsOperator.java, StoredRecords.scopePath; HoldNeedsOperator.java:101
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: PlanTimeReading.java:206-213, :275-289, :341-349; PlanNeedsOperator.java, StoredRecords.scopePath; HoldNeedsOperator.java:101
 - OBSERVED: `PlanTimeReading.holds` adds every other open hold behind the sorted waits, and the subjects carry the kinds `condition`, `waiver_request` and `node`, which the contract does not know.
-  - verdict: corroborated | checked_at: 42d35319c | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: PlanTimeReading.java:159, :272-291, :330
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: PlanTimeReading.java:159, :272-291, :330
 - HYPOTHESIS: the state of a plan or its review records name the reviewers a rate window is waited for; confirm at `ReviewParticipationRecord` and the state `finalize.review-window-wait`.
-  - verdict: unverifiable | checked_at: 42d35319c | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: neither WorkflowStatus nor the plan package names them; read at outline
+  - verdict: unverifiable | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: neither WorkflowStatus nor the plan package names them; read at outline
 - OBSERVED: `HttpClient.isRateLimited` reads the status and two headers and never the body.
-  - verdict: corroborated | checked_at: 4b2c0ac2b | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: HttpClient.java:283
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: HttpClient.java:283
 - OBSERVED: `usage_limit` occurs in no main source and no schema, and `AttemptEnd` has thirteen values, none of them for it.
-  - verdict: corroborated | checked_at: 4b2c0ac2b | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: no usage_limit in pm-*/src/main; StartFailureGuard.java:51 names the gap
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: no usage_limit in pm-*/src/main; StartFailureGuard.java:51 names the gap
 - OBSERVED: `report-event.schema.json` admits `report`, `read` and `deleted`, and `ReportJournal.markRead` refuses an unknown id.
-  - verdict: corroborated | checked_at: 4b2c0ac2b | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: report-event.schema.json:14
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: report-event.schema.json:14
 - HYPOTHESIS: the output of a worker is still readable at its end for the last usage line, after its bound; confirm at the job log and `WorkerEnding`.
-  - verdict: unverifiable | checked_at: 4b2c0ac2b | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: needs the worker output path; read at outline
+  - verdict: unverifiable | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: needs the worker output path; read at outline
 
 ## Expected Surface
 
@@ -174,7 +174,7 @@ Four waits decide too early or never. A CI run that has not started yet is taken
 
 - Depends on: PLAN-CL-118
 - Waits outside this epic: none.
-- Overlaps: `WorkflowStatus` was changed by PLAN-CL-122, which has landed (#1380): the kinds of `active_jobs` hold `probe`, and the job references read the schema; `HeadlessBlock` with its test, the profile schema, `core-profile.adoc` and `WorkerSupervisor` with PLAN-CL-123 and the profile schema with its validator with PLAN-CL-126, so not beside either: one after the other, in any order; Store Schemas 12 with PLAN-CL-125; `report-event.schema.json` with its tests and `AuditEvent` with PLAN-KIT-24 of `pm-mcp-core-kit`, `AuditEvent` also with PLAN-KIT-20: the later one reads them again; `RuntimeLogMessages`, `WorkflowStatusCodecTest`, Store Schemas 12 and the package document with PLAN-CL-127.
+- Overlaps: `WorkflowStatus` was changed by PLAN-CL-122, which has landed (#1380): the kinds of `active_jobs` hold `probe`, and the job references read the schema; `HeadlessBlock` with its test, the profile schema, `core-profile.adoc` and `WorkerSupervisor` with PLAN-CL-123, so not beside it: one after the other, in any order. PLAN-CL-126 has landed (#1377) and changed the profile schema, its validator and `SupervisionPass` (the end of a pass and the off-track reports): read them again. `WorkerActivityPump`, which `SupervisionPass` drives, with PLAN-CL-129: the later one reads it again; Store Schemas 12 with PLAN-CL-125; `report-event.schema.json` with its tests and `AuditEvent` with PLAN-KIT-24 of `pm-mcp-core-kit`, `AuditEvent` was changed by PLAN-KIT-20, which has landed (#1374): the later one reads them again; `RuntimeLogMessages`, `WorkflowStatusCodecTest`, Store Schemas 12 and the package document with PLAN-CL-127.
 
 ## Hand-Off Command
 
