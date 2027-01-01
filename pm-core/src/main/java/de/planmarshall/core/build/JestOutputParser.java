@@ -78,8 +78,6 @@ public class JestOutputParser {
     /** Jest's verbose line for a test it skipped, {@code ○ skipped <name>}. */
     private static final String SKIPPED_MARKER = "○ skipped";
 
-    private static final String SUITE_FAILED_TO_RUN_LINE = TEST_MARKER + " " + JestFailureEvidence.SUITE_FAILED_TO_RUN;
-
     private static final String EMPTY_SUITE_MARKER = "must contain at least one test";
 
     private static final String PASS_PREFIX = "PASS";
@@ -161,10 +159,11 @@ public class JestOutputParser {
     /**
      * Reads the modules the log says Jest examined: each {@code PASS} suite header, and each {@code FAIL} suite header
      * whose block did not fail to load/run before executing any test (never {@code Test suite failed to run},
-     * empty-suite errors, or a {@code FAIL} header with zero executed test evidence); each suite's module label is its
-     * first non-empty path segment via {@link SkippedTest#moduleOf(String)} (ADR {@code core-build/018}). A log with no
-     * examined suite header names no module, so the population is {@link ExaminedPopulation.Unknown}; a source-file
-     * inventory is not derivable from a Jest log and is not faked (ADR {@code core-build/019}).
+     * empty-suite errors, an output block ({@code ● Console}, the warnings) alone, or a {@code FAIL} header with zero
+     * executed test evidence); each suite's module label is its first non-empty path segment via
+     * {@link SkippedTest#moduleOf(String)} (ADR {@code core-build/018}). A log with no examined suite header names no
+     * module, so the population is {@link ExaminedPopulation.Unknown}; a source-file inventory is not derivable from a
+     * Jest log and is not faked (ADR {@code core-build/019}).
      *
      * @param lines the bounded log lines
      * @return the module labels the log named, in log order
@@ -185,7 +184,7 @@ public class JestOutputParser {
                 }
                 continue;
             }
-            pending.observeBodyLine(stripped, modules);
+            pending.observeBodyLine(line, modules);
         }
         pending.endSuite(modules);
         return List.copyOf(modules);
@@ -196,47 +195,88 @@ public class JestOutputParser {
         private @Nullable String module;
         private boolean sawExecutedTest;
         private boolean rejected;
+        private boolean sawBlock;
+        private boolean inBlock;
+        private @Nullable String blockTitle;
+        private boolean blockStartsALine;
+        private @Nullable String blockFirstLine;
 
         private void start(String failedModule) {
             module = failedModule;
             sawExecutedTest = false;
             rejected = false;
+            sawBlock = false;
+            inBlock = false;
+            blockTitle = null;
+            blockFirstLine = null;
         }
 
-        private void observeBodyLine(String stripped, List<String> modules) {
+        private void observeBodyLine(String line, List<String> modules) {
+            String stripped = line.strip();
             if (module != null && stripped.startsWith(TEST_MARKER)) {
-                if (!sawExecutedTest && SUITE_FAILED_TO_RUN_LINE.equals(stripped)) {
-                    rejected = true;
-                } else {
-                    sawExecutedTest = true;
-                }
-            } else if (module != null && !sawExecutedTest && isSuiteLoadErrorLine(stripped)) {
-                rejected = true;
+                finalizeBlock();
+                sawBlock = true;
+                inBlock = true;
+                blockTitle = stripped.substring(TEST_MARKER.length()).strip();
+                blockStartsALine = line.startsWith(TEST_MARKER);
+                blockFirstLine = null;
             } else if (stripped.startsWith(TESTS_PREFIX)) {
+                finalizeBlock();
                 endSuite(modules);
                 if (hasExecutedFailedTests(stripped)) {
                     modules.addAll(unverifiedInRun);
                 }
                 unverifiedInRun.clear();
             } else if (module != null && stripped.startsWith(SUITES_PREFIX)) {
+                finalizeBlock();
                 endSuite(modules);
+            } else if (inBlock) {
+                if (blockFirstLine == null && !stripped.isEmpty()) {
+                    blockFirstLine = stripped;
+                }
+            } else if (module != null && !sawExecutedTest && isSuiteLoadErrorLine(stripped)) {
+                rejected = true;
+            }
+        }
+
+        private void finalizeBlock() {
+            if (!inBlock) {
+                return;
+            }
+            inBlock = false;
+            String title = blockTitle;
+            boolean startsALine = blockStartsALine;
+            List<String> body = blockFirstLine == null ? List.of() : List.of(blockFirstLine);
+            blockTitle = null;
+            blockFirstLine = null;
+            if (title == null) {
+                return;
+            }
+            if (JestFailureEvidence.SUITE_FAILED_TO_RUN.equals(title)) {
+                if (!sawExecutedTest) {
+                    rejected = true;
+                }
+            } else if (!JestFailureEvidence.isOutput(title, startsALine, body)) {
+                sawExecutedTest = true;
             }
         }
 
         private void endSuite(List<String> modules) {
+            finalizeBlock();
             if (module == null) {
                 return;
             }
             if (!rejected) {
                 if (sawExecutedTest) {
                     modules.add(module);
-                } else {
+                } else if (!sawBlock) {
                     unverifiedInRun.add(module);
                 }
             }
             module = null;
             sawExecutedTest = false;
             rejected = false;
+            sawBlock = false;
         }
 
         private static boolean isSuiteLoadErrorLine(String stripped) {

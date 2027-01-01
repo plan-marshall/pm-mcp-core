@@ -31,9 +31,9 @@ import lombok.experimental.UtilityClass;
  * <p>
  * A pull request that changes only such documents skips the build, so a test that reads one fails on {@code main} for
  * a state that is right: the specification is changed ahead of the code by design. The documents meant are the trees
- * {@code doc/specification}, {@code doc/plans} and {@code doc/implementation-watch} and the file
- * {@code doc/Traceability.adoc}. The trees {@code doc/adr} and {@code doc/developer} count as code for the skip and are
- * no hit.
+ * {@code doc/specification}, {@code doc/plans} and {@code doc/implementation-watch} and the files
+ * {@code doc/Traceability.adoc}, {@code doc/Specification.adoc} and {@code doc/ImplementationWatch.adoc}. The trees
+ * {@code doc/adr} and {@code doc/developer} count as code for the skip and are no hit.
  * <p>
  * The scan reads the source text of a module's test tree through {@link CodeView} and looks at every string literal
  * that is code. A literal is a hit in one of three forms:
@@ -58,7 +58,9 @@ import lombok.experimental.UtilityClass;
  * that are no path on their own ({@code "specif" + "ication"}, a format string, a constant that holds {@code "doc"})
  * is not found; a path that does not start its segment {@code doc} at the start of the literal or after a separator
  * ({@code "file:doc/plans"}) is not found; a {@code "doc"} below a found root whose rest is added by a later statement
- * or behind another call is not found; and a literal that names a document without opening it is a hit all the same.
+ * or behind another call is not found; a path that ends in {@code resolve("doc")} below any root
+ * ({@code Files.walk(root.resolve("doc"))}) is not found; and a literal that names a document without opening it is a
+ * hit all the same.
  * For that last case a class is excepted by its simple name with the reason, which then covers every literal of that
  * class, and an exception that no hit needs any more fails the scan, so the list of exceptions can only fall.
  * <p>
@@ -72,7 +74,8 @@ public class DocumentReads {
 
     /** The first segments below {@code doc} that no test opens. */
     private static final Set<String> DOCUMENTS =
-            Set.of("specification", "plans", "implementation-watch", "Traceability.adoc");
+            Set.of("specification", "plans", "implementation-watch", "Traceability.adoc", "Specification.adoc",
+                    "ImplementationWatch.adoc");
 
     /**
      * A literal that names one of the documents itself, as two whole segments of a path: {@code doc/plans.adoc} and

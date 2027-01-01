@@ -34,8 +34,10 @@ import org.jspecify.annotations.Nullable;
  * its own content marker and combines the results: mypy ({@code path:line: error: message}), whose category is the
  * first match of the original's Python pattern table (a type error by default, an import failure for an import message,
  * and a lint or test-failure category for a message that table places so), ruff
- * ({@code path:line:column: CODE message}) as {@link Category#LINT_ERROR}, and pytest's {@code FAILED} and
- * {@code ERROR} short-summary lines as {@link Category#TEST_FAILURE} and {@link Category#TEST_COLLECTION_ERROR}.
+ * ({@code path:line:column: CODE message} in its concise format and the {@code CODE message} title with the
+ * {@code --> path:line:column} location of its default full format) as {@link Category#LINT_ERROR}, and pytest's
+ * {@code FAILED} and {@code ERROR} short-summary lines as {@link Category#TEST_FAILURE} and
+ * {@link Category#TEST_COLLECTION_ERROR}.
  * <p>
  * The pytest parse follows the original: a block under the {@code FAILURES} or {@code ERRORS} banner supplies the
  * location (the deepest {@code path.py:NN} frame of its traceback, ahead of any captured-output section) and, for a
@@ -91,6 +93,16 @@ public class PyprojectOutputParser {
     private static final Pattern MYPY_DETECT = Pattern.compile("\\.pyi?:\\d+(?::\\d+)?: error:");
 
     private static final Pattern RUFF_DETECT = Pattern.compile("\\.py:\\d+:\\d+: [A-Z]+\\d+");
+
+    @SuppressWarnings("java:S8786") // bounded log lines; the recorded fixtures pin its behaviour
+    private static final Pattern RUFF_FULL_DETECT =
+            Pattern.compile("^[ \\t]*-->[ \\t]+.+\\.py:\\d+:\\d+[ \\t]*$", Pattern.MULTILINE);
+
+    @SuppressWarnings("java:S8786") // bounded log lines; the recorded fixtures pin its behaviour
+    private static final Pattern RUFF_FULL_LOCATION =
+            Pattern.compile("^[ \\t]*-->[ \\t]+(.+\\.py):(\\d+):(\\d+)[ \\t]*$");
+
+    private static final Pattern RUFF_FULL_TITLE = Pattern.compile("^([A-Z]+\\d+) (.+)$");
 
     @SuppressWarnings("java:S8786") // ported pattern; the fixtures pin its behaviour, a rewrite risks a silent change
     private static final Pattern MYPY = Pattern.compile("^(.+\\.pyi?):(\\d+)(?::\\d+)?: error: (.+)$");
@@ -354,7 +366,7 @@ public class PyprojectOutputParser {
             mypy = mypyDiagnostics(lines);
             examined.addAll(mypyModules(lines));
         }
-        if (RUFF_DETECT.matcher(bounded).find()) {
+        if (RUFF_DETECT.matcher(bounded).find() || RUFF_FULL_DETECT.matcher(bounded).find()) {
             ruff = ruffDiagnostics(lines);
             examined.addAll(ruffModules(lines));
         }
@@ -394,11 +406,12 @@ public class PyprojectOutputParser {
 
     private static List<String> ruffModules(List<String> lines) {
         var modules = new ArrayList<String>();
-        for (String line : lines) {
-            Matcher matcher = RUFF.matcher(line);
+        for (int index = 0; index < lines.size(); index++) {
+            Matcher matcher = RUFF.matcher(lines.get(index));
             if (matcher.matches()) {
                 modules.add(SkippedTest.moduleOf(matcher.group(1)));
             }
+            fullRuffFile(lines, index).ifPresent(file -> modules.add(SkippedTest.moduleOf(file)));
         }
         return modules;
     }
@@ -592,7 +605,35 @@ public class PyprojectOutputParser {
                         .category(Category.LINT_ERROR).severity(Severity.ERROR).build());
             }
         }
+        addFullRuffDiagnostics(lines, diagnostics, seen);
         return diagnostics;
+    }
+
+    private static void addFullRuffDiagnostics(List<String> lines, List<Diagnostic> diagnostics, Set<String> seen) {
+        for (int index = 1; index < lines.size(); index++) {
+            if (fullRuffFile(lines, index).isPresent()) {
+                Matcher location = RUFF_FULL_LOCATION.matcher(lines.get(index));
+                location.matches();
+                String title = lines.get(index - 1).strip();
+                Integer number = integer(location.group(2));
+                add(diagnostics, seen, Diagnostic.builder().file(location.group(1)).line(number)
+                        .column(integer(location.group(3)))
+                        .message(DiagnosticCollector.storedOrEmpty(title).orElse(NO_VISIBLE_MESSAGE))
+                        .category(Category.LINT_ERROR).severity(Severity.ERROR).build());
+            }
+        }
+    }
+
+    private static Optional<String> fullRuffFile(List<String> lines, int index) {
+        if (index < 1) {
+            return Optional.empty();
+        }
+        Matcher location = RUFF_FULL_LOCATION.matcher(lines.get(index));
+        return location.matches()
+                && RUFF_FULL_TITLE.matcher(lines.get(index - 1).strip()).matches()
+                && integer(location.group(2)) != null
+                ? Optional.of(location.group(1))
+                : Optional.empty();
     }
 
     /**
