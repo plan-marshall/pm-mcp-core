@@ -595,17 +595,14 @@ public final class SupervisionPass {
         if (task != null && pump != null && tasks.facts(task).isPresent()) {
             try {
                 pump.finish(task, generation.generationId(), attemptEnd(cause, loss, recorded));
-            } catch (TaskNotOpenException _) {
-                // The same race as the pump's: a task that closed first has no journal entry to append.
-            } catch (OffTrackReportFailure _) {
-                // The end was appended before the pending report failed, so a report that keeps failing must not
-                // keep the generation from becoming terminal.
+            } catch (TaskNotOpenException | OffTrackReportFailure _) {
+                // A task that closed first has no journal entry to append; an end already appended before a failing
+                // pending report still lets the generation become terminal.
             }
         }
         // The pump leaves only after its finish completed: a completion that throws keeps the pump, and the retry resumes
         // from its offset instead of re-reading the whole log. A finish that threw after the journal committed the end
-        // — the report of an off-track signal the end raised — leaves that end with the pump, so the retry appends no
-        // second one.
+        // leaves that end with the pump, so the retry appends no second one.
         active.remove(generation.generationId());
     }
 
