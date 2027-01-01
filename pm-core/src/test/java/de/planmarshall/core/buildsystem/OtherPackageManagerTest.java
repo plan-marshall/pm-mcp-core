@@ -205,67 +205,49 @@ class OtherPackageManagerTest {
                 "The unchecked reason names the pnpm packages shape");
     }
 
-    @Test
-    @DisplayName("a double-star workspace pattern matches zero directories")
-    void doubleStarPatternMatchesZeroDirectories(@TempDir Path root) throws Exception {
-        Files.writeString(root.resolve("package.json"), "{\"workspaces\":[\"packages/**/child\"]}");
-        Files.writeString(root.resolve("pnpm-lock.yaml"), "");
-        var child = Files.createDirectories(root.resolve("packages/child"));
-        Files.writeString(child.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\"}}");
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("workspacePatternCases")
+    @DisplayName("a workspace pattern case answers the expected inspection")
+    void workspacePatternCases(String scenario, String rootPackageJson, String childPackageJson,
+            boolean yarnLockDirectory, boolean parentLockfile, Inspection expected, @TempDir Path root)
+            throws Exception {
+        Path child;
+        if (parentLockfile) {
+            var workspace = Files.createDirectories(root.resolve("workspace"));
+            Files.writeString(root.resolve("yarn.lock"), "");
+            child = workspace;
+        } else {
+            Files.writeString(root.resolve("package.json"), rootPackageJson);
+            Files.writeString(root.resolve("pnpm-lock.yaml"), "");
+            child = Files.createDirectories(root.resolve("packages/child"));
+            if (childPackageJson != null) {
+                Files.writeString(child.resolve("package.json"), childPackageJson);
+            }
+            if (yarnLockDirectory) {
+                Files.createDirectories(child.resolve("yarn.lock"));
+            }
+        }
 
-        assertEquals(new Other("pnpm"), OtherPackageManager.inspectInWorkspace(child, root),
-                "The double-star pattern matches the direct child");
+        assertEquals(expected, OtherPackageManager.inspectInWorkspace(child, parentLockfile ? child : root),
+                "the workspace pattern case answers the expected inspection");
     }
 
-    @Test
-    @DisplayName("an excluded workspace member stays independent")
-    void excludedWorkspaceMemberIsIndependent(@TempDir Path root) throws Exception {
-        Files.writeString(root.resolve("package.json"),
-                "{\"workspaces\":[\"packages/*\",\"!packages/child\"]}");
-        Files.writeString(root.resolve("pnpm-lock.yaml"), "");
-        var child = Files.createDirectories(root.resolve("packages/child"));
-        Files.writeString(child.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\"}}");
-
-        assertEquals(new Npm(), OtherPackageManager.inspectInWorkspace(child, root),
-                "The excluded child keeps its own npm descriptor");
-    }
-
-    @Test
-    @DisplayName("an unreadable ancestor descriptor reports unchecked")
-    void unreadableAncestorDescriptorIsUnchecked(@TempDir Path root) throws Exception {
-        Files.writeString(root.resolve("package.json"),
-                "{\"workspaces\":[\"packages/*\"],\"padding\":\"" + "a".repeat(1024 * 1024) + "\"}");
-        Files.writeString(root.resolve("pnpm-lock.yaml"), "");
-        var child = Files.createDirectories(root.resolve("packages/child"));
-        Files.writeString(child.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\"}}");
-
-        var inspection = assertInstanceOf(Unchecked.class, OtherPackageManager.inspectInWorkspace(child, root),
-                "An unreadable ancestor descriptor cannot be checked");
-
-        assertTrue(inspection.reason().contains("larger than 1 MiB"),
-                "The unchecked reason names the unreadable ancestor");
-    }
-
-    @Test
-    @DisplayName("a lockfile directory does not stop the workspace walk")
-    void lockfileDirectoryDoesNotStopWalk(@TempDir Path root) throws Exception {
-        Files.writeString(root.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\"}}");
-        Files.writeString(root.resolve("pnpm-lock.yaml"), "");
-        var child = Files.createDirectories(root.resolve("packages/child"));
-        Files.createDirectories(child.resolve("yarn.lock"));
-
-        assertEquals(new Other("pnpm"), OtherPackageManager.inspectInWorkspace(child, root),
-                "The lockfile directory is skipped by the walk");
-    }
-
-    @Test
-    @DisplayName("the walk stops at the workspace root")
-    void walkStopsAtWorkspaceRoot(@TempDir Path outer) throws Exception {
-        var root = Files.createDirectories(outer.resolve("workspace"));
-        Files.writeString(outer.resolve("yarn.lock"), "");
-
-        assertEquals(new Npm(), OtherPackageManager.inspectInWorkspace(root, root),
-                "The parent lockfile above the workspace is not read");
+    private static Stream<Arguments> workspacePatternCases() {
+        return Stream.of(
+                Arguments.of("a double-star workspace pattern matches zero directories",
+                        "{\"workspaces\":[\"packages/**/child\"]}",
+                        "{\"scripts\":{\"test\":\"jest\"}}", false, false, new Other("pnpm")),
+                Arguments.of("an excluded workspace member stays independent",
+                        "{\"workspaces\":[\"packages/*\",\"!packages/child\"]}",
+                        "{\"scripts\":{\"test\":\"jest\"}}", false, false, new Npm()),
+                Arguments.of("an unreadable ancestor descriptor reports unchecked",
+                        "{\"workspaces\":[\"packages/*\"],\"padding\":\"" + "a".repeat(1024 * 1024) + "\"}",
+                        "{\"scripts\":{\"test\":\"jest\"}}", false, false,
+                        new Unchecked("package.json is larger than 1 MiB")),
+                Arguments.of("a lockfile directory does not stop the workspace walk",
+                        "{\"scripts\":{\"test\":\"jest\"}}", null, true, false, new Other("pnpm")),
+                Arguments.of("the walk stops at the workspace root",
+                        null, null, false, true, new Npm()));
     }
 
     @Test
