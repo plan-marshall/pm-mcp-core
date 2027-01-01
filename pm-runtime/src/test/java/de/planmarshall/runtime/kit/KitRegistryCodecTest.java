@@ -37,6 +37,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.planmarshall.core.kit.LicenceReadFrom;
 import de.planmarshall.core.store.StoreRefusal;
 
 /**
@@ -91,7 +92,8 @@ class KitRegistryCodecTest {
                 update.toBuilder().status(KitStatus.updateAvailable(newPin)).build(),
                 skill(id("c")).toBuilder().verdicts(KitVerdicts.acceptedAsUntrusted("read by hand")).build(),
                 skill(id("d")).toBuilder().origin(KitOrigin.project("my-project")).reference(true)
-                        .refines("practice:testing").licence(new KitLicence("MIT", "notice", "Brand")).build(),
+                        .refines("practice:testing").licence(new KitLicence("MIT", "notice", "Brand",
+                                LicenceReadFrom.SOURCE_REPOSITORY)).build(),
                 server(id("e"), KitSourceKind.TEMPLATE).toBuilder()
                         .server(new KitServer(false, null, 30, List.of())).build()));
     }
@@ -161,6 +163,31 @@ class KitRegistryCodecTest {
                 () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, refusal.outcome(),
                         "the document is unreadable"),
                 () -> assertTrue(refusal.getMessage().contains(named), "the refusal names what breaks it"));
+    }
+
+    @Test
+    @DisplayName("a licence without read_from or with another read_from is refused")
+    void licenceReadFromRequired() {
+        var valid = text(document(skill(id("a"))));
+        var absent = valid.replace(",\"read_from\":\"artefact\"", "");
+        var unknown = valid.replace("\"read_from\":\"artefact\"", "\"read_from\":\"readme\"");
+
+        assertAll(
+                () -> assertNotEquals(valid, absent, "the case must change the valid document"),
+                () -> assertThrows(StoreRefusal.class, () -> read(absent),
+                        "a stated licence without read_from is refused"),
+                () -> assertThrows(StoreRefusal.class, () -> read(unknown),
+                        "a licence with another read_from is refused"));
+    }
+
+    @Test
+    @DisplayName("a licence of each read_from survives a round trip")
+    void licenceReadFromRoundTrip() {
+        assertRoundTrip(document(
+                skill(id("a")).toBuilder().licence(new KitLicence("MIT", null, null,
+                        LicenceReadFrom.ARTEFACT)).build(),
+                skill(id("b")).toBuilder().licence(new KitLicence("MIT", null, null,
+                        LicenceReadFrom.SOURCE_REPOSITORY)).build()));
     }
 
     @Test

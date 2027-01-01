@@ -38,6 +38,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.kit.ItemLabels;
 import de.planmarshall.core.kit.KitVocabulary;
+import de.planmarshall.core.kit.LicenceReadFrom;
 
 /**
  * The labels and the confirmation of the kit's intake (Kits § Intake, steps 5 and 6): the labeller's proposal is held
@@ -115,6 +116,26 @@ class KitIntakeConfirmationTest {
                 () -> assertTrue(vocabulary.technologiesOfEcosystem(foreign).stream()
                         .noneMatch(schema.technologies()::contains), "no foreign technology is offered"),
                 () -> assertEquals(vocabulary.concerns(), schema.concerns(), "every concern is offered"));
+    }
+
+    @Test
+    @DisplayName("the confirmation says a licence from the source repository is not established for the artefact")
+    void licenceReadFromInConfirmation() {
+        var licence = KitLicence.builder().name("Apache-2.0").notice("Copyright " + word())
+                .readFrom(LicenceReadFrom.SOURCE_REPOSITORY).build();
+        var intake = fixture.labellerSilent().start();
+
+        var waiting = proposed(intake.add(
+                directoryRequest(itemId, directory).toBuilder().licence(licence).build()));
+
+        var shown = waiting.intake().licence().orElseThrow();
+        assertAll(
+                () -> assertEquals(licence, shown, "the confirmation carries the stated licence"),
+                () -> assertTrue(shown.confirmationText().contains("not established for the artefact"),
+                        "the confirmation says it is not established for the artefact"),
+                () -> assertFalse(KitLicence.builder().name("MIT").readFrom(LicenceReadFrom.ARTEFACT).build()
+                        .confirmationText().contains("not established"),
+                        "a licence read from the artefact is established"));
     }
 
     @Test

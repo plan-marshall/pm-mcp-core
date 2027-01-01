@@ -156,7 +156,8 @@ class KitFetchIT {
         var latest = word();
         routing.on("GET", path, Routing.json(200, "{\"latest_release\":\"" + latest + "\",\"published\":\"" + now + "\"}"));
 
-        var result = lookup.lookup(new ReleaseLookup.Request(root.resolve(path), now.minus(Duration.ofDays(3))));
+        var result = lookup.lookup(new ReleaseLookup.Request(root.resolve(path), now.minus(Duration.ofDays(3)),
+                root));
 
         var newer = assertInstanceOf(ReleaseLookup.Result.Newer.class, result, "the lookup reports a release");
         assertAll("the lookup makes only the lookup and writes nothing",

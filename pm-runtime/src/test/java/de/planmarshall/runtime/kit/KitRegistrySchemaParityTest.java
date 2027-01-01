@@ -12,6 +12,7 @@ package de.planmarshall.runtime.kit;
 import static de.planmarshall.runtime.kit.KitItemFixtures.id;
 import static de.planmarshall.runtime.kit.KitItemFixtures.item;
 import static de.planmarshall.runtime.kit.KitItemFixtures.newer;
+import static de.planmarshall.runtime.kit.KitItemFixtures.server;
 import static de.planmarshall.runtime.kit.KitItemFixtures.skill;
 import static de.planmarshall.runtime.kit.KitSchemaCheck.member;
 import static de.planmarshall.runtime.kit.KitSchemaCheck.violations;
@@ -21,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
@@ -150,6 +152,30 @@ class KitRegistrySchemaParityTest {
                 Arguments.of("an undeclared source member", RELEASED, "\"pin\": ", "\"extra\": 1, \"pin\": "),
                 Arguments.of("a missing pin", RELEASED, "\"pin\": ", "\"was\": "),
                 Arguments.of("a missing release URL", RELEASED, "\"release_url\": ", "\"was\": "));
+    }
+
+    @Test
+    @DisplayName("the schema refuses a credential key whose server id has one character")
+    void schemaRefusesOneCharacterCredentialKey() {
+        var server = server(id("s"), KitSourceKind.REMOTE);
+        var valid = written(List.of(server), List.of()).toJson();
+        var broken = valid.replace("\"mcp-" + server.id() + "\"", "\"mcp-a\"");
+        assertNotEquals(valid, broken, "the case must change the valid registry");
+
+        assertFalse(violations(SCHEMA, JsonValue.parse(broken.getBytes(UTF_8))).isEmpty(),
+                "the schema refuses a one-character server id in the credential key");
+    }
+
+    @Test
+    @DisplayName("the schema requires read_from on a stated licence and sends_confirmed on an item")
+    void licenceAndSendsConfirmedMembers() {
+        assertAll(
+                () -> assertEquals(List.of("name", "notice", "reserved_name", "read_from"),
+                        KitSchemaCheck.strings(SCHEMA, "$defs", REGISTERED, "properties", "licence", "required"),
+                        "the licence names read_from as a required member"),
+                () -> assertTrue(KitSchemaCheck.names(SCHEMA, "$defs", REGISTERED, "properties")
+                                .contains("sends_confirmed"),
+                        "the item has the sends_confirmed member"));
     }
 
     @ParameterizedTest(name = "{0}")
