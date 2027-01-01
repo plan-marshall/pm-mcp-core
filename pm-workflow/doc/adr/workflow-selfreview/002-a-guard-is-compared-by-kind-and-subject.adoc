@@ -33,7 +33,12 @@ helper. `SecurityGuardRemoved` blames the removed lines at the base, so the dete
   the footprint into a member its old place calls, into every member that calls its old place, or with its member to
   another file or to another name.
 * A member of another name is the old one only when it is new and has the old body, or when a caller of the old one now
-  calls it.
+  calls it. A new member of the same name in another type is the old one only where the old body, a caller of the old
+  one that calls the new one, or the same parameter types connect the two; for a test method its body alone connects
+  them. The search for the new member ends at its first match, and two bodies are compared by a value normalized once
+  per member, never read again for each comparison.
+* A comparison with `null` is a plain null check only where no connective or negation stands beside it, on either side
+  of the equality.
 * A block runs with the class when it is `static` and with each object otherwise. The two are different members, and a
   guard that changed from one to the other is a removed one. Several blocks of one kind are one member, because they all
   run.
@@ -70,7 +75,8 @@ helper. `SecurityGuardRemoved` blames the removed lines at the base, so the dete
   their order; the parts of an `&&` and the two sides of an equality can change places. `strip().isEmpty()` is
   `isBlank()`; `trim().isEmpty()` is a form of its own, because `trim` removes other characters than `isBlank` matches
   and neither refuses everything the other one does.
-* An equal guard in an unrelated member hides nothing: a move counts only where a call connects the two places.
+* An equal guard in an unrelated member hides nothing: a move counts only where the old body, a call or, for a member
+  of the same name, the same parameter types connect the two places; a test counts only where its body connects them.
 * A guard that a weaker one of a listed pair replaced is a candidate, and its reason names the weaker one when
   that is asked about the same. The guards of a member the change deleted are one candidate.
 * The comparison is always base against head, in every round.

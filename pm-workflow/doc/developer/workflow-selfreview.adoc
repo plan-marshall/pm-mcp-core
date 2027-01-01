@@ -19,11 +19,12 @@ and its routes, the adapters behind the two ports and the WARNING of a self-seed
 
 [horizontal]
 `Surfacer`:: Belongs to one domain. It names its content classes and its detectors, widens a hunk to the passage around
-it, answers the symbols a file declares differently, and states in one sentence each what it looks at, what it cannot
-see and what a delta round of it covers.
+it, answers the symbols a file declares, changes or removes (a changed body included), and states in one sentence each
+what it looks at, what it cannot see and what a delta round of it covers.
 `Detector`:: Finds one defect class, by whose name it goes. `detect` answers what the change brought; `seed` answers
-every place at the head. A detector of what is gone also answers `removals`, the parts each candidate stands for, from
-which the round learns who removed the last one.
+every place of the class at the head, or what `detect` answers for a class only a change can bring. A detector of what
+is gone also answers `removals`, the parts each candidate stands for, from which the round learns who removed the last
+one.
 `ReviewSurface`, `ChangedContent`:: The files of the footprint with their content at the base and at the head, and
 further documents as context: a file the plan did not edit is handed there.
 `SurfaceCandidate`:: A place to look at: detector, path, lines, the text that caused it and the reason. Lines that the
@@ -49,8 +50,9 @@ at.
 |`removed_guard` (`java`)
 |A guard of the base the head no longer has, or has only in a weaker form of the closed list of pairs.
 |A guard that moved within the footprint to a place connected by a call that is made on every way the old guard was, in
-front of the call in every caller, or with its method to another name or file, and one that an equal or stronger one
-replaced.
+front of the call in every caller, or with its method to another name or file; a member of the same name in another type
+counts only where the old body, a caller of the old one or the same parameter types connect the two, and a test only
+where its body does. An equal or stronger one that replaced it is none too.
 
 |`asymmetric_pair` (`java`)
 |The weaker of two guards that one edit wrote, by the closed list of pairs. A condition that throws unless a call
@@ -96,10 +98,16 @@ uses the same tokens.
   candidates. Their origin is `detected`, `seeded` (the class the plan removes), `passage` (a hunk of a delta with its
   surroundings), `reference` (a file that names what changed) or `diagnostic`.
 . `facts(history)` are the facts of the review tasks. They say how many stored rounds cannot be read.
-. `close(closing, history)` combines the verdicts and answers the `SelfReviewRoundRecord` to append to
-  `SelfReviewRoundLog`
+. `close(closing, history)` combines the verdicts over the tasks the caller names as expected in
+  `RoundClosing.expectedTasks` (each review role and each reading of the code review as one of its own) and answers
+  the `SelfReviewRoundRecord` to append to `SelfReviewRoundLog`
   (link:../../../pm-core/doc/developer/core-store.adoc#_the_self_review_rounds[Scope Stores Developer Guide § The
-  Self-Review Rounds]). Its `mayClose` says whether the step is done.
+  Self-Review Rounds]). A missing task is a task without a verdict, so the round is `not_run` and closes nothing unless
+  findings decide it. A reason outside `[a-z][a-z0-9_]*` is refused by `RoundClosing` where it is handed in. Its
+  `mayClose` says whether the step is done.
+. A delta round includes the reference closure: a file of the footprint that names a changed path or symbol, also a
+  path behind an attribute (`{spec}/…`) or with a leading slash. A changed file outside the footprint whose versions are
+  not handed is named with its changed lines; handed versions that name other files give it nothing.
 
 `ExternalConsumers` lists who uses a changed symbol from outside the footprint, at most 20 per symbol and 200 per round,
 with the total and the number left out. `tested` is `direct`, `via_caller` with the caller and its test, `none`, or
@@ -111,9 +119,11 @@ with the total and the number left out. `tested` is `direct`, `via_caller` with 
   only that one closes the step.
 * *A finding that blocks nothing leaves the verdict to the tasks.* A criterion nobody could check is such a finding. The
   step closes on a full round whose combined verdict is `clean` or `clean_unverified`. A task that submits `findings`
-  keeps the round open, also when none of them blocks, and a round without a verdict is `not_run`.
-* *A round is `reviewed` only with a verdict.* `coverage()` says that the detectors reached something; a review task
-  that delivered nothing leaves the round `not_run`, with the reason the task closed with where the caller hands it.
+  keeps the round open, also when none of them blocks, and a round without a verdict is `not_run`. A blocking finding
+  decides also where no detector covered the change; the record keeps naming what was not covered.
+* *A round is `reviewed` only with a verdict of every task it expects.* The expected tasks are handed by the caller,
+  each review role and each code reading as a task of its own; a missing task is one without a verdict, and the round
+  is `not_run`, with the reason the task closed with where the caller hands it, unless findings decide it.
 * *An empty list of consumers is a statement.* An adapter of `ConsumerLookup` whose index is incomplete, or that timed
   out, answers `NotDerived` with the reason and never `Found` with an empty list.
 * *A class no detector knows is said.* When the outline names one, the round stores it as `unknown_target_class`;

@@ -37,7 +37,9 @@ class ReferenceClosureTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"see xref:states.adoc#x[States]", "link:../spec/states.adoc[States]",
-            "the file doc/spec/states.adoc.", "it calls `storeAll()`", "{@link A#storeAll}"})
+            "the file doc/spec/states.adoc.", "it calls `storeAll()`", "{@link A#storeAll}",
+            "link:{spec}/states.adoc#x[States]", "link:/doc/spec/states.adoc[States]",
+            "getResource(\"/doc/spec/states.adoc\")"})
     @DisplayName("a file that names a changed path or symbol is a candidate")
     void names(String line) {
         var candidates = closure("doc/spec/other.adoc", "= Title\n\n" + line);

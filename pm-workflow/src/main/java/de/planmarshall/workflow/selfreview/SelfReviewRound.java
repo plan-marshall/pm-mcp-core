@@ -30,6 +30,7 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.core.findings.Finding;
 import de.planmarshall.core.findings.FixDiffReader.ChangedFile;
 import de.planmarshall.core.findings.FixDiffReader.Hunk;
+import de.planmarshall.core.spi.validation.SelfReviewSubmission.RoundOutcome;
 import de.planmarshall.core.store.SelfReviewRoundLog;
 import de.planmarshall.core.store.SelfReviewRoundRecord;
 import de.planmarshall.core.store.SelfReviewRoundRecord.Outcome;
@@ -204,10 +205,29 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
                                 "changed since the last reviewed round"))
                         .forEach(passages::add);
             } else {
-                deleted(input, file.path()).ifPresent(passages::add);
+                var removed = deleted(input, file.path());
+                if (removed.isPresent()) {
+                    passages.add(removed.get());
+                } else {
+                    passages.addAll(changedLines(file));
+                }
             }
         }
         return passages;
+    }
+
+    /** The changed lines of a file whose text was not handed: the hunks as they stand, without a wider passage. */
+    private static List<SurfaceCandidate> changedLines(ChangedFile file) {
+        if (file.hunks().isEmpty()) {
+            return List.of(SurfaceCandidate.atHead(FIX_PASSAGE, file.path(), new LineRange(1, 1), "changed file",
+                    "changed since the last reviewed round"));
+        }
+        return file.hunks().stream().map(hunk -> {
+            var first = Math.max(1, hunk.newStart());
+            var last = Math.max(first, hunk.newStart() + Math.max(hunk.newCount() - 1, 0));
+            return SurfaceCandidate.atHead(FIX_PASSAGE, file.path(), new LineRange(first, last), "changed lines",
+                    "changed since the last reviewed round");
+        }).toList();
     }
 
     /** Whether a changed file came with a merge: it is outside the plan's change, and none of its versions is there. */
@@ -392,9 +412,11 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
     }
 
     /**
-     * Closes the round.
+     * Closes the round over the tasks it expects and the findings it raised. A task without a verdict leaves the round
+     * {@code not_run} and closes nothing, unless a blocking finding or the findings of another task decide it. A
+     * blocking finding decides also over a change no detector covered; what was not covered stays named in the record.
      *
-     * @param closing the verdicts and the findings
+     * @param closing the expected tasks, the verdicts and the findings
      * @param history the stored rounds of the plan; a line that cannot be read keeps its number, and its candidates are
      *                in no total
      * @return the line to store; its {@code mayClose} says whether the step is done
@@ -403,8 +425,19 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
         var earlier = history.rounds();
         Objects.requireNonNull(closing, "closing");
         var covered = coverage();
-        var verdict = covered == Outcome.REVIEWED ? closing.verdict().orElse(null) : null;
-        var outcome = covered == Outcome.REVIEWED && verdict == null ? Outcome.NOT_RUN : covered;
+        var decided = closing.verdict().orElse(null);
+        Outcome outcome;
+        RoundOutcome verdict;
+        if (covered == Outcome.REVIEWED) {
+            outcome = decided == null ? Outcome.NOT_RUN : Outcome.REVIEWED;
+            verdict = decided;
+        } else if (decided == RoundOutcome.FINDINGS) {
+            outcome = Outcome.REVIEWED;
+            verdict = RoundOutcome.FINDINGS;
+        } else {
+            outcome = covered;
+            verdict = null;
+        }
         return SelfReviewRoundRecord.builder()
                 .round(Math.max(history.entries().size(),
                         earlier.stream().mapToInt(SelfReviewRoundRecord::round).max().orElse(0)) + 1)
