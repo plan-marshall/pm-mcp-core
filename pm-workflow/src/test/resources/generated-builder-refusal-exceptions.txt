@@ -106,3 +106,5 @@ de.planmarshall.workflow.knowledge.AdrRecord=validated
 de.planmarshall.workflow.primitive.StartSources$Repository=validated
 de.planmarshall.workflow.primitive.StartSources$SourceRequest=null
 de.planmarshall.workflow.selfreview.RoundClosing=validated
+de.planmarshall.workflow.report.QualityInputs=null
+de.planmarshall.workflow.report.QualityInputs$Reviews=null

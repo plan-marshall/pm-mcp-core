@@ -165,7 +165,7 @@ class InstrumentCensusTest {
     private QualityInputs reviewedOnce(Finding finding, ReviewParticipationRecord.State state) {
         var merged = QualityFixtures.sha();
         return QualityFixtures.withFindings(QualityFixtures.reviewed(plan,
-                new QualityInputs.Roster(Set.of(QualityFixtures.BOT), Set.of(QualityFixtures.OTHER_BOT)),
+                new QualityInputs.Roster(true, Set.of(QualityFixtures.BOT), Set.of(QualityFixtures.OTHER_BOT)),
                 List.of(new PullRequest(1, merged, true)),
                 QualityFixtures.review(1, QualityFixtures.BOT, state, merged)), finding);
     }
@@ -182,8 +182,9 @@ class InstrumentCensusTest {
         var reviewed = QualityFixtures.reviewed(plan, null, List.of(new PullRequest(1, QualityFixtures.sha(), true)));
         var inputs = switch (reason) {
             case "no_steps" -> reviewed.toBuilder().steps(StoreReading.missing(reason)).build();
-            case "no_gate_ran" -> QualityFixtures.reviewed(plan, new QualityInputs.Roster(Set.of(QualityFixtures.BOT),
-                    Set.of()), List.of(new PullRequest(1, QualityFixtures.sha(), true))).toBuilder()
+            case "no_gate_ran" -> QualityFixtures.reviewed(plan, new QualityInputs.Roster(true,
+                    Set.of(QualityFixtures.BOT), Set.of()), List.of(new PullRequest(1, QualityFixtures.sha(), true)))
+                    .toBuilder()
                     .steps(StoreReading.read(Map.of())).build();
             case "change_ledger_unread" -> reviewed.toBuilder().footprint(new QualityInputs.Footprint(
                     plan.footprint().references(), StoreReading.missing(reason),
@@ -204,7 +205,7 @@ class InstrumentCensusTest {
     @DisplayName("tell unread waivers from a merge without a review")
     void unreadWaivers() {
         var reviews = new QualityInputs.Reviews(StoreReading.read(
-                        new QualityInputs.Roster(Set.of(QualityFixtures.BOT), Set.of())),
+                        new QualityInputs.Roster(true, Set.of(QualityFixtures.BOT), Set.of())),
                 StoreReading.read(List.of()), StoreReading.read(List.of(new PullRequest(1, QualityFixtures.sha(),
                         true))), StoreReading.missing("no_waivers"));
 
@@ -238,7 +239,7 @@ class InstrumentCensusTest {
     @DisplayName("name a merged pull request of which nobody knows whether its head was reviewed")
     void unestablishedTree() {
         var merged = QualityFixtures.sha();
-        var roster = new QualityInputs.Roster(Set.of(QualityFixtures.BOT), Set.of());
+        var roster = new QualityInputs.Roster(true, Set.of(QualityFixtures.BOT), Set.of());
         var unnamed = QualityFixtures.review(7, QualityFixtures.BOT,
                 ReviewParticipationRecord.State.PARTICIPATED, null).toBuilder().headAtObservation(merged).build();
 
@@ -285,11 +286,71 @@ class InstrumentCensusTest {
 
         assertAll(() -> assertThrows(IllegalArgumentException.class, () -> StoreReading.missing(" "),
                         "a store says why it was not read"),
+                () -> assertThrows(IllegalArgumentException.class, () -> StoreReading.partial(List.of(), " "),
+                        "a part-read store says why it was read in part"),
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> new RetrospectiveAspectInstrument.Result("", none), "an aspect says why it did not look"),
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> new RetrospectiveAspectInstrument.Observation("", "de.example"),
                         "a finding has a code of its own"));
+    }
+
+    @Test
+    @DisplayName("refuse a partial reading without content or beside a missing reason")
+    void contradictoryStoreReading() {
+        var missingReason = "unreadable";
+        var partialReason = "refused_line";
+
+        assertAll(() -> assertThrows(IllegalArgumentException.class,
+                        () -> new StoreReading<>(null, missingReason, partialReason),
+                        "a partial reading has its content"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new StoreReading<>(null, null, partialReason),
+                        "a partial reading is not a missing store"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new StoreReading<>(List.of(), missingReason, partialReason),
+                        "a store is read or missing, not both"));
+    }
+
+    @Test
+    @DisplayName("treat a store read in part as unread by the instruments that need it")
+    void partialInputs() {
+        var used = UsageSectionTest.row(QualityFixtures.task(), MetricsRow.Phase.PHASE_6_FINALIZE,
+                MetricsRow.SpendClass.SUBMITTED, HarnessUsage.fromEndpoint(10L, 1L));
+        var steps = engine().report(plan.toBuilder()
+                .steps(StoreReading.partial(QualityFixtures.steps(plan), "refused_line")).build());
+        var ledger = engine().report(plan.toBuilder().findings(StoreReading.partial(List.of(), "refused_line"))
+                .build());
+        var readings = engine().report(plan.toBuilder().codeReadings(StoreReading.partial(1, "refused_line"))
+                .build());
+        var usage = engine().report(plan.toBuilder().usage(new QualityInputs.Usage(
+                StoreReading.partial(List.of(used), "refused_line"), StoreReading.read(Set.of()))).build());
+        var roster = engine().report(plan.toBuilder().reviews(new QualityInputs.Reviews(
+                StoreReading.partial(new QualityInputs.Roster(true, Set.of(QualityFixtures.BOT), Set.of()),
+                        "refused_line"), StoreReading.read(List.of()),
+                StoreReading.read(List.of(new PullRequest(1, QualityFixtures.sha(), true))),
+                StoreReading.read(List.of()))).build());
+
+        assertAll(() -> assertEquals("refused_line", instrument(steps, "presence").reason(),
+                        "presence names the partial step records"),
+                () -> assertEquals(Status.UNMEASURED, instrument(steps, "coverage").status(),
+                        "coverage cannot measure from a part"),
+                () -> assertEquals(Status.UNMEASURED, instrument(ledger, "yield").status(),
+                        "yield cannot measure from a partial ledger"),
+                () -> assertEquals("refused_line", instrument(ledger, "escape_distance").reason(),
+                        "the distance names the partial ledger"),
+                () -> assertEquals(Status.UNMEASURED, instrument(readings, "second_reading").status(),
+                        "the second reading cannot count from a part"),
+                () -> assertEquals("refused_line", instrument(readings, "second_reading").reason(),
+                        "and names the partial count"),
+                () -> assertEquals(Status.UNMEASURED, instrument(usage, "usage").status(),
+                        "usage cannot count from partial rows"),
+                () -> assertEquals("refused_line", instrument(usage, "usage").reason(),
+                        "and names the partial rows"),
+                () -> assertEquals(Status.UNMEASURED, instrument(roster, "review_deficit").status(),
+                        "the deficit cannot assess a partial roster"),
+                () -> assertEquals("refused_line", instrument(roster, "review_deficit").reason(),
+                        "and names the partial roster"));
     }
 
     @Test
@@ -330,12 +391,21 @@ class InstrumentCensusTest {
         replay(aspect);
         var report = engine(aspect).report(plan.toBuilder()
                 .detectedDomains(StoreReading.missing("no_domains")).build());
+        var partial = engine(aspect).report(plan.toBuilder()
+                .detectedDomains(StoreReading.partial(Set.of("java"), "refused_line")).build());
         var result = instrument(report, "java/null-safety");
+        var partialResult = instrument(partial, "java/null-safety");
 
         assertAll(() -> assertEquals(Status.UNMEASURED, result.status(), "the aspect is in the report"),
                 () -> assertEquals("no_domains", result.reason(), "and says that its domains were not read"),
                 () -> assertEquals(Instrument.values().length + 1L, report.instrumentCensus().population(),
-                        "the census counts the unmeasured aspect"));
+                        "the census counts the unmeasured aspect"),
+                () -> assertEquals(Status.UNMEASURED, partialResult.status(),
+                        "a partial domain set leaves the aspect unmeasured"),
+                () -> assertEquals("refused_line", partialResult.reason(),
+                        "and names why the domains were read in part"),
+                () -> assertEquals(Instrument.values().length + 1L, partial.instrumentCensus().population(),
+                        "the census still counts that aspect"));
     }
 
     @Test

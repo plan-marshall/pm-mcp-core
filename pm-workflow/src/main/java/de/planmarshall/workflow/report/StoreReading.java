@@ -29,7 +29,8 @@ import org.jspecify.annotations.Nullable;
 public record StoreReading<T>(@Nullable T content, @Nullable String missing, @Nullable String partialReason) {
 
     /**
-     * @throws IllegalArgumentException unless exactly one of content and missing is given, and each reason has a text
+     * @throws IllegalArgumentException unless exactly one of content and missing is given, each reason has a text,
+     *                                  and a partial reading has its content
      */
     public StoreReading {
         if ((content == null) == (missing == null)) {
@@ -40,6 +41,9 @@ public record StoreReading<T>(@Nullable T content, @Nullable String missing, @Nu
         }
         if (partialReason != null && partialReason.isBlank()) {
             throw new IllegalArgumentException("the reason a store was read in part has a text");
+        }
+        if (partialReason != null && content == null) {
+            throw new IllegalArgumentException("a store read in part has its content");
         }
     }
 
@@ -75,6 +79,11 @@ public record StoreReading<T>(@Nullable T content, @Nullable String missing, @Nu
     /** @return whether only a part of the store was read */
     public boolean partial() {
         return partialReason != null;
+    }
+
+    /** @return whether the whole store was read */
+    boolean complete() {
+        return content != null && partialReason == null;
     }
 
     /**

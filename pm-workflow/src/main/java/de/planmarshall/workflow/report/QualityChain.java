@@ -141,7 +141,7 @@ class QualityChain {
                 attribution.bySteps().getOrDefault(step.name(), List.of()))).toList();
         return Part.builder().rows(rows).declared(window.filing().stream().collect(Collectors.toMap(
                 FinalizeStepDescriptor::name, FinalizeStepDescriptor::filesFindings)))
-                .isLedgerRead(inputs.findings().content() != null)
+                .isLedgerRead(inputs.findings().complete())
                 .unattributed(unattributed(inputs, attribution))
                 .secondReading(secondReading(inputs, attribution.byProducer()))
                 .distance(tally(Stage.class, List.of(Stage.values()), stage -> shares(attribution.byProducer(),
@@ -194,7 +194,7 @@ class QualityChain {
             if (last.isPresent()) {
                 return new Origin(step, last.get().firedAt(), last.filter(QualityChain::didRun).orElse(null));
             }
-            if (inputs.steps().content() == null) {
+            if (!inputs.steps().complete()) {
                 return new Origin(step, finding.createdAt(), null);
             }
         }
@@ -226,7 +226,7 @@ class QualityChain {
     }
 
     private static Optional<StepRecord> recordOf(String step, QualityInputs inputs) {
-        return Optional.ofNullable(inputs.steps().orElse(Map.of()).get(step));
+        return inputs.steps().complete() ? Optional.ofNullable(inputs.steps().content().get(step)) : Optional.empty();
     }
 
     /**
@@ -251,8 +251,14 @@ class QualityChain {
 
     /** A figure over the one ledger of the plan; a lower bound without a value when it cannot be read. */
     private static ReportCount counted(QualityInputs inputs, long value, long population, ZeroReason zeroReason) {
-        return inputs.findings().content() == null ? ReportCount.floor(0, population).over(0, 1)
-                : ReportCount.measured(value, population, zeroReason).over(1, 1);
+        var ledger = inputs.findings();
+        if (ledger.content() == null) {
+            return ReportCount.floor(0, population).over(0, 1);
+        }
+        if (ledger.partial()) {
+            return ReportCount.floor(value, population).over(0, 1);
+        }
+        return ReportCount.measured(value, population, zeroReason).over(1, 1);
     }
 
     private static Presence presence(ReportWindow window, FinalizeStepDescriptor step, QualityInputs inputs) {
@@ -435,7 +441,7 @@ class QualityChain {
     private static List<Share> secondReading(QualityInputs inputs, Map<Producer, List<Finding>> byProducer) {
         Predicate<Finding> isCounted = finding -> finding.reading() != null && isCommitted(finding);
         var counted = (int) ledger(inputs).stream().filter(isCounted).count();
-        if (inputs.codeReadings().content() == null) {
+        if (!inputs.codeReadings().complete()) {
             return List.of(new Share(WHOLE_PLAN, QualityInputs.UNSTATED, ReportCount.unmeasured(counted)));
         }
         if (inputs.codeReadings().content() < 2) {

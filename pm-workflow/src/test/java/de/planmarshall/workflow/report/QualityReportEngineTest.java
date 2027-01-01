@@ -45,6 +45,7 @@ import de.planmarshall.core.store.ReportCount;
 import de.planmarshall.core.store.ReportCount.State;
 import de.planmarshall.core.store.ReportFootprint;
 import de.planmarshall.core.store.ReportQualityChain.Presence;
+import de.planmarshall.workflow.finalize.FootprintReconciliation.DeliverableScope;
 import de.planmarshall.workflow.report.QualityInputs.PullRequest;
 
 /**
@@ -187,6 +188,40 @@ class QualityReportEngineTest {
                         "the unread deliverables are named"),
                 () -> assertEquals(ReportFootprint.MEASURED, footprint.state(), "the capture itself stays measured"),
                 () -> assertEquals(List.of(), footprint.deliverables(), "no deliverable is invented"));
+        assertWritten(report);
+    }
+
+    @Test
+    @DisplayName("names deliverables read in part as unread, never beside reconciled rows")
+    void partialDeliverables() {
+        var scope = new DeliverableScope(1, List.of("a/A.java"));
+        var report = engine().report(plan.toBuilder().footprint(new QualityInputs.Footprint(
+                StoreReading.read(references("b/B.java")), StoreReading.read(List.of()),
+                StoreReading.partial(List.of(scope), "refused_line"))).build());
+        var footprint = report.footprint().getFirst();
+
+        assertAll(() -> assertEquals("refused_line", footprint.deliverablesUnread(),
+                        "the partial deliverables are named unread"),
+                () -> assertEquals(List.of(), footprint.deliverables(), "no deliverable row is reconciled from a part"),
+                () -> assertEquals(ReportFootprint.MEASURED, footprint.state(),
+                        "the capture itself stays measured"));
+        assertWritten(report);
+    }
+
+    @Test
+    @DisplayName("treats a plan instance read in part as an indeterminate presence population")
+    void partialInstances() {
+        var partial = plan.toBuilder().instances(StoreReading.partial(plan.instances().content(), "refused_line"))
+                .build();
+        var report = engine().report(partial);
+
+        assertAll(() -> assertEquals(new Populations(List.of(), List.of(plan.planId())), report.populations(),
+                        "the plan is in the indeterminate population"),
+                () -> assertTrue(report.qualityChain().steps().stream()
+                        .allMatch(step -> step.presence() == Presence.INDETERMINATE),
+                        "no presence can be told from a part"),
+                () -> assertEquals(State.UNMEASURABLE, report.qualityChain().coverage().state(),
+                        "and nothing is said about its coverage"));
         assertWritten(report);
     }
 

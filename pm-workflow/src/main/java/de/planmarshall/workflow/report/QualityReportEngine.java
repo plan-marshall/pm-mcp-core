@@ -80,9 +80,10 @@ public final class QualityReportEngine {
                 .footprint(FootprintSection.of(inputs)).usage(UsageSection.examine(window, inputs).orElse(null))
                 .usageMissing(inputs.usage().rows().missing()).landing(inputs.landing()).instruments(List.of()).build();
         var domains = inputs.detectedDomains();
+        var domainsUnread = domains.content() == null ? domains.missing() : domains.partialReason();
         var detected = aspects.stream().flatMap(aspect -> {
-            if (domains.content() == null) {
-                return Stream.of(InstrumentCensus.unread(aspect, inputs, Objects.requireNonNull(domains.missing())));
+            if (domainsUnread != null) {
+                return Stream.of(InstrumentCensus.unread(aspect, inputs, domainsUnread));
             }
             return domains.content().contains(aspect.domainId())
                     ? Stream.of(InstrumentCensus.examine(aspect, inputs)) : Stream.empty();

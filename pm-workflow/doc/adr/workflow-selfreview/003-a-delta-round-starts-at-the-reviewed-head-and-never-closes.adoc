@@ -37,7 +37,9 @@ content and no commit, so it has no ancestors. The step's row in the Normative S
 * `SelfReviewRound.close` closes the round over the tasks the caller names as expected in
   `RoundClosing.expectedTasks`, each review role and each reading of the code review as a task of its own. A task whose
   verdict is missing is a task without a verdict: the round is `not_run` with the reason the task closed with, or
-  `not_submitted`, and closes nothing.
+  `not_submitted`, and closes nothing. That `not_run` takes precedence over `not_covered`; only a blocking finding or a
+  finding of a task that submitted `findings` decides the round as `reviewed` with verdict `findings`. A verdict map
+  key outside `expectedTasks` is refused by `RoundClosing`, where it is handed in.
 * A blocking finding, and a finding of a task that submitted `findings` (blocking or not), decides the round, also
   where no detector covered the change and also over a missing task; the record keeps naming what was not covered. A
   finding that blocks nothing, such as a `not_verified` criterion, alone leaves the verdict to the tasks, and a task

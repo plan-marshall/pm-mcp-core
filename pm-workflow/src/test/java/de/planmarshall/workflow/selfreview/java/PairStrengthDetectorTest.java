@@ -65,8 +65,16 @@ class PairStrengthDetectorTest {
     @Test
     @DisplayName("two guards of another subject are no pair")
     void anotherSubject() {
-        var head = "class A {\nvoid read(String name) {\nif (name.isBlank()) throw x;\n}\n"
-                + "void write(String title) {\nif (title.isEmpty()) throw x;\n}\n}\n";
+        var head = """
+                class A {
+                void read(String name) {
+                if (name.isBlank()) throw x;
+                }
+                void write(String title) {
+                if (title.isEmpty()) throw x;
+                }
+                }
+                """;
 
         assertTrue(detector.detect(surface("class A {\n}\n", head)).isEmpty(),
                 "the two guards have different subjects");

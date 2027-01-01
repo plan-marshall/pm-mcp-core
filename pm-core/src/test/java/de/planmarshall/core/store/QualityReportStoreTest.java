@@ -137,7 +137,7 @@ class QualityReportStoreTest {
 
     @Test
     @DisplayName("reading refuses the report of another plan or of a corpus, as replacing does")
-    void readRefusals() throws Exception {
+    void readRefusals() {
         var corpus = CoreGenerators.qualityReportRecords().corpus();
         var foreign = CoreGenerators.qualityReportRecords().next();
         while (foreign.plans().contains(scope.scopeId())) {

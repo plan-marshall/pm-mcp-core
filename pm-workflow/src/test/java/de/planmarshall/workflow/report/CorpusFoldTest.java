@@ -79,7 +79,7 @@ class CorpusFoldTest {
     @BeforeEach
     void createPlans() {
         var merged = sha();
-        first = withFindings(reviewed(plan(), new Roster(Set.of(BOT), Set.of()),
+        first = withFindings(reviewed(plan(), new Roster(true, Set.of(BOT), Set.of()),
                 List.of(new PullRequest(1, merged, true)), review(1, BOT, State.PARTICIPATED, merged)),
                 resolved(FindingSourceKind.SELF_REVIEW, Resolution.FIXED).build(),
                 resolved(FindingSourceKind.REVIEW, Resolution.FIXED).build());
@@ -232,6 +232,16 @@ class CorpusFoldTest {
 
         assertEquals(ReportCount.unmeasured(2), corpus(first, unread).repairedLandings(),
                 "no zero is made up from an unread landing");
+    }
+
+    @Test
+    @DisplayName("leaves the repaired landings unmeasured when a landing was read in part")
+    void partialLanding() {
+        var partial = second.toBuilder().landing(new Landing(StoreReading.partial(true, "refused_line"), null))
+                .build();
+
+        assertEquals(ReportCount.unmeasured(2), corpus(first, partial).repairedLandings(),
+                "no zero is made up from a partial landing");
     }
 
     @Test

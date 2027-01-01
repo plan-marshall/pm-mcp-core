@@ -331,7 +331,7 @@ class QualityChainTest {
         var stale = QualityFixtures.review(1, BOT, ReviewParticipationRecord.State.PARTICIPATED_STALE, sha())
                 .toBuilder().evidence(new ReviewParticipationRecord.Evidence(
                 ReviewParticipationRecord.Evidence.Kind.values()[0], "review-1", made, null)).build();
-        var reviewed = QualityFixtures.reviewed(loopBack, new QualityInputs.Roster(Set.of(BOT), Set.of()), List.of(
+        var reviewed = QualityFixtures.reviewed(loopBack, new QualityInputs.Roster(true, Set.of(BOT), Set.of()), List.of(
                 new QualityInputs.PullRequest(1, null, true)), stale);
         var comment = resolved(FindingSourceKind.REVIEW, Resolution.FIXED).createdAt(made).build();
 
@@ -620,13 +620,13 @@ class QualityChainTest {
     @DisplayName("leaves the second reading unmeasured when the code readings cannot be read")
     void unreadCodeReadings() {
         var found = resolved(FindingSourceKind.CODE_REVIEW, Resolution.FIXED).reading(Finding.Reading.FIRST).build();
-        var yield = chain(withFindings(plan, found).toBuilder()
+        var secondReading = chain(withFindings(plan, found).toBuilder()
                 .codeReadings(StoreReading.missing("no_readings")).build()).secondReadingYield();
 
-        assertAll(() -> assertEquals(State.UNMEASURED, yield.state(), "the figure is unmeasured"),
-                () -> assertNull(yield.value(), "and no number is made up"),
-                () -> assertEquals(1L, yield.population(), "over the committed findings of the readings"),
-                () -> assertNull(yield.withheldReason(), "it is not called one reading"));
+        assertAll(() -> assertEquals(State.UNMEASURED, secondReading.state(), "the figure is unmeasured"),
+                () -> assertNull(secondReading.value(), "and no number is made up"),
+                () -> assertEquals(1L, secondReading.population(), "over the committed findings of the readings"),
+                () -> assertNull(secondReading.withheldReason(), "it is not called one reading"));
     }
 
     @Test
@@ -654,5 +654,45 @@ class QualityChainTest {
                 () -> assertNull(chain.found().committed().value(), "nobody could count them"),
                 () -> assertEquals(0, chain.found().committed().storesReached(), "the ledger was not reached"),
                 () -> assertEquals(5L, chain.coverage().value(), "the coverage needs no ledger"));
+    }
+
+    @Test
+    @DisplayName("makes the findings figures lower bounds when the ledger was read in part")
+    void partialLedger() {
+        var fixed = resolved(FindingSourceKind.SELF_REVIEW, Resolution.FIXED).build();
+        var chain = chain(plan.toBuilder().findings(StoreReading.partial(List.of(fixed), "refused_line")).build());
+
+        assertAll(() -> assertEquals(ReportCount.floor(1, 1).over(0, 1),
+                        row(chain, SELF_REVIEW).found().committed(), "the step yield is a lower bound"),
+                () -> assertEquals(State.FLOOR, chain.found().committed().state(), "the pooled yield is one too"),
+                () -> assertEquals(1L, chain.found().committed().value(), "the readable finding is kept"),
+                () -> assertEquals(ReportCount.floor(1, 1).over(0, 1),
+                        chain.escapeDistance().get(Stage.SELF_REVIEW), "the stage count is a lower bound"),
+                () -> assertEquals(0, chain.found().committed().storesReached(), "the ledger was read in part"));
+    }
+
+    @Test
+    @DisplayName("leaves the second reading unmeasured when its count was read in part")
+    void partialCodeReadings() {
+        var found = resolved(FindingSourceKind.CODE_REVIEW, Resolution.FIXED).reading(Finding.Reading.FIRST).build();
+        var secondReading = chain(withFindings(plan, found).toBuilder()
+                .codeReadings(StoreReading.partial(1, "refused_line")).build()).secondReadingYield();
+
+        assertAll(() -> assertEquals(State.UNMEASURED, secondReading.state(), "the figure is unmeasured"),
+                () -> assertNull(secondReading.withheldReason(), "a partial count is not called one reading"));
+    }
+
+    @Test
+    @DisplayName("leaves presence indeterminate when the step records were read in part")
+    void partialSteps() {
+        var chain = chain(plan.toBuilder()
+                .steps(StoreReading.partial(QualityFixtures.steps(plan), "refused_line")).build());
+
+        assertAll(() -> assertTrue(chain.steps().stream()
+                        .allMatch(step -> step.presence() == Presence.INDETERMINATE),
+                        "no step presence is told from a part"),
+                () -> assertEquals(State.UNMEASURABLE, chain.coverage().state(), "coverage is not measured"),
+                () -> assertEquals("refused_line", chain.unattributed().withheldReason(),
+                        "no finding is attributed to a step from a part"));
     }
 }

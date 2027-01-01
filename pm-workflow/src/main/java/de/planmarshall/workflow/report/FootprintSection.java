@@ -49,20 +49,26 @@ class FootprintSection {
     static final String INDETERMINATE = "indeterminate";
 
     static ReportFootprint of(QualityInputs inputs) {
-        var references = inputs.footprint().references().content();
-        var changes = inputs.footprint().changeLedger().content();
+        var referencesReading = inputs.footprint().references();
+        var references = referencesReading.content();
+        var changesReading = inputs.footprint().changeLedger();
+        var changes = changesReading.content();
         var deliverables = inputs.footprint().deliverables();
-        if (references == null) {
-            return unmeasured(inputs, NOT_CAPTURED, inputs.footprint().references().missing());
+        var unreadDeliverables = deliverablesUnread(inputs);
+        if (references == null || referencesReading.partial()) {
+            return unmeasured(inputs, NOT_CAPTURED, references == null ? referencesReading.missing()
+                    : referencesReading.partialReason());
         }
         var result = FootprintReconciliation.reconcile(references, Objects.requireNonNullElse(changes, List.of()),
-                Objects.requireNonNullElse(deliverables.content(), List.of()));
+                unreadDeliverables.isPresent() ? List.of() : Objects.requireNonNullElse(deliverables.content(),
+                        List.of()));
         var published = published(inputs, result);
-        if (changes != null || !ReportFootprint.MEASURED.equals(published.state())) {
+        if (changes != null && !changesReading.partial() || !ReportFootprint.MEASURED.equals(published.state())) {
             return published;
         }
         return published.toBuilder().state(ReportFootprint.CHANGE_LEDGER_UNREAD)
-                .cause(inputs.footprint().changeLedger().missing()).unplanned(List.of()).build();
+                .cause(changes == null ? changesReading.missing() : changesReading.partialReason())
+                .unplanned(List.of()).autofixPaths(List.of()).build();
     }
 
     private static ReportFootprint published(QualityInputs inputs, FootprintReconciliation.Reconciliation result) {
@@ -82,7 +88,7 @@ class FootprintSection {
                 .autofixPaths(sorted(result.qualityGateAutofixPaths()))
                 .deliverables(result.deliverables().stream().map(each -> new Deliverable(each.deliverable(),
                         count(each.coverage()), sorted(each.modifyShortfall()))).toList())
-                .deliverablesUnread(deliverablesUnread(inputs))
+                .deliverablesUnread(deliverablesUnread(inputs).orElse(null))
                 .build();
     }
 
@@ -90,12 +96,13 @@ class FootprintSection {
         return ReportFootprint.builder().planId(inputs.planId()).state(state).cause(cause)
                 .modifyShortfall(List.of()).untouchedConditional(List.of()).untouchedReadOnly(List.of())
                 .coverage(ReportCount.withheld(0, INDETERMINATE)).unplanned(List.of()).autofixPaths(List.of())
-                .deliverables(List.of()).deliverablesUnread(deliverablesUnread(inputs)).build();
+                .deliverables(List.of()).deliverablesUnread(deliverablesUnread(inputs).orElse(null)).build();
     }
 
-    private static @Nullable String deliverablesUnread(QualityInputs inputs) {
+    private static Optional<String> deliverablesUnread(QualityInputs inputs) {
         var deliverables = inputs.footprint().deliverables();
-        return deliverables.content() == null ? deliverables.missing() : deliverables.partialReason();
+        return deliverables.content() == null ? Optional.ofNullable(deliverables.missing())
+                : Optional.ofNullable(deliverables.partialReason());
     }
 
     private static Optional<Difference> difference(Comparison comparison) {

@@ -106,20 +106,20 @@ class InstrumentCensus {
     }
 
     private static Optional<Lack> lack(Instrument instrument, PlanExamination plan, QualityInputs inputs) {
-        var ledger = unmeasured(inputs.findings().missing());
+        var ledger = notRead(inputs.findings());
         var instance = unmeasured(plan.noPresence());
         return switch (instrument) {
             case POPULATIONS, CENSUS -> Optional.empty();
             case PRESENCE, COVERAGE -> instance;
             case YIELD -> ledger.or(() -> instance);
-            case ESCAPE_DISTANCE -> ledger.or(() -> unmeasured(inputs.steps().missing()));
-            case SECOND_READING -> ledger.or(() -> unmeasured(inputs.codeReadings().missing()))
+            case ESCAPE_DISTANCE -> ledger.or(() -> notRead(inputs.steps()));
+            case SECOND_READING -> ledger.or(() -> notRead(inputs.codeReadings()))
                     .or(() -> withheld(QualityChain.secondReadingYield(List.of(plan.chain()))));
             case FOOTPRINT -> ReportFootprint.MEASURED.equals(plan.footprint().state()) ? Optional.empty()
                     : unmeasured(plan.footprint().state());
             case REVIEW_DEFICIT, REVIEWED_TREE -> participation(plan, inputs).or(() -> rosterUnread(inputs));
             case BYPASS_AUDIT -> participation(plan, inputs).or(() -> roster(inputs))
-                    .or(() -> unmeasured(inputs.reviews().waivers().missing()));
+                    .or(() -> notRead(inputs.reviews().waivers()));
             case REVIEWER_COVERAGE -> participation(plan, inputs).or(() -> roster(inputs))
                     .or(() -> withheld(Objects.requireNonNull(plan.reviews()).plan().coverage()));
             case FALSE_POSITIVES -> participation(plan, inputs).or(() -> roster(inputs)).or(() -> ledger)
@@ -128,9 +128,13 @@ class InstrumentCensus {
                     .or(() -> Optional.of(Objects.requireNonNull(plan.reviews()).plan().gateVerdict())
                             .filter(verdict -> verdict != GateVerdict.SUBSTANTIATED)
                             .map(verdict -> new Lack(Status.WITHHELD, verdict.wireName())));
-            case USAGE -> unmeasured(plan.usageMissing()).or(() -> unmeasured(inputs.steps().missing()))
-                    .or(() -> unmeasured(inputs.usage().reEntered().missing()));
+            case USAGE -> notRead(inputs.usage().rows()).or(() -> notRead(inputs.steps()))
+                    .or(() -> notRead(inputs.usage().reEntered()));
         };
+    }
+
+    private static Optional<Lack> notRead(StoreReading<?> reading) {
+        return unmeasured(reading.content() == null ? reading.missing() : reading.partialReason());
     }
 
     private static Optional<Lack> unmeasured(@Nullable String reason) {
@@ -162,18 +166,20 @@ class InstrumentCensus {
         if (reading.content() == null) {
             return unmeasured(reading.missing());
         }
+        if (reading.partial()) {
+            return unmeasured(reading.partialReason());
+        }
         return reading.content().asked() ? Optional.empty()
                 : Optional.of(new Lack(Status.WITHHELD, Deficit.UNESTABLISHED.wireName()));
     }
 
     private static Optional<Lack> rosterUnread(QualityInputs inputs) {
-        return unmeasured(inputs.reviews().roster().missing());
+        return notRead(inputs.reviews().roster());
     }
 
     private static Optional<Lack> participation(PlanExamination plan, QualityInputs inputs) {
         var participation = inputs.reviews().participation();
-        return unmeasured(plan.noReviews()).or(() -> unmeasured(participation.missing()))
-                .or(() -> unmeasured(participation.partialReason()));
+        return unmeasured(plan.noReviews()).or(() -> notRead(participation));
     }
 
     /** What an instrument found, said in words of the closed vocabularies of its section. */

@@ -1138,12 +1138,30 @@ class SelfReviewRoundTest {
         @Test
         @DisplayName("a reason outside the form of the record is refused where it is handed in")
         void reasonForm() {
+            var verdicts = Map.of("review-requirement", RoundOutcome.CLEAN, "review-code", RoundOutcome.CLEAN);
+            var findings = List.<Finding>of();
+            var notes = List.<String>of();
+            var fixCommits = Set.<String>of();
             var thrown = assertThrows(IllegalArgumentException.class,
-                    () -> new RoundClosing(TASKS, Map.of("review-requirement", RoundOutcome.CLEAN,
-                                    "review-code", RoundOutcome.CLEAN), "Not A Reason", List.of(), List.of(), Set.of(), BASE,
-                            HEAD, Instant.EPOCH), "the reason form is refused at hand-in");
+                    () -> new RoundClosing(TASKS, verdicts, "Not A Reason", findings, notes, fixCommits, BASE, HEAD,
+                            Instant.EPOCH), "the reason form is refused at hand-in");
 
             assertEquals("not a reason: Not A Reason", thrown.getMessage(), "the reason form is named at hand-in");
+        }
+
+        @Test
+        @DisplayName("a verdict for a task the round does not expect is refused where it is handed in")
+        void unknownTask() {
+            var verdicts = Map.of("review-unknown", RoundOutcome.CLEAN);
+            var findings = List.<Finding>of();
+            var notes = List.<String>of();
+            var fixCommits = Set.<String>of();
+
+            var thrown = assertThrows(IllegalArgumentException.class,
+                    () -> new RoundClosing(TASKS, verdicts, null, findings, notes, fixCommits, BASE, HEAD,
+                            Instant.EPOCH), "an unknown task is refused at hand-in");
+
+            assertEquals("unknown task: review-unknown", thrown.getMessage(), "the unknown task is named");
         }
 
         @Test
@@ -1250,6 +1268,37 @@ class SelfReviewRoundTest {
                     () -> assertNull(notRun.verdict(), "nor is it without a surfacer"),
                     () -> assertEquals("not_covered", python.facts(lines()).get("coverage"),
                             "the facts say it before the review"));
+        }
+
+        @Test
+        @DisplayName("as not_run when an expected task has no verdict, over uncovered paths too")
+        void missingVerdictBeforeNotCovered() {
+            var python = open(input(changed("x.py", null, "a = 1\n")));
+            var closing = new RoundClosing(TASKS, Map.of("review-code", RoundOutcome.CLEAN), null, List.of(),
+                    List.of(), Set.of(), BASE, HEAD, Instant.EPOCH);
+
+            var round = python.close(closing, lines());
+
+            assertAll(
+                    () -> assertEquals(Outcome.NOT_RUN, round.outcome(), "a missing task outranks not_covered"),
+                    () -> assertEquals("not_submitted", round.reason(), "the missing task names the reason"),
+                    () -> assertNull(round.verdict(), "the round takes no verdict over"),
+                    () -> assertEquals(List.of("x.py"), round.notScanned(), "the uncovered path stays named"));
+        }
+
+        @Test
+        @DisplayName("as findings when a blocking finding decides an uncovered round without all verdicts")
+        void findingsDecideOverMissingVerdictAndUncovered() {
+            var python = open(input(changed("x.py", null, "a = 1\n")));
+            var closing = new RoundClosing(TASKS, Map.of(), null, List.of(finding("x.py", 1)), List.of(), Set.of(),
+                    BASE, HEAD, Instant.EPOCH);
+
+            var round = python.close(closing, lines());
+
+            assertAll(
+                    () -> assertEquals(Outcome.REVIEWED, round.outcome(), "the blocking finding decides"),
+                    () -> assertEquals(RoundOutcome.FINDINGS, round.verdict(), "the round is findings"),
+                    () -> assertEquals(List.of("x.py"), round.notScanned(), "the uncovered path stays named"));
         }
 
         @Test

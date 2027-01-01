@@ -56,15 +56,21 @@ String base, String head, Instant at) {
     /**
      * Copies the collections. A note without a text is dropped, and one longer than the store takes is cut, so that a
      * talkative task never keeps a round from being stored. A reason outside the form of the record is refused here,
-     * where it is handed in.
+     * where it is handed in, and a verdict for a task the round does not expect is refused as well.
      *
      * @throws NullPointerException     if a required component is {@code null}
      * @throws IllegalArgumentException if the reason is not a lower-case wire name of the form
-     *                                  {@code [a-z][a-z0-9_]*}
+     *                                  {@code [a-z][a-z0-9_]*}, or the verdict map names a task outside
+     *                                  {@code expectedTasks}
      */
     public RoundClosing {
         expectedTasks = Set.copyOf(Objects.requireNonNull(expectedTasks, "expectedTasks"));
         verdicts = Collections.unmodifiableMap(new LinkedHashMap<>(Objects.requireNonNull(verdicts, "verdicts")));
+        for (var task : verdicts.keySet()) {
+            if (!expectedTasks.contains(task)) {
+                throw new IllegalArgumentException("unknown task: " + task);
+            }
+        }
         if (unsubmittedReason != null && !REASON_FORM.matcher(unsubmittedReason).matches()) {
             throw new IllegalArgumentException("not a reason: " + unsubmittedReason);
         }

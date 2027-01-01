@@ -156,8 +156,12 @@ public final class ReviewParticipationLog {
         });
         var isComplete = content.tornTailOffset() == null
                 && entries.stream().allMatch(entry -> entry instanceof Accepted<ReviewParticipationRecord>);
-        var state = entries.isEmpty() && content.tornTailOffset() == null ? ReadState.EMPTY
-                : isComplete ? ReadState.PRESENT_COMPLETE : ReadState.PRESENT_PARTIAL;
+        ReadState state;
+        if (entries.isEmpty() && content.tornTailOffset() == null) {
+            state = ReadState.EMPTY;
+        } else {
+            state = isComplete ? ReadState.PRESENT_COMPLETE : ReadState.PRESENT_PARTIAL;
+        }
         return new Lines(entries, content.tornTailOffset(), state);
     }
 

@@ -88,8 +88,14 @@ class ReviewRetrospective {
 
     /** @return why the plan has no review section; empty when it has one */
     static Optional<String> missing(QualityInputs inputs) {
-        return inputs.reviews().pullRequests().orElse(List.of()).isEmpty() ? Optional.of(Objects.requireNonNullElse(
-                inputs.reviews().pullRequests().missing(), NO_PULL_REQUEST)) : Optional.empty();
+        var reading = inputs.reviews().pullRequests();
+        if (!reading.orElse(List.of()).isEmpty()) {
+            return Optional.empty();
+        }
+        if (reading.content() == null) {
+            return Optional.of(Objects.requireNonNullElse(reading.missing(), NO_PULL_REQUEST));
+        }
+        return Optional.of(Objects.requireNonNullElse(reading.partialReason(), NO_PULL_REQUEST));
     }
 
     /** @return the reviews of the plan; empty for a plan without a pull request */
@@ -101,8 +107,8 @@ class ReviewRetrospective {
         var enabled = enabled(inputs);
         var reviewers = enabled.stream().map(bot -> reviewer(bot, inputs)).toList();
         var plan = plan(window, inputs, enabled);
-        var hasRoster = knownRoster(inputs) != null;
-        return Optional.of(Part.builder().isLedgerRead(inputs.findings().content() != null).plan(plan)
+        var hasRoster = knownRoster(inputs).isPresent();
+        return Optional.of(Part.builder().isLedgerRead(inputs.findings().complete()).plan(plan)
                 .pullRequests(requests.stream().map(request -> pullRequest(request, inputs)).toList())
                 .reviewers(reviewers).escapes(hasRoster ? escapes(enabled, inputs, plan.gateVerdict())
                 : withoutRoster(inputs))
@@ -119,8 +125,9 @@ class ReviewRetrospective {
 
     /** The reason a figure over no readable roster states. */
     private static List<Share> withoutRoster(QualityInputs inputs) {
-        var roster = inputs.reviews().roster();
-        return unestablished(Objects.requireNonNullElse(roster.missing(), Deficit.UNESTABLISHED.wireName()));
+        var reading = inputs.reviews().roster();
+        var reason = reading.content() == null ? reading.missing() : reading.partialReason();
+        return unestablished(Objects.requireNonNullElse(reason, Deficit.UNESTABLISHED.wireName()));
     }
 
     /**
@@ -138,13 +145,13 @@ class ReviewRetrospective {
     }
 
     private static List<String> enabled(QualityInputs inputs) {
-        var roster = knownRoster(inputs);
-        return roster == null ? List.of() : roster.enabled();
+        return knownRoster(inputs).map(QualityInputs.Roster::enabled).orElse(List.of());
     }
 
-    private static QualityInputs.@Nullable Roster knownRoster(QualityInputs inputs) {
-        var roster = inputs.reviews().roster().content();
-        return roster == null || !roster.asked() ? null : roster;
+    private static Optional<QualityInputs.Roster> knownRoster(QualityInputs inputs) {
+        var reading = inputs.reviews().roster();
+        var roster = reading.content();
+        return roster == null || reading.partial() || !roster.asked() ? Optional.empty() : Optional.of(roster);
     }
 
     private static List<ReviewParticipationRecord> participation(QualityInputs inputs) {
@@ -177,7 +184,10 @@ class ReviewRetrospective {
     }
 
     private static PlanRow plan(ReportWindow window, QualityInputs inputs, List<String> enabled) {
-        var reviewed = enabled.stream().filter(bot -> !freshReviews(bot, inputs).isEmpty()).toList();
+        var merged = inputs.reviews().pullRequests().orElse(List.of()).stream()
+                .filter(request -> request.mergedHead() != null).map(QualityInputs.PullRequest::number).toList();
+        var reviewed = enabled.stream().filter(bot -> freshReviews(bot, inputs).stream()
+                .anyMatch(review -> merged.isEmpty() || merged.contains(review.prNumber()))).toList();
         return PlanRow.builder().planId(inputs.planId()).deficit(deficit(inputs, reviewed))
                 .actionable(actionable(inputs, enabled)).coverage(coverage(inputs, enabled, reviewed))
                 .gateVerdict(gates(window, inputs)).build();
@@ -202,15 +212,17 @@ class ReviewRetrospective {
     /** The sum over reviewers and their versions; without any, a lower bound while a store is unread. */
     private static ReportCount total(List<Share> shares, QualityInputs inputs) {
         var participation = inputs.reviews().participation();
-        var isRead = inputs.findings().content() != null && participation.content() != null && !participation.partial();
+        var isRead = inputs.findings().complete() && participation.complete();
         return shares.isEmpty() && !isRead ? ReportCount.floor(0, 0) : ReportCount.sumByProducer(shares);
     }
 
     private static Deficit deficit(QualityInputs inputs, List<String> reviewed) {
-        if (inputs.reviews().participation().content() == null || inputs.reviews().roster().content() == null) {
+        var participation = inputs.reviews().participation();
+        var rosterReading = inputs.reviews().roster();
+        if (!participation.complete() || !rosterReading.complete()) {
             return Deficit.UNASSESSABLE;
         }
-        var roster = inputs.reviews().roster().content();
+        var roster = rosterReading.content();
         if (!roster.asked()) {
             return Deficit.UNESTABLISHED;
         }
@@ -223,9 +235,11 @@ class ReviewRetrospective {
     private static ReportCount coverage(QualityInputs inputs, List<String> enabled, List<String> reviewed) {
         var participation = inputs.reviews().participation();
         var read = participation.content() == null ? 0 : 1;
-        var roster = inputs.reviews().roster().content();
-        if (roster == null) {
-            return ReportCount.withheld(0, Objects.requireNonNull(inputs.reviews().roster().missing())).over(read, 1);
+        var rosterReading = inputs.reviews().roster();
+        var roster = rosterReading.content();
+        if (roster == null || rosterReading.partial()) {
+            var reason = roster == null ? rosterReading.missing() : rosterReading.partialReason();
+            return ReportCount.withheld(0, Objects.requireNonNull(reason)).over(read, 1);
         }
         if (!roster.asked()) {
             return ReportCount.withheld(0, Deficit.UNESTABLISHED.wireName()).over(read, 1);
@@ -245,7 +259,7 @@ class ReviewRetrospective {
      */
     private static GateVerdict gates(ReportWindow window, QualityInputs inputs) {
         var records = inputs.steps().content();
-        if (records == null) {
+        if (records == null || inputs.steps().partial()) {
             return GateVerdict.TREE_UNSUBSTANTIATED;
         }
         var gates = window.filing().stream().filter(step -> step.headDependent() && window.isBeforeReview(step))
@@ -291,10 +305,10 @@ class ReviewRetrospective {
     private static List<Bypass> bypasses(QualityInputs.PullRequest request, List<ReviewParticipationRecord> records,
             QualityInputs inputs) {
         var merged = request.mergedHead();
-        var roster = knownRoster(inputs);
+        var roster = knownRoster(inputs).orElse(null);
         var participation = inputs.reviews().participation();
-        if (merged == null || roster == null || participation.content() == null || participation.partial()
-                || inputs.reviews().waivers().content() == null) {
+        var waivers = inputs.reviews().waivers();
+        if (merged == null || roster == null || !participation.complete() || !waivers.complete()) {
             return List.of();
         }
         return roster.required().stream().sorted()
@@ -340,15 +354,17 @@ class ReviewRetrospective {
         var reviews = reviews(bot, inputs);
         var findings = findings(bot, inputs);
         var versions = versions(bot, reviews, findings, inputs);
-        var isRead = inputs.findings().content() != null && inputs.reviews().participation().content() != null;
+        var findingsReading = inputs.findings();
+        var isRead = findingsReading.complete() && inputs.reviews().participation().complete();
         Map<String, Set<String>> ofFindings = isRead ? contradictions(bot, reviews, findings, inputs) : Map.of();
         var isUnfounded = isRead && findings.isEmpty()
                 && reviews.stream().anyMatch(review -> review.state() == State.PARTICIPATED);
         var participated = findings.isEmpty() ? Participation.REVIEWED_SILENT : Participation.MEASURED;
+        var cannotTellSilence = findingsReading.content() == null
+                || findingsReading.partial() && findings.isEmpty();
         return ReviewerRow.builder().planId(inputs.planId()).botKind(bot)
-                .required(Objects.requireNonNull(knownRoster(inputs)).required().contains(bot))
-                .participation(reviews.isEmpty() || inputs.findings().content() == null ? Participation.UNMEASURABLE
-                        : participated)
+                .required(knownRoster(inputs).map(roster -> roster.required().contains(bot)).orElse(false))
+                .participation(reviews.isEmpty() || cannotTellSilence ? Participation.UNMEASURABLE : participated)
                 .pullRequests(reviews.stream().map(ReviewParticipationRecord::prNumber).distinct().sorted().toList())
                 .findings(total(versions.stream()
                         .map(version -> new Share(bot, version, found(bot, version, reviews, findings, inputs)))
@@ -371,14 +387,15 @@ class ReviewRetrospective {
         Predicate<Instant> isOfVersion = at -> inputs.versionAt(bot, at).equals(version);
         var population = reviews.stream().map(ReviewRetrospective::reviewedAt).filter(isOfVersion).count();
         var value = findings.stream().map(Finding::createdAt).filter(isOfVersion).count();
-        var count = inputs.findings().content() == null || population == 0 ? ReportCount.floor(value, population)
+        var count = !inputs.findings().complete() || population == 0 ? ReportCount.floor(value, population)
                 : ReportCount.measured(value, population, ZeroReason.FIRED);
         return lowerBound(count, inputs);
     }
 
-    /** A figure over a participation log read in part is a lower bound. */
+    /** A figure over a store read in part is a lower bound. */
     private static ReportCount lowerBound(ReportCount count, QualityInputs inputs) {
-        if (!inputs.reviews().participation().partial() || count.state() != ReportCount.State.MEASURED) {
+        var partial = inputs.reviews().participation().partial() || inputs.findings().partial();
+        if (!partial || count.state() != ReportCount.State.MEASURED) {
             return count;
         }
         return ReportCount.floor(Objects.requireNonNullElse(count.value(), 0L), count.population()).toBuilder()
@@ -392,7 +409,7 @@ class ReviewRetrospective {
                         || !Objects.equals(share.count().value(), 0L) ? share
                         : new Share(bot, share.version(), ReportCount.withheld(share.count().population(),
                         CONTRADICTING))).toList();
-        return ReportCount.sumByProducer(shares).over(inputs.findings().content() == null ? 0 : 1, 1);
+        return ReportCount.sumByProducer(shares).over(inputs.findings().complete() ? 1 : 0, 1);
     }
 
     /** What does not fit between the findings of a reviewer and its reviews, per version that made the finding. */

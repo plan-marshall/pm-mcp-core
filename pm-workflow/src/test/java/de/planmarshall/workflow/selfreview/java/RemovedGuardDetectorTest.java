@@ -1575,8 +1575,14 @@ class RemovedGuardDetectorTest {
     @DisplayName("a deleted member beside an unrelated new member of its name is a candidate")
     void unrelatedNewMemberOfTheSameName() {
         var base = "class Foo {\nvoid parse(String name) {\nObjects.requireNonNull(name);\nuse(name);\n}\n}\n";
-        var other = "class Bar {\nvoid parse(String name, int size) {\nObjects.requireNonNull(name);\nstore(name);"
-                + "\n}\n}\n";
+        var other = """
+                class Bar {
+                void parse(String name, int size) {
+                Objects.requireNonNull(name);
+                store(name);
+                }
+                }
+                """;
         var surface = new ReviewSurface(List.of(new ChangedContent(PATH, null, base, "class Foo {\n}\n"),
                 new ChangedContent(OTHER, null, null, other)), List.of());
 

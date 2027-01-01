@@ -237,6 +237,55 @@ class UsageSectionTest {
     }
 
     @Test
+    @DisplayName("does not call a phase closed when the phases entered again were read in part")
+    void partialReEntered() {
+        var used = row(QualityFixtures.task(), Phase.PHASE_5_EXECUTE, SpendClass.SUBMITTED,
+                HarnessUsage.fromEndpoint(10L, 1L));
+        var spend = engine().report(plan.toBuilder().usage(new QualityInputs.Usage(
+                StoreReading.read(List.of(used)), StoreReading.partial(Set.of(), "refused_line"))).build()).spend();
+
+        assertAll(() -> assertEquals(Boundary.NOT_KNOWN, phase(spend, Phase.PHASE_5_EXECUTE).boundary(),
+                        "a partial set does not close an earlier phase"),
+                () -> assertEquals(Boundary.PROVISIONAL, phase(spend, Phase.PHASE_6_FINALIZE).boundary(),
+                        "the report phase stays provisional"));
+    }
+
+    @Test
+    @DisplayName("makes the token figures lower bounds when the rows were read in part")
+    void partialRows() {
+        var used = row(QualityFixtures.task(), Phase.PHASE_5_EXECUTE, SpendClass.SUBMITTED,
+                HarnessUsage.fromEndpoint(100L, 20L));
+        var spend = engine().report(plan.toBuilder().usage(new QualityInputs.Usage(
+                StoreReading.partial(List.of(used), "refused_line"),
+                StoreReading.read(Set.of(Phase.PHASE_5_EXECUTE)))).build()).spend();
+
+        assertAll(() -> assertEquals(ReportCount.floor(120, 1).over(1, 1),
+                        phase(spend, Phase.PHASE_5_EXECUTE).totalTokens(), "the total is a lower bound"),
+                () -> assertEquals(ReportCount.floor(100, 1).over(1, 1),
+                        phase(spend, Phase.PHASE_5_EXECUTE).tokensIn(), "the input split is one too"),
+                () -> assertEquals(ReportCount.floor(20, 1).over(1, 1),
+                        phase(spend, Phase.PHASE_5_EXECUTE).tokensOut(), "the output split is one too"));
+    }
+
+    @Test
+    @DisplayName("makes the step cause figures lower bounds when step records were read in part")
+    void partialSteps() {
+        var firing = firing(100, sha()).build();
+        var used = row(firing.queueTaskIds().getFirst(), Phase.PHASE_6_FINALIZE, SpendClass.SUBMITTED,
+                HarnessUsage.fromEndpoint(10L, 1L));
+        var complete = withStep(plan(), SELF_REVIEW, firing);
+        var partial = using(complete, used).toBuilder()
+                .steps(StoreReading.partial(QualityFixtures.steps(complete), "refused_line")).build();
+
+        var spend = engine().report(partial).spend();
+
+        assertEquals(List.of(ReportCount.floor(11, 1).over(0, 1)),
+                step(spend, SELF_REVIEW).causes().stream().filter(row -> row.population() == Population.MODEL_TASK)
+                        .map(ReportSpend.CauseRow::totalTokens).toList(),
+                "nobody knows which step used the tokens from a part");
+    }
+
+    @Test
     @DisplayName("is missing with a reason when the rows cannot be read")
     void unreadable() {
         var report = engine().report(plan.toBuilder().usage(new QualityInputs.Usage(

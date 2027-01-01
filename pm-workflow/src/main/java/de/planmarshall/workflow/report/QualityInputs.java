@@ -90,12 +90,19 @@ StoreReading<Set<String>> detectedDomains, Map<String, List<ProducerVersion>> ve
 
     /** @return why the presence of the steps cannot be told; empty when it can */
     Optional<String> presenceMissing() {
-        var unread = instances.missing();
-        if (unread != null) {
-            return Optional.of(unread);
+        if (instances.missing() != null) {
+            return Optional.of(instances.missing());
         }
-        return instances.orElse(List.of()).isEmpty() ? Optional.of(NO_PLAN_INSTANCE)
-                : Optional.ofNullable(steps.missing());
+        if (instances.partial()) {
+            return Optional.of(instances.partialReason());
+        }
+        if (instances.orElse(List.of()).isEmpty()) {
+            return Optional.of(NO_PLAN_INSTANCE);
+        }
+        if (steps.missing() != null) {
+            return Optional.of(steps.missing());
+        }
+        return Optional.ofNullable(steps.partialReason());
     }
 
     /**
@@ -164,14 +171,6 @@ StoreReading<Set<String>> detectedDomains, Map<String, List<ProducerVersion>> ve
      * @param optional the others
      */
     public record Roster(boolean asked, Set<String> required, Set<String> optional) {
-
-        /**
-         * @param required those a merge needs
-         * @param optional the others
-         */
-        public Roster(Set<String> required, Set<String> optional) {
-            this(true, required, optional);
-        }
 
         /** @throws NullPointerException if a set is {@code null} */
         public Roster {
