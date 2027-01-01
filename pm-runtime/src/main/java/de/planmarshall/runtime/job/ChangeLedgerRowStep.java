@@ -454,7 +454,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         var modules = modulesOf(input.footprintModules(), buildSystem);
         boolean byCommand = !TEST_GATES.contains(input.gateKind())
                 && (FootprintLabels.isCommandScoped(buildSystem, modules)
-                        || modules.isEmpty() && FootprintLabels.isCommandScopedBuildSystem(buildSystem));
+                || modules.isEmpty() && FootprintLabels.isCommandScopedBuildSystem(buildSystem));
         var moduleScope = input.selection().moduleScope();
         if (byCommand && moduleScope != null && !input.derived().modules().equals(List.of(moduleScope))) {
             return scopeNotStated(moduleScope);
@@ -713,7 +713,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                     .map(BaselineVerdictEngine.CoverageFailure::module).distinct().sorted().toList();
             return Optional.of(stampFailedGateRow(input, buildSystem,
                     "gate_facts persisted; plan-caused red recorded without a "
-                    + "baseline_red row: failed build row ",
+                            + "baseline_red row: failed build row ",
                     "; plan-caused diagnostics: " + verdict.planCaused().size() + " " + remainder
                             + ", plan-caused coverage failures: " + verdict.planCausedCoverageFailures().size() + " "
                             + coverageModules + ", " + baselineDebtReport(verdict) + "; " + factsText));
@@ -727,8 +727,8 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         if (BaselineRedRow.explainsRed(verdict, false) && !input.parsedBuild().everyFailureFiled()) {
             return Optional.of(stampFailedGateRow(input, buildSystem,
                     "gate_facts persisted; the parser did not file a diagnostic "
-                    + "for every failure the log states, so a failure of the baseline explains no red; failed build "
-                    + "row ", WITHOUT_BASELINE_RED_ROW + factsText));
+                            + "for every failure the log states, so a failure of the baseline explains no red; failed build "
+                            + "row ", WITHOUT_BASELINE_RED_ROW + factsText));
         }
         if (BaselineRedRow.explainsRed(verdict, input.coverageOnlyFailure())) {
             return Optional.empty();
@@ -736,18 +736,18 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         if (BaselineRedRow.explainsRed(verdict, true)) {
             return Optional.of(stampFailedGateRow(input, buildSystem,
                     "gate_facts persisted; coverage is not shown to be the gate's "
-                    + "only failure, so the baseline debt alone explains no red; failed build row ",
+                            + "only failure, so the baseline debt alone explains no red; failed build row ",
                     WITHOUT_BASELINE_RED_ROW + baselineDebtReport(verdict) + "; " + factsText));
         }
         if (BaselineRedRow.holdsUnnamedFailure(verdict)) {
             return Optional.of(stampFailedGateRow(input, buildSystem,
                     "gate_facts persisted; the error-severity baseline "
-                    + "diagnostics say that the build failed and not what failed, so they explain no red; failed "
-                    + "build row ", WITHOUT_BASELINE_RED_ROW + factsText));
+                            + "diagnostics say that the build failed and not what failed, so they explain no red; failed "
+                            + "build row ", WITHOUT_BASELINE_RED_ROW + factsText));
         }
         return Optional.of(stampFailedGateRow(input, buildSystem,
                 "gate_facts persisted; no error-severity baseline diagnostic "
-                + "explains the red; failed build row ", WITHOUT_BASELINE_RED_ROW + factsText));
+                        + "explains the red; failed build row ", WITHOUT_BASELINE_RED_ROW + factsText));
     }
 
     private Outcome stampFailedGateRow(GateInput input, String buildSystem, String prefix, String suffix) {

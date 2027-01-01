@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.build;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -17,6 +18,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Function;
 import lombok.Builder;
@@ -159,7 +161,7 @@ public class FreshnessGate {
     private static FreshnessVerdict evaluateRequired(Input input) {
         boolean anyBuildSucceeded = anySucceededBuild(input.ledgerRows());
         var modifyingPaths = new TreeSet<String>();
-        var missingModules = new java.util.TreeMap<String, TreeSet<String>>();
+        var missingModules = new TreeMap<String, TreeSet<String>>();
         @Nullable Reason nonDeltaReason = null;
         Basis aggregatedBasis = Basis.WORKTREE_SHA_MATCH;
 
@@ -172,7 +174,7 @@ public class FreshnessGate {
                 continue;
             }
             for (var job : jobs) {
-                var units = new java.util.ArrayList<String>();
+                var units = new ArrayList<String>();
                 if (job.modules().isEmpty()) {
                     units.add(null);
                 } else {
@@ -219,7 +221,7 @@ public class FreshnessGate {
         return FreshnessVerdict.fresh(aggregatedBasis);
     }
 
-    private static GateJobs.@Nullable Job missingJob(java.util.TreeMap<String, TreeSet<String>> missingModules) {
+    private static GateJobs.@Nullable Job missingJob(TreeMap<String, TreeSet<String>> missingModules) {
         if (missingModules.isEmpty()) {
             return null;
         }

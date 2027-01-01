@@ -537,7 +537,7 @@ public class PyprojectOutputParser {
     }
 
     private static boolean isRuffFile(String file) {
-        return file.endsWith(".py") || file.endsWith(".pyi") || file.equals("pyproject.toml")
+        return file.endsWith(".py") || file.endsWith(".pyi") || "pyproject.toml".equals(file)
                 || file.endsWith("/pyproject.toml");
     }
 

@@ -12,12 +12,14 @@ package de.planmarshall.workflow.execute;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.build.GateJobs;
 import de.planmarshall.core.store.ChangeLedger;
 import de.planmarshall.core.store.ChangeLedgerRecord;
 import de.planmarshall.core.store.ChangeLedgerRecord.Kind;
@@ -177,7 +179,7 @@ public class DeliverableBuildFate {
         var latest = GateRows.readable(ledger);
         var proven = input.gateKind() != null && input.buildSystem() != null
                 && GateRows.allBaselineRed(latest, input.gateKind(), input.worktreeSha(), input.modules(),
-                        input.buildSystem());
+                input.buildSystem());
         if (proven && input.end() == Outcome.FAILED) {
             return Fate.GREEN;
         }
@@ -209,11 +211,11 @@ public class DeliverableBuildFate {
             return jobOutcome != Outcome.FAILED;
         }
         var required = input.modules().stream()
-                .map(module -> new de.planmarshall.core.build.GateJobs.RequiredModule(module,
+                .map(module -> new GateJobs.RequiredModule(module,
                         Objects.requireNonNull(input.buildSystem(), "buildSystem")))
                 .toList();
         var latest = GateRows.latestRows(rows, input.gateKind(), input.worktreeSha(), required,
-                java.util.Set.of(Objects.requireNonNull(input.buildSystem(), "buildSystem")));
+                Set.of(Objects.requireNonNull(input.buildSystem(), "buildSystem")));
         return latest.map(found -> found.stream().noneMatch(row -> row.outcome() == jobOutcome)).orElse(true);
     }
 }

@@ -17,6 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
+
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -107,13 +109,13 @@ class GateRowsTest {
 
         assertAll("the recorded proof",
                 () -> assertTrue(GateRows.allBaselineRed(List.of(mavenProof), GATE, sha,
-                        List.of(mavenModule), "maven"),
+                                List.of(mavenModule), "maven"),
                         "the proof of the build system passes"),
                 () -> assertFalse(GateRows.allBaselineRed(List.of(mavenProof, mavenBuild), GATE, sha,
-                        List.of(mavenModule), "maven"),
+                                List.of(mavenModule), "maven"),
                         "a later build row of the same module ends the proof"),
                 () -> assertFalse(GateRows.allBaselineRed(List.of(mavenProof), GATE, sha,
-                        List.of(mavenModule, otherModule), "maven"),
+                                List.of(mavenModule, otherModule), "maven"),
                         "a module without a covering row is not proven"));
     }
 }
