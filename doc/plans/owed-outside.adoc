@@ -1897,7 +1897,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The wiring of the helper and stage inputs in the assembly
 |PLAN-CL-123 deliverables 2 and 3
-|The assembly builds `ProfileWorkerEligibility.of(profile, platform, hostTools)` and passes the enrolled host tools to `HarnessListings.of(..., profiles, hostTools)`; it feeds the new `PathsStage.Setup` fields (writable paths, helper names, harness executable, data and cache home variables) and hands `StageTask.environment()` to a launched worker job; the isolation stage receives the launch model (`IsolationStage.Setup.launchModel`) so the reported models are checked against it. `MachineHostTools.read` verifies the closed shape and each tool's recorded digest; the HMAC sidecar check belongs to the machine host-tools store.
+|The assembly builds `ProfileWorkerEligibility.of(profile, platform, hostTools)` and passes the enrolled host tools to `HarnessListings.of(..., profiles, hostTools)`; it feeds the new `PathsStage.Setup` fields (writable paths, helper names, harness executable, data and cache home variables) and hands `StageTask.environment()` to a launched worker job; the isolation stage receives the launch model (`IsolationStage.Setup.launchModel`) so the reported models are checked against it; the assembly's `StreamFacts` reader populates `StageFacts.servedModels` from the job log's usage mapping so the model check is a runtime measurement. `MachineHostTools.read` verifies the closed shape and each tool's recorded digest; the HMAC sidecar check belongs to the machine host-tools store.
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
 |===
