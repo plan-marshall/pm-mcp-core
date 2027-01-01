@@ -1571,8 +1571,34 @@ class WorkerActivityPumpTest {
         pump.pump(task, generation, 1, new JobLog(log));
 
         assertAll("the reply of a line of blocks",
-                () -> assertEquals(List.of(text + second), pieces.getValues(),
-                        "the texts of the blocks are joined and fed once"),
+                () -> assertEquals(List.of(text + "\n" + second), pieces.getValues(),
+                        "the texts of the blocks are joined and fed once, kept apart"),
+                () -> EasyMock.verify(reply));
+    }
+
+    @Test
+    @DisplayName("a label at the start of the second text block reaches the reply masked (blocks: contract)")
+    void replyMaskOfBlocksApartMasksTheLabel(@TempDir Path base) {
+        var journal = blockJournal(base, plainLocks());
+        var log = base.resolve("worker.log");
+        var secret = Generators.letterStrings(12, 20).next();
+        append(log, "{\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"done\"},"
+                + "{\"type\":\"text\",\"text\":\"password=" + secret + "\"}]}}");
+        var pieces = EasyMock.<String>newCapture(CaptureType.ALL);
+        ChatReplySink reply = createMock(ChatReplySink.class);
+        reply.text(EasyMock.capture(pieces));
+        expectLastCall().once();
+        replay(reply);
+        var pump = blockPump(journal, _ -> Optional.of(reply), null);
+
+        pump.pump(task, generation, 1, new JobLog(log));
+
+        var piece = pieces.getValues().getFirst();
+        var masked = SecretRedactor.redactText(piece).orElseThrow();
+        assertAll("the reply text with blocks kept apart",
+                () -> assertEquals("done\npassword=" + secret, piece, "the blocks are kept apart in the reply text"),
+                () -> assertEquals("done\npassword=" + SecretRedactor.REDACTED, masked,
+                        "the label at the start of the second block is masked"),
                 () -> EasyMock.verify(reply));
     }
 

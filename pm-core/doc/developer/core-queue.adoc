@@ -145,6 +145,14 @@ link:../adr/core-build/009-the-redactor-shapes-the-diagnostic-redaction-and-the-
 The replacement keeps the label, so a reader still sees what was removed, and redacting redacted text
 uncovers nothing: a second pass changes no text, or masks more of one with an unclosed quote.
 
+The masking runs pass by pass and each pass reports the places it masked, mapped through the working text, so the cost
+of masking grows with the length of the text and no place is worked out afterwards by comparing two texts (ADR
+`core-build/026`). `SecretRedactor.redactTextParts` runs the same passes over the joined text of ordered parts and maps
+the masked places back to the parts: a text in one part is answered exactly as `redactText` answers it, behind the end
+of a key block left open before it; a secret over several lines masks only its own span, and a text that holds the
+marker literally keeps what stands before and behind it in every part. A credential shape, a key-block marker or an
+escape sequence split across two parts is still masked or removed.
+
 The redactor hides values and never a line. A masked value that spans line ends, a quoted value over several lines or
 a key block, is replaced by the marker and the line ends it held, each as it was written (`\n`, `\r` and the pair). So
 the masked text has as many lines as the text, a read of a job log by its lines answers each line at its place, and a

@@ -773,8 +773,8 @@ class SecretRedactorTest {
             var masked = redactValue(text);
 
             assertEquals(lineCount(text), lineCount(masked), "the masked text has as many lines");
-            assertEquals(lineCount(text), lineCount(SecretRedactor.redactKeyBlockContinuation(text)),
-                    "a continued key block keeps its lines");
+            assertEquals(lineCount(text), lineCount(SecretRedactor.redactTextParts(List.of(text), false).getFirst()),
+                    "the parts of the text keep its lines");
             assertEquals(lineCount(text), lineCount(SecretRedactor.redactKeyBlockTail(text)),
                     "the tail of a key block keeps its lines");
         }
@@ -792,9 +792,7 @@ class SecretRedactorTest {
         assertAll(
                 () -> assertFalse(masked.contains(body), "the body of the key block is masked"),
                 () -> assertTrue(masked.endsWith("\n" + after), "the text behind the block is readable"),
-                () -> assertEquals(lineCount(text), lineCount(masked), "the masked text has as many lines"),
-                () -> assertEquals(lineCount(text), lineCount(SecretRedactor.redactKeyBlockContinuation(text)),
-                        "the continuation keeps the lines too"));
+                () -> assertEquals(lineCount(text), lineCount(masked), "the masked text has as many lines"));
     }
 
     @Test
@@ -836,10 +834,11 @@ class SecretRedactorTest {
                 () -> assertFalse(SecretRedactor.leavesKeyBlockOpen(closing, true), "the end marker closes"),
                 () -> assertTrue(SecretRedactor.leavesKeyBlockOpen(closing + opening, true),
                         "a begin behind the end opens again"),
-                () -> assertEquals(SecretRedactor.REDACTED + "\n", SecretRedactor.redactKeyBlockContinuation(body + "\n"),
-                        "a text without the end is masked whole"),
+                () -> assertEquals(SecretRedactor.REDACTED + "\n",
+                        SecretRedactor.redactTextParts(List.of(body + "\n"), true).getFirst(),
+                        "a text without the end is masked whole behind an open block"),
                 () -> assertEquals(SecretRedactor.REDACTED + "\n\n" + after,
-                        SecretRedactor.redactKeyBlockContinuation(closing),
+                        SecretRedactor.redactTextParts(List.of(closing), true).getFirst(),
                         "the text behind the end marker stays"));
     }
 
@@ -848,13 +847,13 @@ class SecretRedactorTest {
     void keyBlockPartsFindMarkersAcrossParts() {
         var body = Generators.letterStrings(12, 20).next();
         var after = Generators.letterStrings(21, 30).next();
-        var split = SecretRedactor.redactKeyBlockParts(List.of("before -----BEGIN PRIVATE ",
+        var split = SecretRedactor.redactTextParts(List.of("before -----BEGIN PRIVATE ",
                 "KEY----- " + body + " -----END PRIVATE KEY----- " + after, ""), false);
-        var continued = SecretRedactor.redactKeyBlockParts(List.of(body,
+        var continued = SecretRedactor.redactTextParts(List.of(body,
                 "\n-----END PRIVATE KEY-----\n" + after), true);
-        var openUnclosed = SecretRedactor.redactKeyBlockParts(List.of(body), true);
-        var unclosed = SecretRedactor.redactKeyBlockParts(List.of("-----BEGIN PRIVATE KEY----- " + body), false);
-        var twoInOne = SecretRedactor.redactKeyBlockParts(List.of(
+        var openUnclosed = SecretRedactor.redactTextParts(List.of(body), true);
+        var unclosed = SecretRedactor.redactTextParts(List.of("-----BEGIN PRIVATE KEY----- " + body), false);
+        var twoInOne = SecretRedactor.redactTextParts(List.of(
                 "a -----BEGIN PRIVATE KEY-----x-----END PRIVATE KEY----- b "
                         + "-----BEGIN PRIVATE KEY-----y-----END PRIVATE KEY----- c"), false);
 
@@ -881,7 +880,7 @@ class SecretRedactorTest {
         var credential = SecretRedactor.redactTextParts(List.of("password=", "\"" + secret + "\" " + after), false);
         var unsignedEscape = SecretRedactor.redactTextParts(List.of("-----BEGIN PRIVATE \u001B[",
                 "0mKEY----- body -----END PRIVATE KEY----- " + after), false);
-        var literalMarker = SecretRedactor.redactTextParts(List.of("[redacted] password=" + secret), false);
+        var literalMarker = SecretRedactor.redactTextParts(List.of("[redacted] password=" + secret + " done"), false);
 
         assertAll("redacting ordered parts together",
                 () -> assertEquals(List.of("password=", "\"" + SecretRedactor.REDACTED + "\" " + after),
@@ -890,8 +889,118 @@ class SecretRedactorTest {
                         unsignedEscape, "an escape split across parts is removed inside the marker"),
                 () -> assertEquals(List.of("one", " two"), SecretRedactor.redactTextParts(List.of("one", " two"), false),
                         "plain parts stay unchanged"),
-                () -> assertFalse(literalMarker.getFirst().contains(secret),
-                        "a literal marker takes the conservative whole-part mask"));
+                () -> assertEquals(List.of("[redacted] password=" + SecretRedactor.REDACTED + " done"), literalMarker,
+                        "only the secret beside the literal marker is masked"));
+    }
+
+    @Test
+    @DisplayName("a key block over three lines masks only itself, keeping what stands before and behind in every part")
+    void multiLineSecretKeepsSurroundingText() {
+        var body = Generators.letterStrings(12, 20).next();
+        var text = "Here:\n-----BEGIN PRIVATE KEY-----\n" + body + "\n-----END PRIVATE KEY-----\nDone.";
+        var parts = List.of("Here:\n", "-----BEGIN PRIVATE KEY-----\n", body + "\n",
+                "-----END PRIVATE KEY-----\nDone.");
+        var one = SecretRedactor.redactTextParts(List.of(text), false).getFirst();
+        var many = SecretRedactor.redactTextParts(parts, false);
+
+        assertAll("a key block over several lines",
+                () -> assertEquals(redactValue(text), one, "one part is answered as the whole text is"),
+                () -> assertTrue(one.startsWith("Here:\n"), "the text before the block stays"),
+                () -> assertTrue(one.endsWith("\nDone."), "the text behind the block stays"),
+                () -> assertFalse(one.contains(body), "the key body is masked"),
+                () -> assertEquals("Here:\n", many.getFirst(), "the part before the block stays"),
+                () -> assertTrue(many.getLast().endsWith("\nDone."), "the part behind the block keeps its tail"),
+                () -> assertFalse(String.join("", many).contains(body), "the key body is masked in the parts"));
+    }
+
+    @Test
+    @DisplayName("a text that holds the marker literally beside a secret masks only the secret, before and behind kept")
+    void literalMarkerBesideSecretKeepsSurroundingText() {
+        var secret = Generators.letterStrings(12, 20).next();
+        var prefix = "[redacted] before ";
+        var suffix = " after";
+        var text = prefix + "password=" + secret + suffix;
+        var one = SecretRedactor.redactTextParts(List.of(text), false);
+        var many = SecretRedactor.redactTextParts(List.of(prefix + "password=", secret + suffix), false);
+
+        assertAll("a literal marker beside a secret",
+                () -> assertEquals(List.of(prefix + "password=" + SecretRedactor.REDACTED + suffix), one,
+                        "only the secret is masked beside the literal marker"),
+                () -> assertEquals(List.of(prefix + "password=", SecretRedactor.REDACTED + suffix), many,
+                        "the split secret is masked in its part"));
+    }
+
+    @Test
+    @DisplayName("for generated texts the one-part answer equals redactText and no secret of a split text stays readable")
+    void generatedTextsMatchRedactTextAndSplitSecretsStayMasked() {
+        var fragments = Generators.fixedValues("\"", "'", "\"\"\"", "\\\"", "a", " ", "\n", "\r\n", "\r",
+                "https://u:p", "@h ", ",", "**", "`", "token=", "--password ", "-----BEGIN ", "PRIVATE KEY-----",
+                "-----END PRIVATE KEY-----", "Authorization: ", "Bearer ", "password: ", "secret", "hunter22",
+                "--token ");
+
+        for (var run = 0; run < 2_000; run++) {
+            var text = IntStream.range(0, 14).mapToObj(_ -> fragments.next()).collect(Collectors.joining());
+            var onePart = SecretRedactor.redactTextParts(List.of(text), false);
+
+            assertAll("one part answered as the whole text is",
+                    () -> assertEquals(List.of(redactValue(text)), onePart, "one part equals redactText"),
+                    () -> assertEquals(text.replaceAll("[^\r\n]", ""), onePart.getFirst().replaceAll("[^\r\n]", ""),
+                            "every line end is kept in its order"));
+        }
+        for (var run = 0; run < 200; run++) {
+            var secret = Generators.letterStrings(12, 20).next();
+            var cut = 1 + run % (secret.length() - 1);
+            var prefix = "before password=\"";
+            var suffix = "\" after";
+            var text = prefix + secret + suffix;
+            var position = prefix.length() + cut;
+            var masked = SecretRedactor.redactTextParts(List.of(text.substring(0, position),
+                    text.substring(position)), false);
+
+            assertAll("a secret split across two parts",
+                    () -> assertFalse(String.join("", masked).contains(secret), "no secret of the split text stays"),
+                    () -> assertTrue(String.join("", masked).startsWith("before password=\""),
+                            "the text before the secret stays"));
+        }
+    }
+
+    @Test
+    @DisplayName("a thousand credential lines are masked within the bound as one part and as many, twice in about twice")
+    void thousandCredentialLinesAreMaskedInLinearTime() {
+        var line = "password=" + Generators.letterStrings(8, 12).next() + "\n";
+        var warmup = line.repeat(200);
+        SecretRedactor.redactTextParts(List.of(warmup), false);
+        SecretRedactor.redactTextParts(warmup.lines().toList(), false);
+        var thousand = line.repeat(1_000);
+        var twoThousand = line.repeat(2_000);
+        var thousandParts = Collections.nCopies(1_000, line);
+        var twoThousandParts = Collections.nCopies(2_000, line);
+
+        var onePart = assertTimeoutPreemptively(REDACTION_BOUND, () -> new long[]{
+                        timed(() -> SecretRedactor.redactTextParts(List.of(thousand), false)),
+                        timed(() -> SecretRedactor.redactTextParts(List.of(twoThousand), false))},
+                "a thousand lines in one part redact within bound");
+        var manyParts = assertTimeoutPreemptively(REDACTION_BOUND, () -> new long[]{
+                        timed(() -> SecretRedactor.redactTextParts(thousandParts, false)),
+                        timed(() -> SecretRedactor.redactTextParts(twoThousandParts, false))},
+                "a thousand lines as many parts redact within bound");
+        var masked = SecretRedactor.redactTextParts(List.of(thousand), false).getFirst();
+
+        assertAll("a thousand credential lines",
+                () -> assertTrue(onePart[1] < onePart[0] * 4 + 5_000_000L,
+                        "twice the lines in one part cost about twice the time"),
+                () -> assertTrue(manyParts[1] < manyParts[0] * 4 + 5_000_000L,
+                        "twice the lines in many parts cost about twice the time"),
+                () -> assertFalse(masked.contains("password=" + line.substring("password=".length(), line.length() - 1)),
+                        "a line of credentials is masked"),
+                () -> assertEquals(1_000, masked.lines().count(), "the masked text keeps its line count"));
+    }
+
+    /** The elapsed nanoseconds of one action. */
+    private static long timed(Runnable action) {
+        var start = System.nanoTime();
+        action.run();
+        return System.nanoTime() - start;
     }
 
     @Test

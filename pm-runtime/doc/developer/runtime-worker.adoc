@@ -1252,8 +1252,11 @@ read as a whole through the line's own kind pointer, and so is a profile without
 link:../../../pm-core/doc/adr/core-queue/007-the-events-mapping-is-projected.adoc[ADR `core-queue/007`]). `map` answers
 the entries in the order of the line, at most `ActivityEventMapper.MAX_ENTRIES_PER_LINE` (256) of them;
 `changedPaths(line)` answers the paths of the line's `file_changed` entries from the same admitted entry sequence (a
-path whose entry the bound drops is not registered), and `wholeText(line)` joins the texts of its text blocks uncut. The mapper reads only the declared pointers: the tool's name and its target, never its arguments,
-and the size and failure of a tool result, never its content. A line that matches no mapping is counted, never shown.
+path whose entry the bound drops is not registered), and `wholeText(line)` joins the texts of its text blocks uncut, with a line end between the blocks, so a label at the start of one block is not glued to the end of the block before it. The mapper reads only the declared pointers: the tool's name and its target, never its arguments,
+and the size and failure of a tool result, never its content. Where the profile's `size` pointer names the content
+instead of a whole number, the mapper measures the UTF-8 length of a text or the length of the JSON form of an array or
+an object and keeps only the number; the content goes nowhere, neither into the entry nor into a log. A line that
+matches no mapping is counted, never shown.
 The text of an entry is cut to `ActivityEntry.TEXT_BOUND`; `wholeText(line)` gives the text a line reports uncut, for the
 reply of a chat, which masks and bounds it itself. The mapper is given a line as the worker wrote it. It masks the
 text, the target and the path it maps, whole and before it cuts them to their bound: a cut can take from a credential
@@ -1281,9 +1284,11 @@ its document, and a mask over the read window let a quote that one event opened 
 leaves is a value: the entry of a line, whose targets and model identifiers the recorder and the journal mask part by
 part (`SecretRedactor.redact(ActivityEntry)`), and whose text the mapper masks across the joined text of the line's text
 blocks with their escape sequences stripped (`SecretRedactor.redactTextParts`), so a key-block marker, a credential
-assignment or an escape sequence split across two blocks still masks its value or is removed; a text that follows a key
+assignment or an escape sequence split across two blocks still masks its value or is removed, while the places the
+masking passes mask are mapped back to each block, so what stands before and behind a masked value stays in every
+block; a text that follows a key
 block an earlier text of the same attempt left open is masked up to the end of that block
-(`SecretRedactor.leavesKeyBlockOpen`, `redactKeyBlockContinuation`), because a stream gives the lines of one block as
+(`SecretRedactor.leavesKeyBlockOpen`), because a stream gives the lines of one block as
 events of their own and two reads of the log can part them anywhere: the mark belongs to the attempt, lasts until a text
 closes the block or the attempt ends, is read from the whole line even when the entry bound dropped its text entry, and
 is kept only behind the append of its line, so a repeated pass reads it as it was. A block that never closes masks the
@@ -1292,7 +1297,8 @@ later texts of that attempt
 compares it and writes nothing of it; a model identifier for the watch, which the pump masks before it hands it on; and the whole text of a line for the reply of a chat. A line that matches no mapping is counted, and its content
 is never logged. The feed of a reply is the pump's as well: the composition gives the pump a `ReplyFeed`, which names the
 `core.spi.ChatReplySink` of the reply a `chat-reply` task writes, and the pump calls `text` once with the joined whole
-text of the line's text blocks, neither cut nor masked, also when the entry bound drops every text entry, and `step`
+text of the line's text blocks, the blocks kept apart by a line end and the text neither cut nor masked, also when the
+entry bound drops every text entry, and `step`
 with the kind of every other entry of the line, in the order of the lines and entries and after the journal's entries
 of the line. The reply masks its own text; a piece masked before it reached the reply
 could lose its line, and with it a part of the reply. A line is fed once: it counts as appended before the sink is
@@ -1323,7 +1329,9 @@ including the `signal` entry) (link:../adr/runtime-worker/010-the-activity-recor
 nothing; only a failure that can succeed on a retry throws. A report that throws keeps its signal pending for the next
 pass; the pump does not let a pending report that keeps failing keep it from reading the next lines. `finish` appends
 the attempt's end before it delivers a pending report, so a report that keeps failing cannot keep the end out of the
-journal; the supervision path still completes the generation's end after such a failure.
+journal; the supervision path still completes the generation's end after such a failure. A report of an off-track
+signal that fails at the end of an attempt is not made again: the supervision path completes the generation's end and
+drops the pump, and the pending report does not outlive the attempt.
 
 link:{src}/FileChangeObserver.java[`FileChangeObserver`], over the `WorkTreeStatus` port, is the runtime's own
 observation of the work tree (link:../adr/runtime-worker/028-the-observation-runs-a-sanitised-git-in-a-worker-writable-tree.adoc[ADR

@@ -513,11 +513,12 @@ public final class WorkerActivityPump {
      * <p>
      * The pump keeps the end the journal committed before anything later in the call can throw — the report of an
      * off-track signal the end raised is such a step. A retry of a finish that threw after the commit therefore
-     * appends no second end: it completes the rest of the finish and answers the end that is in the journal. A retry
-     * that names another end appends that one, because the journal does not hold it (the operator's L9 decision: the
-     * retry compares its own end with the committed one, never answering an earlier end unread). A pending off-track
-     * report is delivered after the end is in the journal, so a report that keeps failing cannot keep the attempt's end
-     * out of it; the retry delivers the report and completes the cleanup.
+     * appends no second end: it answers the end that is in the journal. A retry that names another end appends that
+     * one, because the journal does not hold it (the operator's L9 decision: the retry compares its own end with the
+     * committed one, never answering an earlier end unread). A pending off-track report is delivered after the end is
+     * in the journal, so a report that keeps failing cannot keep the attempt's end out of it. A report of an off-track
+     * signal that fails at the end of an attempt is not made again: the supervision path completes the generation's
+     * end and drops the pump, and the pending report does not outlive the attempt.
      *
      * @param queueTaskId  the task the worker held
      * @param generationId the worker's generation
