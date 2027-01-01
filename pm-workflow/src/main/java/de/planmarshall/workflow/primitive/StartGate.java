@@ -93,10 +93,6 @@ public class StartGate {
     /** The entry form a derived plan identifier must never take. */
     private static final Pattern ENTRY_SHAPE = Pattern.compile("^ent-[0-9a-f]{8,32}$");
 
-    private static final String BASELINE_PREFIX = "baseline-";
-    private static final String AGENT_PREFIX = "agent-";
-    private static final String EXECUTION_CONTEXT_PREFIX = "execution-context";
-
     /** The greatest number of hyphen-separated parts of an identifier. */
     private static final int MAX_PARTS = 8;
 
@@ -597,9 +593,9 @@ public class StartGate {
 
     private static boolean offerable(String candidate) {
         return SLUG.matcher(candidate).matches()
-                && !candidate.startsWith(BASELINE_PREFIX)
-                && !candidate.startsWith(AGENT_PREFIX)
-                && !candidate.startsWith(EXECUTION_CONTEXT_PREFIX)
+                && !candidate.startsWith("baseline-")
+                && !candidate.startsWith("agent-")
+                && !candidate.startsWith("execution-context")
                 && !LESSON_SHAPE.matcher(candidate).matches()
                 && !UUID_SHAPE.matcher(candidate).matches()
                 && !HEX_SHAPE.matcher(candidate).matches()
