@@ -1642,17 +1642,40 @@ class WorkerActivityPumpTest {
 
         assertThrows(UncheckedIOException.class, () -> pump.pump(task, generation, 1, jobLog),
                 "the lock cleanup of the file entry fails after the write");
-        var reportThrown = assertThrows(IllegalStateException.class,
-                () -> pump.pump(task, generation, 1, jobLog), "the first report attempt fails");
+        pump.pump(task, generation, 1, jobLog);
         pump.pump(task, generation, 1, jobLog);
 
         var harness = journal.entries(task).stream()
                 .filter(entry -> entry.source() == ActivityEntry.Source.HARNESS).toList();
         assertAll("the signal of the committed entry",
-                () -> assertEquals(reportFailure, reportThrown.getMessage(), "the report failure is propagated"),
                 () -> assertNotNull(reports.get(), "the signal is delivered on the later retry"),
                 () -> assertEquals("edit_churn", reports.get().signal(), "the signal is the one detected"),
                 () -> assertEquals(1, harness.size(), "the retry appends no second entry"));
+    }
+
+    @Test
+    @DisplayName("a pending report that always throws does not keep the pump from reading the next line")
+    void aPendingReportThatAlwaysThrowsDoesNotKeepThePumpFromReading(@TempDir Path base) {
+        var journal = blockJournal(base, plainLocks());
+        var log = base.resolve("worker.log");
+        var failure = Generators.letterStrings(8, 24).next();
+        seedEditChurn(journal, task, file, RoleArtifact.OffTrackSignal.EDIT_CHURN.compiledThreshold() - 1);
+        append(log, "{\"message\":{\"content\":[{\"type\":\"file\",\"path\":\"" + file + "\"}]}}");
+        WorkerProtocol protocol = createMock(WorkerProtocol.class);
+        protocol.offTrack(anyObject(WorkerProtocol.OffTrackReport.class));
+        expectLastCall().andThrow(new IllegalStateException(failure)).anyTimes();
+        replay(protocol);
+        var pump = blockPump(journal, _ -> Optional.empty(), null, protocol);
+        var jobLog = new JobLog(log);
+
+        assertThrows(IllegalStateException.class, () -> pump.pump(task, generation, 1, jobLog),
+                "the report of the committed entry fails");
+        append(log, "not json");
+        var appended = pump.pump(task, generation, 1, jobLog);
+
+        assertAll("a pending report that keeps failing",
+                () -> assertEquals(0, appended, "the unmapped line appends no entry"),
+                () -> assertEquals(1, pump.unmappedLines(), "the next line is read and counted"));
     }
 
     @Test

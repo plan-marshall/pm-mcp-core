@@ -1321,8 +1321,9 @@ and it reports each to `WorkerProtocol.offTrack` after the lock (the task protoc
 including the `signal` entry) (link:../adr/runtime-worker/010-the-activity-recorder-evaluates-signals-at-the-entry.adoc[ADR
 010]). A final refusal of the report — the attempt ended or the generation fenced — returns normally and records
 nothing; only a failure that can succeed on a retry throws. A report that throws keeps its signal pending for the next
-pass, and `finish` appends the attempt's end before it delivers a pending report, so a report that keeps failing cannot
-keep the end out of the journal; the supervision path still completes the generation's end after such a failure.
+pass; the pump does not let a pending report that keeps failing keep it from reading the next lines. `finish` appends
+the attempt's end before it delivers a pending report, so a report that keeps failing cannot keep the end out of the
+journal; the supervision path still completes the generation's end after such a failure.
 
 link:{src}/FileChangeObserver.java[`FileChangeObserver`], over the `WorkTreeStatus` port, is the runtime's own
 observation of the work tree (link:../adr/runtime-worker/028-the-observation-runs-a-sanitised-git-in-a-worker-writable-tree.adoc[ADR

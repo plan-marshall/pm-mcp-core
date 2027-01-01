@@ -250,7 +250,7 @@ public final class WorkerActivityPump {
     public synchronized int pump(String queueTaskId, String generationId, int attempt, JobLog log) {
         Objects.requireNonNull(queueTaskId, QUEUE_TASK_ARGUMENT);
         Objects.requireNonNull(log, "log");
-        recorder.deliverPending(queueTaskId);
+        deliverPending(queueTaskId);
         noteHandover(queueTaskId, attempt, log);
         if (!closeHandedOver(generationId, log)) {
             // The previous attempt's tail cannot be read yet: switching now would append its lines to the next task.
@@ -621,6 +621,15 @@ public final class WorkerActivityPump {
         return appended;
     }
 
+    /** Delivers a pending report without keeping the pump from reading; a failing one stays pending for a later pass. */
+    private void deliverPending(String queueTaskId) {
+        try {
+            recorder.deliverPending(queueTaskId);
+        } catch (OffTrackReportFailure _) {
+            // The report stays pending and is tried again on a later pass.
+        }
+    }
+
     /**
      * Appends one line of the batch and its observation, and records how much of the batch is committed so a retry
      * resumes behind the last entry written: a failure in the middle of a line leaves the entries already written and
@@ -631,7 +640,7 @@ public final class WorkerActivityPump {
     private int appendLine(String queueTaskId, String generationId, int attempt, String line, boolean closed,
             int index) {
         var appended = 0;
-        recorder.deliverPending(queueTaskId);
+        deliverPending(queueTaskId);
         if (appendModelChange(queueTaskId, generationId, attempt, line, closed)) {
             appended++;
         }
