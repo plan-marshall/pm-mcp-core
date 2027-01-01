@@ -686,7 +686,7 @@ class ReviewCommitTest {
 
         var refusal = assertThrows(SettingsConflict.class,
                 () -> new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false).commit(written, view),
-                "a stale draft after the saved draft was deleted is refused conflict");
+                "a stale deleted-draft commit is refused conflict");
 
         assertAll("the stale deleted draft refusal",
                 () -> assertEquals(written.revision(), refusal.expectedRevision(),

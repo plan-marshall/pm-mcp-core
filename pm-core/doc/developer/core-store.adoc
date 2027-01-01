@@ -5092,8 +5092,9 @@ committed staged rows a later run drops (`dropped`) and the plan ids the operato
 decompose task the edited rows and the dropped plan ids. `DecompositionDraftStore` takes the epic's machine
 `JournalScope`, the `LockManager`, the `AuditSink` and the `Clock`: its `read` is lock-free, and `write(draft,
 revision)` and `delete` run through `ScopeTransaction` under the epic lock so the epic scope's journal and digest
-sidecar cover the draft. A write names the revision it was made on (0 for the first write of a draft); another
-revision is refused `SettingsConflict` carrying the current revision and the current draft, and nothing is written.
+sidecar cover the draft. A write names the revision it was made on (0 when no draft of the epic ever existed, and
+`currentRevision()`'s value for the first write after a deletion); another revision is refused `SettingsConflict`
+carrying the current revision and the current draft, and nothing is written.
 The stored draft carries the assigned revision, and a durable counter `decomposition-revision` written in the same
 transaction survives deletion, so a new draft continues after the last revision any draft of the epic held;
 `currentRevision()` names the stored revision or the durable counter while none exists. `delete()` records the last

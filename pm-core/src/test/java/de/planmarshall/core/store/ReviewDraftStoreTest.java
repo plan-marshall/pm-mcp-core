@@ -152,8 +152,7 @@ class ReviewDraftStoreTest {
     }
 
     private static ReviewDraft atRevision(ReviewDraft draft, long revision) {
-        return ReviewDraft.builder().formatVersion(draft.formatVersion()).revision(revision)
-                .register(draft.register()).items(draft.items()).updatedAt(draft.updatedAt()).build();
+        return draft.toBuilder().revision(revision).build();
     }
 
     /** The file derived from the machine store layout of the specification, never from the store under test. */

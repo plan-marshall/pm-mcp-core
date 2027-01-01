@@ -53,6 +53,7 @@ import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.store.DecompositionDraft;
 import de.planmarshall.core.store.DecompositionDraft.Row;
 import de.planmarshall.core.store.DecompositionDraft.Run;
+import de.planmarshall.core.store.DecompositionDraftCodec;
 import de.planmarshall.core.store.DecompositionDraftStore;
 import de.planmarshall.core.store.EpicHeader;
 import de.planmarshall.core.store.EpicHeader.Lifecycle;
@@ -78,6 +79,7 @@ import de.planmarshall.core.store.ReferencesRecord;
 import de.planmarshall.core.store.ReferencesRecord.UnplannedChange;
 import de.planmarshall.core.store.ReportFrom;
 import de.planmarshall.core.store.ReportKind;
+import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.epic.EpicEndedPlanReaction.FollowUpStaging;
 import de.planmarshall.workflow.epic.EpicEndedPlanReaction.Landed;
@@ -464,6 +466,38 @@ class EpicEndedPlanReactionTest {
             assertAll("the proposal beside an open draft",
                     () -> assertFalse(result.waitsForReview(), "the proposal is not saved"),
                     () -> assertEquals(open, drafts.read().orElseThrow(), "the open draft is kept"));
+        }
+
+        @Test
+        @DisplayName("that finds a journaled open draft recovers it before reading")
+        void recoveredJournalIsAnOpenDraft() throws Exception {
+            stage(planA, Status.STAGED, List.of(), FILE_A);
+            stage(planB, Status.STAGED, List.of(), FILE_B);
+            var open = proposal(List.of(rowOf(committed(planB))), List.of(planA));
+            writePendingCreation(open);
+            var drop = proposal(List.of(rowOf(committed(planA))), List.of(planB));
+
+            var result = reaction().proposal(drop, view);
+
+            assertAll("the journaled open draft",
+                    () -> assertFalse(result.waitsForReview(), "the proposal is not saved over the recovered draft"),
+                    () -> assertEquals(open, drafts.read().orElseThrow(), "the recovered draft is kept"),
+                    () -> assertFalse(Files.exists(scope.journalFile()), "the pending journal is recovered"));
+        }
+
+        private void writePendingCreation(DecompositionDraft pending) {
+            var hook = (ScopeTransaction.StepHook) (step, target) -> {
+                if (step == ScopeTransaction.Step.JOURNAL) {
+                    throw new IllegalStateException("stop after journal");
+                }
+            };
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(epicLock);
+                var write = ScopeTransaction.open(transaction, scope, audit, CLOCK, hook);
+                write.create(DecompositionDraftStore.FILE_NAME, DecompositionDraftCodec.write(pending));
+                assertThrows(IllegalStateException.class, write::commit, "the write stops after the journal");
+            }
+            assertTrue(Files.exists(scope.journalFile()), "the pending journal remains after the stop");
         }
     }
 

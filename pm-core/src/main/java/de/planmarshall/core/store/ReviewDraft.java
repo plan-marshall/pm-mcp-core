@@ -57,7 +57,7 @@ import de.planmarshall.core.store.EpicRegisterItem.Trigger;
  * @param updatedAt     the draft's last write
  * @since 0.1
  */
-@Builder
+@Builder(toBuilder = true)
 public record ReviewDraft(int formatVersion, long revision, Register register, List<Item> items, Instant updatedAt) {
 
     /** The one format version of the review draft document. */

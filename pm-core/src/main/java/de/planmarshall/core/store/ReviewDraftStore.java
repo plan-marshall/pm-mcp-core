@@ -172,13 +172,7 @@ public final class ReviewDraftStore {
     }
 
     private static ReviewDraft withRevision(ReviewDraft draft, long revision) {
-        return ReviewDraft.builder()
-                .formatVersion(draft.formatVersion())
-                .revision(revision)
-                .register(draft.register())
-                .items(draft.items())
-                .updatedAt(draft.updatedAt())
-                .build();
+        return draft.toBuilder().revision(revision).build();
     }
 
     /**

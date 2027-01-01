@@ -342,6 +342,20 @@ class StartGateTest {
     }
 
     @Test
+    @DisplayName("A free alternative normalizes empty hyphen parts to the slug grammar")
+    void alternativeNormalizesEmptyParts() {
+        PlanLocationPort location = createMock(PlanLocationPort.class);
+        expect(location.locate("abc--def")).andReturn(PlanLocationPort.Location.LIVE);
+        expect(location.locate("abc-def-1")).andReturn(PlanLocationPort.Location.FREE);
+        replay(location);
+
+        var taken = refused(StartGate.recheck(recheck().planId("abc--def").planLocation(location).build()));
+
+        verify(location);
+        assertEquals("abc-def-1", taken.alternative(), "the alternative is a valid slug without empty parts");
+    }
+
+    @Test
     @DisplayName("A taken id with no derivable alternative gets none")
     void underivableAlternativeGetsNone() {
         PlanLocationPort location = createMock(PlanLocationPort.class);

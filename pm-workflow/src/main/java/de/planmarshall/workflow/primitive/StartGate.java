@@ -77,8 +77,8 @@ public class StartGate {
     /** The candidate plan id already names a live, archived or deleted plan. */
     public static final String PLAN_ID_TAKEN = "plan_id_taken";
 
-    /** The grammar of a plan or epic identifier; the identifier registry's pattern. */
-    private static final Pattern IDENTIFIER = Pattern.compile("^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$");
+    /** The grammar of a plan slug: at most eight parts and 64 characters. */
+    private static final Pattern SLUG = Pattern.compile("^[a-z0-9]+(-[a-z0-9]+){0,7}$");
 
     /** The greatest number of hyphen-separated parts of an identifier. */
     private static final int MAX_PARTS = 8;
@@ -522,8 +522,8 @@ public class StartGate {
     }
 
     /**
-     * Derives the first free alternative from a taken identifier: a short number behind the name, inside the grammar
-     * of an identifier (at most eight hyphen-separated parts and 64 characters, so the end of a long name gives way),
+     * Derives the first free alternative from a taken identifier: a short number behind the name, inside the slug
+     * grammar (at most eight hyphen-separated parts and 64 characters, so the end of a long name gives way),
      * free by the same tests as the first; numbers 1 to 999 are tried, and after 999 taken candidates the refusal offers
      * none. An identifier that cannot be changed (a recipe's, a pull request's, that of an epic's row; {@link
      * IdentifierMutability#FIXED}) or a place that cannot be read gets none.
@@ -551,9 +551,17 @@ public class StartGate {
 
     private static Optional<String> candidate(String identifier, int number) {
         var suffix = "-" + number;
-        var parts = new ArrayList<>(List.of(identifier.split("-", -1)));
+        var parts = new ArrayList<String>();
+        for (var part : identifier.split("-", -1)) {
+            if (!part.isEmpty()) {
+                parts.add(part);
+            }
+        }
         while (parts.size() > MAX_PARTS - 1) {
             parts.removeLast();
+        }
+        if (parts.isEmpty()) {
+            return Optional.empty();
         }
         var base = String.join("-", parts);
         var maxBase = MAX_LENGTH - suffix.length();
@@ -567,7 +575,7 @@ public class StartGate {
             return Optional.empty();
         }
         var candidate = base + suffix;
-        return IDENTIFIER.matcher(candidate).matches() ? Optional.of(candidate) : Optional.empty();
+        return SLUG.matcher(candidate).matches() ? Optional.of(candidate) : Optional.empty();
     }
 
     /**

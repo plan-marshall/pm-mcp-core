@@ -245,19 +245,7 @@ public final class DecompositionDraftStore {
     }
 
     private static DecompositionDraft withRevision(DecompositionDraft draft, long revision) {
-        return DecompositionDraft.builder()
-                .formatVersion(draft.formatVersion())
-                .revision(revision)
-                .run(draft.run())
-                .instruction(draft.instruction())
-                .intent(draft.intent())
-                .rows(draft.rows())
-                .sections(draft.sections())
-                .workstreams(draft.workstreams())
-                .dropped(draft.dropped())
-                .operatorDropped(draft.operatorDropped())
-                .updatedAt(draft.updatedAt())
-                .build();
+        return draft.toBuilder().revision(revision).build();
     }
 
     /**

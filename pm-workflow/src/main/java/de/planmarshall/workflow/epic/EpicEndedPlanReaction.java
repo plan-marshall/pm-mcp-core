@@ -329,6 +329,7 @@ public final class EpicEndedPlanReaction {
         }
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(epicLock);
+            drafts.recover(transaction);
             var open = drafts.read();
             if (open.isPresent()) {
                 return new Proposed(outcome, sameProposal(open.get(), proposal));

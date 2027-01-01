@@ -18,7 +18,7 @@ import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -182,10 +182,15 @@ class MachineSettingsStatesTest {
         var conflict = assertThrows(SettingsConflict.class,
                 () -> settings.removeConsent(ConsentKind.SCAN_HARNESSES, null, 1L),
                 "A change against the consumed revision is refused");
+        var current = assertInstanceOf(ConsentStore.Snapshot.class, conflict.currentValue().orElseThrow(),
+                "The refusal carries the current consent snapshot");
 
         assertAll(
                 () -> assertEquals(SettingsConflict.ERROR_CODE, conflict.code(), "The refusal carries the conflict code"),
-                () -> assertNotNull(conflict.currentValue().orElseThrow(), "The refusal names the current entries"));
+                () -> assertEquals(2L, current.revision(), "The conflict names the current revision"),
+                () -> assertTrue(current.consents().stream()
+                                .noneMatch(consent -> consent.kind() == ConsentKind.SCAN_HARNESSES),
+                        "The withdrawn consent is absent from the remaining entries"));
     }
 
     @Test
