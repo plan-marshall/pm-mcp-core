@@ -50,7 +50,6 @@ import de.planmarshall.core.store.StoreDigest;
 import de.planmarshall.workflow.primitive.StartGate.Act;
 import de.planmarshall.workflow.primitive.StartGate.ConfigFacts;
 import de.planmarshall.workflow.primitive.StartGate.ConfigState;
-import de.planmarshall.workflow.primitive.StartGate.IdentifierMutability;
 import de.planmarshall.workflow.primitive.StartGate.Integration;
 import de.planmarshall.workflow.primitive.StartGate.LifecycleState;
 import de.planmarshall.workflow.primitive.StartGate.ProjectFacts;
@@ -314,6 +313,7 @@ class StartGateTest {
     void alternativeStaysInsideTheGrammar() {
         var eightParts = "a-b-c-d-e-f-g-h";
         var sixtyFour = "a".repeat(64);
+        var trailingPart = "a".repeat(61) + "-b";
         PlanLocationPort eightLocation = createMock(PlanLocationPort.class);
         expect(eightLocation.locate(eightParts)).andReturn(PlanLocationPort.Location.LIVE);
         expect(eightLocation.locate("a-b-c-d-e-f-g-1")).andReturn(PlanLocationPort.Location.FREE);
@@ -322,16 +322,41 @@ class StartGateTest {
         expect(longLocation.locate(sixtyFour)).andReturn(PlanLocationPort.Location.ARCHIVED);
         expect(longLocation.locate("a".repeat(62) + "-1")).andReturn(PlanLocationPort.Location.FREE);
         replay(longLocation);
+        PlanLocationPort trimmedLocation = createMock(PlanLocationPort.class);
+        expect(trimmedLocation.locate(trailingPart)).andReturn(PlanLocationPort.Location.LIVE);
+        expect(trimmedLocation.locate("a".repeat(61) + "-1")).andReturn(PlanLocationPort.Location.FREE);
+        replay(trimmedLocation);
 
         var shortAlt = refused(StartGate.recheck(recheck().planId(eightParts)
                 .planLocation(eightLocation).build())).alternative();
         var longAlt = refused(StartGate.recheck(recheck().planId(sixtyFour)
                 .planLocation(longLocation).build())).alternative();
+        var trimmedAlt = refused(StartGate.recheck(recheck().planId(trailingPart)
+                .planLocation(trimmedLocation).build())).alternative();
 
-        verify(eightLocation, longLocation);
+        verify(eightLocation, longLocation, trimmedLocation);
         assertAll("the alternatives",
                 () -> assertEquals("a-b-c-d-e-f-g-1", shortAlt, "the end of an eight-part name gives way"),
-                () -> assertEquals("a".repeat(62) + "-1", longAlt, "the end of a 64-character name gives way"));
+                () -> assertEquals("a".repeat(62) + "-1", longAlt, "the end of a 64-character name gives way"),
+                () -> assertEquals("a".repeat(61) + "-1", trimmedAlt, "a trailing hyphen gives way before the number"));
+    }
+
+    @Test
+    @DisplayName("A taken id with no derivable alternative gets none")
+    void underivableAlternativeGetsNone() {
+        PlanLocationPort location = createMock(PlanLocationPort.class);
+        expect(location.locate("-")).andReturn(PlanLocationPort.Location.LIVE);
+        expect(location.locate("Upper-Case")).andReturn(PlanLocationPort.Location.LIVE);
+        replay(location);
+
+        var emptyBase = refused(StartGate.recheck(recheck().planId("-").planLocation(location).build()));
+        var invalidGrammar = refused(StartGate.recheck(recheck().planId("Upper-Case")
+                .planLocation(location).build()));
+
+        verify(location);
+        assertAll("underivable alternatives",
+                () -> assertNull(emptyBase.alternative(), "an empty base offers no alternative"),
+                () -> assertNull(invalidGrammar.alternative(), "a candidate outside the grammar is no alternative"));
     }
 
     @Test

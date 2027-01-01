@@ -379,15 +379,38 @@ public class StartGate {
             return projectAndConfig;
         }
         var identifier = input.planId();
-        if (identifier != null) {
-            var location = input.planLocation().locate(identifier);
-            if (location != PlanLocationPort.Location.FREE) {
-                var alternative = location == PlanLocationPort.Location.UNREADABLE ? null
-                        : freeAlternative(identifier, input).orElse(null);
-                return Refused.builder().reason(PLAN_ID_TAKEN)
-                        .detail(takenDetail(identifier, location, alternative)).alternative(alternative).build();
-            }
+        var identifierRefusal = identifierRefusal(input, identifier);
+        if (identifierRefusal != null) {
+            return identifierRefusal;
         }
+        var queueRefusal = queueRefusal(input, identifier);
+        if (queueRefusal != null) {
+            return queueRefusal;
+        }
+        var inputRefusal = inputRefusal(input);
+        if (inputRefusal != null) {
+            return inputRefusal;
+        }
+        return projectAndConfig;
+    }
+
+    @Nullable
+    private static Refused identifierRefusal(RecheckInput input, @Nullable String identifier) {
+        if (identifier == null) {
+            return null;
+        }
+        var location = input.planLocation().locate(identifier);
+        if (location == PlanLocationPort.Location.FREE) {
+            return null;
+        }
+        var alternative = location == PlanLocationPort.Location.UNREADABLE ? null
+                : freeAlternative(identifier, input).orElse(null);
+        return Refused.builder().reason(PLAN_ID_TAKEN)
+                .detail(takenDetail(identifier, location, alternative)).alternative(alternative).build();
+    }
+
+    @Nullable
+    private static Refused queueRefusal(RecheckInput input, @Nullable String identifier) {
         if (input.lifecycle() == LifecycleState.LIFECYCLE_CLOSED) {
             return Refused.builder().reason(LIFECYCLE_CLOSED).build();
         }
@@ -398,6 +421,11 @@ public class StartGate {
         if (input.fromEpicRow() && !input.epicRowLaunchable()) {
             return Refused.builder().reason(ROW_NOT_LAUNCHABLE).build();
         }
+        return null;
+    }
+
+    @Nullable
+    private static Refused inputRefusal(RecheckInput input) {
         var sources = sourceRefusal(input.manifest(), input.missingSourceIds());
         if (sources.isPresent()) {
             return sources.get();
@@ -408,11 +436,7 @@ public class StartGate {
         if (input.prHeadRefusal() != null) {
             return Refused.builder().reason(input.prHeadRefusal()).detail("pull_request").build();
         }
-        var localChanges = localChangesRefusal(input);
-        if (localChanges != null) {
-            return localChanges;
-        }
-        return projectAndConfig;
+        return localChangesRefusal(input);
     }
 
     @Nullable
@@ -531,9 +555,6 @@ public class StartGate {
         var parts = new ArrayList<>(List.of(identifier.split("-", -1)));
         while (parts.size() > MAX_PARTS - 1) {
             parts.removeLast();
-        }
-        if (parts.isEmpty()) {
-            return Optional.empty();
         }
         var base = String.join("-", parts);
         var maxBase = MAX_LENGTH - suffix.length();

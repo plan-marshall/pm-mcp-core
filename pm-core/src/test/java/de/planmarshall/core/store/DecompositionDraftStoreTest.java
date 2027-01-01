@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -105,6 +106,14 @@ class DecompositionDraftStoreTest {
                 .build();
     }
 
+    private static DecompositionDraft atRevision(DecompositionDraft draft, long revision) {
+        return DecompositionDraft.builder()
+                .formatVersion(draft.formatVersion()).revision(revision).run(draft.run())
+                .instruction(draft.instruction()).intent(draft.intent()).rows(draft.rows())
+                .sections(draft.sections()).workstreams(draft.workstreams()).dropped(draft.dropped())
+                .operatorDropped(draft.operatorDropped()).updatedAt(draft.updatedAt()).build();
+    }
+
     /** The file derived from the machine store layout of the specification, never from the store under test. */
     private Path file() {
         return scope.pathBase().resolve("decomposition.json");
@@ -126,6 +135,84 @@ class DecompositionDraftStoreTest {
                 () -> assertTrue(Files.exists(file()), "the draft file exists after the write"),
                 () -> assertTrue(DigestSidecar.load(scope.sidecarFile()).stores().containsKey("decomposition.json"),
                         "the epic scope digest sidecar covers the draft"));
+    }
+
+    @Test
+    @DisplayName("the current revision is the stored one or the durable one after deletion")
+    void currentRevisionTracksTheStoredAndDurableRevision() {
+        assertEquals(0L, store.currentRevision(), "an absent draft has revision zero");
+        var written = store.write(draft(), 0L);
+        var whileStored = store.currentRevision();
+        assertTrue(store.delete(), "the draft is deleted after the commit");
+        var afterDelete = store.currentRevision();
+
+        assertAll("the current revision",
+                () -> assertEquals(written.revision(), whileStored, "a stored draft reports its own revision"),
+                () -> assertEquals(written.revision(), afterDelete, "a deleted draft reports the durable revision"));
+    }
+
+    @Test
+    @DisplayName("the committed marker matches only the deleted draft's exact content")
+    void committedMatchesOnlyTheDeletedDraft() {
+        var first = store.write(draft(), 0L);
+        var beforeDelete = store.committedMatches(first);
+        assertTrue(store.delete(), "deleting the draft writes the marker");
+        var other = draft();
+        assertAll("the committed marker",
+                () -> assertFalse(beforeDelete, "no marker exists while the draft lives"),
+                () -> assertTrue(store.committedMatches(first), "the marker matches the deleted draft"),
+                () -> assertFalse(store.committedMatches(atRevision(first, 0L)),
+                        "another revision does not match the marker"),
+                () -> assertFalse(store.committedMatches(other), "another content does not match the marker"));
+    }
+
+    @Test
+    @DisplayName("an unreadable committed marker is refused")
+    void unreadableCommittedMarkerIsRefused() throws Exception {
+        Files.createDirectories(scope.pathBase().resolve("decomposition-committed"));
+
+        var refusal = assertThrows(UncheckedIOException.class, () -> store.committedMatches(draft()),
+                "a directory marker is refused as unreadable");
+
+        assertTrue(refusal.getMessage().contains("committed decomposition draft marker"),
+                "the refusal names the committed marker");
+    }
+
+    @Test
+    @DisplayName("the revision counter refuses negative, malformed, unreadable and overflowing values")
+    void revisionCounterRefusesInvalidValues() throws Exception {
+        var counter = scope.pathBase().resolve("decomposition-revision");
+        Files.writeString(counter, "-1");
+        var negative = assertThrows(StoreRefusal.class, store::currentRevision, "a negative counter is refused");
+        Files.writeString(counter, "not-a-number");
+        var malformed = assertThrows(StoreRefusal.class, store::currentRevision, "a malformed counter is refused");
+        Files.writeString(counter, Long.toString(Long.MAX_VALUE));
+        var overflow = assertThrows(IllegalArgumentException.class, () -> store.write(draft(), Long.MAX_VALUE),
+                "a revision beyond the maximum is refused");
+        Files.delete(counter);
+        Files.createDirectories(counter);
+        var unreadable = assertThrows(UncheckedIOException.class, store::currentRevision,
+                "a directory counter is refused as unreadable");
+
+        assertAll("invalid revision counters",
+                () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, negative.outcome(),
+                        "the negative counter is unreadable"),
+                () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, malformed.outcome(),
+                        "the malformed counter is unreadable"),
+                () -> assertTrue(overflow.getMessage().contains("cannot advance"),
+                        "the overflow refusal names the revision bound"),
+                () -> assertTrue(unreadable.getMessage().contains("revision counter"),
+                        "the unreadable counter is named"));
+    }
+
+    @Test
+    @DisplayName("a negative draft revision is refused")
+    void negativeRevisionIsRefused() {
+        var draft = draft();
+        var refusal = assertThrows(IllegalArgumentException.class, () -> atRevision(draft, -1L),
+                "a negative revision is refused");
+
+        assertTrue(refusal.getMessage().contains("negative"), "the refusal names the negative revision");
     }
 
     @Test
@@ -255,5 +342,63 @@ class DecompositionDraftStoreTest {
                 () -> assertFalse(DigestSidecar.load(scope.sidecarFile()).stores().containsKey("decomposition.json"),
                         "the digest sidecar no longer covers the draft"),
                 () -> assertFalse(store.delete(), "a second deletion finds nothing"));
+    }
+
+    @Test
+    @DisplayName("delete recovers a pending journal before reporting absent")
+    void deleteRecoversAPendingJournal() throws Exception {
+        store.write(draft(), 0L);
+        writePendingDeleteJournal();
+
+        var existed = store.delete();
+
+        assertAll("the recovered delete",
+                () -> assertFalse(existed, "the recovered delete reports no remaining draft"),
+                () -> assertFalse(Files.exists(scope.journalFile()), "the pending journal is recovered"),
+                () -> assertFalse(Files.exists(file()), "the decomposition draft stays deleted"),
+                () -> assertFalse(DigestSidecar.load(scope.sidecarFile()).stores().containsKey("decomposition.json"),
+                        "the sidecar drops the deleted draft digest"));
+    }
+
+    @Test
+    @DisplayName("delete refuses while the journal remains open after an audit refusal")
+    void deleteRefusesWhileTheJournalRemainsOpenAfterAuditRefusal() throws Exception {
+        store.write(draft(), 0L);
+        writePendingDeleteJournal();
+        var refusing = new DecompositionDraftStore(scope, locks, AuditSinkDoubles.refusing(), CLOCK);
+
+        var refusal = assertThrows(StoreRefusal.class, refusing::delete,
+                "an open journal after recovery is refused");
+
+        assertAll("the refused delete",
+                () -> assertTrue(refusal.getMessage().contains("journal"), "the refusal names the open journal"),
+                () -> assertFalse(Files.exists(file()), "the applied draft deletion stays applied"),
+                () -> assertTrue(Files.exists(scope.journalFile()), "the journal stays open after refusal"),
+                () -> assertFalse(store.delete(), "the retry closes the journal and is absent"),
+                () -> assertFalse(Files.exists(scope.journalFile()), "the journal closes on retry"));
+    }
+
+    @Test
+    @DisplayName("deleting a draft that cannot be read as a file is refused")
+    void deleteRefusesAnUnreadableDraft() throws Exception {
+        Files.createDirectories(file());
+
+        var refusal = assertThrows(UncheckedIOException.class, store::delete,
+                "a directory draft cannot be read for deletion");
+
+        assertTrue(refusal.getMessage().contains("cannot be read for deletion"),
+                "the refusal names the unreadable draft");
+    }
+
+    private void writePendingDeleteJournal() throws IOException {
+        var journal = TransactionJournal.builder()
+                .transactionId(TransactionId.generate(CLOCK))
+                .scopeType(scope.type())
+                .scopeId(epicId)
+                .createdAt(BASE_TIME)
+                .targets(List.of(TransactionJournal.Target.delete("decomposition.json")))
+                .owedEvents(List.of())
+                .build();
+        Files.write(scope.journalFile(), journal.write());
     }
 }

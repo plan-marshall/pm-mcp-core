@@ -459,9 +459,6 @@ public final class ReviewCommit {
     private void requireStoredDraftMatches(ReviewDraft draft, Instant now) {
         var stored = drafts.read();
         if (stored.isPresent()) {
-            if (stored.get().revision() != draft.revision()) {
-                throw new SettingsConflict(drafts.store(), draft.revision(), stored.get().revision(), stored.get());
-            }
             if (!stored.get().equals(draft)) {
                 throw new IllegalStateException("The saved review draft differs from the committed draft");
             }

@@ -12,6 +12,7 @@ package de.planmarshall.workflow.epic;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
@@ -342,15 +343,12 @@ public final class EpicEndedPlanReaction {
      * @return whether two drafts propose the same decomposition, whatever their revision and instant are
      */
     private static boolean sameProposal(DecompositionDraft first, DecompositionDraft second) {
-        return first.formatVersion() == second.formatVersion()
-                && first.run() == second.run()
-                && Objects.equals(first.instruction(), second.instruction())
-                && Objects.equals(first.intent(), second.intent())
-                && first.rows().equals(second.rows())
-                && first.sections().equals(second.sections())
-                && first.workstreams().equals(second.workstreams())
-                && first.dropped().equals(second.dropped())
-                && first.operatorDropped().equals(second.operatorDropped());
+        return Objects.equals(content(first), content(second));
+    }
+
+    private static List<Object> content(DecompositionDraft draft) {
+        return Arrays.asList(draft.formatVersion(), draft.run(), draft.instruction(), draft.intent(), draft.rows(),
+                draft.sections(), draft.workstreams(), draft.dropped(), draft.operatorDropped());
     }
 
     // ---------------------------------------------------------------- a plan that ended without landing

@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -150,6 +151,11 @@ class ReviewDraftStoreTest {
                 .build();
     }
 
+    private static ReviewDraft atRevision(ReviewDraft draft, long revision) {
+        return ReviewDraft.builder().formatVersion(draft.formatVersion()).revision(revision)
+                .register(draft.register()).items(draft.items()).updatedAt(draft.updatedAt()).build();
+    }
+
     /** The file derived from the machine store layout of the specification, never from the store under test. */
     private Path file() {
         return scope.pathBase().resolve("review.json");
@@ -175,6 +181,66 @@ class ReviewDraftStoreTest {
                 () -> assertTrue(Files.exists(file()), "the review file exists after the write"),
                 () -> assertTrue(DigestSidecar.load(scope.sidecarFile()).stores().containsKey("review.json"),
                         "the epic scope digest sidecar covers the review draft"));
+    }
+
+    @Test
+    @DisplayName("the current revision is the stored one or the durable one after deletion")
+    void currentRevisionTracksTheStoredAndDurableRevision() {
+        assertEquals(0L, store.currentRevision(), "an absent draft has revision zero");
+        var written = store.write(draft(), 0L);
+        var whileStored = store.currentRevision();
+        assertTrue(store.delete(), "the draft is deleted after the commit");
+        var afterDelete = store.currentRevision();
+
+        assertAll("the current revision",
+                () -> assertEquals(written.revision(), whileStored, "a stored draft reports its own revision"),
+                () -> assertEquals(written.revision(), afterDelete, "a deleted draft reports the durable revision"));
+    }
+
+    @Test
+    @DisplayName("the revision counter refuses negative, malformed, unreadable and overflowing values")
+    void revisionCounterRefusesInvalidValues() throws Exception {
+        var counter = scope.pathBase().resolve("review-revision");
+        Files.writeString(counter, "-1");
+        var negative = assertThrows(StoreRefusal.class, store::currentRevision, "a negative counter is refused");
+        Files.writeString(counter, "not-a-number");
+        var malformed = assertThrows(StoreRefusal.class, store::currentRevision, "a malformed counter is refused");
+        Files.writeString(counter, Long.toString(Long.MAX_VALUE));
+        var overflow = assertThrows(IllegalArgumentException.class, () -> store.write(draft(), Long.MAX_VALUE),
+                "a revision beyond the maximum is refused");
+        Files.delete(counter);
+        Files.createDirectories(counter);
+        var unreadable = assertThrows(UncheckedIOException.class, store::currentRevision,
+                "a directory counter is refused as unreadable");
+
+        assertAll("invalid revision counters",
+                () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, negative.outcome(),
+                        "the negative counter is unreadable"),
+                () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, malformed.outcome(),
+                        "the malformed counter is unreadable"),
+                () -> assertTrue(overflow.getMessage().contains("cannot advance"),
+                        "the overflow refusal names the revision bound"),
+                () -> assertTrue(unreadable.getMessage().contains("revision counter"),
+                        "the unreadable counter is named"));
+    }
+
+    @Test
+    @DisplayName("a negative revision and an overflowing act are refused")
+    void illegalRevisionsAreRefused() {
+        var draft = draft();
+        var negative = assertThrows(IllegalArgumentException.class, () -> atRevision(draft, -1L),
+                "a negative revision is refused");
+        var atMax = atRevision(draft, Long.MAX_VALUE);
+        var itemId = draft.items().getFirst().itemId();
+        var overflow = assertThrows(IllegalArgumentException.class,
+                () -> atMax.withProposal(itemId, new Proposal(Kind.KEEP, text(5, 50)), BASE_TIME),
+                "an act beyond the maximum revision is refused");
+
+        assertAll("illegal revisions",
+                () -> assertTrue(negative.getMessage().contains("negative"),
+                        "the refusal names the negative revision"),
+                () -> assertTrue(overflow.getMessage().contains("cannot advance"),
+                        "the act refusal names the revision bound"));
     }
 
     @Test

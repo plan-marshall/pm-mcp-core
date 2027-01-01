@@ -240,9 +240,23 @@ public final class DecompositionCommit {
     }
 
     private boolean allApplied(DecompositionDraft draft, EpicHeader current) {
-        if (draft.rows().isEmpty()) {
+        if (draft.rows().isEmpty() || !headerApplied(draft, current)) {
             return false;
         }
+        for (var row : draft.rows()) {
+            if (!rowApplied(row)) {
+                return false;
+            }
+        }
+        for (var planId : draft.dropped()) {
+            if (!droppedApplied(planId)) {
+                return false;
+            }
+        }
+        return sectionsApplied(draft);
+    }
+
+    private static boolean headerApplied(DecompositionDraft draft, EpicHeader current) {
         var intent = draft.intent() != null ? draft.intent() : current.intent();
         if (intent == null || !intent.equals(current.intent())) {
             return false;
@@ -252,31 +266,34 @@ public final class DecompositionCommit {
         }
         var expectedLifecycle = current.lifecycle() == EpicHeader.Lifecycle.DECOMPOSING && !draft.rows().isEmpty()
                 ? EpicHeader.Lifecycle.ACTIVE : current.lifecycle();
-        if (current.lifecycle() != expectedLifecycle) {
+        return current.lifecycle() == expectedLifecycle;
+    }
+
+    private boolean rowApplied(Row row) {
+        var existing = queue.read(row.planId());
+        if (existing.isEmpty()) {
             return false;
         }
-        for (var row : draft.rows()) {
-            var existing = queue.read(row.planId());
-            if (existing.isEmpty()) {
-                return false;
-            }
-            var committed = existing.get();
-            if (committed.status() != EpicQueueRow.Status.STAGED || !sameFields(committed, row)) {
-                return false;
-            }
-            if (row.replaces() == null && !Objects.equals(committed.origin(), row.origin())) {
-                return false;
-            }
-            if (row.replaces() != null && row.origin() != null && !Objects.equals(committed.origin(), row.origin())) {
-                return false;
-            }
+        var committed = existing.get();
+        if (committed.status() != EpicQueueRow.Status.STAGED || !sameFields(committed, row)) {
+            return false;
         }
-        for (var planId : draft.dropped()) {
-            var existing = queue.read(planId);
-            if (existing.isEmpty() || existing.get().status() != EpicQueueRow.Status.RETIRED) {
-                return false;
-            }
+        return originApplied(row, committed);
+    }
+
+    private static boolean originApplied(Row row, EpicQueueRow committed) {
+        if (row.replaces() == null) {
+            return Objects.equals(committed.origin(), row.origin());
         }
+        return row.origin() == null || Objects.equals(committed.origin(), row.origin());
+    }
+
+    private boolean droppedApplied(String planId) {
+        var existing = queue.read(planId);
+        return existing.isPresent() && existing.get().status() == EpicQueueRow.Status.RETIRED;
+    }
+
+    private boolean sectionsApplied(DecompositionDraft draft) {
         var sections = EpicSpec.read(specFile);
         for (var entry : draft.sections().entrySet()) {
             if (!canonicalSection(entry.getValue()).equals(sections.get(entry.getKey()))) {
