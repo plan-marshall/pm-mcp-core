@@ -143,7 +143,7 @@ class BuildSystemRecordsParityTest {
     @Test
     @DisplayName("the compiled mutation parser ids are the two specified ids")
     void compiledMutationParserIdsAreTheSpecifiedIds() {
-        assertEquals(Set.of("pit-xml", "mutation-report-json"), BuildSystemRecords.COMPILED_MUTATION_PARSERS,
+        assertEquals(BuildSystemRecords.COMPILED_MUTATION_PARSERS, Set.of("pit-xml", "mutation-report-json"),
                 "The mutation parser registry carries the two ids");
     }
 
@@ -157,8 +157,8 @@ class BuildSystemRecordsParityTest {
 
         assertAll("Only Maven ships a mutation template",
                 () -> assertEquals(Set.of("maven"), RECORDS.records().stream()
-                        .filter(buildSystem -> buildSystem.canonicalTemplates().containsKey("mutation"))
-                        .map(BuildSystemRecord::buildSystemId).collect(Collectors.toSet()),
+                                .filter(buildSystem -> buildSystem.canonicalTemplates().containsKey("mutation"))
+                                .map(BuildSystemRecord::buildSystemId).collect(Collectors.toSet()),
                         "Maven alone carries the mutation template"),
                 () -> assertEquals("pit-xml", maven.mutationParser(), "Maven names the PIT XML parser"),
                 () -> assertEquals("test-compile", arguments.getFirst(), "Maven compiles before PIT runs"),

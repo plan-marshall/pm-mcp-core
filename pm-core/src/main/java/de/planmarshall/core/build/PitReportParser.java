@@ -16,7 +16,6 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Deque;
 import java.util.Objects;
 import java.util.Set;
 import javax.xml.stream.XMLResolver;
@@ -92,7 +91,7 @@ public class PitReportParser {
     public static MutationParseResult parse(String xml) {
         Objects.requireNonNull(xml, "xml");
         try (CoverageXmlReader.Reader source = new CoverageXmlReader.Reader(
-                CoverageXmlReader.factory(EMPTY_RESOLVER).createXMLStreamReader(new StringReader(xml)))) {
+                     CoverageXmlReader.factory(EMPTY_RESOLVER).createXMLStreamReader(new StringReader(xml)))) {
             return walk(source.stream());
         } catch (XMLStreamException | IllegalArgumentException e) {
             return MutationRefusals.of(FORMAT, e);
@@ -127,7 +126,7 @@ public class PitReportParser {
 
     static MutationParseResult parse(InputStream xml) {
         try (CoverageXmlReader.Reader source = new CoverageXmlReader.Reader(
-                CoverageXmlReader.factory(EMPTY_RESOLVER).createXMLStreamReader(xml))) {
+                     CoverageXmlReader.factory(EMPTY_RESOLVER).createXMLStreamReader(xml))) {
             return walk(source.stream());
         } catch (XMLStreamException | IllegalArgumentException e) {
             return MutationRefusals.of(FORMAT, e);
@@ -149,7 +148,7 @@ public class PitReportParser {
             switch (event) {
                 case XMLStreamConstants.DTD -> throw new IllegalArgumentException("a DTD is refused");
                 case XMLStreamConstants.ENTITY_REFERENCE ->
-                        throw new IllegalArgumentException("entity reference refused");
+                    throw new IllegalArgumentException("entity reference refused");
                 case XMLStreamConstants.START_ELEMENT -> {
                     String local = reader.getLocalName();
                     if (path.isEmpty()) {

@@ -247,7 +247,7 @@ class PitReportParserTest {
 
     @Test
     @DisplayName("refuses a report older than the job start and accepts a fresher one")
-    void refusesAnOldReport() throws IOException {
+    void refusesAnOldReport() throws Exception {
         Path reportFile = write("old-mutations.xml", Files.readString(
                 MutationReportFixtures.path("pit-mutations.xml")));
         Instant jobStart = Instant.parse("2026-12-31T12:00:00Z");
@@ -269,7 +269,7 @@ class PitReportParserTest {
 
     @Test
     @DisplayName("refuses a cut report naming the format")
-    void refusesACutReport() throws IOException {
+    void refusesACutReport() throws Exception {
         String full = Files.readString(MutationReportFixtures.path("pit-mutations.xml"));
         Path cut = write("cut-mutations.xml", full.substring(0, full.length() / 2));
 
@@ -284,7 +284,7 @@ class PitReportParserTest {
 
     @Test
     @DisplayName("reads a report at the stream bound and refuses one byte past it")
-    void enforcesTheStreamBound() throws IOException {
+    void enforcesTheStreamBound() throws Exception {
         Path reportFile = write("bounded-mutations.xml", Files.readString(
                 MutationReportFixtures.path("pit-mutations.xml")));
         long size = Files.size(reportFile);

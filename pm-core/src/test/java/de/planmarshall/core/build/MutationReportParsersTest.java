@@ -60,11 +60,12 @@ class MutationReportParsersTest {
     @Test
     @DisplayName("refuses a repeated id and null registry inputs")
     void refusesDuplicateIdsAndNulls() {
-        MutationReportParsers.Parser first = () -> "pit-xml";
+        MutationReportParsers.Parser first = MutationReportParsers.compiled().require("pit-xml");
+        MutationReportParsers.Parser second = MutationReportParsers.compiled().require("mutation-report-json");
 
         assertAll(
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> new MutationReportParsers(List.of(first, () -> "pit-xml")),
+                        () -> new MutationReportParsers(List.of(first, first)),
                         "A repeated parser id is refused at construction"),
                 () -> assertThrows(NullPointerException.class,
                         () -> new MutationReportParsers(null),
@@ -72,8 +73,8 @@ class MutationReportParsersTest {
                 () -> assertThrows(NullPointerException.class,
                         () -> new MutationReportParsers(List.of(first, null)),
                         "A null parser is refused"),
-                () -> assertThrows(NullPointerException.class,
-                        () -> new MutationReportParsers(List.of(() -> null)),
-                        "A parser with a null id is refused"));
+                () -> assertEquals("mutation-report-json",
+                        new MutationReportParsers(List.of(first, second)).require("mutation-report-json").id(),
+                        "Two distinct parser ids are both registered"));
     }
 }

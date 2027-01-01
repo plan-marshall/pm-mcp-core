@@ -174,7 +174,7 @@ class MutationReportJsonParserTest {
 
     @Test
     @DisplayName("refuses a report older than the job start and accepts a fresher one")
-    void refusesAnOldReport() throws IOException {
+    void refusesAnOldReport() throws Exception {
         Path reportFile = write("old-mutation.json", Files.readString(
                 MutationReportFixtures.path("mutation-report.json")));
         Instant jobStart = Instant.parse("2026-12-31T12:00:00Z");
@@ -197,7 +197,7 @@ class MutationReportJsonParserTest {
 
     @Test
     @DisplayName("refuses a cut report naming the format")
-    void refusesACutReport() throws IOException {
+    void refusesACutReport() throws Exception {
         String full = Files.readString(MutationReportFixtures.path("mutation-report.json"));
         Path cut = write("cut-mutation.json", full.substring(0, full.length() / 2));
 
@@ -212,7 +212,7 @@ class MutationReportJsonParserTest {
 
     @Test
     @DisplayName("reads a report at the stream bound and refuses one byte past it")
-    void enforcesTheStreamBound() throws IOException {
+    void enforcesTheStreamBound() throws Exception {
         Path reportFile = write("bounded-mutation.json", Files.readString(
                 MutationReportFixtures.path("mutation-report.json")));
         long size = Files.size(reportFile);

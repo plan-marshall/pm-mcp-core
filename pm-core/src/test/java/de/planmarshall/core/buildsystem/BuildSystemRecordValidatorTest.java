@@ -207,8 +207,8 @@ class BuildSystemRecordValidatorTest {
                     () -> assertEquals("pit-xml", buildSystem.mutationParser(),
                             "The mutation parser is carried"),
                     () -> assertEquals(new Argv(List.of(new Argv.Literal("mutation"),
-                            new Argv.ChangeGroup(List.of("targetClasses={changed_classes}")),
-                            new Argv.Literal("{job_dir}"), new Argv.Literal("{workers}"))),
+                                    new Argv.ChangeGroup(List.of("targetClasses={changed_classes}")),
+                                    new Argv.Literal("{job_dir}"), new Argv.Literal("{workers}"))),
                             buildSystem.canonicalTemplates().get("mutation"),
                             "The mutation template is carried"));
         }
@@ -657,11 +657,11 @@ class BuildSystemRecordValidatorTest {
             var buildSystem = validate(document);
 
             assertEquals(new Argv(List.of(new Argv.Literal("test-compile"),
-                    new Argv.Literal("org.pitest:pitest-maven:mutationCoverage"),
-                    new Argv.ChangeGroup(List.of("-DtargetClasses={changed_classes}")),
-                    new Argv.Literal("-DmutationThreshold=0"),
-                    new Argv.Literal("-DreportsDirectory={job_dir}/pit-reports"),
-                    new Argv.Literal("-Dthreads={workers}"))), buildSystem.canonicalTemplates().get("mutation"),
+                            new Argv.Literal("org.pitest:pitest-maven:mutationCoverage"),
+                            new Argv.ChangeGroup(List.of("-DtargetClasses={changed_classes}")),
+                            new Argv.Literal("-DmutationThreshold=0"),
+                            new Argv.Literal("-DreportsDirectory={job_dir}/pit-reports"),
+                            new Argv.Literal("-Dthreads={workers}"))), buildSystem.canonicalTemplates().get("mutation"),
                     "The mutation template keeps its -D options");
         }
 

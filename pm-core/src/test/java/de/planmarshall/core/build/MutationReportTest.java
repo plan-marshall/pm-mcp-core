@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -59,7 +60,7 @@ class MutationReportTest {
                         () -> new MutationReport(MutationFormat.PIT_XML, null, 0),
                         "A report without a mutant list is refused"),
                 () -> assertThrows(NullPointerException.class,
-                        () -> new MutationReport(MutationFormat.PIT_XML, java.util.Arrays.asList((MutationReport.Mutant) null), 0),
+                        () -> new MutationReport(MutationFormat.PIT_XML, Arrays.asList((MutationReport.Mutant) null), 0),
                         "A null mutant in the list is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> new MutationReport(MutationFormat.PIT_XML, List.of(), -1),
