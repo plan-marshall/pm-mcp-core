@@ -1,0 +1,60 @@
+= ADR runtime-kit/026: What a Call to a Remote Server Sends Is Derived and Recorded
+
+== Status
+
+Accepted.
+
+== Date
+
+2027-01-01.
+
+== Context
+
+Kits § What a Call Sends (`#kit-call-sends`) requires the confirmation of a remote server to show the host of its URL
+and, per recorded tool, the names of the parameters of its input schema, the required ones marked, derived from the
+recorded schemas and from no statement of the server. The registry records `sends_confirmed`, the digest of the tool
+list the confirmation was given for, for a remote server alone; an unattended update is applied only where the
+parameter names of every recorded tool are unchanged.
+
+== Decision
+
+* `KitCallSends` in `runtime.kit` derives the value from `KitTool.inputSchema`: the host of the remote server's URL and
+  per tool its `ToolSends(tool, parameters, admitsUnnamed)` with `Parameter(name, required)`. Only top-level members of
+  the schema's `properties` count as call parameters; a nested object contributes its own name and not its children's
+  names. A schema that carries `$ref` or that does not declare `additionalProperties: false` admits members it does not
+  name: `admitsUnnamed` is `true` and the tool is shown as such, never as an empty parameter list. The value is derived
+  from the recorded schemas alone; no sentence of the server is parsed.
+  `KitIntakeCase.callSends()` exposes it to the confirmation of a remote server.
+* `KitItemRecord` gains the `@Nullable String sendsConfirmed` member, the digest of the tool list whose parameter names
+  the operator confirmed as sent (the recorded `tool_list` digest, `KitIntake.toolListDigest`). It is required and
+  non-null exactly for a server whose source kind is `remote`; a skill, a local server and any record that carries one
+  is refused by the constructor. `kit-registry.schema.json` requires the member beside the other item members, in
+  place under `format_version: 1` (R13); its digest is recorded by ADR runtime-kit/027, whose pin
+  `ConfigFileKindPinTest` carries.
+* `KitCallSends.namesUnchanged(recorded, offered)` is the pure rule PLAN-KIT-24 applies before an unattended update:
+  the same tools with the same parameter name sets, none admitting unnamed members on either side (a schema that admits
+  unnamed members cannot prove the names are unchanged, so the rule fails closed). A changed description or a reordered
+  schema with the same names passes.
+* After an unattended update whose tool list has another digest and the same parameter names, `sends_confirmed` holds
+  the digest of the new tool list: the confirmation's scope was the names, the rule established that they are
+  unchanged, and the recorder writes the tool list's digest it recorded. A confirmation that shows a new list records
+  that list's digest in the same way.
+
+== Alternatives Considered
+
+1. *Resolve `$ref` and nested objects into a full parameter tree.* _Not taken_ — the confirmation shows what a call
+   hands over at the top level; a schema that admits unnamed members is stated as such rather than guessed.
+2. *Keep `sends_confirmed` on the server member only.* _Not taken_ — the specification lists it among the item's
+   members and requires a skill or a local server with one to be refused.
+
+== Consequences
+
+* A remote server recorded before this change has no `sends_confirmed` and is read as a broken registry (R13, no
+  migration).
+* The confirmation display in both clients is owed to `pm-mcp-clients`.
+
+== Source
+
+Plan PLAN-KIT-21 deliverable 4;
+link:../../../../doc/specification/kits/02-intake.adoc#kit-call-sends[Kits § Intake, What a Call Sends];
+link:../../../../doc/specification/store-schemas/12-machine-stores.adoc#kit-registry[Store Schemas § Kit Registry].
