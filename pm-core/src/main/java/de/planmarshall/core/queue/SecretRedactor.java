@@ -12,10 +12,10 @@ package de.planmarshall.core.queue;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Comparator;
-import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.NavigableSet;
 import java.util.Optional;
-import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -1049,9 +1049,11 @@ public class SecretRedactor {
      * escape sequence split across two parts is removed, while every part keeps its own characters besides its masked
      * spans. The key-block spans are taken from the joined text starting in the given open state; the remaining
      * credential shapes are found in the same joined text, and the places each pass masked are carried along the passes
-     * and mapped back to the parts. A text in one part is answered exactly as {@link #redactText(String)} answers it,
-     * behind the end of a key block left open before it; a secret over several lines masks only its own span, and a text
-     * that holds the marker literally keeps what stands before and behind it.
+     * and mapped back to the parts. The same passes run over the parts joined with a line end, so a label at the start
+     * of a part is recognized while a shape split across two parts is still recognized in the separator-free view. A
+     * text in one part is answered exactly as {@link #redactText(String)} answers it, behind the end of a key block
+     * left open before it; a secret over several lines masks only its own span, and a text that holds the marker
+     * literally keeps what stands before and behind it.
      *
      * @param parts the ordered raw parts of one text
      * @param open  whether a key block was open before the first part
@@ -1067,7 +1069,46 @@ public class SecretRedactor {
         if (joined.isEmpty()) {
             return normalized;
         }
-        return redact(joined, open).renderParts(normalized);
+        var redaction = redact(joined, open);
+        if (normalized.size() == 1) {
+            return redaction.renderParts(normalized);
+        }
+        var separated = String.join("\n", normalized);
+        var extra = mapOperations(redact(separated, open).operations(), normalized);
+        return redaction.renderParts(normalized, extra);
+    }
+
+    /**
+     * Maps the masked places of the newline-separated view of the parts back to the joined text the parts form without
+     * a separator. The places of the newline view carry the credential or key block a newline would split, while the
+     * joined view carries the credential whose label or marker the parts share.
+     */
+    private static List<Span> mapOperations(List<Span> operations, List<String> parts) {
+        var mapping = new int[separatedLength(parts) + 1];
+        var separated = 0;
+        var joined = 0;
+        for (var partIndex = 0; partIndex < parts.size(); partIndex++) {
+            if (partIndex > 0) {
+                mapping[separated++] = joined;
+            }
+            for (var index = 0; index < parts.get(partIndex).length(); index++) {
+                mapping[separated++] = joined++;
+            }
+        }
+        mapping[separated] = joined;
+        var mapped = new ArrayList<Span>(operations.size());
+        for (var operation : operations) {
+            mapped.add(new Span(mapping[operation.start()], mapping[operation.end()]));
+        }
+        return mapped;
+    }
+
+    private static int separatedLength(List<String> parts) {
+        var length = 0;
+        for (var part : parts) {
+            length += part.length();
+        }
+        return length + parts.size() - 1;
     }
 
     /** One replacement of a masking pass: the range of the working text a mask takes the place of. */
@@ -1087,7 +1128,7 @@ public class SecretRedactor {
         private int[] ends;
         private boolean[] masked;
         private final List<Span> ranges = new ArrayList<>();
-        private final Set<Integer> insertions = new LinkedHashSet<>();
+        private final NavigableSet<Integer> insertions = new TreeSet<>();
 
         private Redaction(String original) {
             this.original = original;
@@ -1193,7 +1234,7 @@ public class SecretRedactor {
         private void register(Span span, boolean coveredMarker) {
             if (span.start() < span.end()) {
                 if (coveredMarker) {
-                    insertions.removeIf(position -> position >= span.start() && position <= span.end());
+                    insertions.subSet(span.start(), true, span.end(), true).clear();
                 }
                 ranges.add(span);
             } else {
@@ -1203,7 +1244,19 @@ public class SecretRedactor {
 
         /** Every masked place over the original text in order: an empty span is a marker with no character replaced. */
         private List<Span> operations() {
+            return operations(List.of());
+        }
+
+        private List<Span> operations(List<Span> extra) {
             var sorted = new ArrayList<>(ranges);
+            var positions = new TreeSet<>(insertions);
+            for (var operation : extra) {
+                if (operation.start() < operation.end()) {
+                    sorted.add(operation);
+                } else {
+                    positions.add(operation.start());
+                }
+            }
             sorted.sort(Comparator.comparingInt(Span::start).thenComparingInt(Span::end));
             var merged = new ArrayList<Span>();
             for (var span : sorted) {
@@ -1221,9 +1274,13 @@ public class SecretRedactor {
                 }
             }
             var operations = new ArrayList<>(merged);
-            for (var position : insertions) {
-                var inside = merged.stream()
-                        .anyMatch(span -> position > span.start() && position < span.end());
+            var rangeIndex = 0;
+            for (var position : positions) {
+                while (rangeIndex < merged.size() && merged.get(rangeIndex).end() < position) {
+                    rangeIndex++;
+                }
+                var inside = rangeIndex < merged.size()
+                        && position > merged.get(rangeIndex).start() && position < merged.get(rangeIndex).end();
                 if (!inside) {
                     operations.add(new Span(position, position));
                 }
@@ -1256,7 +1313,11 @@ public class SecretRedactor {
          * where no character stood stands in the part that holds the place, the earlier part at a boundary.
          */
         private List<String> renderParts(List<String> parts) {
-            var operations = operations();
+            return renderParts(parts, List.of());
+        }
+
+        private List<String> renderParts(List<String> parts, List<Span> extra) {
+            var operations = operations(extra);
             var rendered = new ArrayList<String>(parts.size());
             var cursor = new OperationCursor(operations);
             var offset = 0;

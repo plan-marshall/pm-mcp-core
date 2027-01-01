@@ -494,12 +494,14 @@ class StartGateTest {
         expect(rows.nonTerminalPlanIds()).andReturn(Set.of("epic-row-taken"));
         replay(rows);
         PlanLocationPort location = createMock(PlanLocationPort.class);
+        expect(location.locate("epic-row-taken")).andReturn(PlanLocationPort.Location.FREE);
         expect(location.locate("epic-row-taken-1")).andReturn(PlanLocationPort.Location.FREE);
         replay(location);
 
         var taken = refused(StartGate.recheck(recheck().act(Act.START_EPIC).epicId("epic-row-taken")
                 .epicQueueRows(rows).planLocation(location).build()));
 
+        verify(rows, location);
         assertAll("the waiting row of an epic start",
                 () -> assertEquals(StartGate.PLAN_ID_TAKEN, taken.reason(),
                         "the waiting row refuses the epic identifier as taken"),
@@ -507,6 +509,28 @@ class StartGateTest {
                         "the waiting row epic identifier gets an alternative"),
                 () -> assertEquals("epic-row-taken: staged; free: epic-row-taken-1", taken.detail(),
                         "the refusal names the staged location and alternative"));
+    }
+
+    @Test
+    @DisplayName("An epic identifier a waiting row holds with an unreadable place offers no alternative")
+    void epicIdentifierWaitingRowWithUnreadablePlaceGetsNoAlternative() {
+        EpicQueueRowPort rows = createMock(EpicQueueRowPort.class);
+        expect(rows.nonTerminalPlanIds()).andReturn(Set.of("epic-row-taken"));
+        replay(rows);
+        PlanLocationPort location = createMock(PlanLocationPort.class);
+        expect(location.locate("epic-row-taken")).andReturn(PlanLocationPort.Location.EPIC_UNREADABLE);
+        replay(location);
+
+        var taken = refused(StartGate.recheck(recheck().act(Act.START_EPIC).epicId("epic-row-taken")
+                .epicQueueRows(rows).planLocation(location).build()));
+
+        verify(rows, location);
+        assertAll("an unreadable place of a waiting row",
+                () -> assertEquals(StartGate.PLAN_ID_TAKEN, taken.reason(),
+                        "the waiting row still refuses the epic identifier"),
+                () -> assertNull(taken.alternative(), "an unreadable place offers no alternative"),
+                () -> assertEquals("epic-row-taken: unreadable", taken.detail(),
+                        "the refusal names the unreadable epic place"));
     }
 
     @Test

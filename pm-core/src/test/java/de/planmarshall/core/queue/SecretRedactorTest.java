@@ -894,6 +894,20 @@ class SecretRedactorTest {
     }
 
     @Test
+    @DisplayName("parts joined find a label at the start of a block and a label split across blocks")
+    void partsFindLabelsAtBoundariesAndAcrossThem() {
+        var secret = Generators.letterStrings(12, 20).next();
+        var labelAtStart = SecretRedactor.redactTextParts(List.of("done", "password=" + secret), false);
+        var labelSplit = SecretRedactor.redactTextParts(List.of("pass", "word=" + secret), false);
+
+        assertAll("the boundary of two parts",
+                () -> assertEquals(List.of("done", "password=" + SecretRedactor.REDACTED), labelAtStart,
+                        "a label at the start of a part is masked although the part before ends in a letter"),
+                () -> assertEquals(List.of("pass", "word=" + SecretRedactor.REDACTED), labelSplit,
+                        "a label split across the parts masks its value"));
+    }
+
+    @Test
     @DisplayName("a key block over three lines masks only itself, keeping what stands before and behind in every part")
     void multiLineSecretKeepsSurroundingText() {
         var body = Generators.letterStrings(12, 20).next();

@@ -464,7 +464,8 @@ public final class ReviewCommit {
             }
             return;
         }
-        if (draft.revision() == 0L || !allDispositionsApplied(draft, now)) {
+        if (draft.revision() == 0L || draft.revision() != drafts.lastIssuedRevision()
+                || !allDispositionsApplied(draft, now)) {
             throw SettingsConflict.absent(drafts.store(), draft.revision(), drafts.lastIssuedRevision());
         }
     }

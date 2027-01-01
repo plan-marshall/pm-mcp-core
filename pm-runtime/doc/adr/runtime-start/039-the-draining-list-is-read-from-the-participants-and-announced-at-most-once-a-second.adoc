@@ -24,9 +24,10 @@ a poll storm and never after the drain ends.
 
 `DrainParticipant` gains `Kind` (`job`, `task`, `server`) and the tiny record `Running(Kind kind, String id,
 @Nullable String scope)`, and the method `Optional<List<Running>> running()`. An `Optional.empty()` answer, or a throw
-of `running()`, means the participant cannot be read: it marks the list incomplete and holds no drain up, and one log
-record (`PM_RUNTIME-197`) names the participant; every phase of the drain still runs for it and the others (amended by
-PLAN-CL-129 deliverable 3, the throw contained in the form `call` has and recorded in ADR `doc/adr/035`). No item
+of `running()`, means the participant cannot be read: it marks the list incomplete and holds no drain up; a throw is
+also named in one log record (`PM_RUNTIME-197`), while an empty answer is named in no log record. Every phase of the
+drain still runs for it and the others (amended by PLAN-CL-129 deliverable 3, the throw contained in the form `call` has
+and recorded in ADR `doc/adr/035`). No item
 carries a command line or a
 path: `JobDrainParticipant` reports its job id and scope as `type` or `type:id`, `WorkerDrainParticipant` the task id
 and plan id where the generation has one, and `UpstreamServerRegistry` each tracked instance and each unfinished

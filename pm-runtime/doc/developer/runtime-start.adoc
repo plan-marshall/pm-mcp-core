@@ -744,8 +744,8 @@ instance and each reservation not yet registered as kind `server`, with its rese
 reservation is claimed and used by the instance it starts) and, for a worker owner, the worker generation id, while a
 worktree-owned item carries no scope so no worktree path leaves the registry. A
 participant that cannot be read answers `Optional.empty()`, or its `running()` throws: the list is then marked
-incomplete, one log record (`PM_RUNTIME-197`) names the participant, and every phase of the drain still runs for it and
-for the others. The participants are read outside the drain's lock, for the first read, the watcher and the status
+incomplete, a throw is also named in one log record (`PM_RUNTIME-197`) while an empty answer is named in none, and every
+phase of the drain still runs for it and for the others. The participants are read outside the drain's lock, for the first read, the watcher and the status
 alike.
 
 [#_the_operator_s_control_of_the_runtime]

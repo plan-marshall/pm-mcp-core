@@ -52,6 +52,7 @@ import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.store.DeciderKind;
 import de.planmarshall.core.store.DecisionBlocks;
 import de.planmarshall.core.store.DecisionLog;
+import de.planmarshall.core.store.DecisionPart.AnswerType;
 import de.planmarshall.core.store.DecisionRecord;
 import de.planmarshall.core.store.DecisionRecord.Cause;
 import de.planmarshall.core.store.DecisionRecord.Decider;
@@ -182,18 +183,19 @@ class DecisionAnswerEndpointTest {
                         "the second part should be answered"));
     }
 
-    static List<Arguments> questionTypes() {
-        return List.of(
-                Arguments.of("one", DecisionStore.LANE_PART,
-                        "{\"revision\":1,\"parts\":[{\"question_id\":\"Q-001\",\"branch_keys\":[\"light\"]}]}",
-                        List.of("light"), null),
-                Arguments.of("several", DecisionStore.SEVERAL_PART,
-                        "{\"revision\":1,\"parts\":[{\"question_id\":\"Q-001\","
-                                + "\"branch_keys\":[\"core\",\"runtime\"]}]}",
-                        List.of("core", "runtime"), null),
-                Arguments.of("value", DecisionStore.CAP_PART,
-                        "{\"revision\":1,\"parts\":[{\"question_id\":\"Q-001\",\"value\":3}]}",
-                        List.of(), new AnswerValue.Numeric(new BigDecimal(3))));
+    static Stream<Arguments> questionTypes() {
+        return Stream.of(AnswerType.values()).map(type -> switch (type) {
+            case ONE -> Arguments.of(type.wireName(), DecisionStore.LANE_PART,
+                    "{\"revision\":1,\"parts\":[{\"question_id\":\"Q-001\",\"branch_keys\":[\"light\"]}]}",
+                    List.of("light"), null);
+            case SEVERAL -> Arguments.of(type.wireName(), DecisionStore.SEVERAL_PART,
+                    "{\"revision\":1,\"parts\":[{\"question_id\":\"Q-001\","
+                            + "\"branch_keys\":[\"core\",\"runtime\"]}]}",
+                    List.of("core", "runtime"), null);
+            case VALUE -> Arguments.of(type.wireName(), DecisionStore.CAP_PART,
+                    "{\"revision\":1,\"parts\":[{\"question_id\":\"Q-001\",\"value\":3}]}",
+                    List.of(), new AnswerValue.Numeric(new BigDecimal(3)));
+        });
     }
 
     @ParameterizedTest(name = "{0}")

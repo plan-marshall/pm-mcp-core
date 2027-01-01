@@ -1730,8 +1730,10 @@ link:../pm-core/doc/developer/core-store.adoc#_question_log[Scope Stores Develop
 
 Implementation (the answer body's refusals and the whole-body path, PLAN-CL-129 deliverable 6: an unknown member is
 refused at its object's pointer and unreadable or repeated JSON at the body as a whole, so no refusal repeats the
-operator's words even in a member name; a whole body of each question type (`one`, `several`, `value`) goes through
-`AnswerBodyReader` into `DecisionAnswerEndpoint` and its stored record is read back):
+operator's words even in a member name; a whole body of each question type (`one`, `several`, `value`) is read through
+`AnswerBodyReader` and the test builds the `AnswerRequest` for `DecisionAnswerEndpoint`, whose stored record is read
+back; the endpoint takes the request and does not call the reader in production — this is the tested path, not a
+production wiring):
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/question/AnswerBodyReader.java[AnswerBodyReader],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/question/DecisionAnswerEndpoint.java[DecisionAnswerEndpoint]
 
@@ -10325,7 +10327,7 @@ deliverables 1 and 2: `SecretRedactor.redactTextParts` gets the masked places fr
 maps them to the parts, so one part equals `redactText` and a secret split over parts or lines stays masked while the
 text around it stays; `ActivityEventMapper` joins a line's blocks with a newline so a label is not glued to the
 previous block, and measures a tool result's content as the UTF-8 byte length of a text or the canonical JSON length
-of an array or object, never storing or logging the content):
+of an array or object, the content entering neither an entry nor a mapper log (the raw job log still holds the output)):
 link:../pm-core/src/main/java/de/planmarshall/core/queue/SecretRedactor.java[SecretRedactor],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/ActivityEventMapper.java[ActivityEventMapper],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/WorkerActivityPump.java[WorkerActivityPump]

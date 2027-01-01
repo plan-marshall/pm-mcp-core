@@ -650,6 +650,58 @@ class ActivityEventMapperTest {
     }
 
     @Test
+    @DisplayName("the blocks kept apart are masked in the entries and in the text fed to the reply")
+    void blocksApartAreMaskedInEntriesAndReply() {
+        var secret = Generators.letterStrings(12, 20).next();
+        var line = "{\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"done\"},"
+                + "{\"type\":\"text\",\"text\":\"password=" + secret + "\"}]}}";
+        var mapper = blockMapper();
+
+        var mapped = mapper.map(line);
+        var reply = mapper.replyText(line, false);
+
+        assertAll("the blocks kept apart",
+                () -> assertEquals("password=" + SecretRedactor.REDACTED, mapped.get(1).text(),
+                        "the label at the start of the second block masks its value in the entry"),
+                () -> assertEquals(Optional.of("done\npassword=" + SecretRedactor.REDACTED), reply,
+                        "the reply text keeps the line end and masks the value"));
+    }
+
+    @Test
+    @DisplayName("a credential split across two blocks is masked before the reply line end is added")
+    void splitCredentialInBlocksIsMaskedInTheReply() {
+        var secret = Generators.letterStrings(12, 20).next();
+        var line = "{\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"pass\"},"
+                + "{\"type\":\"text\",\"text\":\"word=" + secret + "\"}]}}";
+        var mapper = blockMapper();
+
+        var mapped = mapper.map(line);
+        var reply = mapper.replyText(line, false);
+
+        assertAll("a credential split across the blocks of a line",
+                () -> assertEquals("pass", mapped.get(0).text(), "the first block keeps its text"),
+                () -> assertEquals("word=" + SecretRedactor.REDACTED, mapped.get(1).text(),
+                        "the split value is masked in its block"),
+                () -> assertEquals(Optional.of("pass\nword=" + SecretRedactor.REDACTED), reply,
+                        "the reply text masks the split value before adding the line end"),
+                () -> assertFalse(reply.orElseThrow().contains(secret), "the reply text carries no secret"));
+    }
+
+    @Test
+    @DisplayName("the key-block text of a split marker is read without the block line end")
+    void keyBlockTextReadsASplitMarker() {
+        var line = "{\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"-----BEGIN PRIVATE \"},"
+                + "{\"type\":\"text\",\"text\":\"KEY----- body\"}]}}";
+        var keyBlockText = blockMapper().keyBlockText(line);
+
+        assertAll("the separator-free key-block text",
+                () -> assertEquals(Optional.of("-----BEGIN PRIVATE KEY----- body"), keyBlockText,
+                        "the blocks are joined without a separator"),
+                () -> assertTrue(SecretRedactor.leavesKeyBlockOpen(keyBlockText.orElseThrow(), false),
+                        "the split begin marker opens the block"));
+    }
+
+    @Test
     @DisplayName("a key block marker split across two text blocks still masks its body (the PEM markers: contract)")
     void keyBlockMarkerSplitAcrossTextBlocks() {
         var body = Generators.letterStrings(12, 30).next();

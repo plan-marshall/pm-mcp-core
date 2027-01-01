@@ -421,16 +421,13 @@ public class StartGate {
             return null;
         }
         var epicStart = input.act() == Act.START_EPIC;
-        var waiting = Set.<String>of();
-        if (epicStart && !input.fromEpicRow()) {
-            waiting = input.epicQueueRows().nonTerminalPlanIds();
-            if (waiting.contains(identifier)) {
-                var alternative = freeAlternative(identifier, input, waiting).orElse(null);
-                var detail = identifier + ": staged" + (alternative == null ? "" : "; free: " + alternative);
-                return Refused.builder().reason(PLAN_ID_TAKEN).detail(detail).alternative(alternative).build();
-            }
-        }
+        var waiting = epicStart && !input.fromEpicRow() ? input.epicQueueRows().nonTerminalPlanIds() : Set.<String>of();
         var location = input.planLocation().locate(identifier);
+        if (epicStart && !input.fromEpicRow() && waiting.contains(identifier) && !location.unreadable()) {
+            var alternative = freeAlternative(identifier, input, waiting).orElse(null);
+            var detail = identifier + ": staged" + (alternative == null ? "" : "; free: " + alternative);
+            return Refused.builder().reason(PLAN_ID_TAKEN).detail(detail).alternative(alternative).build();
+        }
         if (location == PlanLocationPort.Location.FREE) {
             return null;
         }

@@ -511,6 +511,42 @@ class ReviewDraftStoreTest {
     }
 
     @Test
+    @DisplayName("a waiting proposed change survives a change of another item and clears with its own item")
+    void pendingProposedChangeSurvivesUnrelatedChanges() {
+        var stored = store.write(undecidedDraft(), 0L);
+        var first = stored.items().get(0);
+        var second = stored.items().get(1);
+        var proposed = ReviewDraft.Disposition.keep();
+        var at = instant();
+        var pending = stored.propose(first.itemId(), proposed, at);
+        var kept = pending.proposedChange();
+
+        var afterProposal = pending.withProposal(second.itemId(), new Proposal(Kind.DROP, text(5, 50)), at);
+        var afterOtherDisposition = afterProposal.withDisposition(second.itemId(),
+                ReviewDraft.Disposition.drop(text(5, 50)), version(), null, at);
+        var afterOwnDisposition = afterOtherDisposition.withDisposition(first.itemId(), proposed,
+                version(), null, at);
+
+        var four = fourKindsDraft();
+        var promote = four.items().get(1);
+        var withPending = four.propose(promote.itemId(), proposed, at);
+        var reviewed = Map.of(four.items().get(0).itemId(), version(), four.items().get(2).itemId(), version());
+        var remaining = withPending.acceptRemaining(withPending.items(), reviewed, at);
+
+        assertAll("the waiting change",
+                () -> assertEquals(kept, afterProposal.proposedChange(),
+                        "the change waits after another item's proposal"),
+                () -> assertEquals(kept, afterOtherDisposition.proposedChange(),
+                        "the change waits after another item's disposition"),
+                () -> assertNull(afterOwnDisposition.proposedChange(),
+                        "the change is cleared by its own item's disposition"),
+                () -> assertEquals(withPending.proposedChange(), remaining.draft().proposedChange(),
+                        "the change waits for an item left open by accept_remaining"),
+                () -> assertTrue(remaining.leftOpen().contains(promote.itemId()),
+                        "the item of the waiting change stays open"));
+    }
+
+    @Test
     @DisplayName("an answer without the stored proposed change is refused and changes nothing")
     void answersWithoutTheStoredChangeAreRefused() {
         var stored = store.write(undecidedDraft(), 0L);

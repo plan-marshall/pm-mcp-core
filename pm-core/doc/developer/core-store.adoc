@@ -5136,7 +5136,9 @@ stale revision is refused `SettingsConflict` with the current revision and the c
 `review-revision` counter beside the draft survives deletion so a later draft never takes an earlier revision; while no
 draft exists, a write names `0` (as `currentRevision()` reports it) and any other revision is refused `SettingsConflict`
 with the last revision and no draft, which `lastIssuedRevision()` reports. The
-pure writes of the draft (`withProposal`, `withDisposition`, `accept`, `acceptRemaining`) raise its revision.
+pure writes of the draft (`withProposal`, `withDisposition`, `accept`, `acceptRemaining`) raise its revision. A
+waiting `proposed_change` is kept through a write to another item while its own item's disposition still equals its
+`previous` side, and is cleared when its own item's disposition changes.
 `recover(transaction)` rolls a pending epic journal forward under the caller's lock and refuses while the journal stays
 open after recovery (for example after deferred audit delivery); `delete()` recovers first and reports a draft absent
 only when the entry is confirmed absent, using a link-aware existence check that reports an unreadable existence as an

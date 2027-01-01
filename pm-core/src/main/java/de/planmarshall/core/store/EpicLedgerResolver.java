@@ -17,6 +17,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
@@ -223,14 +224,33 @@ public record EpicLedgerResolver(Path worktreeRoot) implements EpicLedgerResolve
     public ArchivedDirectory lookupArchivedDirectory(String epicId) {
         var id = LockKey.identifier(epicId, EPIC_ID);
         var archivedRootPath = archivedRoot();
+        if (Files.notExists(archivedRootPath)) {
+            return new ArchivedDirectory.Absent();
+        }
+        if (!Files.isDirectory(archivedRootPath)) {
+            return new ArchivedDirectory.Indeterminate("", "the archived root is not a readable directory");
+        }
+        final List<Path> directories;
+        try {
+            directories = EpicLinkage.directories(archivedRootPath);
+        } catch (UncheckedIOException e) {
+            return new ArchivedDirectory.Indeterminate("", "the archived root cannot be listed: " + e.getMessage());
+        }
         ArchivedDirectory.Indeterminate indeterminate = null;
-        for (var directory : EpicLinkage.directories(archivedRootPath)) {
+        for (var directory : directories) {
             try {
                 var relative = LedgerPaths.ARCHIVED_DIRECTORY + "/" + directory.getFileName() + "/"
                         + EpicHeaderStore.FILE_NAME;
                 var headerFile = confine(relative);
                 var content = StoreSnapshot.read(headerFile).content();
-                if (content.isPresent() && EpicHeaderCodec.read(headerFile, content.get()).epicId().equals(id)) {
+                if (content.isEmpty()) {
+                    if (indeterminate == null) {
+                        indeterminate = new ArchivedDirectory.Indeterminate(directory.getFileName().toString(),
+                                "the archived directory holds no header");
+                    }
+                    continue;
+                }
+                if (EpicHeaderCodec.read(headerFile, content.get()).epicId().equals(id)) {
                     return new ArchivedDirectory.Found(directory);
                 }
             } catch (StoreRefusal | IllegalArgumentException | UncheckedIOException e) {

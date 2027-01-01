@@ -28,7 +28,9 @@ waiting for the operator's answer: its `item_id`, the item's `previous` disposit
   proposed change; `discard(change, at)` and `instructAgain(change, at)` leave the item unchanged and remove the
   proposed change. Each raises the revision and stamps `updated_at`.
 * The record's constructor refuses a proposed change naming an item the draft does not hold, or whose `previous` is not
-  that item's current disposition.
+  that item's current disposition. A write to another item keeps the waiting change while its own item's disposition
+  still equals its `previous` side; the change is cleared when its own item's disposition changes, as it is by its own
+  answer.
 * `ReviewDraftCodec` reads and writes the member in schema order, and `ReviewDraftStore` checks its free texts through
   `LedgerTextCheck` before a write, like the other disposition texts, so the proposed change survives a restart.
 * The schema file `review-draft.schema.json` changed in place under `format_version: 1` per standing rule R13; its new
@@ -46,8 +48,8 @@ waiting for the operator's answer: its `item_id`, the item's `previous` disposit
 
 == Consequences
 
-* A proposed change survives a restart and is gone after each of the three answers, and each answer raises the draft's
-  revision so a client acts on the revision it read.
+* A proposed change survives a restart and a write to another item, and is gone after each of the three answers, and
+  each answer raises the draft's revision so a client acts on the revision it read.
 * An answer without the stored proposed change is refused by the pure draft API and changes nothing.
 * The pin of `review-draft.schema.json` changes to the digest above and names this ADR.
 * A client that held the draft open across a proposal sees the revision conflict on its next write, as for every other

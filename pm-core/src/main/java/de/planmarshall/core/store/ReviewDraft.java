@@ -340,8 +340,8 @@ public record ReviewDraft(int formatVersion, long revision, Register register, L
         if (leftOpen.size() == remaining.size()) {
             return new Remaining(this, leftOpen);
         }
-        return new Remaining(new ReviewDraft(formatVersion, nextRevision(), register, changed, null, at),
-                leftOpen);
+        return new Remaining(new ReviewDraft(formatVersion, nextRevision(), register, changed,
+                proposedChangeAfter(changed), at), leftOpen);
     }
 
     private static Item accepted(Item item, Disposition disposition, Map<String, String> reviewed) {
@@ -410,7 +410,21 @@ public record ReviewDraft(int formatVersion, long revision, Register register, L
         for (var item : items) {
             changed.add(item.itemId().equals(current.itemId()) ? change.apply(item) : item);
         }
-        return new ReviewDraft(formatVersion, nextRevision(), register, changed, null, at);
+        return new ReviewDraft(formatVersion, nextRevision(), register, changed,
+                proposedChangeAfter(changed), at);
+    }
+
+    /** The waiting change survives a change to another item, and is cleared when its own item's disposition moves. */
+    private @Nullable ProposedChange proposedChangeAfter(List<Item> changed) {
+        if (proposedChange == null) {
+            return null;
+        }
+        for (var item : changed) {
+            if (item.itemId().equals(proposedChange.itemId())) {
+                return Objects.equals(item.disposition(), proposedChange.previous()) ? proposedChange : null;
+            }
+        }
+        return null;
     }
 
     private long nextRevision() {

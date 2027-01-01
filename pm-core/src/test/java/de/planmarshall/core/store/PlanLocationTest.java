@@ -208,6 +208,49 @@ class PlanLocationTest {
     }
 
     @Test
+    @DisplayName("an epic with a readable header in both ledger roots is unreadable, never live")
+    void contradictoryEpicLedgerRoots() throws Exception {
+        var epicId = epicId();
+        var projectRoot = base.resolve("checkout");
+        writeIdentity(projectRoot);
+        var shared = projectRoot.resolve(".marshall/local/worktrees/_epics/.marshall");
+        writeEpicLedgerHeader(shared.resolve("epics").resolve(epicId),
+                header(epicId, EpicHeader.Lifecycle.DECOMPOSING, null));
+        writeEpicLedgerHeader(shared.resolve("archived-epics").resolve(epicId + "-2027-01-01"),
+                header(epicId, EpicHeader.Lifecycle.TERMINAL, EpicHeader.TerminalReason.COMPLETED));
+
+        assertInstanceOf(PlanLocation.EpicUnreadable.class, location.locate(epicId),
+                "a header in both ledger roots must be unreadable");
+    }
+
+    @Test
+    @DisplayName("an archived directory without its header is unreadable, never absent")
+    void archivedDirectoryWithoutHeaderIsUnreadable() throws Exception {
+        var epicId = epicId();
+        var projectRoot = base.resolve("checkout");
+        writeIdentity(projectRoot);
+        var archivedRoot = projectRoot.resolve(".marshall/local/worktrees/_epics/.marshall/archived-epics");
+        Files.createDirectories(archivedRoot.resolve(epicId + "-2027-01-01"));
+
+        assertInstanceOf(PlanLocation.EpicUnreadable.class, location.locate(epicId),
+                "an archived directory without its header must be unreadable");
+    }
+
+    @Test
+    @DisplayName("a regular file at the archived epic root is unreadable, never absent")
+    void archivedRootAsRegularFileIsUnreadable() throws Exception {
+        var epicId = epicId();
+        var projectRoot = base.resolve("checkout-file");
+        writeIdentity(projectRoot);
+        var archivedRoot = projectRoot.resolve(".marshall/local/worktrees/_epics/.marshall/archived-epics");
+        Files.createDirectories(archivedRoot.getParent());
+        Files.writeString(archivedRoot, "not a directory", StandardCharsets.UTF_8);
+
+        assertInstanceOf(PlanLocation.EpicUnreadable.class, location.locate(epicId),
+                "a regular file at the archived root must be unreadable");
+    }
+
+    @Test
     @DisplayName("an epic with a machine status and no ledger header is answered by its terminal reason")
     void machineStatusAnswersEpic() throws Exception {
         var epicId = epicId();

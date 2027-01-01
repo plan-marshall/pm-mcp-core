@@ -746,20 +746,21 @@ class RuntimeDrainTest {
         var pollThread = Thread.ofVirtual().start(drain::pollRunning);
         assertTrue(listenerEntered.await(10, TimeUnit.SECONDS), "the listener must be called");
 
-        release.countDown();
-        drainThread.join(TimeUnit.SECONDS.toMillis(10));
-        var state = assertTimeoutPreemptively(Duration.ofSeconds(2), () -> drain.lifecycle("1.0.0"),
-                "the state is readable while the listener blocks");
-        releaseListener.countDown();
-        pollThread.join(TimeUnit.SECONDS.toMillis(10));
-
-        assertAll("a blocking listener at the drain end",
-                () -> assertFalse(drainThread.isAlive(), "the drain ends while the listener blocks"),
-                () -> assertTrue(outcome.get() != null && outcome.get().ended().contains(jobs),
-                        "the drain records its outcome while the listener blocks"),
-                () -> assertTrue(calls.contains(jobs + " close"), "the participant closed while the listener blocks"),
-                () -> assertEquals(RuntimeLifecycle.State.STOPPING, state.state(),
-                        "the state is readable while the listener blocks"));
+        try {
+            release.countDown();
+            drainThread.join(TimeUnit.SECONDS.toMillis(2));
+            assertFalse(drainThread.isAlive(), "the drain ends while the listener blocks");
+            assertTrue(outcome.get() != null && outcome.get().ended().contains(jobs),
+                    "the drain records its outcome while the listener blocks");
+            assertTrue(calls.contains(jobs + " close"), "the participant closed while the listener blocks");
+            var state = assertTimeoutPreemptively(Duration.ofSeconds(2), () -> drain.lifecycle("1.0.0"),
+                    "the state is readable while the listener blocks");
+            assertEquals(RuntimeLifecycle.State.STOPPING, state.state(),
+                    "the state is readable while the listener blocks");
+        } finally {
+            releaseListener.countDown();
+            pollThread.join(TimeUnit.SECONDS.toMillis(10));
+        }
     }
 
     @Test

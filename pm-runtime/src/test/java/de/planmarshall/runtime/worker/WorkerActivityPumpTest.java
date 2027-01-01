@@ -1198,6 +1198,34 @@ class WorkerActivityPumpTest {
     }
 
     @Test
+    @DisplayName("a report that fails at the attempt end is not delivered again by a retry")
+    void reportFailingAtTheAttemptEndIsNotDeliveredAgain(@TempDir Path base) {
+        var journal = ActivityJournal.ofScope(base, project,
+                new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN, plan),
+                new FileLockManager(_ -> {
+                }));
+        var failure = Generators.letterStrings(8, 24).next();
+        var end = Generators.enumValues(QueueTaskRecord.AttemptEnd.class).next();
+        seedEditChurn(journal, task, file);
+        WorkerProtocol protocol = createMock(WorkerProtocol.class);
+        protocol.offTrack(anyObject(WorkerProtocol.OffTrackReport.class));
+        expectLastCall().andThrow(new IllegalStateException(failure)).once();
+        replay(protocol);
+        var pump = pump(journal, Map.of(), ServedModelWatch.recordingNothing(), protocol);
+
+        var thrown = assertThrows(IllegalStateException.class, () -> pump.finish(task, generation, end),
+                "the report of the end's signal fails");
+        var retried = pump.finish(task, generation, end);
+        var ends = attemptEnds(journal.entries(task));
+
+        EasyMock.verify(protocol);
+        assertAll("a report that failed at the attempt end",
+                () -> assertEquals(failure, thrown.getMessage(), "the failure is the report's own"),
+                () -> assertEquals(1, ends.size(), "the retry appends no second attempt end"),
+                () -> assertEquals(ends.getFirst().seq(), retried.seq(), "the retry answers the committed end"));
+    }
+
+    @Test
     @DisplayName("a pending report that always throws does not keep finish from appending the attempt end")
     void aPendingReportThatAlwaysThrowsStillLetsFinishAppendTheEnd(@TempDir Path base) {
         var journal = blockJournal(base, plainLocks());
@@ -1594,12 +1622,58 @@ class WorkerActivityPumpTest {
         pump.pump(task, generation, 1, new JobLog(log));
 
         var piece = pieces.getValues().getFirst();
-        var masked = SecretRedactor.redactText(piece).orElseThrow();
         assertAll("the reply text with blocks kept apart",
-                () -> assertEquals("done\npassword=" + secret, piece, "the blocks are kept apart in the reply text"),
-                () -> assertEquals("done\npassword=" + SecretRedactor.REDACTED, masked,
-                        "the label at the start of the second block is masked"),
+                () -> assertEquals("done\npassword=" + SecretRedactor.REDACTED, piece,
+                        "the blocks are kept apart in the reply text and the label is masked"),
                 () -> EasyMock.verify(reply));
+    }
+
+    @Test
+    @DisplayName("a credential split across two text blocks reaches the reply and journal masked")
+    void replyAndJournalMaskASplitCredential(@TempDir Path base) {
+        var journal = blockJournal(base, plainLocks());
+        var log = base.resolve("worker.log");
+        var secret = Generators.letterStrings(12, 20).next();
+        append(log, "{\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"pass\"},"
+                + "{\"type\":\"text\",\"text\":\"word=" + secret + "\"}]}}");
+        var pieces = EasyMock.<String>newCapture(CaptureType.ALL);
+        ChatReplySink reply = createMock(ChatReplySink.class);
+        reply.text(EasyMock.capture(pieces));
+        expectLastCall().once();
+        replay(reply);
+        var pump = blockPump(journal, _ -> Optional.of(reply), null);
+
+        pump.pump(task, generation, 1, new JobLog(log));
+
+        var piece = pieces.getValues().getFirst();
+        var entries = journal.entries(task);
+        assertAll("a split credential over two blocks",
+                () -> assertEquals("pass\nword=" + SecretRedactor.REDACTED, piece,
+                        "the reply text masks the value before the block line end"),
+                () -> assertFalse(piece.contains(secret), "the reply text carries no secret"),
+                () -> assertFalse(String.valueOf(entries).contains(secret), "the journal holds no secret"),
+                () -> EasyMock.verify(reply));
+    }
+
+    @Test
+    @DisplayName("a key block marker split across two blocks leaves the next text masked")
+    void splitKeyBlockMarkerKeepsContinuationMasked(@TempDir Path base) {
+        var journal = blockJournal(base, plainLocks());
+        var log = base.resolve("worker.log");
+        var body = Generators.letterStrings(12, 30).next();
+        append(log, "{\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"-----BEGIN PRIVATE \"},"
+                + "{\"type\":\"text\",\"text\":\"KEY----- \"}]}}");
+        append(log, "{\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"" + body + "\"}]}}");
+        var pump = blockPump(journal, null);
+
+        pump.pump(task, generation, 1, new JobLog(log));
+
+        var entries = journal.entries(task);
+        assertAll("the split begin marker leaves the block open",
+                () -> assertEquals(3, entries.size(), "both blocks and the next text are entries"),
+                () -> assertEquals(SecretRedactor.REDACTED, entries.getLast().text(),
+                        "the text of the next line is masked behind the split marker"),
+                () -> assertFalse(String.valueOf(entries).contains(body), "the journal holds no body"));
     }
 
     @Test
