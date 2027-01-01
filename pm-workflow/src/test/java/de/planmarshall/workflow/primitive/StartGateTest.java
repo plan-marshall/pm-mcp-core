@@ -407,26 +407,38 @@ class StartGateTest {
     }
 
     @Test
-    @DisplayName("A fixed identifier, an epic row start and an unreadable place offer no alternative")
+    @DisplayName("A fixed identifier and an epic row start offer no alternative")
     void fixedIdentifiersGetNoAlternative() {
         PlanLocationPort location = createMock(PlanLocationPort.class);
         expect(location.locate("plan-taken")).andReturn(PlanLocationPort.Location.LIVE).anyTimes();
-        expect(location.locate("recipe-cleanup-2026-12-31-00-00-00"))
-                .andReturn(PlanLocationPort.Location.LIVE).anyTimes();
         replay(location);
 
         var fixed = refused(StartGate.recheck(recheck().planId("plan-taken")
                 .mutability(StartGate.IdentifierMutability.FIXED).planLocation(location).build()));
         var row = refused(StartGate.recheck(recheck().planId("plan-taken").fromEpicRow(true)
                 .planLocation(location).build()));
-        var recipe = refused(StartGate.recheck(recheck().planId("recipe-cleanup-2026-12-31-00-00-00")
-                .planLocation(location).build()));
 
         verify(location);
         assertAll("no alternative",
                 () -> assertNull(fixed.alternative(), "a fixed identifier gets none"),
-                () -> assertNull(row.alternative(), "an epic row start gets none"),
-                () -> assertNull(recipe.alternative(), "a recipe identifier gets none"));
+                () -> assertNull(row.alternative(), "an epic row start gets none"));
+    }
+
+    @Test
+    @DisplayName("A changeable identifier with a recipe-like prefix still gets a free alternative")
+    void recipePrefixedChangeableIdentifierGetsAlternative() {
+        PlanLocationPort location = createMock(PlanLocationPort.class);
+        expect(location.locate("recipe-docs")).andReturn(PlanLocationPort.Location.LIVE);
+        expect(location.locate("recipe-docs-1")).andReturn(PlanLocationPort.Location.FREE);
+        replay(location);
+
+        var taken = refused(StartGate.recheck(recheck().planId("recipe-docs").planLocation(location).build()));
+
+        verify(location);
+        assertAll("the recipe-prefixed changeable identifier",
+                () -> assertEquals(StartGate.PLAN_ID_TAKEN, taken.reason(), "the taken changeable id is refused"),
+                () -> assertEquals("recipe-docs-1", taken.alternative(),
+                        "the changeable recipe-prefixed id gets an alternative"));
     }
 
     @Test

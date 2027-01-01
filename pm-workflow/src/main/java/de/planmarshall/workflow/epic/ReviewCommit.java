@@ -451,8 +451,9 @@ public final class ReviewCommit {
 
     private void requireStoredRevisionMatches(ReviewDraft draft) {
         var stored = drafts.read();
-        if (stored.isPresent() && stored.get().revision() != draft.revision()) {
-            throw new SettingsConflict(drafts.store(), draft.revision(), stored.get().revision(), stored.get());
+        var currentRevision = stored.map(ReviewDraft::revision).orElseGet(drafts::currentRevision);
+        if (currentRevision != draft.revision()) {
+            throw new SettingsConflict(drafts.store(), draft.revision(), currentRevision, stored.orElse(null));
         }
     }
 

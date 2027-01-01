@@ -676,6 +676,28 @@ class ReviewCommitTest {
     }
 
     @Test
+    @DisplayName("a stale draft whose saved draft was deleted is refused as conflict")
+    void staleDraftAfterSavedDeletionIsRefusedAsConflict() {
+        var finding = openFinding(text(10, 60));
+        var first = draft(decided(finding.itemId(), Disposition.keep()));
+        var written = drafts.write(first, 0L);
+        var later = drafts.write(draft(decided(finding.itemId(), Disposition.keep())), written.revision());
+        assertTrue(drafts.delete(), "the later draft is deleted");
+
+        var refusal = assertThrows(SettingsConflict.class,
+                () -> new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false).commit(written, view),
+                "a stale draft after the saved draft was deleted is refused conflict");
+
+        assertAll("the stale deleted draft refusal",
+                () -> assertEquals(written.revision(), refusal.expectedRevision(),
+                        "the refusal names the stale revision"),
+                () -> assertEquals(later.revision(), refusal.currentRevision(),
+                        "the refusal names the durable revision"),
+                () -> assertTrue(refusal.currentValue().isEmpty(), "the conflict carries no current draft"),
+                () -> assertTrue(drafts.read().isEmpty(), "no review draft is stored"));
+    }
+
+    @Test
     @DisplayName("a move_to_watches of an item already in the watches is refused")
     void movingAnItemAlreadyInWatchesIsRefused() {
         var watch = openWatch(planId("plan-landing"));

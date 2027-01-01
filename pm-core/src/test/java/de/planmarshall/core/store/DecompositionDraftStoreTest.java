@@ -157,13 +157,18 @@ class DecompositionDraftStoreTest {
         var first = store.write(draft(), 0L);
         var beforeDelete = store.committedMatches(first);
         assertTrue(store.delete(), "deleting the draft writes the marker");
-        var other = draft();
+        var other = DecompositionDraft.builder()
+                .formatVersion(first.formatVersion()).revision(first.revision()).run(first.run())
+                .instruction("different content").intent(first.intent()).rows(first.rows())
+                .sections(first.sections()).workstreams(first.workstreams()).dropped(first.dropped())
+                .operatorDropped(first.operatorDropped()).updatedAt(first.updatedAt()).build();
         assertAll("the committed marker",
                 () -> assertFalse(beforeDelete, "no marker exists while the draft lives"),
                 () -> assertTrue(store.committedMatches(first), "the marker matches the deleted draft"),
                 () -> assertFalse(store.committedMatches(atRevision(first, 0L)),
                         "another revision does not match the marker"),
-                () -> assertFalse(store.committedMatches(other), "another content does not match the marker"));
+                () -> assertFalse(store.committedMatches(other),
+                        "different content at the same revision does not match"));
     }
 
     @Test

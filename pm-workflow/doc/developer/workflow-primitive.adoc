@@ -27,8 +27,8 @@ injected port or a caller-held transaction.
   identifier free through `PlanLocationPort` (`plan_id_taken`, the tombstone `deleted` included; a changeable taken
   identifier (`IdentifierMutability.CHANGEABLE`) carries a free alternative in `Refused.alternative` and in the detail,
   derived as a short number behind the name inside the slug grammar, at most eight parts and 64 characters, and free by
-  the same port and waiting-row tests, skipped when taken too; a fixed identifier, an epic-row start, a recipe
-  identifier and an unreadable place get none),
+  the same port and waiting-row tests, skipped when taken too; a fixed identifier (a recipe's or a pull request's), an
+  epic-row start and an unreadable place get none),
   the lifecycle fact
   (`lifecycle_closed`), the epic pointer through `EpicQueueRowPort` (`epic_pointer_mismatch`), the launchability
   fact of an epic-row start (`row_not_launchable`, which the assembly's `start.launch` maps to `held`), the stored and

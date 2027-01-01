@@ -51,7 +51,10 @@ public final class DecompositionDraftStore {
     /** The durable counter of the last revision a draft of the epic held, below the epic's machine directory. */
     public static final String REVISION_FILE_NAME = "decomposition-revision";
 
-    /** The SHA-256 of the last deleted draft document, below the epic's machine directory. */
+    /**
+     * The SHA-256 of the last deleted draft document, below the epic's machine directory, and, on a second line when
+     * the commit supplied one, the SHA-256 of the ledger it left.
+     */
     public static final String COMMITTED_FILE_NAME = "decomposition-committed";
 
     private final JournalScope scope;
@@ -167,16 +170,44 @@ public final class DecompositionDraftStore {
      */
     public boolean committedMatches(DecompositionDraft draft) {
         Objects.requireNonNull(draft, "draft");
-        var file = scope.pathBase().resolve(COMMITTED_FILE_NAME).toAbsolutePath().normalize();
+        var file = committedFile();
         try {
             if (!Files.exists(file)) {
                 return false;
             }
-            var expected = Files.readString(file, StandardCharsets.UTF_8).trim();
-            return expected.equals(StoreDigest.of(DecompositionDraftCodec.write(draft)).sha256());
+            var lines = Files.readAllLines(file, StandardCharsets.UTF_8);
+            return !lines.isEmpty() && lines.getFirst().trim()
+                    .equals(StoreDigest.of(DecompositionDraftCodec.write(draft)).sha256());
         } catch (IOException e) {
             throw new UncheckedIOException("The committed decomposition draft marker cannot be read: " + file, e);
         }
+    }
+
+    /**
+     * @param draft        an agreed decomposition draft
+     * @param ledgerDigest the SHA-256 of the ledger the commit left
+     * @return whether the last deletion deleted exactly this draft's document and left exactly that ledger
+     */
+    public boolean committedMatches(DecompositionDraft draft, String ledgerDigest) {
+        Objects.requireNonNull(draft, "draft");
+        Objects.requireNonNull(ledgerDigest, "ledgerDigest");
+        var file = committedFile();
+        try {
+            if (!Files.exists(file)) {
+                return false;
+            }
+            var lines = Files.readAllLines(file, StandardCharsets.UTF_8);
+            return lines.size() == 2
+                    && lines.getFirst().trim()
+                    .equals(StoreDigest.of(DecompositionDraftCodec.write(draft)).sha256())
+                    && lines.get(1).trim().equals(ledgerDigest);
+        } catch (IOException e) {
+            throw new UncheckedIOException("The committed decomposition draft marker cannot be read: " + file, e);
+        }
+    }
+
+    private Path committedFile() {
+        return scope.pathBase().resolve(COMMITTED_FILE_NAME).toAbsolutePath().normalize();
     }
 
     private Optional<DecompositionDraft> readStored() {
@@ -236,6 +267,18 @@ public final class DecompositionDraftStore {
      * @throws UncheckedIOException if the transaction cannot be written
      */
     public boolean delete() {
+        return delete(null);
+    }
+
+    /**
+     * Deletes the draft in one scope transaction on the epic lock and records the ledger digest beside the draft's
+     * own digest, so a repeated commit can verify the exact ledger it left.
+     *
+     * @param ledgerDigest the SHA-256 of the ledger left, or {@code null} to record the draft digest alone
+     * @return whether a draft existed and was deleted
+     * @throws UncheckedIOException if the transaction cannot be written
+     */
+    public boolean delete(@Nullable String ledgerDigest) {
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(scope.lockKey());
             recover(transaction);
@@ -250,8 +293,9 @@ public final class DecompositionDraftStore {
             }
             ensureDirectory();
             var scopeTransaction = ScopeTransaction.open(transaction, scope, auditSink, clock);
-            scopeTransaction.replace(COMMITTED_FILE_NAME,
-                    StoreDigest.of(document).sha256().getBytes(StandardCharsets.UTF_8));
+            var marker = StoreDigest.of(document).sha256()
+                    + (ledgerDigest == null ? "" : "\n" + ledgerDigest);
+            scopeTransaction.replace(COMMITTED_FILE_NAME, marker.getBytes(StandardCharsets.UTF_8));
             scopeTransaction.delete(FILE_NAME);
             scopeTransaction.commit();
             return true;

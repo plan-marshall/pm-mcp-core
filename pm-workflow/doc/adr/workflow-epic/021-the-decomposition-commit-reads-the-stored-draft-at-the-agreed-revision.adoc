@@ -27,10 +27,11 @@ revision the operator agreed to, and reads the stored draft from `DecompositionD
   revision and the current draft; nothing is written to the ledger and the stored draft stays.
 * A stored draft of the agreed revision is the one checked and written, not the object handed in.
 * A missing stored draft (the crash after the draft deletion) is read as done when the deletion recorded the exact
-  agreed draft's SHA-256 (`decomposition-committed`) and the ledger holds what that draft asks for: the intent, the
-  merged workstreams and the lifecycle; at least one staged row, each still `staged` with its staged fields and chat
-  origin; the dropped rows retired; and every agreed section written in `spec.md` (compared in the canonical form
-  `EpicSpec` reads). Otherwise the commit refuses that no saved decomposition draft exists for the commit.
+  agreed draft's SHA-256 and the SHA-256 of the ledger the commit left (the header, the committed rows and `spec.md`) in
+  `decomposition-committed`, and the ledger holds what that draft asks for: the intent, the merged workstreams and the
+  active lifecycle; at least one staged row, each still `staged` with its staged fields and chat origin; the dropped
+  rows retired; and every agreed section written in `spec.md` (compared in the canonical form `EpicSpec` reads).
+  Otherwise the commit refuses that no saved decomposition draft exists for the commit.
 * All checks of the agreed draft run before the first ledger write; the write order and its crash hooks are unchanged.
 
 == Alternatives Considered

@@ -525,12 +525,11 @@ public class StartGate {
      * Derives the first free alternative from a taken identifier: a short number behind the name, inside the grammar
      * of an identifier (at most eight hyphen-separated parts and 64 characters, so the end of a long name gives way),
      * free by the same tests as the first; numbers 1 to 999 are tried, and after 999 taken candidates the refusal offers
-     * none. An identifier that cannot be changed (a recipe's, a pull request's, that of an epic's row) or a place that
-     * cannot be read gets none.
+     * none. An identifier that cannot be changed (a recipe's, a pull request's, that of an epic's row; {@link
+     * IdentifierMutability#FIXED}) or a place that cannot be read gets none.
      */
     private static Optional<String> freeAlternative(String identifier, RecheckInput input) {
-        if (input.mutability() == IdentifierMutability.FIXED || input.fromEpicRow()
-                || identifier.startsWith(RecipeStart.PLAN_ID_PREFIX)) {
+        if (input.mutability() == IdentifierMutability.FIXED || input.fromEpicRow()) {
             return Optional.empty();
         }
         var waiting = input.epicQueueRows().nonTerminalPlanIds();

@@ -5096,8 +5096,9 @@ sidecar cover the draft. A write names the revision it was made on (0 for the fi
 revision is refused `SettingsConflict` carrying the current revision and the current draft, and nothing is written.
 The stored draft carries the assigned revision, and a durable counter `decomposition-revision` written in the same
 transaction survives deletion, so a new draft continues after the last revision any draft of the epic held;
-`currentRevision()` names the stored revision or the durable counter while none exists, and `committedMatches(draft)`
-compares the last deleted draft's SHA-256 (`decomposition-committed`) with an agreed draft for the commit's resume.
+`currentRevision()` names the stored revision or the durable counter while none exists. `delete()` records the last
+deleted draft's SHA-256 in `decomposition-committed`; `delete(ledgerDigest)` adds the commit's ledger witness digest on a
+second line, which `committedMatches(draft, ledgerDigest)` checks beside the draft digest for the commit's resume.
 Every free text — including the declared surfaces — is checked through `LedgerTextCheck` (the hidden-character table
 with no exception) before a write.
 link:../adr/core-store/185-the-epic-drafts-carry-a-revision-and-refuse-a-stale-write.adoc[ADR core-store/185]:

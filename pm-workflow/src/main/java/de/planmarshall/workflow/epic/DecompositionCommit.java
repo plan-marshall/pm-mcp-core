@@ -9,9 +9,14 @@
  */
 package de.planmarshall.workflow.epic;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -29,12 +34,15 @@ import de.planmarshall.core.store.DecompositionDraft;
 import de.planmarshall.core.store.DecompositionDraft.Row;
 import de.planmarshall.core.store.DecompositionDraftStore;
 import de.planmarshall.core.store.EpicHeader;
+import de.planmarshall.core.store.EpicHeaderCodec;
 import de.planmarshall.core.store.EpicHeaderStore;
 import de.planmarshall.core.store.EpicQueueRow;
+import de.planmarshall.core.store.EpicQueueRowCodec;
 import de.planmarshall.core.store.EpicQueueStore;
 import de.planmarshall.core.store.EpicSpec;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.LockKey;
+import de.planmarshall.core.store.StoreDigest;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.workflow.task.PlanActRefusal;
 
@@ -209,7 +217,7 @@ public final class DecompositionCommit {
             var current = headers.read().orElseThrow(() -> StoreRefusal.absent(headers.store(),
                     EpicHeader.FORMAT_VERSION));
             if (stored.isEmpty()) {
-                if (!drafts.committedMatches(draft) || !allApplied(draft, current)) {
+                if (!drafts.committedMatches(draft, ledgerWitness(current, draft)) || !allApplied(draft, current)) {
                     throw new IllegalStateException("No saved decomposition draft exists for the commit");
                 }
                 return current;
@@ -233,10 +241,40 @@ public final class DecompositionCommit {
             after(Step.DROPPED_ROWS);
             writeSections(agreed);
             after(Step.SECTIONS);
-            drafts.delete();
+            drafts.delete(ledgerWitness(written, agreed));
             after(Step.DRAFT_DELETE);
             return written;
         }
+    }
+
+    private String ledgerWitness(EpicHeader header, DecompositionDraft draft) {
+        var bytes = new ByteArrayOutputStream();
+        bytes.writeBytes(EpicHeaderCodec.write(header));
+        for (var planId : witnessPlanIds(draft)) {
+            var row = queue.read(planId);
+            if (row.isPresent()) {
+                bytes.writeBytes(EpicQueueRowCodec.write(row.get()));
+            } else {
+                bytes.write(0);
+            }
+        }
+        try {
+            if (Files.exists(specFile)) {
+                bytes.writeBytes(Files.readAllBytes(specFile));
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException("The epic specification cannot be read for the commit witness: " + specFile, e);
+        }
+        return StoreDigest.of(bytes.toByteArray()).sha256();
+    }
+
+    private static List<String> witnessPlanIds(DecompositionDraft draft) {
+        var planIds = new ArrayList<String>();
+        for (var row : draft.rows()) {
+            planIds.add(row.planId());
+        }
+        planIds.addAll(draft.dropped());
+        return planIds;
     }
 
     private boolean allApplied(DecompositionDraft draft, EpicHeader current) {
@@ -264,9 +302,7 @@ public final class DecompositionCommit {
         if (!mergedWorkstreams(current.workstreams(), draft.workstreams()).equals(current.workstreams())) {
             return false;
         }
-        var expectedLifecycle = current.lifecycle() == EpicHeader.Lifecycle.DECOMPOSING && !draft.rows().isEmpty()
-                ? EpicHeader.Lifecycle.ACTIVE : current.lifecycle();
-        return current.lifecycle() == expectedLifecycle;
+        return current.lifecycle() == EpicHeader.Lifecycle.ACTIVE;
     }
 
     private boolean rowApplied(Row row) {
