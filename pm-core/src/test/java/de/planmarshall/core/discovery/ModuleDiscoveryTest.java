@@ -75,6 +75,20 @@ class ModuleDiscoveryTest {
                         "a long name is truncated to 57 characters"));
     }
 
+    @Test
+    @DisplayName("derives the root module id and its collision suffix")
+    void derivesRootModuleId() {
+        assertAll(
+                () -> assertEquals("app", ModuleDiscovery.rootModuleId("app", Set.of("app")),
+                        "the root keeps its sanitized name without collision"),
+                () -> assertEquals("dup-x-078d078d-6c86edd0",
+                        ModuleDiscovery.rootModuleId("dup-x-078d078d",
+                                Set.of("dup-x", "dup-x-078d078d", "dup-x-078d078d-6c86edd0")),
+                        "a collided root receives the suffix discovery assigns"),
+                () -> assertEquals("module-", ModuleDiscovery.rootModuleId("", Set.of()),
+                        "an empty name derives the module id prefix"));
+    }
+
     private static String mavenPom(String artifactId, String packaging) {
         return """
                 <project>

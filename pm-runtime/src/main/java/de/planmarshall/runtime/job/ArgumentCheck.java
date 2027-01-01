@@ -54,9 +54,10 @@ import de.planmarshall.runtime.job.JobRequest.WrapperBuild;
  * substituted,
  * the module must be one of the caller's discovered modules ({@code argument_rejected} otherwise), and a template
  * without a group refuses it as {@code verb_not_supported}; a whole-tree job omits the group. An npm job scoped to the
- * package at the root of the tree — named by its path {@code .} or by the module id discovery derives from the name its
- * descriptor declares — leaves the group out for every source of the template when it runs at the tree root, while a
- * member keeps it and naming the root package from another working directory is refused as {@code argument_rejected}.</li>
+ * package at the root of the tree — named by its path {@code .} or by the module id discovery assigns to it, with a
+ * collided root told apart from a member by its discovered identity — leaves the group out for every source of the
+ * template when it runs at the tree root, while a member keeps it and naming the root package from another working
+ * directory is refused as {@code argument_rejected}.</li>
  * <li>A host tool call that names an enrolled interpreter is refused as {@code argument_rejected}, whatever its
  * arguments: a host tool that is the interpreter of a wrapper ({@code python3} of {@code pw}), of a host tool that is a
  * script ({@code ruby} of {@code asciidoctor}) or of a project script ({@code python3}), as the enrolment records it
@@ -282,7 +283,7 @@ class ArgumentCheck {
             if (rejected.isPresent()) {
                 return refused(Reason.ARGUMENT_REJECTED, "the module " + rejected.get());
             }
-            if (buildSystem == BuildSystem.NPM && isRootPackage(treeRoot, module)) {
+            if (buildSystem == BuildSystem.NPM && isRootPackage(treeRoot, module, modules)) {
                 if (!sameDirectory(treeRoot, workingDirectory)) {
                     return refused(Reason.ARGUMENT_REJECTED,
                             "the root package of npm is run only at the tree root");
@@ -309,16 +310,15 @@ class ArgumentCheck {
         }
     }
 
-    private static boolean isRootPackage(Path treeRoot, String module) {
+    private static boolean isRootPackage(Path treeRoot, String module, Set<String> modules) {
         if (".".equals(module) || "./".equals(module)) {
             return true;
         }
-        var declared = OtherPackageManager.packageName(treeRoot, treeRoot);
-        if (declared.isEmpty()) {
-            return "root".equals(module);
+        var name = OtherPackageManager.packageName(treeRoot, treeRoot).orElse("root");
+        if (ModuleDiscovery.rootModuleId(name, modules).equals(module)) {
+            return true;
         }
-        var name = declared.get();
-        return name.equals(module) || ModuleDiscovery.moduleId(name).equals(module);
+        return name.equals(module) && !modules.contains(name);
     }
 
     private static List<String> arguments(Argv template, @Nullable String module, boolean omitGroup) {

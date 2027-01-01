@@ -278,7 +278,10 @@ public class OtherPackageManager {
         var boundary = realOrNormalized(workspaceRoot);
         while (true) {
             if (hasPackageIndicator(directory)) {
-                return inspectPackage(directory, boundary);
+                var inspection = inspectPackage(directory, boundary);
+                if (!(inspection instanceof Inspection.Npm) || present(directory.resolve(PACKAGE_JSON))) {
+                    return inspection;
+                }
             }
             if (directory.equals(boundary) || directory.getParent() == null || !directory.startsWith(boundary)) {
                 return new Inspection.Npm();

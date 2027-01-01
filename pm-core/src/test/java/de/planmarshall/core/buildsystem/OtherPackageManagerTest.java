@@ -494,6 +494,18 @@ class OtherPackageManagerTest {
     }
 
     @Test
+    @DisplayName("a blank nested pnpm workspace continues the ancestor walk")
+    void blankNestedPnpmWorkspaceContinuesAncestorWalk(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\"}}");
+        Files.writeString(root.resolve("pnpm-lock.yaml"), "");
+        var nested = Files.createDirectories(root.resolve("sub"));
+        Files.writeString(nested.resolve("pnpm-workspace.yaml"), " \n");
+
+        assertEquals(new Other("pnpm"), OtherPackageManager.inspectInWorkspace(nested, root),
+                "a blank nested workspace continues to the pnpm root");
+    }
+
+    @Test
     @DisplayName("a duplicate pnpm workspace key is reported unchecked")
     void duplicatePnpmWorkspaceKeyIsUnchecked(@TempDir Path root) throws Exception {
         Files.writeString(root.resolve("pnpm-workspace.yaml"), "packages: []\npackages: []\n");

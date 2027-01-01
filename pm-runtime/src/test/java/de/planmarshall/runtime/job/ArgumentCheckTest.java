@@ -622,6 +622,14 @@ class ArgumentCheckTest {
             return fail("the npm job should be refused by the check");
         }
 
+        private ArgumentCheck.Arguments passedNpm(JobRequest request) {
+            if (ArgumentCheck.check(withNpmTemplate(), JobEnrolmentFixture.NO_DEFAULTS, request)
+                    instanceof VerifyNotResolvePipeline.Stage.Passed<ArgumentCheck.Arguments> passed) {
+                return passed.value();
+            }
+            return fail("the npm job should pass the check");
+        }
+
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {".", "./", "app"})
         @DisplayName("the root package is refused from a member working directory")
@@ -722,6 +730,26 @@ class ArgumentCheckTest {
 
             assertEquals(List.of("run", "test"), arguments.arguments(),
                     "the derived root module id omits the group");
+        }
+
+        @Test
+        @DisplayName("a collided root identity is told apart from a member with the same name")
+        void collidedRootIdentityIsToldApartFromMember() throws Exception {
+            Files.writeString(fixture.root.resolve("package.json"), "{\"name\":\"dup-x-078d078d\"}");
+            var modules = Set.of("dup-x", "dup-x-078d078d", "dup-x-078d078d-6c86edd0");
+            var rootRequest = new JobRequest(fixture.project, fixture.root.toString(), Set.of(fixture.worktree),
+                    modules, new HostToolBuild("module-tests", "dup-x-078d078d-6c86edd0"));
+            var memberRequest = new JobRequest(fixture.project, fixture.root.toString(), Set.of(fixture.worktree),
+                    modules, new HostToolBuild("module-tests", "dup-x-078d078d"));
+
+            var root = passedNpm(rootRequest);
+            var member = passedNpm(memberRequest);
+
+            assertAll(
+                    () -> assertEquals(List.of("run", "test"), root.arguments(),
+                            "the collided root omits the workspace group"),
+                    () -> assertEquals(List.of("run", "test", "--workspace", "dup-x-078d078d"),
+                            member.arguments(), "the member with the same name keeps its group"));
         }
 
         @Test
