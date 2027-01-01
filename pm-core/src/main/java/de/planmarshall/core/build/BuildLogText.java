@@ -16,7 +16,10 @@ import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
@@ -103,6 +106,39 @@ public class BuildLogText {
      */
     public static String stripAnsi(String text) {
         return ANSI_ESCAPE.matcher(text).replaceAll("");
+    }
+
+    /**
+     * Removes every ANSI escape sequence from ordered parts whose concatenation forms one text, so an escape sequence
+     * that is split across two parts is removed from both. Each returned part holds the characters of its own part that
+     * stand outside every escape.
+     *
+     * @param parts the ordered parts of one text
+     * @return the parts without their escape sequences, in the same order
+     */
+    public static List<String> stripAnsiParts(List<String> parts) {
+        var joined = String.join("", parts);
+        if (joined.indexOf(ESCAPE) < 0) {
+            return List.copyOf(parts);
+        }
+        var removed = new BitSet(joined.length());
+        var matcher = ANSI_ESCAPE.matcher(joined);
+        while (matcher.find()) {
+            removed.set(matcher.start(), matcher.end());
+        }
+        var stripped = new ArrayList<String>(parts.size());
+        var offset = 0;
+        for (var part : parts) {
+            var out = new StringBuilder(part.length());
+            for (var index = 0; index < part.length(); index++) {
+                if (!removed.get(offset + index)) {
+                    out.append(part.charAt(index));
+                }
+            }
+            stripped.add(out.toString());
+            offset += part.length();
+        }
+        return List.copyOf(stripped);
     }
 
     /**

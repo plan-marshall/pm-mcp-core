@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cuioss.de/plan-marshall-mcp/schemas/question-answer.json",
+  "title": "QuestionAnswer",
+  "description": "The body of an answer to one decision (Model Work § Answers & Amendments; Hypermedia Format § question-answer): the revision, and either the parts or, for the whole decision and instead of them, none_fits or later. The channel, the device and the kind of an answer are derived by the runtime at the transport and never sent; a part is named by its question_id because a stored part has no part_key.",
+  "type": "object",
+  "required": ["revision"],
+  "additionalProperties": false,
+  "properties": {
+    "revision": { "type": "integer", "minimum": 1 },
+    "parts": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 6,
+      "items": { "$ref": "#/$defs/part" }
+    },
+    "none_fits": { "const": true },
+    "later": { "const": true }
+  },
+  "oneOf": [
+    {
+      "required": ["parts"],
+      "not": { "anyOf": [{ "required": ["none_fits"] }, { "required": ["later"] }] }
+    },
+    {
+      "required": ["none_fits"],
+      "not": { "anyOf": [{ "required": ["parts"] }, { "required": ["later"] }] }
+    },
+    {
+      "required": ["later"],
+      "not": { "anyOf": [{ "required": ["parts"] }, { "required": ["none_fits"] }] }
+    }
+  ],
+  "$defs": {
+    "part": {
+      "type": "object",
+      "required": ["question_id"],
+      "additionalProperties": false,
+      "properties": {
+        "question_id": { "type": "string", "pattern": "^Q-[0-9]{3,6}$" },
+        "branch_keys": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,31}$" }
+        },
+        "value": { "type": ["string", "number"], "minimum": -9223372036854775808, "maximum": 9223372036854775807 },
+        "own_words": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "note": { "type": "string", "maxLength": 2000 }
+      },
+      "not": { "required": ["branch_keys", "value"] },
+      "anyOf": [
+        { "required": ["branch_keys"] },
+        { "required": ["value"] },
+        { "required": ["own_words"] }
+      ]
+    }
+  }
+}

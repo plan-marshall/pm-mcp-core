@@ -52,6 +52,10 @@ public interface WorkerProtocol {
      * Reports an activity-derived off-track signal to the task protocol, which records it in the queue task's
      * {@code signals[]} and as a {@code signal} entry of the activity journal, and takes its action (Model Work § A
      * Worker Off Track).
+     * <p>
+     * A final refusal — the attempt has ended or the generation is fenced, so the signal can no longer be recorded —
+     * returns normally and records nothing; only a failure that can succeed on a retry throws. The recorder keeps a
+     * signal it could not report until this call returns normally and the pump tries it again on a later pass.
      *
      * @param report the signal and the facts the protocol records
      */

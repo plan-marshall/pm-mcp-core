@@ -260,4 +260,35 @@ class JobDrainParticipantTest {
                         TerminationProtocol.GRACE_PERIOD.plus(TerminationProtocol.KILL_SETTLE)) > 0,
                         "the longest termination holds grace and kill settle"));
     }
+
+    @Test
+    @DisplayName("the running list names each job by its kind, id and scope")
+    void runningListNamesJobKindIdAndScope() {
+        var jobId = start(longSleep());
+
+        var running = participant.running();
+
+        assertAll(
+                () -> assertTrue(running.isPresent(), "the job participant is readable"),
+                () -> assertEquals(List.of(new DrainParticipant.Running(DrainParticipant.Kind.JOB, jobId.value(),
+                                "machine")), running.orElseThrow(),
+                        "the running job names its kind, id and machine scope"));
+    }
+
+    @Test
+    @DisplayName("an unreadable job record makes the participant unreadable without throwing")
+    void unreadableRecordMakesTheParticipantUnreadable() throws Exception {
+        var jobId = start(longSleep());
+        var recordPath = JobRecordStore.ofMachine(base).recordPath(jobId);
+        var original = Files.readAllBytes(recordPath);
+        try {
+            Files.writeString(recordPath, "{not a job record");
+
+            var running = participant.running();
+
+            assertTrue(running.isEmpty(), "the unreadable participant answers no running list");
+        } finally {
+            Files.write(recordPath, original);
+        }
+    }
 }

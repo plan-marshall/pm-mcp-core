@@ -30,6 +30,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -127,6 +128,7 @@ class RuntimeRestartTest {
     void drainReleasesTheLockBeforeTheSuccessorStarts() throws Exception {
         DrainParticipant participant = createMock(DrainParticipant.class);
         expect(participant.name()).andReturn("jobs").anyTimes();
+        expect(participant.running()).andReturn(Optional.of(List.of())).anyTimes();
         participant.stopAdmitting();
         expectLastCall();
         participant.endIdle();

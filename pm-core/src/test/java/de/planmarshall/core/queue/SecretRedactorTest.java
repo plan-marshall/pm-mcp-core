@@ -21,6 +21,7 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collections;
+import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
@@ -462,6 +463,33 @@ class SecretRedactorTest {
         assertEquals(redactValue(text), lastStableAnswer(text), "the last answer is the whole masked text");
     }
 
+    /**
+     * The two fixed texts of PLAN-CL-126 deliverable 1: the text of seed {@code 1911197469004562200} and the smallest
+     * one with the same cause, a flag that is open in the text and closed once the key block is filled.
+     */
+    @ParameterizedTest(name = "text {index}")
+    @ValueSource(strings = {
+            "--password \"a token='-----BEGIN PRIVATE KEY----------BEGIN '\r\n\r\n-----END PRIVATE KEY-----\"Authorization: a', ",
+            "--otp \"otp='-----BEGIN PRIVATE KEY-----'\n\n-----END PRIVATE KEY-----\"x ' "})
+    @DisplayName("the growing answers of the fixed texts never take back what they showed (specified texts)")
+    void fixedGrowingTextsGoOn(String text) {
+        assertEquals(redactValue(text), lastStableAnswer(text), "the last answer is the whole masked text");
+    }
+
+    @Test
+    @DisplayName("a growing text announces no character of a value the whole text masks (specified text)")
+    void growingTextNeverShowsTheValueTheWholeTextMasks() {
+        var secret = "hunter2secret";
+        var text = "--otp \"otp='-----BEGIN PRIVATE KEY-----'\n\n-----END PRIVATE KEY-----\"x " + secret + " ' ";
+
+        for (var end = 1; end <= text.length(); end++) {
+            var position = end;
+            var answered = SecretRedactor.redactGrowing(text.substring(0, position));
+            assertFalse(answered.contains(secret), () -> "the value is announced at " + position + ": " + answered);
+        }
+        assertFalse(redactValue(text).contains(secret), "the whole text masks the value");
+    }
+
     @ParameterizedTest(name = "a text that starts with {0}")
     @ValueSource(strings = {"password=\"", "password=\"a token='", "--password \"a token='", "token='a --password \"",
             "Authorization: Token token=\""})
@@ -813,6 +841,57 @@ class SecretRedactorTest {
                 () -> assertEquals(SecretRedactor.REDACTED + "\n\n" + after,
                         SecretRedactor.redactKeyBlockContinuation(closing),
                         "the text behind the end marker stays"));
+    }
+
+    @Test
+    @DisplayName("the key-block spans of several parts are read from their joined text (the PEM markers: contract)")
+    void keyBlockPartsFindMarkersAcrossParts() {
+        var body = Generators.letterStrings(12, 20).next();
+        var after = Generators.letterStrings(21, 30).next();
+        var split = SecretRedactor.redactKeyBlockParts(List.of("before -----BEGIN PRIVATE ",
+                "KEY----- " + body + " -----END PRIVATE KEY----- " + after, ""), false);
+        var continued = SecretRedactor.redactKeyBlockParts(List.of(body,
+                "\n-----END PRIVATE KEY-----\n" + after), true);
+        var openUnclosed = SecretRedactor.redactKeyBlockParts(List.of(body), true);
+        var unclosed = SecretRedactor.redactKeyBlockParts(List.of("-----BEGIN PRIVATE KEY----- " + body), false);
+        var twoInOne = SecretRedactor.redactKeyBlockParts(List.of(
+                "a -----BEGIN PRIVATE KEY-----x-----END PRIVATE KEY----- b "
+                        + "-----BEGIN PRIVATE KEY-----y-----END PRIVATE KEY----- c"), false);
+
+        assertAll("key-block spans found in joined parts",
+                () -> assertEquals(List.of("before " + SecretRedactor.REDACTED,
+                                SecretRedactor.REDACTED + " " + after, ""), split,
+                        "a split begin marker masks both parts and the body"),
+                () -> assertEquals(List.of(SecretRedactor.REDACTED,
+                                SecretRedactor.REDACTED + "\n\n" + after), continued,
+                        "an open continuation masks the parts up to its end"),
+                () -> assertEquals(List.of(SecretRedactor.REDACTED), openUnclosed,
+                        "an open block without an end masks the rest of the parts"),
+                () -> assertEquals(List.of(SecretRedactor.REDACTED), unclosed,
+                        "a begin marker without an end masks the rest of its part"),
+                () -> assertEquals(List.of("a " + SecretRedactor.REDACTED + " b " + SecretRedactor.REDACTED + " c"),
+                        twoInOne, "two blocks in one part keep the text around them"));
+    }
+
+    @Test
+    @DisplayName("the key-block and credential spans of several parts are read joined (the secrets: contract)")
+    void redactTextPartsMaskAcrossParts() {
+        var secret = Generators.letterStrings(12, 20).next();
+        var after = Generators.letterStrings(4, 10).next();
+        var credential = SecretRedactor.redactTextParts(List.of("password=", "\"" + secret + "\" " + after), false);
+        var unsignedEscape = SecretRedactor.redactTextParts(List.of("-----BEGIN PRIVATE \u001B[",
+                "0mKEY----- body -----END PRIVATE KEY----- " + after), false);
+        var literalMarker = SecretRedactor.redactTextParts(List.of("[redacted] password=" + secret), false);
+
+        assertAll("redacting ordered parts together",
+                () -> assertEquals(List.of("password=", "\"" + SecretRedactor.REDACTED + "\" " + after),
+                        credential, "a credential split across parts is masked"),
+                () -> assertEquals(List.of(SecretRedactor.REDACTED, SecretRedactor.REDACTED + " " + after),
+                        unsignedEscape, "an escape split across parts is removed inside the marker"),
+                () -> assertEquals(List.of("one", " two"), SecretRedactor.redactTextParts(List.of("one", " two"), false),
+                        "plain parts stay unchanged"),
+                () -> assertFalse(literalMarker.getFirst().contains(secret),
+                        "a literal marker takes the conservative whole-part mask"));
     }
 
     @Test
