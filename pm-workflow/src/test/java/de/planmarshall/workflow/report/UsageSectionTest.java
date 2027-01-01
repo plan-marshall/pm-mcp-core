@@ -245,7 +245,7 @@ class UsageSectionTest {
                 StoreReading.read(List.of(used)), StoreReading.partial(Set.of(), "refused_line"))).build()).spend();
         var named = engine().report(plan.toBuilder().usage(new QualityInputs.Usage(
                 StoreReading.read(List.of(used)), StoreReading.partial(Set.of(Phase.PHASE_5_EXECUTE),
-                "refused_line"))).build()).spend();
+                        "refused_line"))).build()).spend();
 
         assertAll(() -> assertEquals(Boundary.NOT_KNOWN, phase(spend, Phase.PHASE_5_EXECUTE).boundary(),
                         "a partial set does not close an earlier phase"),

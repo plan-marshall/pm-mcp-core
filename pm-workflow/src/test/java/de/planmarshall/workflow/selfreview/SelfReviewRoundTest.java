@@ -1384,9 +1384,9 @@ class SelfReviewRoundTest {
             var second = full.close(closing(RoundOutcome.FINDINGS, again), lines(first));
             var seeded = finding("A.java", 3);
             var third = full.close(new RoundClosing(TASKS, queueTaskIds(TASKS),
-                    Map.of("review-requirement", RoundOutcome.CLEAN, "review-code", RoundOutcome.FINDINGS), null,
-                    List.of(again, seeded, finding(null, null)), List.of("two contradictions"),
-                    Set.of(Objects.requireNonNull(seeded.introducedBy()).commitSha()), BASE, HEAD, Instant.EPOCH),
+                            Map.of("review-requirement", RoundOutcome.CLEAN, "review-code", RoundOutcome.FINDINGS), null,
+                            List.of(again, seeded, finding(null, null)), List.of("two contradictions"),
+                            Set.of(Objects.requireNonNull(seeded.introducedBy()).commitSha()), BASE, HEAD, Instant.EPOCH),
                     lines(first, second));
 
             assertAll(
