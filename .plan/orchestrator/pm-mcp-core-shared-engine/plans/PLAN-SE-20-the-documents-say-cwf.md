@@ -56,9 +56,9 @@ One pull request. It holds documents and comments alone. One commit per delivera
 ## Claim Labels
 
 - OBSERVED: `status.schema.json` names `instance/plan.v<N>.pmwf` in a description.
-  - verdict: corroborated | checked_at: f6eb2576a | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: status.schema.json:79; file unchanged from 256b12047 to f6eb2576a
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: status.schema.json:79; file unchanged from 256b12047 to f6eb2576a
 - OBSERVED: `pm-mcp-clients` names the suffix in `pm-api` and in the web app.
-  - verdict: corroborated | checked_at: f6eb2576a | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: pm-mcp-clients@dc9ebe32 designer.de.properties:9, designer.en.properties:10; ProcessDesigner.svelte:2148-2149, 2429
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: pm-mcp-clients@dc9ebe32 designer.de.properties:9, designer.en.properties:10; ProcessDesigner.svelte:2148-2149, 2429
 
 ## Expected Surface
 

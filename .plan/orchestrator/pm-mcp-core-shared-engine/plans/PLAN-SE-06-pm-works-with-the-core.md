@@ -27,7 +27,7 @@ The first of four plans that switch the product to the core. The loaders, the in
 
 One pull request. One commit per deliverable, unless one says otherwise. Each deliverable first re-reads its points at the head of `main` and says in the progress note what it found.
 
-1. **The loaders read with the dialect (tests unchanged).** The package `unit`: a refusal keeps pm's rule id, place and log message. A unit of another format is a finding of the dialect with one rule id for an older and one for a newer format; the loader gives the two answers of `UnitValidation` from them. Two differences of PLAN-SE-01 get a case here: `do setup . proceed ()` is read where pm refuses it; the column of a refusal of the projection is the start of the construct, and a text with two defects may be refused for the later one (guide, _Places_).
+1. **The loaders read with the dialect (tests unchanged).** The package `unit`: a refusal keeps pm's rule id, place and log message. A unit of another format is a finding of the dialect with one rule id for an older and one for a newer format; the loaders give the answers of today from them (`plan.format-outdated` and `plan.format-newer`, PLAN-SE-09). Today's are: format 0 is refused by the parser as `STRUCTURE`, so `FORMAT_OUTDATED` is never given; a newer format gives `FORMAT_NEWER` at the header line, where the dialect names the number, in `UnitValidation`, `ProjectUnitLoader` and `MachineUnitLoader`; and `UnitValidation.Result` carries the unit that was read, which the core does not give for a newer format. Rule and place stay as they are; the plan shows who reads that unit before it is left out. Two differences of PLAN-SE-01 get a case here: `do setup . proceed ()` is read where pm refuses it; the column of a refusal of the projection is the start of the construct, and a text with two defects may be refused for the later one (guide, _Places_).
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
 2. **The instance store reads and prints with the dialect (tests unchanged).** `PlanInstanceStore`, `ComposedUnit`, `PlanInstanceVersions` and `ReplanDeclarations`: a stored instance text is byte-identical, so its digest is too. PLAN-SE-10 closes the blanks of the printed text and the characters only the core refuses, PLAN-SE-09 the gaps of cuioss/cui-workflow#73; this plan reads their landings for what is left.
@@ -63,11 +63,11 @@ One pull request. One commit per deliverable, unless one says otherwise. Each de
 ## Claim Labels
 
 - OBSERVED: 48 main classes outside the five packages and `dialect` import `workflow.ast`.
-  - verdict: corroborated | checked_at: 614279637 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: git grep at 614279637: 48 without dialect, 54 with it
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: git grep at 614279637: 48 without dialect, 54 with it
 - OBSERVED: The digest of a sub-unit is taken of its text, so a text that prints differently would change the header of an instance.
-  - verdict: corroborated | checked_at: 614279637 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: UnitResolver.java:285-295; PlanInstanceStore.java:110,148; UnitValidation.java changed in two import lines alone since f6eb2576a
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: UnitResolver.java:285-295; PlanInstanceStore.java:110,148; UnitValidation.java changed in two import lines alone since f6eb2576a
 - HYPOTHESIS: the tests that build a `WorkflowDefinition` by hand can take a unit from its text instead; count them at outline (164 test classes named a type of the old packages at `c433e025b`, and more do now).
-  - verdict: unverifiable | checked_at: f6eb2576a | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: a count and a trial at the outline settle it; five test classes build the tree by hand
+  - verdict: unverifiable | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: a count and a trial at the outline settle it; five test classes build the tree by hand
 
 ## Expected Surface
 
