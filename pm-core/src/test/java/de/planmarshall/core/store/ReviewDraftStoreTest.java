@@ -39,6 +39,7 @@ import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.planmarshall.core.config.SettingsConflict;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.store.EpicRegisterItem.Register;
 import de.planmarshall.core.store.EpicRegisterItem.Trigger;
@@ -161,11 +162,12 @@ class ReviewDraftStoreTest {
         assertEquals(Optional.empty(), store.read(), "an absent draft reads as empty");
         assertEquals(file().toAbsolutePath().normalize(), store.store(), "the store names the review file");
 
-        store.write(draft);
+        var written = store.write(draft, 0L);
 
         var restarted = new ReviewDraftStore(scope, locks, auditSink, CLOCK);
         assertAll("the restart",
-                () -> assertEquals(Optional.of(draft), restarted.read(), "the restarted store reads the draft back"),
+                () -> assertEquals(1L, written.revision(), "the first write takes revision one"),
+                () -> assertEquals(Optional.of(written), restarted.read(), "the restarted store reads the draft back"),
                 () -> assertNotNull(restarted.read().orElseThrow().item(draft.items().getFirst().itemId())
                         .orElseThrow().disposition(), "a decided item keeps its disposition"),
                 () -> assertNull(restarted.read().orElseThrow().item(draft.items().getLast().itemId())
@@ -179,14 +181,50 @@ class ReviewDraftStoreTest {
     @DisplayName("a rewrite replaces the previous draft")
     void rewriteReplaces() {
         var draft = draft();
-        store.write(draft);
-        var itemId = draft.items().getLast().itemId();
-        var again = draft.withDisposition(itemId, ReviewDraft.Disposition.keep(), version(), null,
-                draft.updatedAt().plusSeconds(Generators.longs(1, 1_000).next()));
+        var written = store.write(draft, 0L);
+        var itemId = written.items().getLast().itemId();
+        var again = written.withDisposition(itemId, ReviewDraft.Disposition.keep(), version(), null,
+                written.updatedAt().plusSeconds(Generators.longs(1, 1_000).next()));
 
-        store.write(again);
+        var rewritten = store.write(again, written.revision());
 
-        assertEquals(Optional.of(again), store.read(), "the rewritten draft is the one read");
+        assertAll("the rewrite",
+                () -> assertEquals(2L, rewritten.revision(), "a disposition raises the revision"),
+                () -> assertEquals(Optional.of(rewritten), store.read(), "the rewritten draft is the one read"));
+    }
+
+    @Test
+    @DisplayName("a stale write is refused as conflict with the current revision and draft")
+    void staleWriteIsRefusedAsConflict() {
+        var first = draft();
+        var written = store.write(first, 0L);
+        var stale = draft();
+
+        var conflict = assertThrows(SettingsConflict.class, () -> store.write(stale, 0L),
+                "the stale write is refused conflict");
+
+        assertAll("the conflict",
+                () -> assertEquals(SettingsConflict.ERROR_CODE, conflict.code(), "the refusal code is conflict"),
+                () -> assertEquals(0L, conflict.expectedRevision(), "the conflict names the stale revision"),
+                () -> assertEquals(1L, conflict.currentRevision(), "the conflict names the current revision"),
+                () -> assertEquals(written, conflict.currentValue(), "the conflict carries the current draft"),
+                () -> assertEquals(Optional.of(written), store.read(), "the first draft stays unchanged"));
+    }
+
+    @Test
+    @DisplayName("a draft made after a commit never takes up an earlier draft's revision")
+    void aNewDraftAfterACommitNeverReusesARevision() {
+        var old = store.write(draft(), 0L);
+        assertTrue(store.delete(), "the first draft is deleted");
+
+        var fresh = store.write(draft(), 0L);
+        var stale = assertThrows(SettingsConflict.class, () -> store.write(draft(), old.revision()),
+                "a stale act of the old draft is refused");
+
+        assertAll("the fresh draft",
+                () -> assertEquals(2L, fresh.revision(), "the new draft continues after the old revision"),
+                () -> assertEquals(1L, stale.expectedRevision(), "the stale act names the old revision"),
+                () -> assertEquals(2L, stale.currentRevision(), "the conflict names the new revision"));
     }
 
     @Test
@@ -206,7 +244,7 @@ class ReviewDraftStoreTest {
         var itemId = draft.items().getLast().itemId();
         var withHidden = draft.withProposal(itemId, new Proposal(Kind.KEEP, "bad \u200B text"), BASE_TIME);
 
-        var refusal = assertThrows(IllegalArgumentException.class, () -> store.write(withHidden),
+        var refusal = assertThrows(IllegalArgumentException.class, () -> store.write(withHidden, 0L),
                 "a hidden character is refused");
 
         assertAll("the hidden-character refusal",
@@ -217,7 +255,7 @@ class ReviewDraftStoreTest {
     @Test
     @DisplayName("the draft is gone after the delete")
     void deleteRemovesTheDraft() {
-        store.write(draft());
+        store.write(draft(), 0L);
 
         var existed = store.delete();
 
@@ -231,7 +269,7 @@ class ReviewDraftStoreTest {
     @Test
     @DisplayName("delete recovers a pending journal before reporting absent")
     void deleteRecoversAPendingJournal() throws Exception {
-        store.write(draft());
+        store.write(draft(), 0L);
         writePendingDeleteJournal();
 
         var existed = store.delete();
@@ -247,7 +285,7 @@ class ReviewDraftStoreTest {
     @Test
     @DisplayName("delete refuses while the journal remains open after an audit refusal")
     void deleteRefusesWhileTheJournalRemainsOpenAfterAuditRefusal() throws Exception {
-        store.write(draft());
+        store.write(draft(), 0L);
         writePendingDeleteJournal();
         var refusing = new ReviewDraftStore(scope, locks, AuditSinkDoubles.refusing(), CLOCK);
 
@@ -357,6 +395,7 @@ class ReviewDraftStoreTest {
                 () -> assertEquals(draft, discarded, "discard leaves the item and draft unchanged"),
                 () -> assertNull(discarded.item(itemId).orElseThrow().disposition(),
                         "discard leaves the item without a disposition"),
+                () -> assertEquals(draft.revision() + 1, accepted.revision(), "accept raises the revision"),
                 () -> assertEquals(draft, again, "instructing again leaves the draft unchanged"));
     }
 
@@ -400,6 +439,7 @@ class ReviewDraftStoreTest {
                         accepted.item(second.itemId()).orElseThrow().disposition(),
                         "the dropped proposal carries its rationale as reason"),
                 () -> assertEquals(at, accepted.updatedAt(), "the act stamps the draft's update"),
+                () -> assertEquals(draft.revision() + 1, accepted.revision(), "the act raises the revision"),
                 () -> assertEquals(first.proposal(), accepted.item(first.itemId()).orElseThrow().proposal(),
                         "the proposals remain on the items"));
     }

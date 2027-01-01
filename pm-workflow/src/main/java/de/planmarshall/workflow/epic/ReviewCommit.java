@@ -23,6 +23,7 @@ import java.util.Optional;
 
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.config.SettingsConflict;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.store.DecompositionDraft;
@@ -300,6 +301,7 @@ public final class ReviewCommit {
         }
         var synthetic = DecompositionDraft.builder()
                 .formatVersion(DecompositionDraft.FORMAT_VERSION)
+                .revision(0L)
                 .run(DecompositionDraft.Run.FIRST)
                 .instruction(null)
                 .intent(null)
@@ -449,6 +451,9 @@ public final class ReviewCommit {
     private void requireStoredDraftMatches(ReviewDraft draft, Instant now) {
         var stored = drafts.read();
         if (stored.isPresent()) {
+            if (stored.get().revision() != draft.revision()) {
+                throw new SettingsConflict(drafts.store(), draft.revision(), stored.get().revision(), stored.get());
+            }
             if (!stored.get().equals(draft)) {
                 throw new IllegalStateException("The saved review draft differs from the committed draft");
             }

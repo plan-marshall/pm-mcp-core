@@ -199,8 +199,8 @@ public final class ReviewProposals {
                 return new Accepted(stored);
             }
             var draft = write(register, items, stored, checked.accepted());
-            drafts.write(draft);
-            return new Accepted(draft);
+            var written = drafts.write(draft, stored == null ? 0L : stored.revision());
+            return new Accepted(written);
         }
     }
 
@@ -279,7 +279,8 @@ public final class ReviewProposals {
                 draftItems.add(Item.undecided(item.itemId(), accepted.get(item.itemId())));
             }
         }
-        return new ReviewDraft(ReviewDraft.FORMAT_VERSION, register, draftItems, now);
+        return new ReviewDraft(ReviewDraft.FORMAT_VERSION, stored == null ? 1L : stored.revision() + 1L, register,
+                draftItems, now);
     }
 
     private record Checked(LinkedHashMap<String, Proposal> accepted, @Nullable Refused refusal) {

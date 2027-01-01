@@ -51,13 +51,14 @@ import de.planmarshall.core.store.EpicRegisterItem.Trigger;
  * in a chat carries the chat and the turn as {@link Item#origin()} (PM-WF-24).
  *
  * @param formatVersion the format version of the document; 1
+ * @param revision      the draft's revision, raised by every write; 0 for a draft never written
  * @param register      the register under review
  * @param items         the reviewed items, in their order
  * @param updatedAt     the draft's last write
  * @since 0.1
  */
 @Builder
-public record ReviewDraft(int formatVersion, Register register, List<Item> items, Instant updatedAt) {
+public record ReviewDraft(int formatVersion, long revision, Register register, List<Item> items, Instant updatedAt) {
 
     /** The one format version of the review draft document. */
     public static final int FORMAT_VERSION = 1;
@@ -118,6 +119,9 @@ public record ReviewDraft(int formatVersion, Register register, List<Item> items
     public ReviewDraft {
         if (formatVersion != FORMAT_VERSION) {
             throw new IllegalArgumentException("'format_version' is %d: %d".formatted(FORMAT_VERSION, formatVersion));
+        }
+        if (revision < 0) {
+            throw new IllegalArgumentException("'revision' is negative: " + revision);
         }
         Objects.requireNonNull(register, "register");
         items = List.copyOf(Objects.requireNonNull(items, "items"));
@@ -281,7 +285,7 @@ public record ReviewDraft(int formatVersion, Register register, List<Item> items
         if (leftOpen.size() == remaining.size()) {
             return new Remaining(this, leftOpen);
         }
-        return new Remaining(new ReviewDraft(formatVersion, register, changed, at), leftOpen);
+        return new Remaining(new ReviewDraft(formatVersion, nextRevision(), register, changed, at), leftOpen);
     }
 
     private static Item accepted(Item item, Disposition disposition, Map<String, String> reviewed) {
@@ -350,7 +354,15 @@ public record ReviewDraft(int formatVersion, Register register, List<Item> items
         for (var item : items) {
             changed.add(item.itemId().equals(current.itemId()) ? change.apply(item) : item);
         }
-        return new ReviewDraft(formatVersion, register, changed, at);
+        return new ReviewDraft(formatVersion, nextRevision(), register, changed, at);
+    }
+
+    private long nextRevision() {
+        try {
+            return Math.addExact(revision, 1L);
+        } catch (ArithmeticException e) {
+            throw new IllegalArgumentException("'revision' cannot advance beyond " + revision, e);
+        }
     }
 
     /**
