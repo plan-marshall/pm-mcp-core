@@ -356,6 +356,23 @@ class StartGateTest {
     }
 
     @Test
+    @DisplayName("A prohibited phantom alternative is not offered")
+    void prohibitedAlternativeShapesGetNone() {
+        PlanLocationPort location = createMock(PlanLocationPort.class);
+        expect(location.locate("baseline")).andReturn(PlanLocationPort.Location.LIVE);
+        expect(location.locate("agent")).andReturn(PlanLocationPort.Location.LIVE);
+        replay(location);
+
+        var baseline = refused(StartGate.recheck(recheck().planId("baseline").planLocation(location).build()));
+        var agent = refused(StartGate.recheck(recheck().planId("agent").planLocation(location).build()));
+
+        verify(location);
+        assertAll("prohibited phantom alternatives",
+                () -> assertNull(baseline.alternative(), "the baseline prefix offers no alternative"),
+                () -> assertNull(agent.alternative(), "the agent prefix offers no alternative"));
+    }
+
+    @Test
     @DisplayName("A taken id with no derivable alternative gets none")
     void underivableAlternativeGetsNone() {
         PlanLocationPort location = createMock(PlanLocationPort.class);

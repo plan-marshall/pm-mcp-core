@@ -465,7 +465,7 @@ public final class ReviewCommit {
             }
             return;
         }
-        if (!allDispositionsApplied(draft, now)) {
+        if (draft.revision() == 0L || !allDispositionsApplied(draft, now)) {
             throw new IllegalStateException("No saved review draft exists for the commit");
         }
     }

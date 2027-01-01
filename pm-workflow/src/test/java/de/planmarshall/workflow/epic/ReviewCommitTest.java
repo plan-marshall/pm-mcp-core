@@ -676,6 +676,21 @@ class ReviewCommitTest {
     }
 
     @Test
+    @DisplayName("a never-saved revision-zero draft is refused")
+    void unsavedRevisionZeroDraftIsRefused() {
+        var finding = openFinding(text(10, 60));
+        var draft = draft(Item.undecided(finding.itemId(), new Proposal(ReviewDraft.Proposal.Kind.KEEP,
+                text(5, 50))));
+
+        var refusal = assertThrows(IllegalStateException.class,
+                () -> new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false).commit(draft, view),
+                "a never-saved revision-zero draft is refused");
+
+        assertEquals("No saved review draft exists for the commit", refusal.getMessage(),
+                "the refusal names the missing saved draft");
+    }
+
+    @Test
     @DisplayName("a stale draft whose saved draft was deleted is refused as conflict")
     void staleDraftAfterSavedDeletionIsRefusedAsConflict() {
         var finding = openFinding(text(10, 60));

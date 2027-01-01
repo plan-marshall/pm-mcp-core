@@ -80,6 +80,23 @@ public class StartGate {
     /** The grammar of a plan slug: at most eight parts and 64 characters. */
     private static final Pattern SLUG = Pattern.compile("^[a-z0-9]+(-[a-z0-9]+){0,7}$");
 
+    /** A lesson-like shape a derived plan identifier must never take. */
+    private static final Pattern LESSON_SHAPE = Pattern.compile("^[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{3,}$");
+
+    /** A UUID shape a derived plan identifier must never take. */
+    private static final Pattern UUID_SHAPE =
+            Pattern.compile("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$");
+
+    /** A bare hex shape a derived plan identifier must never take. */
+    private static final Pattern HEX_SHAPE = Pattern.compile("^[0-9a-f]{12,}$");
+
+    /** The entry form a derived plan identifier must never take. */
+    private static final Pattern ENTRY_SHAPE = Pattern.compile("^ent-[0-9a-f]{8,32}$");
+
+    private static final String BASELINE_PREFIX = "baseline-";
+    private static final String AGENT_PREFIX = "agent-";
+    private static final String EXECUTION_CONTEXT_PREFIX = "execution-context";
+
     /** The greatest number of hyphen-separated parts of an identifier. */
     private static final int MAX_PARTS = 8;
 
@@ -575,7 +592,18 @@ public class StartGate {
             return Optional.empty();
         }
         var candidate = base + suffix;
-        return SLUG.matcher(candidate).matches() ? Optional.of(candidate) : Optional.empty();
+        return offerable(candidate) ? Optional.of(candidate) : Optional.empty();
+    }
+
+    private static boolean offerable(String candidate) {
+        return SLUG.matcher(candidate).matches()
+                && !candidate.startsWith(BASELINE_PREFIX)
+                && !candidate.startsWith(AGENT_PREFIX)
+                && !candidate.startsWith(EXECUTION_CONTEXT_PREFIX)
+                && !LESSON_SHAPE.matcher(candidate).matches()
+                && !UUID_SHAPE.matcher(candidate).matches()
+                && !HEX_SHAPE.matcher(candidate).matches()
+                && !ENTRY_SHAPE.matcher(candidate).matches();
     }
 
     /**
