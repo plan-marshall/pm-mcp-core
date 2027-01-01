@@ -676,18 +676,43 @@ class ReviewCommitTest {
     }
 
     @Test
-    @DisplayName("a never-saved revision-zero draft is refused")
+    @DisplayName("a review draft of the same revision and another content is refused as conflict")
+    void sameRevisionAnotherContentIsRefusedAsConflict() {
+        var finding = openFinding(text(10, 60));
+        var stored = drafts.write(draft(decided(finding.itemId(), Disposition.keep())), 0L);
+        var otherContent = stored.toBuilder().items(List.of(decided(finding.itemId(),
+                Disposition.drop(text(10, 60))))).build();
+
+        var refusal = assertThrows(SettingsConflict.class,
+                () -> new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false)
+                        .commit(otherContent, view),
+                "another content at the same revision is refused conflict");
+
+        assertAll("the same-revision conflict",
+                () -> assertEquals(otherContent.revision(), refusal.expectedRevision(),
+                        "the conflict names the draft's revision"),
+                () -> assertEquals(stored.revision(), refusal.currentRevision(),
+                        "the conflict names the stored revision"),
+                () -> assertEquals(stored, refusal.currentValue().orElseThrow(),
+                        "the conflict carries the stored draft"));
+    }
+
+    @Test
+    @DisplayName("a never-saved revision-zero draft is refused as conflict")
     void unsavedRevisionZeroDraftIsRefused() {
         var finding = openFinding(text(10, 60));
         var draft = draft(Item.undecided(finding.itemId(), new Proposal(ReviewDraft.Proposal.Kind.KEEP,
                 text(5, 50))));
 
-        var refusal = assertThrows(IllegalStateException.class,
+        var refusal = assertThrows(SettingsConflict.class,
                 () -> new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false).commit(draft, view),
-                "a never-saved revision-zero draft is refused");
+                "a never-saved revision-zero draft is refused conflict");
 
-        assertEquals("No saved review draft exists for the commit", refusal.getMessage(),
-                "the refusal names the missing saved draft");
+        assertAll("the unsaved draft conflict",
+                () -> assertEquals(0L, refusal.expectedRevision(), "the conflict names the unsaved revision"),
+                () -> assertEquals(drafts.lastIssuedRevision(), refusal.currentRevision(),
+                        "the conflict names the last revision"),
+                () -> assertTrue(refusal.currentValue().isEmpty(), "the conflict carries no draft"));
     }
 
     @Test

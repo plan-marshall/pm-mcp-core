@@ -93,13 +93,17 @@ public final class ReviewDraftStore {
     }
 
     /**
-     * Writes the draft in one scope transaction on the epic lock at the revision after the one the write names.
+     * Writes the draft in one scope transaction on the epic lock at the revision after the last revision any draft
+     * held. While no draft is stored, a write names {@code 0}; any other revision is refused {@link SettingsConflict}
+     * with the last revision and no draft, so a client left open over a committed draft brings nothing back. A stored
+     * draft must be named at its own revision.
      *
      * @param draft    the draft to write; its revision is replaced by the assigned one
-     * @param revision the revision the write was made on; 0 for the first write of a draft
+     * @param revision the revision the write was made on; {@code 0} while no draft is stored
      * @return the draft as written, at its assigned revision
-     * @throws SettingsConflict        if the stored draft holds another revision than {@code revision}, carrying the
-     *                                 current revision and the current draft
+     * @throws SettingsConflict        if the stored draft holds another revision than {@code revision}, or no draft is
+     *                                 stored and {@code revision} is not {@code 0}; carrying the last revision and the
+     *                                 current draft, or no draft, respectively
      * @throws IllegalArgumentException if a free text of the draft holds a hidden character
      * @throws UncheckedIOException     if the directory or the journal cannot be written
      */
@@ -111,11 +115,14 @@ public final class ReviewDraftStore {
             recover(transaction);
             var current = readStored();
             var lastIssued = lastIssuedRevision();
-            var currentRevision = current.map(ReviewDraft::revision).orElse(lastIssued);
-            if (currentRevision != revision) {
-                throw new SettingsConflict(store(), revision, currentRevision, current.orElse(null));
+            var next = nextRevision(Math.max(lastIssued, current.map(ReviewDraft::revision).orElse(0L)));
+            if (current.isPresent()) {
+                if (current.get().revision() != revision) {
+                    throw new SettingsConflict(store(), revision, current.get().revision(), current.get());
+                }
+            } else if (revision != 0L) {
+                throw SettingsConflict.absent(store(), revision, lastIssued);
             }
-            var next = nextRevision(Math.max(currentRevision, lastIssued));
             var written = withRevision(draft, next);
             ensureDirectory();
             var scopeTransaction = ScopeTransaction.open(transaction, scope, auditSink, clock);
@@ -127,22 +134,21 @@ public final class ReviewDraftStore {
     }
 
     /**
-     * @return the revision of the stored draft, or the durable last revision while no draft exists
+     * @return the revision of the stored draft, or {@code 0} while no draft is stored: the revision a write names
      */
     public long currentRevision() {
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(scope.lockKey());
             recover(transaction);
-            return readStored().map(ReviewDraft::revision).orElseGet(this::lastIssuedRevision);
+            return readStored().map(ReviewDraft::revision).orElse(0L);
         }
     }
 
-    private Optional<ReviewDraft> readStored() {
-        return StoreSnapshot.read(store()).content()
-                .map(document -> ReviewDraftCodec.read(store(), document));
-    }
-
-    private long lastIssuedRevision() {
+    /**
+     * @return the last revision any review draft of the epic held, {@code 0} when none ever did; survives the draft's
+     *         deletion so the next draft continues after it
+     */
+    public long lastIssuedRevision() {
         var file = scope.pathBase().resolve(REVISION_FILE_NAME).toAbsolutePath().normalize();
         try {
             if (!Files.exists(file)) {
@@ -161,6 +167,11 @@ public final class ReviewDraftStore {
             throw StoreRefusal.unreadable(file, ReviewDraft.FORMAT_VERSION,
                     "the revision counter is unreadable", e);
         }
+    }
+
+    private Optional<ReviewDraft> readStored() {
+        return StoreSnapshot.read(store()).content()
+                .map(document -> ReviewDraftCodec.read(store(), document));
     }
 
     private static long nextRevision(long current) {
@@ -247,24 +258,34 @@ public final class ReviewDraftStore {
             if (item.proposal() != null) {
                 check("items.proposal.rationale", item.proposal().rationale());
             }
-            var disposition = item.disposition();
-            if (disposition != null) {
-                check("items.disposition.reason", disposition.reason());
-                check("items.disposition.statement", disposition.statement());
-                if (disposition.rules() != null) {
-                    checkAll("items.disposition.rules", disposition.rules());
-                }
-                if (disposition.row() != null) {
-                    var row = disposition.row();
-                    check("items.disposition.row.done_when", row.doneWhen());
-                    check("items.disposition.row.section_text", row.sectionText());
-                    checkAll("items.disposition.row.declared_surface.paths", row.declaredSurface().paths());
-                    checkAll("items.disposition.row.declared_surface.modules", row.declaredSurface().modules());
-                }
-                if (disposition.trigger() != null) {
-                    checkAll("items.disposition.trigger.paths", disposition.trigger().paths());
-                }
+            if (item.disposition() != null) {
+                checkDisposition("items.disposition", item.disposition());
             }
+        }
+        var proposed = draft.proposedChange();
+        if (proposed != null) {
+            if (proposed.previous() != null) {
+                checkDisposition("proposed_change.previous", proposed.previous());
+            }
+            checkDisposition("proposed_change.proposed", proposed.proposed());
+        }
+    }
+
+    private static void checkDisposition(String prefix, ReviewDraft.Disposition disposition) {
+        check(prefix + ".reason", disposition.reason());
+        check(prefix + ".statement", disposition.statement());
+        if (disposition.rules() != null) {
+            checkAll(prefix + ".rules", disposition.rules());
+        }
+        if (disposition.row() != null) {
+            var row = disposition.row();
+            check(prefix + ".row.done_when", row.doneWhen());
+            check(prefix + ".row.section_text", row.sectionText());
+            checkAll(prefix + ".row.declared_surface.paths", row.declaredSurface().paths());
+            checkAll(prefix + ".row.declared_surface.modules", row.declaredSurface().modules());
+        }
+        if (disposition.trigger() != null) {
+            checkAll(prefix + ".trigger.paths", disposition.trigger().paths());
         }
     }
 

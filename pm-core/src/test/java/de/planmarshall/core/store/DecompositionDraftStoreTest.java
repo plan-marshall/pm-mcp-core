@@ -134,33 +134,44 @@ class DecompositionDraftStoreTest {
     }
 
     @Test
-    @DisplayName("the current revision is the stored one or the durable one after deletion")
+    @DisplayName("the current revision is the stored one, or zero with the last issued revision after deletion")
     void currentRevisionTracksTheStoredAndDurableRevision() {
         assertEquals(0L, store.currentRevision(), "an absent draft has revision zero");
         var written = store.write(draft(), 0L);
         var whileStored = store.currentRevision();
         assertTrue(store.delete(), "the draft is deleted after the commit");
         var afterDelete = store.currentRevision();
+        var lastIssued = store.lastIssuedRevision();
 
         assertAll("the current revision",
                 () -> assertEquals(written.revision(), whileStored, "a stored draft reports its own revision"),
-                () -> assertEquals(written.revision(), afterDelete, "a deleted draft reports the durable revision"));
+                () -> assertEquals(0L, afterDelete, "an absent draft names revision zero for a write"),
+                () -> assertEquals(written.revision(), lastIssued, "the last issued revision survives the deletion"));
     }
 
     @Test
-    @DisplayName("the committed marker matches only the deleted draft's exact content")
+    @DisplayName("the committed marker matches only a committed deletion of the draft's exact content")
     void committedMatchesOnlyTheDeletedDraft() {
         var first = store.write(draft(), 0L);
         var beforeDelete = store.committedMatches(first);
-        assertTrue(store.delete(), "deleting the draft writes the marker");
+        assertTrue(store.deleteCommitted(), "the committed deletion writes the marker");
         var other = first.toBuilder().instruction("different content").build();
         assertAll("the committed marker",
                 () -> assertFalse(beforeDelete, "no marker exists while the draft lives"),
-                () -> assertTrue(store.committedMatches(first), "the marker matches the deleted draft"),
+                () -> assertTrue(store.committedMatches(first), "the marker matches the committed deleted draft"),
                 () -> assertFalse(store.committedMatches(atRevision(first, 0L)),
                         "another revision does not match the marker"),
                 () -> assertFalse(store.committedMatches(other),
                         "different content at the same revision does not match"));
+    }
+
+    @Test
+    @DisplayName("a discarded draft never matches the committed marker")
+    void discardedDraftNeverMatchesTheCommittedMarker() {
+        var first = store.write(draft(), 0L);
+        assertTrue(store.delete(), "the discarded draft is deleted");
+
+        assertFalse(store.committedMatches(first), "a discard leaves no commit mark");
     }
 
     @Test
@@ -180,15 +191,15 @@ class DecompositionDraftStoreTest {
     void revisionCounterRefusesInvalidValues() throws Exception {
         var counter = scope.pathBase().resolve("decomposition-revision");
         Files.writeString(counter, "-1");
-        var negative = assertThrows(StoreRefusal.class, store::currentRevision, "a negative counter is refused");
+        var negative = assertThrows(StoreRefusal.class, store::lastIssuedRevision, "a negative counter is refused");
         Files.writeString(counter, "not-a-number");
-        var malformed = assertThrows(StoreRefusal.class, store::currentRevision, "a malformed counter is refused");
+        var malformed = assertThrows(StoreRefusal.class, store::lastIssuedRevision, "a malformed counter is refused");
         Files.writeString(counter, Long.toString(Long.MAX_VALUE));
-        var overflow = assertThrows(IllegalArgumentException.class, () -> store.write(draft(), Long.MAX_VALUE),
+        var overflow = assertThrows(IllegalArgumentException.class, () -> store.write(draft(), 0L),
                 "a revision beyond the maximum is refused");
         Files.delete(counter);
         Files.createDirectories(counter);
-        var unreadable = assertThrows(UncheckedIOException.class, store::currentRevision,
+        var unreadable = assertThrows(UncheckedIOException.class, store::lastIssuedRevision,
                 "a directory counter is refused as unreadable");
 
         assertAll("invalid revision counters",
@@ -255,22 +266,23 @@ class DecompositionDraftStoreTest {
     }
 
     @Test
-    @DisplayName("a draft made after a commit never takes up an earlier draft's revision")
+    @DisplayName("a write while no draft exists names zero, and a stale act is refused as a conflict")
     void aNewDraftAfterACommitNeverReusesARevision() {
         var old = store.write(draft(), 0L);
         assertTrue(store.delete(), "the first draft is deleted");
-        var resurrected = assertThrows(SettingsConflict.class, () -> store.write(draft(), 0L),
-                "a revision-zero write after a deleted draft is refused");
-        var fresh = store.write(draft(), old.revision());
         var stale = assertThrows(SettingsConflict.class, () -> store.write(draft(), old.revision()),
+                "an act of a client open over the deleted draft is refused");
+        var fresh = store.write(draft(), 0L);
+        var staleAfter = assertThrows(SettingsConflict.class, () -> store.write(draft(), old.revision()),
                 "a stale act of the old draft is refused");
 
         assertAll("the fresh draft",
-                () -> assertEquals(0L, resurrected.expectedRevision(), "the stale write named revision zero"),
-                () -> assertEquals(1L, resurrected.currentRevision(), "the conflict names the durable revision"),
+                () -> assertEquals(1L, stale.expectedRevision(), "the stale act names the deleted revision"),
+                () -> assertEquals(1L, stale.currentRevision(), "the conflict names the last revision"),
+                () -> assertTrue(stale.currentValue().isEmpty(), "the conflict carries no draft"),
                 () -> assertEquals(2L, fresh.revision(), "the new draft continues after the old revision"),
-                () -> assertEquals(1L, stale.expectedRevision(), "the stale act names the old revision"),
-                () -> assertEquals(2L, stale.currentRevision(), "the conflict names the new revision"));
+                () -> assertEquals(1L, staleAfter.expectedRevision(), "the stale act names the old revision"),
+                () -> assertEquals(2L, staleAfter.currentRevision(), "the conflict names the new revision"));
     }
 
     @Test

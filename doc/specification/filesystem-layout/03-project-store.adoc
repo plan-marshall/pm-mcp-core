@@ -91,7 +91,10 @@ The per-project machine store `<PM_MCP_BASE>/projects/<project_id>/` is the one 
 │   └── <epic_id>/
 │       ├── digests.json                 # Store size/SHA-256 sidecar
 │       ├── decomposition.json           # The decomposition's draft and its decisions until committed, a chat's origin on each change it led to
-│       ├── review.json                  # An open review of the epic's registers and its dispositions until done, a chat's origin on each it led to
+│       ├── decomposition-revision       # The last revision any decomposition draft held; outlives the draft
+│       ├── decomposition-committed      # The digest of the last deleted decomposition draft and whether a commit deleted it
+│       ├── review.json                  # An open review of the epic's registers, its dispositions until done, the one proposed change waiting for the operator and a chat's origin on each it led to
+│       ├── review-revision              # The last revision any review draft held; outlives the draft
 │       ├── kit.json                     # The epic's selection of the kit (Store Schemas § kit)
 │       ├── identity.json                # The epic's identity mark (Store Schemas § Epic Identity)
 │       ├── grants.jsonl                 # The grants of the epic's start, moved in from its entry

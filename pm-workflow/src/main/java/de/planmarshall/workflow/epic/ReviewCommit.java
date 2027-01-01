@@ -451,9 +451,8 @@ public final class ReviewCommit {
 
     private void requireStoredRevisionMatches(ReviewDraft draft) {
         var stored = drafts.read();
-        var currentRevision = stored.map(ReviewDraft::revision).orElseGet(drafts::currentRevision);
-        if (currentRevision != draft.revision()) {
-            throw new SettingsConflict(drafts.store(), draft.revision(), currentRevision, stored.orElse(null));
+        if (stored.isPresent() && stored.get().revision() != draft.revision()) {
+            throw new SettingsConflict(drafts.store(), draft.revision(), stored.get().revision(), stored.get());
         }
     }
 
@@ -461,12 +460,12 @@ public final class ReviewCommit {
         var stored = drafts.read();
         if (stored.isPresent()) {
             if (!stored.get().equals(draft)) {
-                throw new IllegalStateException("The saved review draft differs from the committed draft");
+                throw SettingsConflict.sameRevision(drafts.store(), draft.revision(), stored.get());
             }
             return;
         }
         if (draft.revision() == 0L || !allDispositionsApplied(draft, now)) {
-            throw new IllegalStateException("No saved review draft exists for the commit");
+            throw SettingsConflict.absent(drafts.store(), draft.revision(), drafts.lastIssuedRevision());
         }
     }
 
