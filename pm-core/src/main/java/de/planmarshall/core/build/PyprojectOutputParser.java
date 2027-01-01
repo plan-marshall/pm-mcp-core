@@ -716,10 +716,6 @@ public class PyprojectOutputParser {
         return diagnostics;
     }
 
-    private static List<Diagnostic> ruffDiagnostics(List<String> lines) {
-        return scanRuff(lines).diagnostics();
-    }
-
     /**
      * Categorises a mypy message through the original's Python pattern table: the first category whose pattern matches
      * wins, a pattern carrying a regular-expression metacharacter is a case-insensitive expression matched anywhere, and
