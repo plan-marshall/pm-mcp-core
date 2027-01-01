@@ -392,16 +392,16 @@ class KitToolComparisonTest {
     }
 
     @Test
-    @DisplayName("a prepared record survives a failed promotion before a second server's comparison")
-    void preparedRecordSurvivesFailedPromotionForTwoServers() throws Exception {
+    @DisplayName("a prepared record survives a failed promotion before a second refusal writes its record")
+    void preparedRecordSurvivesFailedPromotionForTwoRefusals() throws Exception {
         var firstId = id("s");
-        var first = KitItemFixtures.server(firstId, KitSourceKind.REMOTE);
-        fixture.registry.add(first, fixture.registry.read().revision());
         var secondId = id("t");
-        var second = fixture.registry.add(KitItemFixtures.server(secondId, KitSourceKind.REMOTE),
-                fixture.registry.read().revision()).registered().get(secondId);
+        fixture.registry.add(KitItemFixtures.server(firstId, KitSourceKind.REMOTE), fixture.registry.read().revision());
+        fixture.registry.add(KitItemFixtures.server(secondId, KitSourceKind.REMOTE),
+                fixture.registry.read().revision());
         fixture.registry.refuse(firstId, KitToolComparison.TOOLS_CHANGED, entry -> true);
         var firstEventId = "018f0000-0000-7000-8000-000000000011";
+        var secondEventId = "018f0000-0000-7000-8000-000000000012";
         var intent = fixture.registry.auditIntentFile();
         var prepared = intent.resolveSibling(intent.getFileName() + ".prepared");
         Files.writeString(prepared, "{\"format_version\":1,\"owed_events\":[{\"event\":\"kit_tools_changed\","
@@ -409,27 +409,29 @@ class KitToolComparisonTest {
                 + "\",\"tools\":[\"navigate\"],\"transaction_id\":\"" + firstEventId + "\"}}]}");
         Files.createDirectories(intent);
         Files.writeString(intent.resolve("blocker"), "blocks the promotion");
-        var changedTool = KitTool.builder().name("navigate").description(word())
-                .inputSchema(KitItemFixtures.tool("navigate").inputSchema()).build();
-        var offered = List.of(changedTool);
+        var secondEvent = AuditEvent.kitToolsChanged(secondId, List.of("navigate"), secondEventId);
 
-        var failure = assertThrows(UncheckedIOException.class, () -> comparison.compare(second, offered),
+        var failure = assertThrows(UncheckedIOException.class,
+                () -> fixture.registry.refuse(secondId, KitToolComparison.TOOLS_CHANGED, entry -> true, secondEvent),
                 "the failed promotion is reported");
         assertAll("The failed promotion",
                 () -> assertTrue(Files.exists(prepared), "the prepared record survives the failed promotion"),
+                () -> assertEquals(KitStatus.active(), fixture.registry.read().registered().get(secondId).status(),
+                        "the second server stays active before the retry"),
                 () -> assertFalse(failure.getMessage() == null, "the failure carries its message"));
 
         KitIntakeRecorder.delete(intent);
-        var result = comparison.compare(second, offered);
+        var written = fixture.registry.refuse(secondId, KitToolComparison.TOOLS_CHANGED, entry -> true, secondEvent);
+        var delivered = fixture.registry.deliverOwedAudit(AuditSinkDoubles.recording(events));
 
-        assertAll("The retried comparison",
-                () -> assertTrue(result.refused(), "the second server is refused on the retry"),
+        assertAll("The retried refusal",
+                () -> assertTrue(written, "the second refusal is written on the retry"),
+                () -> assertEquals(2, delivered.size(), "both committed records are handed over"),
                 () -> assertEquals(2, events.size(), "both committed records are delivered"),
                 () -> assertTrue(events.stream().map(event -> event.details().get(AuditEvent.DETAIL_ITEM_ID))
                         .toList().containsAll(List.of(firstId, secondId)), "both servers are named in the records"),
-                () -> assertTrue(events.stream().anyMatch(event -> firstEventId
-                        .equals(event.details().get(AuditEvent.DETAIL_TRANSACTION_ID))),
-                        "the first committed record is preserved"),
+                () -> assertTrue(events.stream().map(event -> event.details().get(AuditEvent.DETAIL_TRANSACTION_ID))
+                        .toList().containsAll(List.of(firstEventId, secondEventId)), "both records are preserved"),
                 () -> assertFalse(Files.exists(prepared), "the prepared intent is closed"),
                 () -> assertFalse(Files.exists(intent), "the committed intent is closed"));
     }
