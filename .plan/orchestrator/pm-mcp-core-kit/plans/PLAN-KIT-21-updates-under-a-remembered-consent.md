@@ -86,7 +86,7 @@ The confirmation of an update stays the default. This plan builds what an update
 ## Dependencies and Sequencing
 
 - Depends on: PLAN-KIT-20
-- Runs beside (read 2027-01-01): PLAN-CL-124 of `pm-mcp-core-closure` changes other entries of `ConfigFileKindPinTest.java`, `doc/plans/owed-outside.adoc` and `doc/Traceability.adoc`; whoever merges second rebases. PLAN-SE-10 of `pm-mcp-core-shared-engine` (emitted) shares the two documents alone.
+- Runs beside (read 2027-01-01): PLAN-CL-124 of `pm-mcp-core-closure` changes other entries of `ConfigFileKindPinTest.java`, `doc/plans/owed-outside.adoc` and `doc/Traceability.adoc`; whoever merges second rebases. PLAN-CL-123 and PLAN-CL-129 of that epic (emitted) share registers alone: the pin tests, the table of ADR 035, `RuntimeLogMessages.java` and the same two documents; a new log record takes its identifier when `main` is merged in. PLAN-SE-10 of `pm-mcp-core-shared-engine` (emitted) shares the two documents alone.
 - Overlaps with (read 2026-12-30): PLAN-KIT-22 shares the pins and `kits.adoc`, PLAN-KIT-23 and 24 the package `runtime.kit`: one after the other. Every staged plan with a schema of `pm-core` shares `ConfigFileKindPinTest.java`.
 - Size: 5 deliverables. Until 2026-12-30 this plan also held the daily lookup, the unattended update and the report (its deliverables 3, 4 and 5), now PLAN-KIT-24; its old deliverables 6 and 7 are 3 and 4.
 - Order: PLAN-KIT-20 has landed (#1374). PLAN-KIT-24 waits for this plan. PLAN-KIT-22 runs after it, because its deliverable 5 uses the enum of deliverable 3; if it runs first, that plan creates it.
