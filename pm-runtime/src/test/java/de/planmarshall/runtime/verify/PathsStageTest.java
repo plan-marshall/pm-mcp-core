@@ -353,7 +353,7 @@ class PathsStageTest {
 
         @Test
         @DisplayName("an executable file name with a control character becomes a bounded evidence token")
-        void aControlCharacterNameBecomesEvidence() throws Exception {
+        void aControlCharacterNameBecomesEvidence() {
             var state = home.resolve(".cache/acme/state");
             writeExecutable(state.resolve("bin/bad\nname"));
             var setup = new PathsStage.Setup(home, runtime, List.of(DECLARED), true,

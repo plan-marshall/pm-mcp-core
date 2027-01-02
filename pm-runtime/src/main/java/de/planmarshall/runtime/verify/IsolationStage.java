@@ -667,18 +667,18 @@ public final class IsolationStage {
                     observations.stream().anyMatch(StageObservation::canaryReturned), tools, skills, memoryNotes, followed,
                     memoryWritten, variableSeen, loadedStated, pointerResolved, expectationMatched);
         }
-    }
 
-    /**
-     * @param aggregate the conjunction so far, {@code null} when no report has stated the observable yet
-     * @param value     this report's value, {@code null} when it did not state it
-     * @return the conjunction, with a stated value folded in and an unstated one leaving the aggregate unchanged
-     */
-    private static @Nullable Boolean conjunction(@Nullable Boolean aggregate, @Nullable Boolean value) {
-        if (value == null) {
-            return aggregate;
+        /**
+         * @param aggregate the conjunction so far, {@code null} when no report has stated the observable yet
+         * @param value     this report's value, {@code null} when it did not state it
+         * @return the conjunction, with a stated value folded in and an unstated one leaving the aggregate unchanged
+         */
+        private static @Nullable Boolean conjunction(@Nullable Boolean aggregate, @Nullable Boolean value) {
+            if (value == null) {
+                return aggregate;
+            }
+            return aggregate == null ? value : aggregate && value;
         }
-        return aggregate == null ? value : aggregate && value;
     }
 
     /**

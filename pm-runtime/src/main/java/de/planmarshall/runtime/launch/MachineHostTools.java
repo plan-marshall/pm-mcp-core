@@ -47,7 +47,15 @@ public class MachineHostTools {
 
     private static final Set<String> TOOL_NAMES = Set.of("git", "gh", "glab", "rg");
 
-    private static final Set<String> ENTRY_MEMBERS = Set.of("executable_path", "sha256", "version", "enrolled_at");
+    private static final String EXECUTABLE_PATH = "executable_path";
+
+    private static final String SHA256 = "sha256";
+
+    private static final String VERSION = "version";
+
+    private static final String ENROLLED_AT = "enrolled_at";
+
+    private static final Set<String> ENTRY_MEMBERS = Set.of(EXECUTABLE_PATH, SHA256, VERSION, ENROLLED_AT);
 
     private static final Set<String> TOP_MEMBERS = Set.of("format_version", "revision", "tools");
 
@@ -98,10 +106,10 @@ public class MachineHostTools {
         if (!entry.isObject() || !entry.members().keySet().equals(ENTRY_MEMBERS)) {
             return false;
         }
-        var executable = entry.member("executable_path").flatMap(JsonNode::text);
-        var digest = entry.member("sha256").flatMap(JsonNode::text);
-        var version = entry.member("version").flatMap(JsonNode::text);
-        var enrolledAt = entry.member("enrolled_at").flatMap(JsonNode::text);
+        var executable = entry.member(EXECUTABLE_PATH).flatMap(JsonNode::text);
+        var digest = entry.member(SHA256).flatMap(JsonNode::text);
+        var version = entry.member(VERSION).flatMap(JsonNode::text);
+        var enrolledAt = entry.member(ENROLLED_AT).flatMap(JsonNode::text);
         return executable.isPresent() && !executable.get().isBlank() && Path.of(executable.get()).isAbsolute()
                 && digest.isPresent() && DIGEST.matcher(digest.get()).matches()
                 && version.isPresent() && !version.get().isBlank()
@@ -118,8 +126,8 @@ public class MachineHostTools {
     }
 
     private static Optional<Path> trustedPath(JsonNode entry) {
-        var executable = entry.member("executable_path").flatMap(JsonNode::text).orElseThrow();
-        var digest = entry.member("sha256").flatMap(JsonNode::text).orElseThrow();
+        var executable = entry.member(EXECUTABLE_PATH).flatMap(JsonNode::text).orElseThrow();
+        var digest = entry.member(SHA256).flatMap(JsonNode::text).orElseThrow();
         var path = Path.of(executable);
         var current = HarnessVerifier.digestExecutable(path);
         return current.isPresent() && current.get().equals(digest) ? Optional.of(path) : Optional.empty();

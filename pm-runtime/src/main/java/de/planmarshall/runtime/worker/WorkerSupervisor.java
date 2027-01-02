@@ -1000,34 +1000,51 @@ public final class WorkerSupervisor implements GradingWorkers {
         if (jobId.isEmpty()) {
             return Optional.empty();
         }
-        var planWorktree = request.workdirKind() == LaunchRequest.WorkdirKind.PLAN_WORKTREE ? request.workdir() : null;
-        if (planWorktree != null) {
-            var root = Path.of(environment.enrolment().projectRoot()).toAbsolutePath().normalize();
-            var worktree = planWorktree.toAbsolutePath().normalize();
-            planWorktree = worktree.startsWith(root) && !worktree.equals(root) ? worktree : null;
-        }
+        var planWorktree = planWorktree(request);
         var roleClass = LaunchComposer.effectiveRoleClass(role, request.chat() != null);
-        var write = JobConfinementComposer.standard(environment.base()).workerWriteSet(environment.enrolment(),
-                jobId.get(), block.writablePaths(environment.home()), roleClass, planWorktree, environment.home())
-                .stream().map(JobConfinementComposer::resolvedThroughExistingAncestor).toList();
+        var write = composedWorkerWriteSet(jobId.get(), block, roleClass, planWorktree);
         var executable = JobConfinementComposer.resolvedThroughExistingAncestor(enrolment.executablePath());
         if (inside(executable, write)) {
             return Optional.of(executable);
         }
+        var helper = helperPathWritable(block, write);
+        return helper.isPresent() ? helper : hostToolWritable(block, hostTools, write);
+    }
+
+    private @Nullable Path planWorktree(WorkerStartRequest request) {
+        var planWorktree = request.workdirKind() == LaunchRequest.WorkdirKind.PLAN_WORKTREE ? request.workdir() : null;
+        if (planWorktree == null) {
+            return null;
+        }
+        var root = Path.of(environment.enrolment().projectRoot()).toAbsolutePath().normalize();
+        var worktree = planWorktree.toAbsolutePath().normalize();
+        return worktree.startsWith(root) && !worktree.equals(root) ? worktree : null;
+    }
+
+    private List<Path> composedWorkerWriteSet(JobId jobId, HeadlessBlock block, RoleClass roleClass,
+            @Nullable Path planWorktree) {
+        return JobConfinementComposer.standard(environment.base()).workerWriteSet(environment.enrolment(), jobId,
+                block.writablePaths(environment.home()), roleClass, planWorktree, environment.home()).stream()
+                .map(JobConfinementComposer::resolvedThroughExistingAncestor).toList();
+    }
+
+    private Optional<Path> helperPathWritable(HeadlessBlock block, List<Path> write) {
         for (var helper : block.helperPaths(environment.home())) {
             var resolvedHelper = JobConfinementComposer.resolvedThroughExistingAncestor(helper);
             if (inside(resolvedHelper, write)) {
                 return Optional.of(helper);
             }
         }
+        return Optional.empty();
+    }
+
+    private static Optional<Path> hostToolWritable(HeadlessBlock block, Map<String, Path> hostTools,
+            List<Path> write) {
         for (var helper : block.helpers()) {
             if (helper.variable() != null && helper.hostTool() != null) {
                 var tool = hostTools.get(helper.hostTool());
-                if (tool != null) {
-                    var resolvedTool = JobConfinementComposer.resolvedThroughExistingAncestor(tool);
-                    if (inside(resolvedTool, write)) {
-                        return Optional.of(tool);
-                    }
+                if (tool != null && inside(JobConfinementComposer.resolvedThroughExistingAncestor(tool), write)) {
+                    return Optional.of(tool);
                 }
             }
         }
