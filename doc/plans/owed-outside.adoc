@@ -1889,6 +1889,18 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (`live-view-routes`)
 |none
 
+|The hold of a role at its harness's usage limit
+|link:worktree-build-and-wait-gaps.adoc[`worktree-build-and-wait-gaps`]
+|The adapter of `WorkerProtocol` implements `endedAtUsageLimit(generationId)`: it reports the attempt the generation holds to `TaskProtocol.report` with `AttemptEnd.USAGE_LIMIT`, and does nothing for a generation that holds no task. Both clients show `UsageLimitHold.inForce()` beside the start-failure guard. The `AvailabilityGuard` of a quorum answers a held role as unavailable, from the guard and from the hold. A reload of the roles calls `UsageLimitHold.configured` with the digest of each role. The vote state calls `TaskProtocol.expire` for every open vote task that no worker holds when the vote wait passed. A plan whose task waits for a held role is not `stalled`.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The usage-limit line of the shipped profile of `claude`
+|link:worktree-build-and-wait-gaps.adoc[`worktree-build-and-wait-gaps`]
+|`headless.usage_limit` of the shipped profile `claude` with the values of link:../specification/harness-profiles/01-profile-schema.adoc#usage-limit-line[Harness Profiles § A Usage Limit], and a recorded output of a limited account as its fixture. Without it no role is held.
+|`pm-mcp-clients` (`pm-api`)
+|none
+
 |The onboarding's build-command lookup
 |PLAN-AR-37 deliverable 3 (`PM-WATCH-EXT-51`)
 |The project onboarding calls `CommandNameLookup.lookup(packageRoot, workspaceRoot, buildSystemRecord, names, pwEnrolled)`, using the build-system record and the names `PackageJsonParser` and `PyprojectParser` read (with whether `pw` is enrolled), proposes the returned templates per verb to the operator, and records the chosen ones in the enrolment. The pure lookup and the parser names are in `pm-core`; no production caller here.

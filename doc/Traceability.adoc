@@ -10042,6 +10042,32 @@ Documentation (the turn's usage figures):
 link:../pm-runtime/doc/developer/runtime-worker.adoc[Worker Supervision Developer Guide],
 link:../pm-runtime/doc/adr/runtime-worker/013-the-turn-keeps-tool-uses-and-cost-raw.adoc[ADR runtime-worker/013]
 
+Implementation (the hold of a role at the usage limit of its harness, PLAN-CL-121):
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/UsageLimitHold.java[UsageLimitHold],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/UsageLimitLine.java[UsageLimitLine],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/HeadlessBlock.java[HeadlessBlock],
+link:../pm-core/src/main/java/de/planmarshall/core/profile/ProfileValidator.java[ProfileValidator],
+link:../pm-core/src/main/java/de/planmarshall/core/queue/QueueTaskRecord.java[QueueTaskRecord],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/task/TaskProtocol.java[TaskProtocol],
+link:../pm-core/src/main/java/de/planmarshall/core/service/AuditEvent.java[AuditEvent]
+
+Verified by (the hold of a role at the usage limit of its harness, PLAN-CL-121):
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/UsageLimitHoldTest.java[UsageLimitHoldTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/UsageLimitLineTest.java[UsageLimitLineTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/SupervisionPassUsageLimitTest.java[SupervisionPassUsageLimitTest] (the three kinds of worker, the probe at the reset, and the ends that hold nothing),
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/StartFailureGuardTest.java[StartFailureGuardTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/launch/HeadlessBlockTest.java[HeadlessBlockTest],
+link:../pm-core/src/test/java/de/planmarshall/core/profile/ProfileValidatorTest.java[ProfileValidatorTest],
+link:../pm-core/src/test/java/de/planmarshall/core/queue/QueueTaskRecordCodecTest.java[QueueTaskRecordCodecTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/TaskProtocolSubmitTest.java[TaskProtocolSubmitTest],
+link:../pm-core/src/test/java/de/planmarshall/core/service/AuditEventTest.java[AuditEventTest]
+
+Documentation (the hold of a role at the usage limit of its harness, PLAN-CL-121):
+link:../pm-runtime/doc/developer/runtime-worker.adoc#_the_usage_limit_hold[Worker Supervision Developer Guide § The Usage-Limit Hold],
+link:../pm-runtime/doc/adr/runtime-worker/047-a-role-at-the-usage-limit-is-held-beside-the-start-failure-guard.adoc[ADR runtime-worker/047],
+link:../pm-core/doc/adr/core-profile/032-the-profile-names-the-line-of-a-usage-limit.adoc[ADR core-profile/032],
+link:../pm-core/doc/adr/core-queue/017-an-attempt-that-ended-at-the-usage-limit-has-an-end-of-its-own.adoc[ADR core-queue/017]
+
 Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/SupervisorScenarioTest.java[SupervisorScenarioTest] (the scenarios over the fixture harness and the virtual clock, with the mechanism tests named below),
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerSupervisorStartTest.java[WorkerSupervisorStartTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerSupervisorLaunchTest.java[WorkerSupervisorLaunchTest],

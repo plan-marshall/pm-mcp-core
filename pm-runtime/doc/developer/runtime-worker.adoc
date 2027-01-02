@@ -441,9 +441,8 @@ that is no queue task id is refused by the `WorkerStartRequest` itself, so an ow
   of its own held, and only then lets the end path start a successor and register the generation as `START_FAILED`. So
   the third such worker holds the role before a fourth starts, and a guard rebuilt from the registry finds no failure
   the live one lacks. A worker the runtime ended for a reason of its own before that call (its plan ended, a drain, a
-  pause, a cancellation) says nothing about the harness and counts nothing. An exit at the usage limit of the harness's
-  account counts like any other until the hold of `PM-WATCH-DISP-91` is built, which belongs to the package
-  `doc/plans/worktree-build-and-wait-gaps.adoc`. The
+  pause, a cancellation) says nothing about the harness and counts nothing, and neither does an exit at the usage limit
+  of the harness's account (<<_the_usage_limit_hold>>). The
   link:{src}/StartFailureReport.java[`StartFailureReport`] bounds the worker's own error text to the job record's
   `MAX_HARNESS_ERROR` tail and redacts a minted job token, a minted worker secret, the user information of a URI and an
   e-mail address. The report goes to the audit log as `workerStartFailed`, to the assembly's clients on the declined
@@ -453,7 +452,7 @@ that is no queue task id is refused by the `WorkerStartRequest` itself, so an ow
   after it counted, so a sink that refuses the record costs neither the count nor the end of a probe. A
   batch of starts stops at the first request after which the guard holds, so one failure is counted once.
 * *Hold* — at `StartFailureGuard.HOLD_THRESHOLD` (three) consecutive failures the guard holds. It logs
-  `WORKER_START_GUARD_HELD`. The supervisor calls `closeHeld` once its start holds no lock of its own, the pass at the end of
+  `WORKER_START_GUARD_HELD` and appends the audit record `worker_starts_stopped`, once per hold. The supervisor calls `closeHeld` once its start holds no lock of its own, the pass at the end of
   its step, and the guard closes the
   role's queued and new tasks through `WorkerProtocol.closeUnavailable`, once per hold, as `lost` with the reason
   `role_unavailable`, with their conservative fallback (PM-WORK-6;
@@ -503,6 +502,37 @@ started worker owns no turn and the next start is not spaced behind it (ADR `run
 intended, unchanged behaviour).
 
 The guard and the spacing are part of the supervisor's start ownership (ADR 001).
+
+[#_the_usage_limit_hold]
+== The Usage-Limit Hold
+
+_Requirements:_ link:{req}/16-model-work.adoc#PM-WORK-3[PM-WORK-3]
+
+link:{src}/UsageLimitHold.java[`UsageLimitHold`] holds a role on a harness whose account reached its usage limit until
+the reset time the harness reported
+(link:../adr/runtime-worker/047-a-role-at-the-usage-limit-is-held-beside-the-start-failure-guard.adoc[ADR 047]). One
+instance belongs to one supervisor and travels in `SupervisorEnvironment.usageLimitHold`.
+
+* *Evidence* — when `SupervisionPass` claims the end of a worker that exited by itself and left no result, it reads the
+  tail of its output with link:{src}/UsageLimitLine.java[`UsageLimitLine`], which finds the last line the profile's
+  `headless.usage_limit` names and answers its reset time when the line reports a refusal. `UsageLimitHold.ended`
+  decides: a reset that is missing, not ahead, or more than `LONGEST_HOLD` (604,800 seconds) ahead holds nothing. An end
+  somebody instructed (a drain, a pause, a recycle, a cancellation) is never read for a limit.
+* *End of the worker* — the cause is `EndCause.USAGE_LIMIT`, the lifecycle `LOST`. `WorkerProtocol.endedAtUsageLimit`
+  is called before `fence`, so the task's attempt ends `usage_limit`, which spends no re-offer. The start-failure guard
+  is not told, and no task is closed.
+* *Start* — `WorkerSupervisor` asks the hold before the guard and declines a held start `usage_limit_held`, for every
+  worker class. From the reset on `holds` lets one start pass as the probe and holds the others until it ended. A start
+  that brought no worker gives the probe back (`probeDeclined`).
+* *End of the hold* — the probe's first call (`firstCall`) or the accepted result of a worker that makes no call
+  (`submitted`); a changed configuration of the role (`configured`); a new enrolment of the harness
+  (`harnessEnrolled`), after which a worker started before it reports no limit any more. A later reset than the last
+  renews the hold, and every other end of the probe ends it and is counted like any end.
+* *Shown* — `inForce()` lists the holds with role, harness, reset time and the harness's own text, bounded and redacted
+  by `StartFailureReport`. Each hold begun or renewed is logged as `WORKER_STARTS_HELD` and recorded in the audit log as
+  `worker_starts_held`. No model sees any of it.
+
+Nothing is stored. After a restart of the daemon the next worker of the role finds the limit again.
 
 == `agent_started`
 

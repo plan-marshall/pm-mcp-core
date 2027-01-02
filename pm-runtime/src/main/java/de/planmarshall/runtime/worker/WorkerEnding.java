@@ -237,7 +237,7 @@ public final class WorkerEnding {
         }
         for (var effect : EnumSet.range(Effect.FENCE, Effect.RELEASE)) {
             if (missing.contains(effect)) {
-                run(effect, generation);
+                run(effect, generation, cause);
                 done(generationId, effect);
             }
         }
@@ -305,15 +305,15 @@ public final class WorkerEnding {
      *
      * @param effect     the effect to run, one of the fence, the revoke and the release
      * @param generation the generation whose end completes
+     * @param cause      why it ended; {@code null} when the supervisor requested no end
      */
-    private void run(Effect effect, WorkerGeneration generation) {
+    private void run(Effect effect, WorkerGeneration generation, @Nullable EndCause cause) {
         switch (effect) {
-            case FENCE -> environment.protocol().fence(generation.generationId());
+            case FENCE -> fence(generation.generationId(), cause);
             case REVOKE -> environment.jobTokens().revoke(generation.generationId());
             case RELEASE -> environment.slots().release(generation.slot());
             default -> {
-                // The log line, the listener call and the successor start run in exited, after the terminal state
-                // was read.
+                // The log line, the listener call and the successor start run in exited, after the read.
             }
         }
     }
@@ -335,6 +335,33 @@ public final class WorkerEnding {
             // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (RuntimeException failure) {
             LOGGER.warn(failure, WARN.WORKER_END_LISTENER_FAILED, generationId, failure.getMessage());
+        }
+    }
+
+    /** Fences the generation; the attempt of a worker at the usage limit is ended first, so it spends no re-offer. */
+    private void fence(String generationId, @Nullable EndCause cause) {
+        if (cause == EndCause.USAGE_LIMIT) {
+            environment.protocol().endedAtUsageLimit(generationId);
+        }
+        environment.protocol().fence(generationId);
+    }
+
+    /**
+     * Names the usage limit as the cause of an end, before {@link #exited(WorkerGeneration)} completes it: the worker
+     * is gone and its output told why, whether its end was requested as a loss, as a start failure or not at all. An end
+     * the exit claimed already keeps its cause.
+     *
+     * @param generation the generation that ended at the usage limit
+     */
+    synchronized void usageLimit(WorkerGeneration generation) {
+        Objects.requireNonNull(generation, GENERATION_ARGUMENT);
+        var request = requests.get(generation.generationId());
+        if (request == null) {
+            requests.put(generation.generationId(), new Request(EndCause.USAGE_LIMIT, EndCause.USAGE_LIMIT.endReason(),
+                    new Progress(false, Set.of())));
+        } else if (!request.progress().claimed()) {
+            requests.put(generation.generationId(),
+                    new Request(EndCause.USAGE_LIMIT, request.reason(), request.progress()));
         }
     }
 

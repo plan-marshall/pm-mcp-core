@@ -37,6 +37,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -136,7 +137,11 @@ class StartFailureGuardTest {
                 () -> assertEquals(List.of(), closedByTheCount, "counting a failure closes no task itself"),
                 () -> assertEquals(List.of(role + "/" + harness), closed,
                         "the hold closes the role's tasks exactly once"),
-                () -> assertEquals(3, audits.size(), "one audit record per counted failure"),
+                () -> assertEquals(List.of("worker_start_failed", "worker_start_failed", "worker_start_failed",
+                        "worker_starts_stopped"), auditedEvents(), "one record per failure and one for the hold"),
+                () -> assertEquals(new AuditEvent("worker_starts_stopped", "job", "warning", Map.of("role", role,
+                        "harness", harness, "start_failures", 3, "harness_error", failure)), audits.getLast(),
+                        "the record of the stop names its facts"),
                 () -> assertEquals(AuditEvent.WORKER_START_FAILED, audits.getFirst().event(),
                         "the first audit record reports the start failure"),
                 () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
@@ -147,6 +152,29 @@ class StartFailureGuardTest {
                         WARN.WORKER_START_GUARD_HELD.resolveIdentifierString()),
                 () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
                         "holds after 3 consecutive failures"));
+    }
+
+    @Test
+    @DisplayName("a failing probe adds no second record of the stop, a hold after a clear adds its own")
+    void aFailingProbeStopsNothingAnew() {
+        var guard = guard();
+        hold(guard);
+        now.set(NOW.plus(StartFailureGuard.PROBE_BACKOFF));
+        guard.holds(role, harness);
+        guard.startFailed(role, harness, failure);
+        var afterTheProbe = Collections.frequency(auditedEvents(), "worker_starts_stopped");
+        guard.clear(role, harness);
+
+        hold(guard);
+
+        assertAll(
+                () -> assertEquals(1, afterTheProbe, "the failing probe begins no hold"),
+                () -> assertEquals(2, Collections.frequency(auditedEvents(), "worker_starts_stopped"),
+                        "the next hold is recorded again"));
+    }
+
+    private List<String> auditedEvents() {
+        return audits.stream().map(AuditEvent::event).toList();
     }
 
     @Test
@@ -515,7 +543,7 @@ class StartFailureGuardTest {
                 () -> assertTrue(stillHeld, "the restarted backoff is not due yet"),
                 () -> assertTrue(nextProbeAdmitted, "the restarted backoff admits the next probe"),
                 () -> assertEquals(1, closed.size(), "a decline is not a start failure and closes nothing"),
-                () -> assertEquals(3, audits.size(), "a decline counts no failure"));
+                () -> assertEquals(4, audits.size(), "a decline adds to the failures and the stop nothing"));
     }
 
     @Test
@@ -556,7 +584,7 @@ class StartFailureGuardTest {
                 () -> assertTrue(stillHeld, "the restarted backoff is not due yet"),
                 () -> assertTrue(nextProbeAdmitted, "the restarted backoff admits the next probe"),
                 () -> assertEquals(2, closed.size(), "the hold and the failed probe each close the tasks"),
-                () -> assertEquals(4, audits.size(), "the failed probe is a counted failure too"));
+                () -> assertEquals(5, audits.size(), "the failed probe adds its failure and no stop"));
     }
 
     @Test
@@ -586,7 +614,7 @@ class StartFailureGuardTest {
                 () -> assertTrue(atThreshold.holds(role, harness), "three recorded failures hold on the rebuild"),
                 () -> assertEquals(1, closedBefore, "only the hold closes the role's tasks"),
                 () -> assertEquals(2, closed.size(), "a rebuilt hold closes the role's tasks too"),
-                () -> assertEquals(1, audits.size(), "the resumed failures are not reported again"));
+                () -> assertEquals(2, audits.size(), "only the third failure and the stop are reported"));
     }
 
     @Test

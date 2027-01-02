@@ -1,0 +1,52 @@
+= ADR 032: The Profile Names the Line of a Usage Limit
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2027-01-02
+
+== Context
+
+A harness whose account reached its usage limit ends every worker until the limit resets. The runtime can wait for the
+reset only when it can tell such an end from a defect, and the harnesses say it in different words, or not at all. The
+text of an error is no evidence: it is written for a person, it changes between versions, and a worker's own output can
+quote it.
+
+== Decision
+
+`harness-profile-v1.schema.json` gains the optional member `headless.usage_limit`, an object or `null`:
+
+* `match_pointer` with the values `match` says which line of the output is the usage-limit line.
+* `status` with the values `refused` says when the account serves no further request.
+* `resets_at` points to the reset time in whole seconds since the epoch.
+
+The three pointers are JSON Pointers of at most 256 characters, the two lists hold 1 to 64 values, and all five members
+are required once the object is given. `HeadlessBlock.UsageLimit` is its projection, and `UsageLimitLine` of
+`pm-runtime` reads the output with it.
+
+The member is optional, so every profile shipped so far stays valid, and one without it reads like `null`: the harness
+gives no such line. The format version stays 1. The digest of the schema is
+`d8eed74aa72481316f48ac1c2c1ca8219b74f2f3b64dab8c0e934b558be2e6c9`, and its pin in `ConfigFileKindPinTest` names this
+ADR.
+
+== Alternatives Considered
+
+* *Match the harness's error text.* Rejected: a worker whose own answer mentions a limit would hold its role.
+* *An activity event of the mapping (`activity.events`).* Rejected: the mapping describes what a worker does while it
+  runs, and an account with paid overage reports the same line and works on. The line counts only beside an end.
+* *A required member, `null` where a harness has none.* Rejected: the shipped profiles live in `pm-api` and would be
+  refused until they are changed there.
+
+== Consequences
+
+* The shipped profile of `claude` names its line in `pm-api`; until it does, no role is held
+  (link:../../../../doc/plans/owed-outside.adoc[`owed-outside`]).
+* No stage of the profile verification proves the member: proving it would spend the operator's allowance.
+
+== Source
+
+Plan `PLAN-CL-121` deliverable 3; harness-profiles/01-profile-schema.adoc § A Usage Limit.

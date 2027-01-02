@@ -54,7 +54,13 @@ public enum EndCause {
     OFF_TRACK("off_track", WorkerState.EndReason.WITHDRAWN, true, WorkerState.State.ENDED),
 
     /** The worker exited before its first call. */
-    START_FAILURE("start_failure", WorkerState.EndReason.START_FAILURE, false, WorkerState.State.ENDED);
+    START_FAILURE("start_failure", WorkerState.EndReason.START_FAILURE, false, WorkerState.State.ENDED),
+
+    /**
+     * The worker ended without a result at the usage limit of its harness's account; its task waits for the reset
+     * without spending a re-offer ({@link UsageLimitHold}).
+     */
+    USAGE_LIMIT("usage_limit", WorkerState.EndReason.EXITED, false, WorkerState.State.LOST);
 
     private final String wireName;
     private final WorkerState.EndReason endReason;

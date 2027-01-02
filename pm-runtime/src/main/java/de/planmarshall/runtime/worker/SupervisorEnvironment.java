@@ -73,6 +73,8 @@ import de.planmarshall.runtime.launch.SkillSource;
  * @param spacing         the machine-wide start spacing of one harness, shared by every supervisor of the runtime
  * @param egressActivity  where a destination the proxy refused becomes an egress activity entry of the generation; a
  *                        no-op when none is wired
+ * @param usageLimitHold  the holds of the roles at the usage limit of their harness's account; one of its own when none
+ *                        is given
  * @since 0.1
  */
 @Builder
@@ -81,7 +83,7 @@ Path runtimeHome, Path relaySocket, String shimParagraph, SkillSource skills, Lo
 HarnessVerifier harnessVerifier, LaunchComposer composer, WorkerStarter starter, WorkerStateWriter stateWriter,
 JobTokenStore jobTokens, ModelSlots slots, WorkerProtocol protocol, AuditSink audit, InstantSource clock, WorkerTimers timers,
 LockManager locks, StartGuard startGuard, EligibilityGate eligibilityGate, HarnessStartSpacing spacing,
-Consumer<ActivityEntry.Egress> egressActivity) {
+Consumer<ActivityEntry.Egress> egressActivity, UsageLimitHold usageLimitHold) {
 
     /**
      * @throws NullPointerException if a required component is {@code null}
@@ -112,6 +114,7 @@ Consumer<ActivityEntry.Egress> egressActivity) {
         Objects.requireNonNull(spacing, "spacing");
         egressActivity = egressActivity == null ? _ -> {
         } : egressActivity;
+        usageLimitHold = usageLimitHold == null ? new UsageLimitHold(audit, clock) : usageLimitHold;
     }
 
     /**

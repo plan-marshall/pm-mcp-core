@@ -346,11 +346,16 @@ public final class WorkerSupervisor implements GradingWorkers {
             var roleName = role.artifact().name();
             var harness = role.harness();
             var outcomes = new ArrayList<StartOutcome>();
+            var usageLimit = environment.usageLimitHold();
             var probeAdmitted = false;
             try {
                 synchronized (this) {
                     if (!admitting) {
                         return List.of();
+                    }
+                    usageLimit.configured(roleName, harness, role.configurationDigest());
+                    if (usageLimit.holds(roleName, harness)) {
+                        return declineAll(requests, WorkerStartRefusal.USAGE_LIMIT_HELD);
                     }
                     if (environment.startGuard().holds(roleName, harness)) {
                         return declineAll(requests, WorkerStartRefusal.ROLE_GUARD_HELD);
@@ -365,13 +370,16 @@ public final class WorkerSupervisor implements GradingWorkers {
                 for (var request : startable(role, requests, endedGenerationIds)) {
                     // the gate is asked at each start: an acceptance withdrawn mid-batch declines the later requests
                     outcomes.add(startOne(request, !outcomes.isEmpty()));
-                    if (environment.startGuard().holds(roleName, harness)) {
-                        // the guard filled mid-batch: the remaining requests are not attempted and count nothing
+                    if (usageLimit.holds(roleName, harness) || environment.startGuard().holds(roleName, harness)) {
+                        // the guard filled mid-batch, or the one probe of a usage limit is out: the remaining requests
+                        // are not attempted and count nothing
                         break;
                     }
                 }
                 return List.copyOf(outcomes);
             } finally {
+                // without effect on a probe whose worker started; the hold keeps every other start back meanwhile
+                usageLimit.probeDeclined(roleName, harness);
                 if (probeAdmitted) {
                     settleProbeUnlessStarted(role, outcomes);
                 }
@@ -917,6 +925,8 @@ public final class WorkerSupervisor implements GradingWorkers {
                 .chat(request.chat() == null ? null : request.chat().chat().chatId())
                 .build();
         generations.put(generation.generationId(), generation);
+        // under this monitor, which the worker's first call waits for: the probe is known before that call can end it
+        environment.usageLimitHold().started(generation.role(), generation.harness(), generation.generationId());
         return generation;
     }
 

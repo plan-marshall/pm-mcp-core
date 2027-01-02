@@ -370,7 +370,9 @@ Instant createdAt, @Nullable Instant closedAt) {
         /** A vote task expired while the attempt held it. */
         DEADLINE_EXPIRED("deadline_expired"),
         /** The worker ended with its session stored and the task waits for its answer. */
-        SUSPENDED("suspended");
+        SUSPENDED("suspended"),
+        /** The worker ended without a result at the usage limit of its harness's account. */
+        USAGE_LIMIT("usage_limit");
 
         private final String wireName;
 
@@ -386,7 +388,8 @@ Instant createdAt, @Nullable Instant closedAt) {
         /** @return whether the attempt spends a re-offer of the state's budget */
         public boolean counts() {
             return switch (this) {
-                case CLOSED, START_FAILURE, RESTART, DRAIN, PAUSED, SUSPENDED, WITHDRAWN, DEADLINE_EXPIRED -> false;
+                case CLOSED, START_FAILURE, RESTART, DRAIN, PAUSED, SUSPENDED, WITHDRAWN, DEADLINE_EXPIRED,
+                     USAGE_LIMIT -> false;
                 case WORKER_LOST, EXITED_WITHOUT_SUBMIT, WAITED_AGAIN, BUDGET, OFF_TRACK -> true;
             };
         }

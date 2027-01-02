@@ -265,6 +265,24 @@ class AuditEventTest {
         }
 
         @Test
+        @DisplayName("stopped and held starts are job warnings with the details of the audit log section")
+        void stoppedAndHeldStarts() {
+            var detail = Generators.letterStrings(10, 60).next();
+            // Contract: the two records of Store Schemas, Audit Log
+            var stopped = AuditEvent.workerStartsStopped("supervisor", "claude", 3, detail);
+            var held = AuditEvent.workerStartsHeld("supervisor", "claude", Instant.parse("2027-01-02T12:00:00Z"),
+                    detail);
+
+            assertAll(
+                    () -> assertEquals(new AuditEvent("worker_starts_stopped", "job", "warning", Map.of("role",
+                            "supervisor", "harness", "claude", "start_failures", 3, "harness_error", detail)), stopped,
+                            "the record of stopped starts"),
+                    () -> assertEquals(new AuditEvent("worker_starts_held", "job", "warning", Map.of("role",
+                            "supervisor", "harness", "claude", "resets_at", "2027-01-02T12:00:00Z", "harness_error",
+                            detail)), held, "the record of starts held at the limit"));
+        }
+
+        @Test
         @DisplayName("a start failure without its project, role, harness or error text is refused")
         void workerStartFailedRefusesMissingValues() {
             var detail = Generators.letterStrings(5, 20).next();

@@ -1900,6 +1900,22 @@ public final class RuntimeLogMessages {
                 .identifier(197)
                 .template("Running work of drain participant '%s' cannot be read: %s")
                 .build();
+
+        /**
+         * Logged when a worker ended at the usage limit of its harness's account, so no worker of the role starts on
+         * that harness until the reset time the harness reported, and when a later reset renews the hold.
+         * <ul>
+         *   <li>{@code %s} - the held role</li>
+         *   <li>{@code %s} - the harness id of the harness</li>
+         *   <li>{@code %s} - the reset time</li>
+         *   <li>{@code %s} - the bounded, redacted last lines of the worker that reported the limit</li>
+         * </ul>
+         */
+        public static final LogRecord WORKER_STARTS_HELD = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(198)
+                .template("Role '%s' starts no worker on harness '%s' until %s, the usage limit is reached: %s")
+                .build();
     }
 
     /** ERROR level messages. */

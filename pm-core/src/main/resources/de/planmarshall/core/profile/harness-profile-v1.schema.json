@@ -355,6 +355,19 @@
           "required": ["match_pointer", "match", "plugins", "plugin_name", "mcp_servers", "mcp_server_name", "tools", "expected_plugins"],
           "additionalProperties": false
         },
+        "usage_limit": {
+          "type": ["object", "null"],
+          "description": "The line of the output stream in which the harness reports a usage limit of its account (Harness Profiles Specification, A Usage Limit); null or absent: the harness gives no such line, and a limit is a start failure or a loss like any other.",
+          "properties": {
+            "match_pointer": { "type": "string", "minLength": 1, "maxLength": 256, "description": "JSON Pointer to the field that identifies the line." },
+            "match": { "type": "array", "minItems": 1, "maxItems": 64, "items": { "type": "string", "minLength": 1 }, "description": "The values of match_pointer that identify the line." },
+            "status": { "type": "string", "minLength": 1, "maxLength": 256, "description": "Pointer to the state of the account the line reports." },
+            "refused": { "type": "array", "minItems": 1, "maxItems": 64, "items": { "type": "string", "minLength": 1 }, "description": "The values of status that mean the account serves no further request." },
+            "resets_at": { "type": "string", "minLength": 1, "maxLength": 256, "description": "Pointer to the reset time in whole seconds since the epoch." }
+          },
+          "required": ["match_pointer", "match", "status", "refused", "resets_at"],
+          "additionalProperties": false
+        },
         "endpoints": {
           "type": "array",
           "minItems": 1,

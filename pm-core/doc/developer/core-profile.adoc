@@ -733,3 +733,14 @@ and a repeated helper name; the cache home's
 variable obeys the same job-environment, credential and uniqueness rules. `ProfileValidatorTest` proves each refusal with
 its pointer and the valid pair, and `ShippedProfilesTest` proves that the shipped profiles still load without the
 members.
+
+== The Line of a Usage Limit
+
+`headless.usage_limit` names the line of the output in which a harness reports the usage limit of its account:
+`match_pointer` with the values `match` picks the line, `status` with the values `refused` says that the account serves
+no further request, and `resets_at` points to the reset time in seconds since the epoch. The member is optional, and an
+absent one is read like `null`: the harness gives no such line
+(link:../adr/core-profile/032-the-profile-names-the-line-of-a-usage-limit.adoc[ADR core-profile/032]).
+`ProfileValidator` refuses a declaration without one of the five members, with an empty list or with a pointer that is
+no JSON Pointer, each with the pointer of the member. What the runtime does with the line is described in the
+link:../../../pm-runtime/doc/developer/runtime-worker.adoc#_the_usage_limit_hold[`runtime.worker` Developer Guide].

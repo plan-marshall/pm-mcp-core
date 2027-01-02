@@ -38,6 +38,17 @@ public interface WorkerProtocol {
     void fence(String generationId);
 
     /**
+     * Ends the attempt of the task a generation still leases with the end {@code usage_limit}, because its worker ended
+     * without a result at the usage limit of its harness's account (Model Work § Usage-Limit Hold): the task is offered
+     * again after the reset and spends no re-offer, and it closes only by what bounds it otherwise, as a vote by its
+     * deadline. Called right before {@link #fence(String)}, also for the task of a {@code zero_tool} worker. A
+     * generation that leases no task changes nothing, so a repeated call is harmless.
+     *
+     * @param generationId the worker's generation
+     */
+    void endedAtUsageLimit(String generationId);
+
+    /**
      * Reports that a process of the worker's tree started an enrolled harness executable or the operator binary.
      *
      * @param generationId the worker's generation

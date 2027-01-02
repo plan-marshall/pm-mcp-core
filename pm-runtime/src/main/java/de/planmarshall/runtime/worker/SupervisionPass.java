@@ -24,6 +24,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import lombok.Builder;
+import lombok.With;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.queue.QueueTaskRecord;
@@ -34,6 +35,7 @@ import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.WorkerState;
 import de.planmarshall.core.store.WorkerState.EndReason;
 import de.planmarshall.runtime.job.JobLog;
+import de.planmarshall.runtime.launch.HeadlessBlock;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 
 /**
@@ -69,6 +71,10 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 public final class SupervisionPass {
 
     private static final CuiLogger LOGGER = new CuiLogger(SupervisionPass.class);
+
+    /** The ends no decision of the runtime caused; an end nobody requested is the empty one. */
+    private static final Set<Optional<EndCause>> DIED = Set.of(Optional.empty(), Optional.of(EndCause.LOST),
+            Optional.of(EndCause.START_FAILURE));
 
     private final WorkerSupervisor supervisor;
     private final SupervisorCalls calls;
@@ -479,10 +485,11 @@ public final class SupervisionPass {
         // The classification reads the settled record, which is I/O: it happens before the monitor is taken, so a
         // deadline of another generation never waits for it.
         var recorded = recordedEnd(jobs, job);
-        var claim = claimEnd(generation, now, recorded);
+        var claimed = claimEnd(generation, now, recorded);
         WorkerGeneration terminal = null;
         try {
-            if (claim != null) {
+            if (claimed != null) {
+                var claim = atTheUsageLimit(generation, claimed);
                 // The journal write is I/O too, and it runs outside the monitor for the same reason; the claim is
                 // recorded only once it is written, so a retry after a failure here appends it instead of losing it.
                 finishAttempt(generation, claim.cause(), claim.loss(), claim.recorded());
@@ -502,6 +509,31 @@ public final class SupervisionPass {
         } finally {
             recordEnd(generation, terminal);
         }
+    }
+
+    /**
+     * Tells the usage-limit hold of a claimed end and, where the worker ended at the limit of its harness's account,
+     * names that as the cause. The output is read only for a worker that ended without a result, and only where the
+     * profile names the line that reports the limit (Model Work § Usage-Limit Hold). No monitor of the calls is held:
+     * the log is read and an audit record appended. A claim made again after a failed end keeps the cause it had.
+     *
+     * @param generation the ended generation
+     * @param claim      the claimed end
+     * @return the claim with the cause the end completes with
+     */
+    private Claim atTheUsageLimit(WorkerGeneration generation, Claim claim) {
+        if (claim.cause() == EndCause.USAGE_LIMIT) {
+            return claim;
+        }
+        var environment = supervisor.environment();
+        var line = claim.withoutResult() ? HeadlessBlock.of(environment.profile()).usageLimit() : null;
+        var output = line == null ? "" : outputOf(generation);
+        var resetsAt = line == null ? null : UsageLimitLine.refusedUntil(output, line).orElse(null);
+        if (!environment.usageLimitHold().ended(generation, resetsAt, output)) {
+            return claim;
+        }
+        ending.usageLimit(generation);
+        return claim.withCause(EndCause.USAGE_LIMIT);
     }
 
     /**
@@ -538,8 +570,20 @@ public final class SupervisionPass {
                 requested = ending.requestedCause(generationId).orElse(null);
             }
             return Claim.builder().cause(requested).loss(loss).recorded(recorded)
-                    .unconnected(detection.awaitsFirstCall()).build();
+                    .unconnected(detection.awaitsFirstCall())
+                    .withoutResult(DIED.contains(Optional.ofNullable(requested)) && resultOwed(generation, detection))
+                    .build();
         }
+    }
+
+    /**
+     * @return whether the worker still owed a result: it made no call, it holds a task, or its role makes no call and no
+     *         result of it was accepted yet. Asked under the monitor of the calls, with the generation as it is now
+     */
+    private boolean resultOwed(WorkerGeneration read, LossDetection detection) {
+        var generation = supervisor.generation(read.generationId()).orElse(read);
+        return detection.awaitsFirstCall() || generation.leasedTask() != null
+                || detection.makesNoCall() && generation.servedTasks().isEmpty();
     }
 
     /**
@@ -625,6 +669,7 @@ public final class SupervisionPass {
             case PLAN_ENDED, CANCELLED, RELEASED -> QueueTaskRecord.AttemptEnd.WITHDRAWN;
             case OFF_TRACK -> QueueTaskRecord.AttemptEnd.OFF_TRACK;
             case START_FAILURE -> QueueTaskRecord.AttemptEnd.START_FAILURE;
+            case USAGE_LIMIT -> QueueTaskRecord.AttemptEnd.USAGE_LIMIT;
             case LOST -> loss == null ? QueueTaskRecord.AttemptEnd.WORKER_LOST : loss.reason().attemptEnd();
         };
     }
@@ -662,14 +707,15 @@ public final class SupervisionPass {
     /**
      * What a claimed end hands to the attempt's journal write, so that write runs outside the calls' monitor.
      *
-     * @param cause       why the generation was ended; {@code null} when the registry holds no requested end
-     * @param loss        the signal that settled its detection; {@code null} when it was not lost
-     * @param recorded    the end reason the settled record carries; {@code null} when it carries none
-     * @param unconnected whether the worker, of a role with a connection, made no call
+     * @param cause         why the generation was ended; {@code null} when the registry holds no requested end
+     * @param loss          the signal that settled its detection; {@code null} when it was not lost
+     * @param recorded      the end reason the settled record carries; {@code null} when it carries none
+     * @param unconnected   whether the worker, of a role with a connection, made no call
+     * @param withoutResult whether the worker ended by itself or as lost while it still owed a result
      */
     @Builder
-    private record Claim(@Nullable EndCause cause, @Nullable LossSignal loss, @Nullable EndReason recorded,
-    boolean unconnected) {
+    private record Claim(@With @Nullable EndCause cause, @Nullable LossSignal loss, @Nullable EndReason recorded,
+    boolean unconnected, boolean withoutResult) {
 
         /** @return whether the worker died or was lost before its first call, for no reason of the runtime's */
         private boolean startFailed() {
