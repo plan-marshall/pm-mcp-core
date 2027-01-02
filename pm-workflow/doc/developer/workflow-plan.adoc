@@ -208,16 +208,18 @@ The other lane's prune removes the transitions into its states, among them the `
 _Specification: link:../../../doc/specification/workflow-dsl/09-plan-instance.adoc#composition-rules[Workflow DSL § Composition Rules] (Outcomes settled by a prune)_
 
 Pruning a state removes the state and every transition into it; it never re-routes the outcome that led there.
-Rule 2 refuses an unrouted outcome, so a version that prunes the target of an outcome would never verify.
-An outcome of a kept state whose every transition led into a state the composition pruned with a prune record is therefore settled by that record: `InstancePruner.Pruned.settled()` lists these outcomes by state, and the composer passes them to `WorkflowValidator.verify(unit, settledByPrune)`, which counts them as routed for Rule 2 (`OUTCOME_COVERAGE`) at an `auto` or `job` state.
+Rule 2 refuses an unrouted outcome, and Rule 6 refuses a call that does not route an exit outcome, so a version that
+prunes the target of an outcome would never verify.
+An outcome of a kept state whose every transition led into a state the composition pruned with a prune record is therefore settled by that record: `InstancePruner.Pruned.settled()` lists these outcomes by state, and the composer passes them to `WorkflowValidator.verify(unit, settledByPrune)`, which counts them as routed for Rule 2 (`OUTCOME_COVERAGE`) at an `auto` or `job` state and for Rule 6 (`SUBWORKFLOW_CALL_CONTRACT`) at a call state for the exits of the called unit and for `stepped_out`; every other part of either rule stays.
 An outcome with one kept target is routed and not listed.
-The one mechanism serves two prunes (link:../adr/workflow-plan/016-pruned-merge-gate-settles-in-the-engine.adoc[ADR 016]):
+The one mechanism serves the prunes of the lane, the merge and the kept calls (link:../adr/workflow-plan/016-pruned-merge-gate-settles-in-the-engine.adoc[ADR 016], link:../adr/workflow-verify/059-a-settled-outcome-counts-as-routed-at-a-call.adoc[ADR workflow-verify/059]):
 
 * the lane: the `light` exit of `init.ready` in a `deep` version, whose target `outline.light` is pruned with `other_lane`;
-* the merge left to the operator: the `pass` of `finalize.merge-barrier` in a version that prunes `finalize.merge-dispatch`, `finalize.merge-queue-wait` and `finalize.merge-queue-exit` with `merge_by_operator`; the barrier settles `pass_hand_back` into the hand-back instead, so a version whose asking variant declares `self_merge = false` composes and verifies.
+* the merge left to the operator: the `pass` of `finalize.merge-barrier` in a version that prunes `finalize.merge-dispatch`, `finalize.merge-queue-wait` and `finalize.merge-queue-exit` with `merge_by_operator`; the barrier settles `pass_hand_back` into the hand-back instead, so a version whose asking variant declares `self_merge = false` composes and verifies;
+* a kept call: an exit of a called phase whose route led to a call state the lane pruned, such as `deep` and `light` of `phases.init` in the `land` and `adopt` lanes.
 
-Only the composer passes settled outcomes.
-Every other caller calls `verify(unit)`, which settles nothing, so a unit verified without the prune records of its composition, and a transition into a state removed without a prune record, still fail Rule 2.
+Only the composer passes settled outcomes to the verifier of the product.
+Every other caller calls `verify(unit)`, which settles nothing, so a unit verified without the prune records of its composition, and a transition into a state removed without a prune record, still fail Rule 2 and Rule 6.
 A link's transitions and a `job llm` or question state are never settled.
 
 [#_the_plan_behaviour_axes]

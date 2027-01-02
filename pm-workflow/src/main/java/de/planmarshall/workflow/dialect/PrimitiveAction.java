@@ -34,8 +34,11 @@ import de.planmarshall.core.spi.PrimitiveRegistry;
  * built.
  * <p>
  * The parameters are the components of the parameter record that carry {@link FreeParam}: a text with the bounds of
- * the annotation, or a secret. The registry and the primitive stay where they are; this class declares what the
- * verifier of the core asks for. Running an action is a fault until the engine of the product runs on the core.
+ * the annotation, or a secret. Every one is declared optional: an action has one declaration, and the product never
+ * compares the optional flag; the declaration of the act still says what an actor has to send, and an act may
+ * require a parameter its action leaves optional, as the core admits. The registry and the primitive stay where they
+ * are; this class declares what the verifier of the core asks for. Running an action is a fault until the engine of
+ * the product runs on the core.
  *
  * @since 0.1
  */
@@ -101,7 +104,7 @@ public final class PrimitiveAction implements Action<Object, Object> {
         for (var component : primitive.parameterType().getRecordComponents()) {
             var free = component.getAnnotation(FreeParam.class);
             if (free != null) {
-                declared.add(new ParameterDeclaration(component.getName(), typeOf(free), false));
+                declared.add(new ParameterDeclaration(component.getName(), typeOf(free), true));
             }
         }
         return declared;

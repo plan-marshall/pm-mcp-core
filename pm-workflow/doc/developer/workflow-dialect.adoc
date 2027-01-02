@@ -62,7 +62,14 @@ alias; `result` with the dotted argument
 |Actions
 |`PrimitiveAction`
 |With the registries, one action per registered `Primitive`, read once from the `PrimitiveRegistry`: its free
-parameters (`@FreeParam`), its outcomes and whether it bounds a cycle.
+parameters (`@FreeParam`), every one declared optional, its outcomes and whether it bounds a cycle. An action has one
+declaration and the product never compares the optional flag; the declaration of the act still says what an actor
+has to send, and an act may require what its action leaves optional.
+
+|Spelling
+|`PlanSpelling`
+|`Dialect.Builder.spelling`: the tokens of a clause, those of the body of a step kind and the argument of a type of the
+dialect, written as `WorkflowPrinter` writes them, so that texts that differ in blanks alone print as one text.
 
 |Finding for another format
 |`PlanDialect`
@@ -199,7 +206,7 @@ an older and `plan.format-newer` for a newer format.
 
 |`call_arg`
 |Text format of the core
-|`Projection` refuses a reserved word as the name.
+|The core refuses a reserved word as the name before `Projection` is reached.
 
 |`call_value`
 |Text format of the core; clause `declare`
@@ -337,7 +344,7 @@ there.
 
 |`state_id`
 |Text format of the core
-|`Projection` refuses a reserved word as a segment.
+|The core refuses a reserved word as a segment before `Projection` is reached.
 
 |`primitive_id`
 |Text format of the core; clauses and step kinds
@@ -419,8 +426,10 @@ core in any case: the dialect answers through `OtherFormat`, with the rule `plan
 `STRUCTURE`; `UnitValidation` decides the two formats from the number it read. `PlanUnitReaderTest` pins the
 difference: for format 2 the parser reads the line and the core refuses it with `plan.format-newer`, and for format 0
 both refuse, the core with `plan.format-outdated`. Every other production the parser of the product reads has its
-place in the dialect: `text` is a type of an input, a placeholder is admitted by the predicate of `Words.Builder`, and
-the id of a link, its suffix and the name of an entry are held against no reserved word.
+place in the dialect: `text` is a type of an input, a placeholder is admitted by the predicate of `Words.Builder`, the
+id of a link, its suffix and the name of an entry are held against no reserved word, the hidden characters of the
+core are refused by both the frontmatter reader and the lexer (a tab is whitespace in the lexer, as in the core), and
+an exit named with a reserved word is refused by both at the same place and under `RESERVED_KEYWORD`.
 
 == Reading a Unit
 
@@ -484,25 +493,43 @@ refuses. The place of an entry is its `EntryDeclaration.location`, never searche
 
 == Printing a Unit
 
-`PlanUnitReader.print` prints with `UnitPrinter` of the core. The core prints a unit as it was read, and
+`PlanUnitReader.print` prints with `UnitPrinter` of the core. The core prints a unit in the order of its text, and
 `WorkflowPrinter` prints it in the order of the grammar, so `Canonical` first sorts the frontmatter fields by the
 field table of the product, the header clauses into `result`, `declare`, `decide`, and joins a guard whose first
-term is a guard of the same operator, because the tree of the product keeps no parentheses there. The printed text
-then equals the text of `WorkflowPrinter` for every unit of the test resources.
+term is a guard of the same operator, because the tree of the product keeps no parentheses there. The dialect sets
+`Dialect.Builder.spelling` with `PlanSpelling`: it writes the tokens of a clause, those of the body of a step kind and
+the argument of a type of the dialect as `WorkflowPrinter` writes them, and leaves the columns of the tokens as they
+were read. The printed text then equals the text of `WorkflowPrinter` for every unit of the test resources and for
+every line of `Mutations` that both parsers read.
 
 == The Generic Rules over the Units of the Product
 
 `PlanUnitVerifier.verify` reads units with the dialect of the registries and holds them against the generic rules of
-the core. The verifier of the product stays the one that admits a unit; the findings show where the two differ. Over
-the default units of the test resources (`unit-fixtures/defaults`), which the verifier of the product admits, the
-generic rules find:
+the core. Its overload `verify(sources, context, settled)` takes by unit id and state id the outcomes the prune
+records of a composition settle (`Map<String, Map<String, Set<String>>>`, because no type of the core leaves the
+dialect) and hands them to `Verifier.verify(units, dialect, Baseline.none(), settled)` as `SettledOutcomes`; the
+shorter form and `Verifier.findings` take none. A state that waits for an actor, a `job llm` state and a question
+state are left out: the core would lift an outcome of an act too, and the verifier of the product settles none for a
+link, a `job llm` state or a question state (`OutcomeCoverageCheck` gives a link the empty set), so the two verdicts
+stay the same. For a call the core honours the settled outcomes too, keyed by the unit and the state that make the
+call. The verifier of the product stays the one that admits a unit; the findings
+show where the two differ. Over the default units of the test resources (`unit-fixtures/defaults`), which the
+verifier of the product admits, the generic rules find:
 
 * `verify.outcomes`: the outcomes `loop_back` and `request_waiver` of the `job llm` state of
   `remediation.merge-conflict` have no route.
 
-Over the version `PlanInstanceComposer` composes of them for each lane, no generic finding remains in the other
-lanes, and the land lane adds `verify.calls` on four phases: the call of `remediation.qgate-findings` writes a value
-for the input `actions` that is not of its type, after composition pruned the actions of that lane.
+`ComposedUnitsGenericRulesTest` verifies the five compositions of `ComposedVersionsGoldenTest`, each lane and
+posture, one with the merge left to the operator, and the version after `START` in the lanes `land` and `adopt` over
+the routed plan fixture with what its plan unit's prune records settle. The one finding left is `verify.calls` on the
+four phase units of the `merged` composition in the `land` lane (`phase-2-refine`, `phase-3-outline`,
+`phase-4-plan`, `phase-5-execute`), whose `actions` input the `land-lane` rule binds to `[retry]`. The version after
+`START` over the routed plan unit has no finding when its settled outcomes are handed over; without them the core
+reports the settled exits and outcomes.
+
+The settled outcomes of the fixture tests come from `InstancePruner.Pruned.settled()`, which lists every kind of
+state; `ComposedVersionsGoldenTest` no longer rebuilds them from an `auto` or `job` state alone, which missed the
+calls. The composed files get none yet (`PlanInstanceComposer.composeUnit` drops them; PLAN-SE-12 records them).
 
 == Tests
 
@@ -512,10 +539,10 @@ for the input `actions` that is not of its type, after composition pruned the ac
 
 |`PlanUnitReaderTest`
 |For every unit below `src/test/resources` that is not below `dsl/malformed`, listed from the directories: the
-reader builds the tree of the parser, places included, and prints the text of the printer. For each malformed unit:
-both refuse it at the same place, by the same rule, with the rule of the core beside it. For each line of
-`Mutations`: both agree, or the line is the pinned difference of another format. Without one clause the comparison
-fails.
+reader builds the tree of the parser, places included, and prints the text of the printer; every printed text is read
+back by the core. For each malformed unit: both refuse it at the same place, by the same rule, with the rule of the
+core beside it. For each line of `Mutations`: both agree, or the line is the pinned difference of another format.
+Without one clause the comparison fails.
 
 |`PlanDialectTest`, `PlanWordsTest`, `PrimitiveActionTest`
 |The parts of the dialect.

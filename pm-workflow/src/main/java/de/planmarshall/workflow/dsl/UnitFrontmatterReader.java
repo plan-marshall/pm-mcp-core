@@ -20,7 +20,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.regex.Pattern;
@@ -53,9 +52,10 @@ import de.planmarshall.workflow.input.InputValidator;
  * refused. Every line is {@code key: value} at column 1. The value is plain (no leading or trailing blank, no YAML indicator
  * character at its start, neither {@code ": "} nor {@code " #"} inside) or double-quoted with the escapes {@code \"}
  * and {@code \\} only. The reader refuses, and the first refusal wins: a missing frontmatter, a tag, an anchor, an
- * alias, a merge key, a flow collection, a block scalar, a comment, a blank or indented line, a control character, a
- * format character (Cf, such as a bidi override or a zero-width space), a line separator (Zl), a paragraph separator
- * (Zp), an unknown key, a key of its own missing ({@code name}, {@code description}, {@code type}, {@code icon},
+ * alias, a merge key, a flow collection, a block scalar, a comment, a blank or indented line, a hidden character (a
+ * control character, a format character (Cf, such as a bidi override or a zero-width space), a line separator (Zl), a
+ * paragraph separator (Zp), a space other than the blank, a character of private use, a character that is not assigned
+ * or half a surrogate pair), an unknown key, a key of its own missing ({@code name}, {@code description}, {@code type}, {@code icon},
  * {@code modification_date}, {@code version}, {@code author}) or repeated (those and {@code signature}), a value that
  * is neither plain nor double-quoted, an {@code entry_description} or {@code exit_description} that does not stand
  * directly below its {@code entry} or {@code exit} line, or is the second description of one element, a {@code
@@ -73,13 +73,14 @@ import de.planmarshall.workflow.input.InputValidator;
  * description 1 to 500, {@code type} one of the {@link UnitType} wire names, {@code icon} an icon id
  * ({@code [a-z][a-z0-9._-]{0,63}} without {@code ..}, so no path, no blank and no separator but the dot, the dash and
  * the underscore), an entry an identifier and an exit an outcome id (the identifier grammar of the Identifier
- * Registry, at most 32 characters), each unique, an exit never
+ * Registry, at most 32 characters), each unique, an exit no reserved keyword and never
  * {@code stepped_out}, {@code modification_date} a valid calendar date {@code YYYY-MM-DD} not after the day of the
  * validation in UTC, {@code version} in the release version grammar, and {@code author} 1 to 100 characters. The
  * {@code signature} is carried and never verified.
  * <p>
- * A refusal is a {@link Result.Refused} with the rule {@link RefusalRule#FRONTMATTER}, the resource, the line and the
- * column; no exception escapes {@link #read}.
+ * A refusal is a {@link Result.Refused} with the rule {@link RefusalRule#FRONTMATTER} or, for a reserved keyword as
+ * the name of an exit, {@link RefusalRule#RESERVED_KEYWORD}, the resource, the line and the column; no exception
+ * escapes {@link #read}.
  *
  * @since 0.1
  */
@@ -225,7 +226,7 @@ public final class UnitFrontmatterReader {
         try {
             return new Fields(resourceName).read(source);
         } catch (Refusal refusal) {
-            return new Result.Refused(new Diagnostic(RefusalRule.FRONTMATTER, resourceName, refusal.line,
+            return new Result.Refused(new Diagnostic(refusal.rule, resourceName, refusal.line,
                     refusal.column, refusal.getMessage()));
         }
     }
@@ -400,6 +401,10 @@ public final class UnitFrontmatterReader {
                     if (STEPPED_OUT.equals(value)) {
                         throw new Refusal(number, column,
                                 "'stepped_out' is the implicit control exit and is never declared");
+                    }
+                    if (WorkflowParser.RESERVED_KEYWORDS.contains(value)) {
+                        throw new Refusal(RefusalRule.RESERVED_KEYWORD, number, column,
+                                "'%s' is a reserved keyword and cannot be the name of an exit".formatted(echo(value)));
                     }
                     exits.add(element(KEY_EXIT, value, exitNames, number, column));
                 }
@@ -1037,31 +1042,16 @@ public final class UnitFrontmatterReader {
         }
 
         private static void rejectForbiddenCharacter(String text, int number) {
-            for (var index = 0; index < text.length(); index++) {
+            var index = 0;
+            while (index < text.length()) {
                 var codePoint = text.codePointAt(index);
-                var category = category(codePoint);
+                var category = HiddenCharacters.kindOf(codePoint);
                 if (category.isPresent()) {
-                    throw new Refusal(number, index + 1,
-                            "the %s U+%04X in the frontmatter".formatted(category.get(), codePoint));
+                    throw new Refusal(number, index + 1, "the %s %s in the frontmatter".formatted(category.get(),
+                            HiddenCharacters.visible(codePoint)));
                 }
+                index += Character.charCount(codePoint);
             }
-        }
-
-        /**
-         * @return what the character cannot be used for in a frontmatter shown to the operator, or empty when it
-         *         is admitted: an ISO control character, a format character (Cf, such as a bidi override or a
-         *         zero-width space), a line separator (Zl) or a paragraph separator (Zp)
-         */
-        private static Optional<String> category(int codePoint) {
-            if (Character.isISOControl(codePoint)) {
-                return Optional.of("control character");
-            }
-            return switch (Character.getType(codePoint)) {
-                case Character.FORMAT -> Optional.of("format character");
-                case Character.LINE_SEPARATOR -> Optional.of("line separator");
-                case Character.PARAGRAPH_SEPARATOR -> Optional.of("paragraph separator");
-                default -> Optional.empty();
-            };
         }
 
         /**
@@ -1165,11 +1155,17 @@ public final class UnitFrontmatterReader {
         @Serial
         private static final long serialVersionUID = 1L;
 
+        private final RefusalRule rule;
         private final int line;
         private final int column;
 
         private Refusal(int line, int column, String message) {
+            this(RefusalRule.FRONTMATTER, line, column, message);
+        }
+
+        private Refusal(RefusalRule rule, int line, int column, String message) {
             super(message, null, false, false);
+            this.rule = rule;
             this.line = line;
             this.column = column;
         }

@@ -8725,7 +8725,7 @@ link:../pm-core/src/test/java/de/planmarshall/core/spi/OutcomeReasonTest.java[Ou
 link:../pm-core/src/test/java/de/planmarshall/core/spi/PrimitiveResultTest.java[PrimitiveResultTest],
 link:../pm-core/src/test/java/de/planmarshall/core/spi/SpiVocabularyTest.java[SpiVocabularyTest]
 
-Implementation (the unit frontmatter, the unit types and the interface of a unit, as far as the library module `pm-workflow` carries them: the frontmatter read by its own parser of the closed line subset, from the head of the source and without the body, refusing a control character, a format character, a line separator or a paragraph separator with its code point and line, within its compiled bounds, every refusal a value with file, line and column, and printed in the order of its field table so the round trip holds; the frontmatter inputs (`input` with `input_type`, `input_default`, `input_fallback`, `input_description`) and the reads (`reads_config`, `reads_fact`), checked against the registries the verifier is given; the six unit types; a unit with entries binds them and declares no start state; the verifier's interface rules and the check of the type against the scope and the interface; `INV-GEN-1` over the type, the entries, the exits, the inputs and the entry bindings; the refusal of a project unit larger than the compiled size bound and of one whose author equals `plan-marshall` after NFKC normalisation, removal of its format characters, stripping and case folding; the machine unit's type row and its residence, the machine level's author check and `INV-GEN-1`. Not implemented yet: the frontmatter written by the designer): link:../pm-workflow/src/main/java/de/planmarshall/workflow/dsl/UnitFrontmatterReader.java[UnitFrontmatterReader],
+Implementation (the unit frontmatter, the unit types and the interface of a unit, as far as the library module `pm-workflow` carries them: the frontmatter read by its own parser of the closed line subset, from the head of the source and without the body, refusing a control character, a format character, a line separator, a paragraph separator, a space other than the blank, a character of private use, a character that is not assigned or half a surrogate pair (in a frontmatter line and in a comment of the body, the lexer refusing it too, a tab excepted in a body comment) and a reserved keyword as the name of an exit with its code point and place, within its compiled bounds, every refusal a value with file, line and column, and printed in the order of its field table so the round trip holds; the frontmatter inputs (`input` with `input_type`, `input_default`, `input_fallback`, `input_description`) and the reads (`reads_config`, `reads_fact`), checked against the registries the verifier is given; the six unit types; a unit with entries binds them and declares no start state; the verifier's interface rules and the check of the type against the scope and the interface; `INV-GEN-1` over the type, the entries, the exits, the inputs and the entry bindings; the refusal of a project unit larger than the compiled size bound and of one whose author equals `plan-marshall` after NFKC normalisation, removal of its format characters, stripping and case folding; the machine unit's type row and its residence, the machine level's author check and `INV-GEN-1`. Not implemented yet: the frontmatter written by the designer): link:../pm-workflow/src/main/java/de/planmarshall/workflow/dsl/UnitFrontmatterReader.java[UnitFrontmatterReader],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/ast/UnitFrontmatter.java[UnitFrontmatter],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/ast/UnitType.java[UnitType],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/dsl/WorkflowParser.java[WorkflowParser],
@@ -8787,6 +8787,7 @@ link:../pm-core/doc/developer/core-spi.adoc#_the_contract_of_a_primitive[Develop
 
 Implementation (the workflow language as a dialect of the shared workflow core `de.cuioss:workflow-core`, reading only and used by no caller of the product yet: the words, options, clauses, step kinds, guard atoms and declared actions of the dialect; the reader that returns the result of the parser through a projection of the core's unit onto the tree of a unit, with the refusal rule of the product kept outwards; the printing in the order of the grammar; and the generic rules of the core over units of the product; running a step or an action on the core is not implemented yet): link:../pm-workflow/src/main/java/de/planmarshall/workflow/dialect/PlanDialect.java[PlanDialect],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/dialect/PlanWords.java[PlanWords],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/dialect/PlanSpelling.java[PlanSpelling],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/dialect/PlanClause.java[PlanClause],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/dialect/PlanStepKind.java[PlanStepKind],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/dialect/PlanAtom.java[PlanAtom],
@@ -8808,6 +8809,40 @@ Documentation (the workflow language as a dialect of the shared workflow core): 
 link:../pm-workflow/doc/developer/workflow-dialect.adoc#gaps[§ A Unit of Another Format],
 link:../pm-workflow/doc/adr/workflow-dialect/001-the-plan-dialect-reads-through-a-projection.adoc[ADR workflow-dialect/001],
 link:adr/038-pm-workflow-stands-on-the-shared-workflow-core.adoc[ADR 038]
+
+Implementation (the action parameters of the plan dialect are optional, PLAN-SE-10 deliverable 3: `PrimitiveAction.parametersOf` declares every parameter optional, because cuioss/cui-workflow#70 admits an act that requires what its action leaves optional and an action has one declaration; the tests pin the flag and the core's acceptance of both parameter forms):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/dialect/PrimitiveAction.java[PrimitiveAction]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/PrimitiveActionTest.java[PrimitiveActionTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/dialect/PlanDialectTest.java[PlanDialectTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/dialect/PlanUnitVerifierTest.java[PlanUnitVerifierTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-dialect.adoc[Plan Dialect Developer Guide]
+
+Implementation (a settled outcome counts as routed at a call in the verifier of the product, PLAN-SE-10 deliverable 4: `CallContractCheck` reads `CheckContext.settledOutcomes` and counts an outcome the prune records settle for the exits of the called unit and for `stepped_out`, every other part of the rule unchanged; `InstancePruner` settles the outcomes of calls too; the routed plan fixture composes the version after `START` in the lanes `land` and `adopt`):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/CallContractCheck.java[CallContractCheck],
+link:../pm-workflow/src/test/resources/unit-fixtures/routed/plan.pmwf[routed plan fixture]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/AdditionalRulesTest.java[AdditionalRulesTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanInstanceComposerTest.java[PlanInstanceComposerTest]
+
+Documentation (settled outcomes at a call): link:specification/workflow-dsl/09-plan-instance.adoc#outcomes-settled-by-a-prune[Workflow DSL § Composition Rules] (Outcomes settled by a prune),
+link:../pm-workflow/doc/developer/workflow-plan.adoc#_outcomes_settled_by_a_prune[Plan Instance Developer Guide § Outcomes Settled by a Prune],
+link:../pm-workflow/doc/developer/workflow-verify.adoc#_outcomes_settled_by_a_prune[Workflow Verification Developer Guide § Outcomes Settled by a Prune],
+link:../pm-workflow/doc/adr/workflow-verify/059-a-settled-outcome-counts-as-routed-at-a-call.adoc[ADR workflow-verify/059]
+
+Implementation (the plan dialect hands a composition's settled outcomes to the shared core, PLAN-SE-10 deliverable 5: `PlanUnitVerifier.verify(sources, context, settled)` takes them by unit id and state id, leaves out a state that waits for an actor, and hands `SettledOutcomes` to `Verifier.verify(units, dialect, Baseline.none(), settled)`; the five compositions of the golden test, one with the merge left to the operator, and the routed version after `START` in the lanes `land` and `adopt` are verified with `InstancePruner.Pruned.settled()`; the routed versions are pinned in `composed.golden`):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/dialect/PlanUnitVerifier.java[PlanUnitVerifier],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/ComposedUnitsGenericRulesTest.java[ComposedUnitsGenericRulesTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/ComposedVersionsGoldenTest.java[ComposedVersionsGoldenTest],
+link:../pm-workflow/src/test/resources/verify/golden/composed.golden[composed.golden]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/dialect/PlanUnitVerifierTest.java[PlanUnitVerifierTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/ComposedUnitsGenericRulesTest.java[ComposedUnitsGenericRulesTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/ComposedVersionsGoldenTest.java[ComposedVersionsGoldenTest]
+
+Documentation (the generic rules with settled outcomes):
+link:../pm-workflow/doc/developer/workflow-dialect.adoc#_the_generic_rules_over_the_units_of_the_product[Plan Dialect Developer Guide § The Generic Rules over the Units of the Product]
 
 [#PM-IMPL-6]
 === PM-IMPL-6: Native Build Output Parsers & Fallback Diagnostics

@@ -559,7 +559,7 @@ public final class PlanInstanceComposer {
      * @param request what the composition reads
      * @return the request's facts, with the realized footprint masked where the event reads none
      */
-    private static PlanFacts factsRead(CompositionRequest request) {
+    static PlanFacts factsRead(CompositionRequest request) {
         var facts = request.facts();
         var previous = request.previous();
         var reads = request.event() == CompositionEvent.REALIZED
@@ -582,7 +582,7 @@ public final class PlanInstanceComposer {
      * @param facts   the facts the composition read
      * @return the facts with the landing axis pinned at an immune event, else the facts unchanged
      */
-    private static PlanFacts landingImmuneFacts(CompositionRequest request, PlanFacts facts) {
+    static PlanFacts landingImmuneFacts(CompositionRequest request, PlanFacts facts) {
         if (!LANDING_IMMUNE.contains(request.event())) {
             return facts;
         }
@@ -683,7 +683,7 @@ public final class PlanInstanceComposer {
     /**
      * @return the facts with the declarations of every axis variant among the sub-units, as its tree declares them
      */
-    private static PlanFacts withVariantDeclarations(PlanFacts facts, List<CompositionRequest.SubUnit> subUnits) {
+    static PlanFacts withVariantDeclarations(PlanFacts facts, List<CompositionRequest.SubUnit> subUnits) {
         var read = facts;
         for (var subUnit : subUnits) {
             var definition = subUnit.definition();
@@ -755,7 +755,7 @@ public final class PlanInstanceComposer {
      * @return the effects with the prune of the unbound landing step appended when the roster holds both landing
      *         steps
      */
-    private static RuleEffects withLandingStepPrune(RuleEffects effects, PlanFacts facts, CompositionRequest request) {
+    static RuleEffects withLandingStepPrune(RuleEffects effects, PlanFacts facts, CompositionRequest request) {
         var bound = facts.bound(PlanFacts.Axis.LANDING);
         var landingFiles = LANDING_FILES.equals(bound.variant());
         var unboundStep = landingFiles ? LandingSteps.BRANCH_CLEANUP : LandingSteps.LAND_FILES;

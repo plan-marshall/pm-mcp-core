@@ -357,3 +357,66 @@
 
 ## merged-landing lane=adopt posture=full settled
 (none)
+
+## routed lane=land posture=minimal unsettled
+violation SUBWORKFLOW_CALL_CONTRACT rule=6 state=phases.init at=unit-fixtures/routed/plan.pmwf:16:1 message=the call does not route the exit outcome 'deep' of 'phase-1-init'
+violation SUBWORKFLOW_CALL_CONTRACT rule=6 state=phases.init at=unit-fixtures/routed/plan.pmwf:16:1 message=the call does not route the exit outcome 'light' of 'phase-1-init'
+violation OUTCOME_COVERAGE rule=2 state=outline.gate at=unit-fixtures/routed/plan.pmwf:40:1 message=the state 'outline.gate' does not route the outcome 'pass' of the primitive 'test.gate'
+violation OUTCOME_COVERAGE rule=2 state=phases.rework-gate at=unit-fixtures/routed/plan.pmwf:79:1 message=the state 'phases.rework-gate' does not route the outcome 'retry' of the primitive 'test.capped'
+
+## routed lane=land posture=minimal settled
+(none)
+
+## routed lane=land posture=standard unsettled
+violation SUBWORKFLOW_CALL_CONTRACT rule=6 state=phases.init at=unit-fixtures/routed/plan.pmwf:16:1 message=the call does not route the exit outcome 'deep' of 'phase-1-init'
+violation SUBWORKFLOW_CALL_CONTRACT rule=6 state=phases.init at=unit-fixtures/routed/plan.pmwf:16:1 message=the call does not route the exit outcome 'light' of 'phase-1-init'
+violation OUTCOME_COVERAGE rule=2 state=outline.gate at=unit-fixtures/routed/plan.pmwf:40:1 message=the state 'outline.gate' does not route the outcome 'pass' of the primitive 'test.gate'
+violation OUTCOME_COVERAGE rule=2 state=phases.rework-gate at=unit-fixtures/routed/plan.pmwf:79:1 message=the state 'phases.rework-gate' does not route the outcome 'retry' of the primitive 'test.capped'
+
+## routed lane=land posture=standard settled
+(none)
+
+## routed lane=land posture=full unsettled
+violation SUBWORKFLOW_CALL_CONTRACT rule=6 state=phases.init at=unit-fixtures/routed/plan.pmwf:16:1 message=the call does not route the exit outcome 'deep' of 'phase-1-init'
+violation SUBWORKFLOW_CALL_CONTRACT rule=6 state=phases.init at=unit-fixtures/routed/plan.pmwf:16:1 message=the call does not route the exit outcome 'light' of 'phase-1-init'
+violation OUTCOME_COVERAGE rule=2 state=outline.gate at=unit-fixtures/routed/plan.pmwf:40:1 message=the state 'outline.gate' does not route the outcome 'pass' of the primitive 'test.gate'
+violation OUTCOME_COVERAGE rule=2 state=phases.rework-gate at=unit-fixtures/routed/plan.pmwf:79:1 message=the state 'phases.rework-gate' does not route the outcome 'retry' of the primitive 'test.capped'
+
+## routed lane=land posture=full settled
+(none)
+
+## routed lane=adopt posture=minimal unsettled
+violation SUBWORKFLOW_CALL_CONTRACT rule=6 state=phases.init at=unit-fixtures/routed/plan.pmwf:16:1 message=the call does not route the exit outcome 'deep' of 'phase-1-init'
+violation SUBWORKFLOW_CALL_CONTRACT rule=6 state=phases.init at=unit-fixtures/routed/plan.pmwf:16:1 message=the call does not route the exit outcome 'light' of 'phase-1-init'
+violation OUTCOME_COVERAGE rule=2 state=phases.route at=unit-fixtures/routed/plan.pmwf:28:1 message=the state 'phases.route' does not route the outcome 'handed_back' of the primitive 'test.deliver'
+violation OUTCOME_COVERAGE rule=2 state=phases.route at=unit-fixtures/routed/plan.pmwf:28:1 message=the state 'phases.route' does not route the outcome 'returned' of the primitive 'test.deliver'
+violation OUTCOME_COVERAGE rule=2 state=outline.gate at=unit-fixtures/routed/plan.pmwf:40:1 message=the state 'outline.gate' does not route the outcome 'pass' of the primitive 'test.gate'
+violation OUTCOME_COVERAGE rule=2 state=phases.rework-gate at=unit-fixtures/routed/plan.pmwf:79:1 message=the state 'phases.rework-gate' does not route the outcome 'retry' of the primitive 'test.capped'
+violation OUTCOME_COVERAGE rule=2 state=phases.reentry-gate at=unit-fixtures/routed/plan.pmwf:127:1 message=the state 'phases.reentry-gate' does not route the outcome 'retry' of the primitive 'test.capped'
+
+## routed lane=adopt posture=minimal settled
+(none)
+
+## routed lane=adopt posture=standard unsettled
+violation SUBWORKFLOW_CALL_CONTRACT rule=6 state=phases.init at=unit-fixtures/routed/plan.pmwf:16:1 message=the call does not route the exit outcome 'deep' of 'phase-1-init'
+violation SUBWORKFLOW_CALL_CONTRACT rule=6 state=phases.init at=unit-fixtures/routed/plan.pmwf:16:1 message=the call does not route the exit outcome 'light' of 'phase-1-init'
+violation OUTCOME_COVERAGE rule=2 state=phases.route at=unit-fixtures/routed/plan.pmwf:28:1 message=the state 'phases.route' does not route the outcome 'handed_back' of the primitive 'test.deliver'
+violation OUTCOME_COVERAGE rule=2 state=phases.route at=unit-fixtures/routed/plan.pmwf:28:1 message=the state 'phases.route' does not route the outcome 'returned' of the primitive 'test.deliver'
+violation OUTCOME_COVERAGE rule=2 state=outline.gate at=unit-fixtures/routed/plan.pmwf:40:1 message=the state 'outline.gate' does not route the outcome 'pass' of the primitive 'test.gate'
+violation OUTCOME_COVERAGE rule=2 state=phases.rework-gate at=unit-fixtures/routed/plan.pmwf:79:1 message=the state 'phases.rework-gate' does not route the outcome 'retry' of the primitive 'test.capped'
+violation OUTCOME_COVERAGE rule=2 state=phases.reentry-gate at=unit-fixtures/routed/plan.pmwf:127:1 message=the state 'phases.reentry-gate' does not route the outcome 'retry' of the primitive 'test.capped'
+
+## routed lane=adopt posture=standard settled
+(none)
+
+## routed lane=adopt posture=full unsettled
+violation SUBWORKFLOW_CALL_CONTRACT rule=6 state=phases.init at=unit-fixtures/routed/plan.pmwf:16:1 message=the call does not route the exit outcome 'deep' of 'phase-1-init'
+violation SUBWORKFLOW_CALL_CONTRACT rule=6 state=phases.init at=unit-fixtures/routed/plan.pmwf:16:1 message=the call does not route the exit outcome 'light' of 'phase-1-init'
+violation OUTCOME_COVERAGE rule=2 state=phases.route at=unit-fixtures/routed/plan.pmwf:28:1 message=the state 'phases.route' does not route the outcome 'handed_back' of the primitive 'test.deliver'
+violation OUTCOME_COVERAGE rule=2 state=phases.route at=unit-fixtures/routed/plan.pmwf:28:1 message=the state 'phases.route' does not route the outcome 'returned' of the primitive 'test.deliver'
+violation OUTCOME_COVERAGE rule=2 state=outline.gate at=unit-fixtures/routed/plan.pmwf:40:1 message=the state 'outline.gate' does not route the outcome 'pass' of the primitive 'test.gate'
+violation OUTCOME_COVERAGE rule=2 state=phases.rework-gate at=unit-fixtures/routed/plan.pmwf:79:1 message=the state 'phases.rework-gate' does not route the outcome 'retry' of the primitive 'test.capped'
+violation OUTCOME_COVERAGE rule=2 state=phases.reentry-gate at=unit-fixtures/routed/plan.pmwf:127:1 message=the state 'phases.reentry-gate' does not route the outcome 'retry' of the primitive 'test.capped'
+
+## routed lane=adopt posture=full settled
+(none)

@@ -309,6 +309,19 @@ final class Mutations {
                 new Mutation(SESSION, PARAMS, "(note: secret[01..8])"),
                 new Mutation(SESSION, PARAMS, "(note: secret[1..08])"),
                 new Mutation(PLAN, HEADER, "workflow consult version 3 format 1"),
-                new Mutation(PLAN, HEADER, "workflow plan.consult version 3 format 1"));
+                new Mutation(PLAN, HEADER, "workflow plan.consult version 3 format 1"),
+                new Mutation(PLAN, DECLARE, "declare floor=0"),
+                new Mutation(PLAN, DECLARE, "declare floor = [ Chat , Mirror ]"),
+                new Mutation(ENTITY, QUORUM, "decide approach -> quorum ( architect , reviewer , 75 )"),
+                new Mutation(CALLED, RESULT, "result schema[ commit-result ]"),
+                new Mutation(SESSION, CONFIG,
+                        "        depends_on_config [project.review.currency=exact_sha,derived.push_remote = origin]"),
+                new Mutation(SESSION, PARAMS, "(note: text, size: secret[ 1 .. 8 ]?)"),
+                new Mutation(PLAN, SKILL, "    skill pm / plan / init"),
+                new Mutation(PLAN, FACTS, "    facts plan . read-facts"),
+                new Mutation(PLAN, COMPLETES, "            completes init : prepare as done"),
+                new Mutation(PLAN, FACTS, "    fills slot . branch from source"),
+                new Mutation(PLAN, "    job build.compile", "    job build . compile"),
+                new Mutation(ENTITY, MODEL_JOB, "    job llm decision role each adjudicate . list-roles"));
     }
 }

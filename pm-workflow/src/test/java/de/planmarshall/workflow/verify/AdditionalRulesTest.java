@@ -18,12 +18,17 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.store.EpicHeader;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
@@ -68,6 +73,10 @@ class AdditionalRulesTest {
 
     private static List<RuleStateMessage> found(WorkflowValidator verifier, WorkflowDefinition definition) {
         return verifier.verify(definition).violations().stream().map(RuleStateMessage::of).toList();
+    }
+
+    private static List<RuleStateMessage> found(VerificationResult result) {
+        return result.violations().stream().map(RuleStateMessage::of).toList();
     }
 
     private List<RuleStateMessage> found(WorkflowDefinition definition) {
@@ -752,6 +761,58 @@ class AdditionalRulesTest {
                 "the call does not route the exit outcome 'waived' of 'remediation.test-waiver'"),
                 found(unrouted),
                 "a call that skips a declared exit outcome is refused");
+    }
+
+    @Test
+    @DisplayName("SUBWORKFLOW_CALL_CONTRACT: a settled exit outcome counts as routed")
+    void settledCallExitCountsAsRouted() {
+        var missingWaived = unit("plan", """
+                state verify.entry
+                    call remediation.test-waiver()
+                        done -> verify.done
+                        stepped_out -> plan.return
+                """ + PLAN_RETURN + DONE_TERMINAL);
+        var missingSteppedOut = unit("plan", """
+                state verify.entry
+                    call remediation.test-waiver()
+                        done -> verify.done
+                        waived -> verify.done
+                """ + DONE_TERMINAL);
+
+        assertAll(
+                () -> assertEquals(List.of(), found(validator.verify(missingWaived,
+                        Map.of("verify.entry", Set.of("waived")))),
+                        "a settled declared exit counts as routed"),
+                () -> assertEquals(List.of(), found(validator.verify(missingSteppedOut,
+                        Map.of("verify.entry", Set.of("stepped_out")))),
+                        "a settled stepped_out counts as routed"),
+                () -> assertEquals(callContract("verify.entry",
+                        "the call does not route the exit outcome 'waived' of 'remediation.test-waiver'"),
+                        found(missingWaived), "without a record the exit stays unrouted"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("de.planmarshall.workflow.verify.AdditionalRulesTest#unsettledCallPrunes")
+    @DisplayName("SUBWORKFLOW_CALL_CONTRACT: an exit no record settles is still refused")
+    void unsettledCallExitStillRefused(String description, Map<String, Set<String>> settled) {
+        var missingWaived = unit("plan", """
+                state verify.entry
+                    call remediation.test-waiver()
+                        done -> verify.done
+                        stepped_out -> plan.return
+                """ + PLAN_RETURN + DONE_TERMINAL);
+
+        assertEquals(callContract("verify.entry",
+                "the call does not route the exit outcome 'waived' of 'remediation.test-waiver'"),
+                found(validator.verify(missingWaived, settled)),
+                "an exit no record settles is refused");
+    }
+
+    static Stream<Arguments> unsettledCallPrunes() {
+        return Stream.of(
+                Arguments.of("no record", Map.<String, Set<String>>of()),
+                Arguments.of("a record of another state", Map.of("verify.done", Set.of("waived"))),
+                Arguments.of("a record of another outcome", Map.of("verify.entry", Set.of("failed"))));
     }
 
     @Test

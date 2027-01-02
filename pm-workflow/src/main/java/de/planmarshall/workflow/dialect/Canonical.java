@@ -29,8 +29,8 @@ import de.cuioss.workflow.model.Unit;
  * Brings a unit of the shared core into the canonical order of the workflow language of the product, so that the
  * printer of the core writes the text the printer of the product writes (PM-IMPL-5).
  * <p>
- * The core prints a unit as it was read; the printer of the product prints it in grammar order. Three things can
- * stand in another order in a text the product admits:
+ * The core prints a unit in the order of its text; the printer of the product prints it in grammar order. Three things
+ * can stand in another order in a text the product admits:
  * <ul>
  * <li><b>Frontmatter fields</b> are sorted by the field table of the product; the fields of one group (an entry with
  * its description, an input with its type) keep the order of the text.</li>

@@ -61,7 +61,7 @@ public final class CallContractCheck extends RuleCheck {
     public void check(CheckContext context, Findings findings) {
         var definition = context.definition();
         checkCalledUnitReturns(definition, findings);
-        checkSubWorkflowCallContract(definition, findings);
+        checkSubWorkflowCallContract(context, definition, findings);
         checkSlots(definition, findings);
     }
 
@@ -121,7 +121,7 @@ public final class CallContractCheck extends RuleCheck {
         }
     }
 
-    private void checkSubWorkflowCallContract(WorkflowDefinition definition, Findings findings) {
+    private void checkSubWorkflowCallContract(CheckContext context, WorkflowDefinition definition, Findings findings) {
         for (var state : definition.states().values()) {
             var terminalOutcome = state.terminalOutcome();
             if (terminalOutcome != null && Units.STEPPED_OUT.equals(terminalOutcome.id())
@@ -179,6 +179,7 @@ public final class CallContractCheck extends RuleCheck {
                 // callee's states are.
                 var contractOutcomes = new LinkedHashSet<>(Units.declaredExits(callee));
                 contractOutcomes.add(Units.STEPPED_OUT);
+                var settled = context.settledOutcomes(state.id());
 
                 // Rule 6: a result guard reads a field of the callee's result, so the callee declares a result
                 // schema. Whether the field is a boolean or optional field of it is not checked (ADR 010).
@@ -226,13 +227,15 @@ public final class CallContractCheck extends RuleCheck {
                 for (var contractOutcome : contractOutcomes) {
                     int count = outcomeCounts.getOrDefault(contractOutcome, 0);
                     if (count == 0) {
-                        findings.add(Violation.builder()
-                                .rule(VerificationRule.SUBWORKFLOW_CALL_CONTRACT)
-                                .stateId(state.id())
-                                .location(state.location())
-                                .message("the call does not route the exit outcome '%s' of '%s'"
-                                        .formatted(contractOutcome, call.subWorkflowId()))
-                                .build());
+                        if (!settled.contains(contractOutcome)) {
+                            findings.add(Violation.builder()
+                                    .rule(VerificationRule.SUBWORKFLOW_CALL_CONTRACT)
+                                    .stateId(state.id())
+                                    .location(state.location())
+                                    .message("the call does not route the exit outcome '%s' of '%s'"
+                                            .formatted(contractOutcome, call.subWorkflowId()))
+                                    .build());
+                        }
                     } else if (count == 1 && !resultGuardsOnDone.isEmpty() && "done".equals(contractOutcome)) {
                         findings.add(Violation.builder()
                                 .rule(VerificationRule.SUBWORKFLOW_CALL_CONTRACT)

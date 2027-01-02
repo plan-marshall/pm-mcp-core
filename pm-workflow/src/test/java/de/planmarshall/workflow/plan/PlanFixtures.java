@@ -18,17 +18,21 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 
 
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.spi.PrimitiveOutcome;
+import de.planmarshall.workflow.ast.Phase;
 import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.dsl.ParseResult;
@@ -63,6 +67,16 @@ final class PlanFixtures {
 
     /** The classpath resource of the plan template. */
     static final String TEMPLATE_FILE = "plan/plan-template-fixture.pmwf";
+
+    /** The classpath resource of the plan unit that reaches its phases through the router. */
+    static final String ROUTED_PLAN_FILE = "unit-fixtures/routed/plan.pmwf";
+
+    /** The position of the routed plan test at the init state the router composes after the start. */
+    static final InstancePosition ROUTED_START = InstancePosition.of("phase-1-init", "p1.main");
+
+    /** The shipped composition rules the fixture composers use. */
+    private static final CompositionRules SHIPPED_RULES = ((CompositionRules.Loaded) CompositionRules.shipped())
+            .rules();
 
     /** The classpath resource of the plan unit that models the per-lane phase calls and their rework. */
     static final String PER_LANE_FILE = "plan/per-lane-rework.pmwf";
@@ -136,6 +150,9 @@ final class PlanFixtures {
      */
     static WorkflowDefinition parse(String file, String source, UnitOrigin origin) {
         var result = WorkflowParser.parse(file, source, origin);
+        if (result instanceof ParseResult.Refused refused) {
+            throw new AssertionError("the unit text follows the grammar: " + refused.diagnostic());
+        }
         return assertInstanceOf(ParseResult.Parsed.class, result, "the unit text follows the grammar").definition();
     }
 
@@ -224,6 +241,146 @@ final class PlanFixtures {
 
                 state %2$s.done terminal continue success
                 """.formatted(id, prefix, waitAfter, outlineReview, selfMerge);
+    }
+
+    /**
+     * @return a composer whose default units are the routed plan unit and its seven phase units
+     */
+    static FixtureComposer routedComposer() {
+        var defaults = new ArrayList<WorkflowDefinition>();
+        defaults.add(parse(ROUTED_PLAN_FILE, read(ROUTED_PLAN_FILE), UnitOrigin.DEFAULT));
+        Phase.unitIds().forEach(id -> defaults.add(parse(id + ".pmwf", routedPhaseText(id),
+                UnitOrigin.DEFAULT)));
+        return new FixtureComposer(new PlanInstanceComposer(context(), defaults, List.of(),
+                ((CompositionRules.Loaded) CompositionRules.shipped()).rules(), CompositionChecks.NONE,
+                Clock.fixed(COMPOSED_AT, ZoneOffset.UTC)));
+    }
+
+    /**
+     * @param event    the composition event
+     * @param facts    the facts of the plan
+     * @param previous the version in force, {@code null} for the start event
+     * @param position the position of the plan
+     * @return the request over the routed plan unit and its seven phase units
+     */
+    static CompositionRequest routedRequest(CompositionEvent event, PlanFacts facts, @Nullable PlanInstance previous,
+            InstancePosition position) {
+        var text = read(ROUTED_PLAN_FILE);
+        var template = parse(ROUTED_PLAN_FILE, text, UnitOrigin.PROJECT);
+        var subUnits = Phase.unitIds().stream()
+                .map(id -> subUnit(id + ".pmwf", routedPhaseText(id))).toList();
+        return new CompositionRequest(PLAN_ID, event, template,
+                List.of(new UnitReference("plan", ROUTED_PLAN_FILE, PlanFacts.sha256(text), UnitOrigin.PROJECT)),
+                subUnits, facts, PlanFacts.sha256("effective configuration"), null, List.of(), position, previous,
+                List.of(), List.of());
+    }
+
+    /**
+     * What the composition of the request settles, by unit id and state id, as the verifier of the shared core
+     * takes it. The request's plan unit is the only unit whose settled outcomes are recorded: composing a file
+     * drops them (PLAN-SE-12).
+     *
+     * @param request what the composition reads
+     * @return by unit id, by state id, the outcomes the prune records of the composition settle
+     */
+    static Map<String, Map<String, Set<String>>> settled(CompositionRequest request) {
+        var read = PlanInstanceComposer.factsRead(request);
+        var facts = PlanInstanceComposer.withVariantDeclarations(
+                PlanInstanceComposer.landingImmuneFacts(request, read), request.subUnits());
+        var effects = PlanInstanceComposer.withLandingStepPrune(
+                CompositionRuleEvaluator.evaluate(SHIPPED_RULES, facts), facts, request);
+        var bound = Arrays.stream(PlanFacts.Axis.values()).map(facts::bound).toList();
+        PlanInstanceHeader.@Nullable Lane lane = request.event() == CompositionEvent.START ? null : facts.lane();
+        var settled = InstancePruner.prune(request.template(), effects, bound, request.waivers(),
+                request.verificationSteps(), request.finalizeSteps(), lane).settled();
+        return settled.isEmpty() ? Map.of() : Map.of(request.template().id(), settled);
+    }
+
+    private static String routedPhaseText(String id) {
+        return switch (id) {
+            case "phase-1-init" -> routedPhase(id, "p1", "p1.main", List.of("start"),
+                    exits("deep", "deep", "light", "light", "land", "land", "adopt", "adopt"), "test.lane");
+            case "phase-2-refine" -> routedPhase(id, "p2", "p2.main", List.of("start"),
+                    exits("pass", "done", "deep", "returned"), "test.gate");
+            case "phase-3-outline" -> routedPhase(id, "p3", "p3.main", List.of("start", "light", "rework"),
+                    exits("findings", "done", "all_waived", "returned", "clean", "escalate_to_deep"), "test.gather");
+            case "phase-4-plan" -> routedPhase(id, "p4", "p4.main", List.of("start"),
+                    exits("findings", "execute", "all_waived", "rework", "clean", "returned"), "test.gather");
+            case "phase-5-execute" -> routedPhase(id, "p5", "p5.main", List.of("start", "land", "reentry"),
+                    exits("findings", "done", "all_waived", "rework", "clean", "returned"), "test.gather");
+            case "phase-sanity-check" -> routedPhase(id, "ps", "ps.main", List.of("start"),
+                    exits("pass", "passed", "deep", "hand_back"), "test.gate");
+            case "phase-6-finalize" -> routedPhase(id, "p6", "p6.main", List.of("start", "adopt", "hand_back"),
+                    exits("completed", "completed", "handed_back", "handed_back", "returned", "returned",
+                            "reentry", "reentry"), "test.deliver");
+            default -> throw new IllegalArgumentException("no routed phase unit " + id);
+        };
+    }
+
+    private static Map<String, String> exits(String... pairs) {
+        var exits = new LinkedHashMap<String, String>();
+        for (var index = 0; index < pairs.length; index += 2) {
+            exits.put(pairs[index], pairs[index + 1]);
+        }
+        return exits;
+    }
+
+    private static List<String> outcomesOf(String primitiveId) {
+        var primitive = InvariantFixtures.registry().find(primitiveId)
+                .orElseThrow(() -> new IllegalArgumentException("no primitive " + primitiveId));
+        var outcomes = new ArrayList<String>();
+        for (var outcome : primitive.outcomeType().getEnumConstants()) {
+            outcomes.add(((PrimitiveOutcome) outcome).wireName());
+        }
+        return List.copyOf(outcomes);
+    }
+
+    /**
+     * A phase unit written for the routed plan test: one auto state with the primitive's outcomes mapped to its
+     * declared exits, each entry bound to the one state.
+     */
+    private static String routedPhase(String id, String prefix, String startState, List<String> entries,
+            Map<String, String> exitByOutcome, String primitive) {
+        var outcomes = outcomesOf(primitive);
+        if (!outcomes.stream().allMatch(exitByOutcome::containsKey)) {
+            throw new IllegalArgumentException("the outcomes of " + primitive + " need an exit each");
+        }
+        var frontmatter = new StringBuilder();
+        frontmatter.append("entry: ").append(entries.getFirst()).append('\n');
+        entries.stream().skip(1).forEach(entry -> frontmatter.append("entry: ").append(entry).append('\n'));
+        exitByOutcome.values().stream().distinct()
+                .forEach(exit -> frontmatter.append("exit: ").append(exit).append('\n'));
+        var bindings = new StringBuilder();
+        entries.forEach(entry -> bindings.append("entry ").append(entry).append(" -> ").append(startState)
+                .append('\n'));
+        var transitions = new StringBuilder();
+        var terminals = new StringBuilder();
+        for (var index = 0; index < outcomes.size(); index++) {
+            var terminal = prefix + ".exit" + index;
+            transitions.append("        ").append(outcomes.get(index)).append(" -> ").append(terminal).append('\n');
+            terminals.append("\nstate ").append(terminal).append(" terminal ").append(exitByOutcome.get(outcomes.get(index)))
+                    .append(" success\n");
+        }
+        return """
+                ---
+                name: %1$s
+                description: A phase sub-workflow written for the routed plan test.
+                type: subworkflow
+                icon: workflow.default
+                %2$s
+                modification_date: 2026-01-15
+                version: 0.1.0
+                author: plan-marshall
+                ---
+                workflow %1$s version 1 format 1
+                scope subworkflow
+                %3$s
+                state %4$s
+                    auto %5$s
+                %6$s
+                %7$s
+                """.formatted(id, frontmatter.toString().stripTrailing(), bindings, startState, primitive,
+                transitions, terminals);
     }
 
     /**
@@ -475,7 +632,9 @@ final class PlanFixtures {
 
     /**
      * A phase unit written for these tests: the exits a phase returns to the plan unit, so a call state of the
-     * per-lane fixture routes them to its own lane.
+     * per-lane fixture routes them to its own lane. The deliver state routes all four outcomes of {@code test.deliver},
+     * {@code reentry} to the returned exit as well, so no outcome of the composed per-lane phase file is left without
+     * a route.
      *
      * @param id the identifier of the phase unit
      * @return its text
@@ -511,6 +670,7 @@ final class PlanFixtures {
                         completed -> %2$s.fix
                         handed_back -> %2$s.loop
                         returned -> %2$s.returned
+                        reentry -> %2$s.returned
 
                 state %2$s.ready terminal ready success
 

@@ -70,7 +70,10 @@ blank lines, and gives every token its 1-based line and column. A word is an `IN
 when it is lower case and starts with a letter, an `ENUM_VALUE` when it starts with a letter and contains an upper-case
 one, and `INVALID` otherwise. A `-` directly followed by `>` ends a word, so `done->next` is three tokens. The JSON of an
 `instance` line stays one token, so a `#` inside it is no comment. The lexer never refuses: an unknown character becomes
-an `INVALID` token that the parser refuses where it occurs.
+an `INVALID` token that the parser refuses where it occurs. A character no unit text holds (`HiddenCharacters`, the
+same kinds the frontmatter reader refuses) becomes an `INVALID` token whose text is its `U+XXXX` code point, at the
+place of the character, in a comment and in the JSON of an `instance` line as well (a tab is whitespace, as in the
+lexer of the core); the parser refuses it there, with the code point in the message.
 
 === The Parser
 
@@ -89,8 +92,9 @@ frontmatter value, a repeated input name and a repeated `enum[...]` value of an 
 refusal (`FRONTMATTER`, at the line and column), not the parser's.
 
 A reserved keyword (`WorkflowParser.RESERVED_KEYWORDS`) is refused only where the grammar names a name: as an outcome
-name, a parameter name, an entity kind, a role name, or a segment of a state, primitive or configuration key
-identifier. Everywhere else the positional vocabularies stay usable: `link retry retry [noop]` and
+name, the name of an exit (in the frontmatter, as `RESERVED_KEYWORD`), a parameter name, an entity kind, a role name, or
+a segment of a state, primitive or configuration key identifier. Everywhere else the positional vocabularies stay
+usable: `link retry retry [noop]` and
 `plan.allocate-remediation-tasks` parse. The unit id is read as a state identifier, so no segment of a unit id may be
 a reserved keyword either.
 
@@ -173,9 +177,10 @@ anchor, alias or merge key is ever resolved
 
 * *One field per line*: every line is `key: value` at column 1. There is no blank line, comment, indentation, nesting,
   flow collection, block scalar or document marker other than the two delimiters, and no line contains a control
-  character, a format character (category Cf, a bidi override or a zero-width space among them), a line separator (Zl)
-  or a paragraph separator (Zp). A frontmatter with one is refused with its category, its code point and its line, so a
-  display value cannot reorder or hide what the operator sees
+  character, a format character (category Cf, a bidi override or a zero-width space among them), a line separator (Zl),
+  a paragraph separator (Zp), a space other than the blank, a character of private use, a character that is not
+  assigned or half a surrogate pair; a comment of the body holds none of them either (a tab is admitted in a comment of the body, as in the lexer of the core). A frontmatter with one is refused
+  with its category, its code point and its line, so a display value cannot reorder or hide what the operator sees
   (link:../adr/workflow-dsl/007-refused-characters-and-frontmatter-bounds.adoc[ADR 007]).
 * *Bounds*: a project unit file holds at most the value of `pm.workflow.unit.max-file-bytes`
   (`ProjectUnitLoader.MAX_UNIT_FILE_BYTES`), a frontmatter holds at most the value of
@@ -268,8 +273,8 @@ unit's entries. The header binds it with `entry <name> -> <state_id>`.
 
 |`exit`
 |0..n
-|The name of an exit, an outcome id of the same grammar, unique among the unit's exits, never `stepped_out` (the
-implicit control exit of every sub-workflow).
+|The name of an exit, an outcome id of the same grammar, unique among the unit's exits, no reserved keyword and never
+`stepped_out` (the implicit control exit of every sub-workflow).
 
 |`exit_description`
 |0..1 per exit
@@ -381,15 +386,16 @@ or another YAML indicator at the start of a line or of a value
 content after the closing quote, an unclosed double-quoted value
 |the line, the column of the offending character
 
-|A control character, a format character (Cf), a line separator (Zl) or a paragraph separator (Zp)
+|A control character, a format character (Cf), a line separator (Zl), a paragraph separator (Zp), a space other than the
+blank, a character of private use, a character that is not assigned or half a surrogate pair
 |the line, its column
 
 |A frontmatter of more lines than `pm.workflow.unit.max-frontmatter-lines`, the two delimiters included
 |the first line past the cap, column 1
 
 |A field outside its bounds: a length, an unknown type, an icon outside the icon-id grammar, an entry or exit that is
-no identifier or is declared twice, the exit `stepped_out`, an invalid or future date, a version outside the release
-version grammar
+no identifier or is declared twice, an exit named with a reserved keyword (`RESERVED_KEYWORD`), the exit `stepped_out`,
+an invalid or future date, a version outside the release version grammar
 |the line, the column of the value
 
 |A `reads_config` value outside the `config_key` grammar or declared twice, a `reads_fact` value outside the identifier

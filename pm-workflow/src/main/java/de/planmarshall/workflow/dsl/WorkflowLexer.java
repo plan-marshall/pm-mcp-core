@@ -25,7 +25,10 @@ import lombok.experimental.UtilityClass;
  * contains an upper-case one, and {@link Token.Kind#INVALID} otherwise. A {@code -} directly followed by {@code >}
  * ends a word, so {@code done->next} reads as three tokens. The JSON of an {@code instance} line is kept as one
  * {@link Token.Kind#JSON} token, so a {@code #} inside it is no comment. The lexer never refuses: an unknown
- * character becomes an {@link Token.Kind#INVALID} token that the parser refuses where it occurs.
+ * character becomes an {@link Token.Kind#INVALID} token that the parser refuses where it occurs. A character that no
+ * unit text holds ({@link HiddenCharacters}, the rule of {@link UnitFrontmatterReader} too) becomes an
+ * {@link Token.Kind#INVALID} token whose text is its {@code U+XXXX} code point at the place of the character, in a
+ * comment and in the JSON of an {@code instance} line as well; a tab is whitespace, as in the lexer of the core.
  */
 @UtilityClass
 final class WorkflowLexer {
@@ -62,12 +65,17 @@ final class WorkflowLexer {
         var lines = new ArrayList<Line>();
         var rawLines = source.split("\n", -1);
         for (var index = 0; index < rawLines.length; index++) {
-            var tokens = tokenizeLine(rawLines[index], index + 1);
+            var followedByLineFeed = index < rawLines.length - 1;
+            var tokens = tokenizeLine(withoutCarriageReturn(rawLines[index], followedByLineFeed), index + 1);
             if (!tokens.isEmpty()) {
                 lines.add(new Line(index + 1, tokens));
             }
         }
         return List.copyOf(lines);
+    }
+
+    private static String withoutCarriageReturn(String line, boolean followedByLineFeed) {
+        return followedByLineFeed && line.endsWith("\r") ? line.substring(0, line.length() - 1) : line;
     }
 
     private static List<Token> tokenizeLine(String text, int lineNumber) {
@@ -76,6 +84,11 @@ final class WorkflowLexer {
         if (isInstanceLine(text, start)) {
             tokens.add(new Token(Token.Kind.IDENT, INSTANCE_KEYWORD, lineNumber, start + 1));
             var jsonStart = skipWhitespace(text, start + INSTANCE_KEYWORD.length());
+            var hidden = firstHidden(text, jsonStart, text.length());
+            if (hidden >= 0) {
+                tokens.add(hiddenToken(text, hidden, lineNumber));
+                return tokens;
+            }
             tokens.add(new Token(Token.Kind.JSON, text.substring(jsonStart).strip(), lineNumber, jsonStart + 1));
             return tokens;
         }
@@ -84,7 +97,30 @@ final class WorkflowLexer {
             position = readToken(text, position, lineNumber, tokens);
             position = skipWhitespace(text, position);
         }
+        if (position < text.length() && text.charAt(position) == '#') {
+            var hidden = firstHidden(text, position, text.length());
+            if (hidden >= 0) {
+                tokens.add(hiddenToken(text, hidden, lineNumber));
+            }
+        }
         return tokens;
+    }
+
+    private static Token hiddenToken(String text, int index, int lineNumber) {
+        return new Token(Token.Kind.INVALID, HiddenCharacters.visible(text.codePointAt(index)), lineNumber, index + 1);
+    }
+
+    /** Finds the first hidden character of a range, a tab excepted, or returns -1. */
+    private static int firstHidden(String text, int start, int end) {
+        var position = start;
+        while (position < end) {
+            var codePoint = text.codePointAt(position);
+            if (codePoint != '\t' && HiddenCharacters.kindOf(codePoint).isPresent()) {
+                return position;
+            }
+            position += Character.charCount(codePoint);
+        }
+        return -1;
     }
 
     private static boolean isInstanceLine(String text, int start) {
@@ -116,8 +152,11 @@ final class WorkflowLexer {
             tokens.add(new Token(Token.Kind.PUNCT, String.valueOf(current), lineNumber, column));
             return position + 1;
         }
-        var width = Character.charCount(text.codePointAt(position));
-        tokens.add(new Token(Token.Kind.INVALID, text.substring(position, position + width), lineNumber, column));
+        var codePoint = text.codePointAt(position);
+        var width = Character.charCount(codePoint);
+        var tokenText = HiddenCharacters.kindOf(codePoint).isPresent()
+                ? HiddenCharacters.visible(codePoint) : text.substring(position, position + width);
+        tokens.add(new Token(Token.Kind.INVALID, tokenText, lineNumber, column));
         return position + width;
     }
 
@@ -144,7 +183,7 @@ final class WorkflowLexer {
     }
 
     private static boolean isWhitespace(char character) {
-        return character == ' ' || character == '\t' || character == '\r';
+        return character == ' ' || character == '\t';
     }
 
     private static boolean isWordCharacter(char character) {

@@ -66,10 +66,12 @@ public class PlanRules {
     }
 
     /**
-     * Finds the refusal rule of the product a rule id stands for.
+     * Finds the refusal rule of the product a rule id stands for. The format rules {@value #FORMAT_OUTDATED} and
+     * {@value #FORMAT_NEWER} have no refusal rule of their own, so both return empty.
      *
      * @param rule a rule id of the dialect or of the core's parser
-     * @return the refusal rule, or empty for an id neither of them gives
+     * @return the refusal rule, or empty for an id neither of them gives, among them {@value #FORMAT_OUTDATED} and
+     *         {@value #FORMAT_NEWER}
      */
     public static Optional<RefusalRule> refusalRule(String rule) {
         for (var candidate : RefusalRule.values()) {

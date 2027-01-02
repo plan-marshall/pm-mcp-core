@@ -44,13 +44,17 @@ live that the core leaves to a dialect, what a rule is called outwards, and what
   frontmatter as well, for its own fields; the dialect does not rebuild the typed frontmatter from them.
 * A finding of the dialect is named `plan.<rule>` after the `RefusalRule` of the product. Outwards a refusal keeps
   the `RefusalRule`: `PlanRules` maps the rule ids of the core, so no caller sees a rule id of the core.
-* The core prints a unit as it was read, the printer of the product in the order of the grammar. `Canonical` brings
-  a unit into that order before the core prints it; the text is then the one `WorkflowPrinter` writes.
+* The core prints a unit in the order of its text, the printer of the product in the order of the grammar. `Canonical` brings
+  a unit into that order before the core prints it, and the dialect sets `Dialect.Builder.spelling` with `PlanSpelling`
+  so the tokens of a clause, those of a step body and the argument of a type of the dialect are written as
+  `WorkflowPrinter` writes them; the text is then the one `WorkflowPrinter` writes.
 * The dialect holds the words the core frees free, and takes the findings the core leaves to it. `text` is a type of
   an input; a placeholder in the id of a link is admitted by the predicate of `Words.Builder` for every identifier of
   the parser; the id of a link, its suffix and the name of an entry are held against no reserved word, so `consult` is
   reserved with the others and `Projection` keeps refusing a reserved word where the product does and the core does
-  not. The dialect names the abort terminals of `PlanVocabulary.ABORT_TERMINALS` through
+  not. The hidden characters of the core are refused by `UnitFrontmatterReader` and `WorkflowLexer` too, comments
+  included, and an exit name refuses the reserved keywords of `ReservedKeywords.ALL`; the dialect names the abort
+  terminals of `PlanVocabulary.ABORT_TERMINALS` through
   `Dialect.Builder.enteredByClient`, as `PlanExemptions.engineEntered` does.
 * One pinned acceptance difference from the parser of the product stays and is pinned in `PlanUnitReaderTest`: the core refuses a unit
   whose format is not 1 in any case, and the dialect gives the finding through `Dialect.Builder.otherFormat` —

@@ -2137,4 +2137,27 @@ class PlanInstanceComposerTest {
                             "the refusal names the missing state and its unit"));
         }
     }
+
+    @Nested
+    @DisplayName("Routed plan unit")
+    class RoutedPlanUnit {
+
+        private static final InstancePosition AT_INIT = InstancePosition.of("phase-1-init", "p1.main");
+
+        @ParameterizedTest
+        @EnumSource(value = Lane.class, names = {"LAND", "ADOPT"})
+        @DisplayName("composes the version after START in the land and adopt lanes over the routed plan unit")
+        void versionAfterStartComposes(Lane lane) {
+            var facts = facts().lane(lane).build();
+            var composer = PlanFixtures.routedComposer();
+            var started = assertInstanceOf(CompositionResult.Composed.class,
+                    composer.compose(PlanFixtures.routedRequest(CompositionEvent.START, facts, null, AT_INIT)),
+                    "the start version composes").instance();
+            var after = composer.compose(PlanFixtures.routedRequest(CompositionEvent.OUTLINE, facts, started,
+                    AT_INIT));
+
+            assertInstanceOf(CompositionResult.Composed.class, after,
+                    "the version after START composes");
+        }
+    }
 }
