@@ -1,0 +1,40 @@
+= ADR runtime-kit/027: A `server_id` Has Two to Sixteen Characters
+
+== Status
+
+Accepted.
+
+== Date
+
+2027-01-01.
+
+== Context
+
+Identifiers § `server_id` (`#id-server-id`) states `^[a-z][a-z0-9]{1,15}$`, two to sixteen characters.
+`KitGrammar.SERVER_ID`, which `KitIntake` and `KitItemRecord` use, and the `credential_key` pattern of
+`kit-registry.schema.json` admitted one character.
+
+== Decision
+
+* `KitGrammar.SERVER_ID` is `^[a-z][a-z0-9]{1,15}$` (two to sixteen characters), used by the intake's stated-source
+  check and by the record's id check.
+* The schema's `credential_key` pattern becomes `^mcp-[a-z][a-z0-9]{1,15}$`, in place under `format_version: 1` (R13).
+  The digest of `kit-registry.schema.json` after the changes of deliverables 3, 4 and 5(b) is
+  `2c333f965ed58a5506c1c1387d700809f0a7d6271b0951fd44f551bb93e4f386`, which `ConfigFileKindPinTest` pins with this
+  ADR; no line of `schema-first-digests.txt` changes.
+
+== Alternatives Considered
+
+1. *Change the schema alone.* _Not taken_ — the specification requires the intake and the record to refuse a one
+   character id as well.
+
+== Consequences
+
+* A credential key `mcp-<one character>` is refused by the schema and by the codec; ids of two and sixteen characters
+  pass.
+
+== Source
+
+Plan PLAN-KIT-21 deliverable 5(b);
+link:../../../../doc/specification/identifiers/02-registry-stores-to-web.adoc#id-server-id[Identifiers § `server_id`];
+link:../../../../doc/specification/store-schemas/12-machine-stores.adoc#kit-registry[Store Schemas § Kit Registry].

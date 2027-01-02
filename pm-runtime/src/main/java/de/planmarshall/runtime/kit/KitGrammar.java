@@ -35,7 +35,7 @@ class KitGrammar {
     static final Pattern COMMIT = Pattern.compile("^[0-9a-f]{40}$");
 
     /** A {@code server_id}. */
-    static final Pattern SERVER_ID = Pattern.compile("^[a-z][a-z0-9]{0,15}$");
+    static final Pattern SERVER_ID = Pattern.compile("^[a-z][a-z0-9]{1,15}$");
 
     /** A label of one axis, in the product's one grammar of names. */
     static final Pattern LABEL = RoleName.PATTERN;

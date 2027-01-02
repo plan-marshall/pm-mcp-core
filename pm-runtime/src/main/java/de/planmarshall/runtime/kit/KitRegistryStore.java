@@ -38,7 +38,8 @@ import de.planmarshall.core.store.StoreRefusal;
 
 /**
  * The machine's kit registry, {@code kit/registry.json} under {@code locks/kit.lock} (PM-SKILL-6). An operator's
- * confirmed act changes most of it, and a read, comparison or start that refuses an item writes the status {@code
+ * confirmed act changes most of it, {@code kit check} writes {@code update_available} for a newer release with a pin
+ * through {@link #changeStatus}, and a read, comparison or start that refuses an item writes the status {@code
  * refused} through {@link #refuse}. A change that names a {@code revision} keeps the first one winning: a later one
  * against an older revision is refused with a {@link SettingsConflict} carrying the current document; a refusal
  * re-reads after a conflict and writes only while its predicate accepts the entry.

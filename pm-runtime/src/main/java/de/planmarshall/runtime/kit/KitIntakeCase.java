@@ -89,6 +89,22 @@ List<KitTool> tools, Map<String, String> parts, String description, List<String>
                 screening.verdict());
     }
 
+    /** @return the licence the request states; empty where it states none */
+    public Optional<KitLicence> licence() {
+        return Optional.ofNullable(request.licence());
+    }
+
+    /**
+     * @return what a call to the remote server sends, derived from its address and recorded input schemas; empty for a
+     *         skill and a local server
+     */
+    public Optional<KitCallSends.CallSends> callSends() {
+        if (request.kind() != KitItemKind.SERVER || source.kind() != KitSourceKind.REMOTE) {
+            return Optional.empty();
+        }
+        return Optional.of(KitCallSends.of(request.location(), tools));
+    }
+
     /** @return the verdicts the confirmed item is recorded with */
     KitVerdicts verdicts() {
         return acceptedReason == null ? KitVerdicts.clean() : KitVerdicts.acceptedAsUntrusted(acceptedReason);

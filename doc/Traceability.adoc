@@ -5095,6 +5095,35 @@ link:../pm-core/doc/adr/core-kit/012-the-bound-counts-bytes-the-caller-measured-
 link:../pm-core/doc/adr/core-kit/013-every-label-carries-its-source-and-a-match-its-trace.adoc[ADR core-kit/013],
 link:../pm-core/doc/adr/core-kit/017-a-detected-technology-is-never-an-introduced-one.adoc[ADR core-kit/017]
 
+Implementation (the release pin of `kit check`, what a licence was read from, what a call to a remote server sends and
+the two-to-sixteen-character `server_id`: `ReleaseLookup` reads the optional `pin` on the recorded source's host and
+`KitIntake.check()` records `update_available` through `KitRegistryStore.changeStatus`; `LicenceReadFrom` and
+`KitLicence.readFrom` carry what the licence was read from with its confirmation sentence; `KitCallSends` derives the
+host and the parameter names with the required ones marked from the input schemas, `KitItemRecord.sendsConfirmed` holds
+the confirmed tool-list digest for a remote server alone and `KitCallSends.namesUnchanged` is the rule of an
+unattended update; `KitGrammar.SERVER_ID` and the schema of `kit-registry.json` admit two to sixteen characters):
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/ReleaseLookup.java[ReleaseLookup],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitIntake.java[KitIntake],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/LicenceReadFrom.java[LicenceReadFrom],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitLicence.java[KitLicence],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitCallSends.java[KitCallSends],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitItemRecord.java[KitItemRecord],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitGrammar.java[KitGrammar]
+
+Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/ReleaseLookupTest.java[ReleaseLookupTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitIntakeCheckTest.java[KitIntakeCheckTest],
+link:../pm-core/src/test/java/de/planmarshall/core/kit/LicenceReadFromTest.java[LicenceReadFromTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitLicenceTest.java[KitLicenceTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitCallSendsTest.java[KitCallSendsTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitItemRecordTest.java[KitItemRecordTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitRegistrySchemaParityTest.java[KitRegistrySchemaParityTest]
+
+Documentation: link:../pm-runtime/doc/developer/runtime-kit.adoc[The Kit's Stores and Fetches Developer Guide],
+link:../pm-runtime/doc/adr/runtime-kit/024-a-release-pin-is-read-and-the-check-records-update-available.adoc[ADR runtime-kit/024],
+link:../pm-runtime/doc/adr/runtime-kit/025-a-licence-states-what-it-was-read-from.adoc[ADR runtime-kit/025],
+link:../pm-runtime/doc/adr/runtime-kit/026-what-a-call-to-a-remote-server-sends-is-derived-and-recorded.adoc[ADR runtime-kit/026],
+link:../pm-runtime/doc/adr/runtime-kit/027-a-server-id-has-two-to-sixteen-characters.adoc[ADR runtime-kit/027]
+
 == link:../../plan-marshall-documentation/doc/requirements/04-tools.adoc[Tools]
 
 [#PM-TOOL-1]
@@ -7246,6 +7275,19 @@ link:../pm-core/src/test/java/de/planmarshall/core/config/ConsentSchemaParityTes
 
 Documentation: link:../pm-core/doc/developer/core-config.adoc#_speech_transcription_values_and_consents[Config Developer Guide § Speech Transcription Values and Consents],
 link:../pm-core/doc/adr/core-config/014-the-transcription-methods-consents-and-provider-binding.adoc[ADR core-config/014]
+
+Implementation (the five standing consents to updates and the onboarding consent `scan_toolchains`):
+link:../pm-core/src/main/java/de/planmarshall/core/config/ConsentKind.java[ConsentKind],
+link:../pm-core/src/main/resources/de/planmarshall/core/config/consents.schema.json[consents.schema.json]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/config/ConsentKindTest.java[ConsentKindTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConsentGateTest.java[ConsentGateTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConsentCodecTest.java[ConsentCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConsentSchemaParityTest.java[ConsentSchemaParityTest]
+
+Documentation: link:../pm-core/doc/developer/core-config.adoc#_consents_to_updates_and_the_toolchain_scan[Config Developer Guide § Consents to Updates and the Toolchain Scan],
+link:../pm-core/doc/adr/core-config/021-the-update-consents-are-standing-consents-of-their-own.adoc[ADR core-config/021],
+link:../pm-core/doc/adr/core-config/022-scan-toolchains-is-a-machine-onboarding-consent.adoc[ADR core-config/022]
 
 == link:../../plan-marshall-documentation/doc/requirements/09-technology.adoc[Technology]
 
