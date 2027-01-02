@@ -97,6 +97,10 @@ linked there by hand (`npm link`), at the first build after every start of the r
   whose script changes `node_modules` would be installed before every build. All of them are noted, each by the place of
   its package. Another one that appears is installed, and one that goes away, because the operator linked a package
   there, starts nothing that would delete the link.
+* *A tree that goes to another commit while its setup script is due*
+  (link:046-a-project-script-sets-a-new-tree-up.adoc[ADR 046]) has its dependencies installed again. A held build that
+  had waited for the installation of the old commit waits for that one too: the one exception to _One run for each
+  build_. Each further installation takes another move of the commit, so there is no installing without end.
 
 The costs:
 

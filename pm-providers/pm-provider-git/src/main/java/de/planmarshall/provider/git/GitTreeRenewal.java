@@ -475,7 +475,7 @@ public final class GitTreeRenewal implements TreeRenewalPort {
      * name when it is not complete, and every one that names the tree. Git would otherwise take a numbered name.
      */
     private static void deleteLeftEntries(Path projectRoot, Path tree) throws IOException {
-        var entries = projectRoot.resolve(LINK).resolve("worktrees");
+        var entries = projectRoot.resolve(ENTRIES);
         if (!Files.isDirectory(entries, LinkOption.NOFOLLOW_LINKS)) {
             return;
         }
