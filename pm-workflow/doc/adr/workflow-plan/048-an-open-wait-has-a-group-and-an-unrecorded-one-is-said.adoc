@@ -1,0 +1,60 @@
+= ADR 048: An Open Wait Has a Group, and an Unrecorded One Is Said
+:nofooter:
+
+== Status
+
+Accepted. Amends link:047-where-the-time-of-a-plan-went-is-one-computed-answer.adoc[ADR 047].
+
+== Date
+
+2027-01-02
+
+== Context
+
+`PlanTime.Now` listed every open hold and condition behind the waits of a plan. An `overdue` hold and a condition the
+server remedies have no group, so each took the group of what lay under it, and over unmeasured time none at all. The
+subject of a wait was a free word and a bare identifier a client could not follow. And a plan that waited for something
+nobody records had no open wait, which looked exactly like a plan that works. The contract of the local API (Runtime
+Model, Where the Time Went) settled all of this.
+
+== Decision
+
+* *The waits.* `Now.waits` holds the waits of the plan and nothing else. Each has the group of its reason. They stand in
+  the order of the groups and then of their beginning, over the whole list, so the first is the one whose group counts
+  the present second. An `overdue` hold stands in `needs_operator` alone. A condition the server remedies is the
+  runtime's work.
+* *The subject.* `Subject.Kind` is the closed list of the contract. `address` is a path of the local API or a link, and
+  the record refuses anything else; it is absent where neither applies. `label` is a name to show.
+  ** A hold and a waiver request have the paths `needs_operator` gives them, a task that of its activity. `PlanAddresses`
+     holds these paths once.
+  ** A job and a state have no resource, so they have no address.
+  ** The record of a prerequisite holds the number of a pull request and no link, so the number is the label.
+  ** A pause has the plan itself as its subject.
+* *The reviewers.* A wait of the reason `review_bot_window` is one open wait per name in `Inputs.awaitedReviewers`. The
+  status of a plan does not name them, so the caller hands them in, and with none it stays one wait. The time and the
+  count of the reason do not change with their number.
+* *The unrecorded wait.* `Now.unmeasured` is true where the state waits and no wait is open, for it or above it.
+  `RunningWork.PlanEntry.unmeasured` carries the same.
+
+== Alternatives Considered
+
+* *Give an `overdue` hold the group of the wait under it.* Rejected: it was so, and a client then showed two waits for
+  one.
+* *An open wait with the reason `unknown`.* Rejected: it would be a reason no row can have, in a list whose every entry
+  has a group.
+* *Read the reviewers from the participation log.* Rejected: the reading is a pure function over handed-in values, and
+  who is awaited is a question of the configuration as well.
+* *Mark a plan without a history as well.* Rejected: whether its state waits cannot be told, and the mark says that it
+  does. Its time is unmeasured all the same.
+
+== Consequences
+
+* The split, the sums, the reasons and the rows of a plan's time are what they were.
+* The assembly hands in the awaited reviewers
+  (link:../../../../doc/plans/owed-outside.adoc[`owed-outside`]).
+
+== Source
+
+Plan `PLAN-CL-121` deliverables 5 and 6;
+link:../../../../../plan-marshall-documentation/doc/specification/runtime-model/02-local-api-resources.adoc#plan-time[Runtime
+Model § Where the Time Went].

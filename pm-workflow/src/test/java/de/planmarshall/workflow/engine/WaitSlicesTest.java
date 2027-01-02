@@ -536,6 +536,7 @@ class WaitSlicesTest {
                 .sleepSpans(List.of())
                 .holds(List.of())
                 .stateWaits(line -> line.node().equals(state) ? StateWait.forReason(reason) : StateWait.NONE)
+                .awaitedReviewers(List.of())
                 .asOf(asOf)
                 .build();
     }
@@ -566,8 +567,8 @@ class WaitSlicesTest {
 
         var now = PlanTime.nowOf(timeInputs(fixtures.clock.now(), "execute.backoff", WaitReason.CI)).orElseThrow();
 
-        assertEquals(new PlanTime.Subject("node", "execute.backoff"), now.firstWait().orElseThrow().subject(),
-                "the state is the subject of its wait");
+        assertEquals(new PlanTime.Subject(PlanTime.Subject.Kind.STATE, null, null),
+                now.firstWait().orElseThrow().subject(), "the state is the subject of its wait");
     }
 
     private <T> T withoutCommit(Function<ScopeTransaction, T> work) {

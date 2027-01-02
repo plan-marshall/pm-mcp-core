@@ -294,7 +294,7 @@ class PlanEndActsTest {
         var rows = waitRows(ended);
         return PlanTime.of(PlanTime.Inputs.builder().status(status).history(List.of()).waitRows(rows)
                 .queueTasks(List.of()).sleepSpans(List.of()).holds(List.of())
-                .stateWaits(_ -> StateWaits.StateWait.NONE).asOf(AT).build());
+                .stateWaits(_ -> StateWaits.StateWait.NONE).awaitedReviewers(List.of()).asOf(AT).build());
     }
 
     private static Duration sum(PlanTime.Split split) {

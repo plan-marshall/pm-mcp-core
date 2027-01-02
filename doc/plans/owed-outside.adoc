@@ -2311,13 +2311,13 @@ Items whose recipient repository has no package for them. The operator names the
 
 |The wire form of where the time went
 |PLAN-CL-111 deliverables 2 to 5 (ADRs `workflow-plan/047`, `core-service/003`)
-|The wire form of link:../../../plan-marshall-documentation/doc/specification/runtime-model/02-local-api-resources.adoc#plan-time[Runtime Model § _Where the Time Went_] over `PlanTime`, `PlanCompletionReport.Built.time` and `EpicTime`; the members `state_entered_at` and `wait` of a row of running work over `RunningWork.PlanEntry`; the instant of the oldest item over `NeedsOperatorSource.Entry.since`; and the event `plan.wait_changed`, which no library module composes.
+|The wire form of link:../../../plan-marshall-documentation/doc/specification/runtime-model/02-local-api-resources.adoc#plan-time[Runtime Model § _Where the Time Went_] over `PlanTime`, `PlanCompletionReport.Built.time` and `EpicTime`; the members `state_entered_at`, `wait` and `unmeasured` of a row of running work over `RunningWork.PlanEntry`, and the same `unmeasured` of `now` over `PlanTime.Now.unmeasured` and of `plan.wait_changed`; `unmeasured.nodes[]` over `Unmeasured.nodeIds`; the subject of an open wait over `PlanTime.Subject`, whose kinds are the closed list already; the instant of the oldest item over `NeedsOperatorSource.Entry.since`; and the event `plan.wait_changed`, which no library module composes.
 |`pm-mcp-clients` (`pm-api`) and `plan-marshall-mcp` (`pm-mcp-server`)
 |none
 
 |The wiring of where the time went
 |PLAN-CL-111 deliverables 2 to 5 (watch item `PM-WATCH-STORE-70`)
-|The inputs of `PlanTime.of` and the `TimeSources` of the completion report: the observed sleep spans, the queue task records of the plan, the open holds, and `StateWaits.over` with the instance units and the awaited events of the primitives; the machine status, the plans and the deleted plans of an epic for `EpicTime.of`; the writers of the reasons `ci`, `merge_queue`, `merge_mutex`, `provider_rate_limit`, `prerequisite` and `review_bot_window`, without which their time is `unmeasured`.
+|The inputs of `PlanTime.of` and the `TimeSources` of the completion report: the observed sleep spans, the queue task records of the plan, the open holds, `StateWaits.over` with the instance units and the awaited events of the primitives, and for a running plan in `review_bot_window` the names of the reviewers it still waits for (`Inputs.awaitedReviewers`, from the reviewers the project requires and the review participation of the head), without which the wait stays one without a name; the machine status, the plans and the deleted plans of an epic for `EpicTime.of`; the writers of the reasons `ci`, `merge_queue`, `merge_mutex`, `provider_rate_limit`, `prerequisite` and `review_bot_window`, without which their time is `unmeasured`.
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
 
@@ -2369,9 +2369,9 @@ Items whose recipient repository has no package for them. The operator names the
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
 
-|Where the time went: what has no writer, and what the wire form has no place for
+|Where the time went: what has no writer
 |PLAN-CL-115 deliverable 3 (watch item `PM-WATCH-STORE-70`; ADR `workflow-plan/047`, amended; rows "The wire form of where the time went" and "The wiring of where the time went")
-|Beside the six reasons of the row "The wiring of where the time went", no writer exists for the builds of the composite states `execute.verify-sweep`, `land.verify-sweep` and `finalize.pre-push-quality-gate` and for the gathering of a remediation: a writer adds one row per job, from the start of the job to its end, and the time of the state between its jobs stays `unmeasured`. `PlanEndActs` takes the observed sleep spans in its constructor, for the rows of a pause and of an integrity hold an end closes. The wire form has no place for four things `PlanTime` answers: a wait without a group (`OpenWait.group` is absent for a hold over unmeasured time), the nodes of an unmeasured wait (`Unmeasured.nodeIds`), the kind of a subject (`Subject.kind`), and a plan that waits for something its state does not tell (`Now` with no wait and an open state). `RunningWork.PlanFacts.now` must be filled from `PlanTime.nowOf`, else a row of running work carries neither `state_entered_at` nor `wait`. The instant of a `decision` in `NeedsOperatorSource.Entry.since` is that of its delivery, the `delivered_at` of the list of open decisions
+|Beside the six reasons of the row "The wiring of where the time went", no writer exists for the builds of the composite states `execute.verify-sweep`, `land.verify-sweep` and `finalize.pre-push-quality-gate` and for the gathering of a remediation: a writer adds one row per job, from the start of the job to its end, and the time of the state between its jobs stays `unmeasured`. `PlanEndActs` takes the observed sleep spans in its constructor, for the rows of a pause and of an integrity hold an end closes. `RunningWork.PlanFacts.now` must be filled from `PlanTime.nowOf`, else a row of running work carries neither `state_entered_at` nor `wait` nor `unmeasured`. The instant of a `decision` in `NeedsOperatorSource.Entry.since` is that of its delivery, the `delivered_at` of the list of open decisions
 |`pm-mcp-clients` (`pm-api`) and `plan-marshall-mcp` (`pm-mcp-server`)
 |none
 

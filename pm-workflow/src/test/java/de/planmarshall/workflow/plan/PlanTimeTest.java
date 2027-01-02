@@ -10,7 +10,9 @@
 package de.planmarshall.workflow.plan;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -32,6 +34,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -58,6 +61,7 @@ import de.planmarshall.workflow.plan.PlanTime.Inputs;
 import de.planmarshall.workflow.plan.PlanTime.OpenWait;
 import de.planmarshall.workflow.plan.PlanTime.Split;
 import de.planmarshall.workflow.plan.PlanTime.Subject;
+import de.planmarshall.workflow.plan.PlanTime.Subject.Kind;
 import de.planmarshall.workflow.plan.PlanTime.Unmeasured;
 import de.planmarshall.workflow.plan.StateWaits.StateWait;
 
@@ -80,6 +84,10 @@ class PlanTimeTest {
     private static final String BUILD_STATE = "execute.build";
     private static final String UNKNOWN = "finalize.open-pr";
     private static final String PREREQUISITE_STATE = "replan.await-prerequisite";
+    private static final String REVIEW_STATE = "finalize.review-window-wait";
+    private static final String LEASE_STATE = "finalize.merge-lease";
+    /** The path is the contract: the resource of the plan in the local API. */
+    private static final String PLAN_PATH = "/api/v1/plans/" + PLAN_ID;
     /** The id is the contract: a composite state of the catalogue that runs several builds. */
     private static final String SWEEP = "execute.verify-sweep";
     private static final String DIGEST = "0123456789abcdef".repeat(4);
@@ -91,6 +99,8 @@ class PlanTimeTest {
             ASK, StateWait.forReason(WaitReason.OPERATOR_WAIT),
             TASK, StateWait.forReason(WaitReason.MODEL_JOB),
             PREREQUISITE_STATE, StateWait.forReason(WaitReason.PREREQUISITE),
+            REVIEW_STATE, StateWait.forReason(WaitReason.REVIEW_BOT_WINDOW),
+            LEASE_STATE, StateWait.forReason(WaitReason.MERGE_MUTEX),
             BUILD_STATE, StateWait.forReason(WaitReason.BUILD),
             SWEEP, StateWait.ofSeveralJobs(WaitReason.BUILD),
             STEP, StateWait.NONE);
@@ -139,6 +149,7 @@ class PlanTimeTest {
                 .sleepSpans(List.of())
                 .holds(List.of())
                 .stateWaits(line -> STATES.getOrDefault(line.node(), StateWait.UNKNOWN))
+                .awaitedReviewers(List.of())
                 .asOf(at(asOf))
                 .build();
     }
@@ -583,7 +594,7 @@ class PlanTimeTest {
 
             var now = PlanTime.nowOf(inputs).orElseThrow();
             var expected = OpenWait.builder().group(TimeGroup.EXTERNAL).reason("ci").since(at(10)).expected(seconds(600))
-                    .lastChange(at(30)).subject(new Subject("node", CI_STATE)).build();
+                    .lastChange(at(30)).subject(Subject.of(Kind.STATE)).build();
 
             assertAll("the open CI wait",
                     () -> assertEquals(CI_STATE, now.nodeId(), "the plan's state is named"),
@@ -606,11 +617,13 @@ class PlanTimeTest {
             assertAll("the integrity hold",
                     () -> assertEquals(seconds(30), PlanTime.of(inputs).split().time(TimeGroup.OPERATOR),
                             "it counts from the instant it was raised"),
-                    () -> assertEquals("integrity_hold", only(inputs).reason(), "the wait is listed once"));
+                    () -> assertEquals("integrity_hold", only(inputs).reason(), "the wait is listed once"),
+                    () -> assertEquals(new Subject(Kind.HOLD, PLAN_PATH + "/holds/hold-1", null),
+                            only(inputs).subject(), "the subject is the hold at its path"));
         }
 
         @Test
-        @DisplayName("an overdue hold stands under the open waits and leaves the group of the wait as it is")
+        @DisplayName("an overdue hold adds no open wait and leaves the awaited operation and its group as they are")
         void overdueHoldChangesNoGroup() {
             var overdue = HoldInterval.builder().id("hold-1").kind("hold").openedAt(at(60)).reason("overdue").build();
             var closed = HoldInterval.builder().id("hold-0").kind("hold").openedAt(at(20)).closedAt(at(30))
@@ -618,34 +631,37 @@ class PlanTimeTest {
             var named = HoldInterval.builder().id("hold-2").kind("hold").openedAt(at(70)).reason("ci").build();
             var plain = inputs(running(CI_STATE), List.of(entered(1, FINALIZE, CI_STATE, 10)), List.of(), 100);
             var held = plain.toBuilder().holds(List.of(closed, overdue)).build();
-            var both = PlanTime.nowOf(plain.toBuilder().holds(List.of(overdue, named)).build()).orElseThrow().waits();
-
-            var waits = PlanTime.nowOf(held).orElseThrow().waits();
+            var both = PlanTime.nowOf(plain.toBuilder().holds(List.of(overdue, named)).build()).orElseThrow();
+            var unknown = inputs(running(UNKNOWN), List.of(entered(1, EXECUTE, UNKNOWN, 10)), List.of(), 100)
+                    .toBuilder().holds(List.of(overdue)).build();
 
             assertAll("the overdue hold",
                     () -> assertEquals(PlanTime.of(plain).split(), PlanTime.of(held).split(), "the split is the same"),
-                    () -> assertEquals(List.of("ci", "overdue"), waits.stream().map(OpenWait::reason).toList(),
-                            "the hold stands behind the wait"),
-                    () -> assertEquals(3, both.size(), "a hold with the wait's reason is listed too"),
-                    () -> assertEquals(TimeGroup.EXTERNAL, waits.getLast().group(), "the time still counts as external"),
-                    () -> assertEquals(new Subject("hold", "hold-1"), waits.getLast().subject(), "the open hold is named"));
+                    () -> assertEquals(PlanTime.nowOf(plain), PlanTime.nowOf(held), "the hold adds no wait"),
+                    () -> assertEquals("ci", only(held).reason(), "the wait keeps its own reason"),
+                    () -> assertEquals(PlanTime.nowOf(plain).orElseThrow(), both, "no hold of any reason adds one"),
+                    () -> assertEquals(List.of(), PlanTime.nowOf(unknown).orElseThrow().waits(),
+                            "over unmeasured time it adds none either"),
+                    () -> assertTrue(PlanTime.nowOf(unknown).orElseThrow().unmeasured(),
+                            "the time under it stays unmeasured"));
         }
 
         @Test
-        @DisplayName("a condition the server remedies stands under the open waits and leaves the runtime its time")
-        void openConditionIsListed() {
+        @DisplayName("a condition the server remedies gives no open wait and leaves the runtime its time")
+        void remediedConditionIsNoWait() {
             var status = running(STEP).toBuilder().pendingCondition(condition("job_incomplete", 50)).build();
             var same = HoldInterval.builder().id("c-1").kind("condition").openedAt(at(50)).reason("job_incomplete")
                     .build();
             var inputs = inputs(status, List.of(entered(1, EXECUTE, STEP, 0)), List.of(), 80).toBuilder()
                     .holds(List.of(same)).build();
 
-            var wait = only(inputs);
+            var now = PlanTime.nowOf(inputs).orElseThrow();
 
             assertAll("the open condition",
-                    () -> assertEquals("job_incomplete", wait.reason(), "the condition is named once"),
-                    () -> assertEquals(TimeGroup.RUNTIME, wait.group(), "a condition is no group of its own"),
-                    () -> assertEquals(at(50), wait.since(), "it says since when it is open"));
+                    () -> assertEquals(List.of(), now.waits(), "the remedy is work and no wait"),
+                    () -> assertFalse(now.unmeasured(), "the plan works on the remedy"),
+                    () -> assertEquals(seconds(80), PlanTime.of(inputs).split().time(TimeGroup.RUNTIME),
+                            "its time is the runtime's"));
         }
 
         @Test
@@ -664,8 +680,10 @@ class PlanTimeTest {
                     () -> assertEquals("condition_hold", wait.reason(), "the wait names the hold's reason"),
                     () -> assertEquals(TimeGroup.OPERATOR, wait.group(), "the hold waits for the operator"),
                     () -> assertEquals(at(50), wait.since(), "it counts from the raise"),
-                    () -> assertEquals(new Subject("condition", "precondition_unmet"), wait.subject(),
-                            "the subject names the condition"),
+                    () -> assertEquals(new Subject(Kind.HOLD, PLAN_PATH + "/holds/c-1", null), wait.subject(),
+                            "the subject is the hold at its path"),
+                    () -> assertEquals(Subject.of(Kind.HOLD), only(inputs.toBuilder().holds(List.of()).build()).subject(),
+                            "a hold without an id has no address"),
                     () -> assertEquals(seconds(30), PlanTime.of(inputs).split().time(TimeGroup.OPERATOR),
                             "the held time is the operator's"));
         }
@@ -684,8 +702,8 @@ class PlanTimeTest {
             assertAll("the stalled hold",
                     () -> assertEquals(List.of("stalled", "ci"), waits.stream().map(OpenWait::reason).toList(),
                             "the hold stands first and once"),
-                    () -> assertEquals(new Subject("hold", "hold-1"), waits.getFirst().subject(),
-                            "the subject names the hold"),
+                    () -> assertEquals(new Subject(Kind.HOLD, PLAN_PATH + "/holds/hold-1", null),
+                            waits.getFirst().subject(), "the subject is the hold at its path"),
                     () -> assertEquals(seconds(60), split.time(TimeGroup.OPERATOR), "the stall is the operator's"),
                     () -> assertEquals(seconds(30), split.time(TimeGroup.EXTERNAL),
                             "the time before it is the wait's"));
@@ -771,7 +789,9 @@ class PlanTimeTest {
                             now.waits().stream().map(OpenWait::reason).toList(),
                             "the waits stand in the order of their groups"),
                     () -> assertEquals("operator_wait", now.firstWait().orElseThrow().reason(),
-                            "the first wait is the one that counts"));
+                            "the first wait is the one that counts"),
+                    () -> assertEquals(new Subject(Kind.PLAN, PLAN_PATH, null), now.waits().getLast().subject(),
+                            "the pause is the plan's own"));
         }
 
         @Test
@@ -786,7 +806,7 @@ class PlanTimeTest {
 
             assertAll("the running job",
                     () -> assertEquals(TimeGroup.BUILD, wait.group(), "the job gives the group"),
-                    () -> assertEquals(new Subject("job", "b-0000000000000001"), wait.subject(), "the running job is named"));
+                    () -> assertEquals(Subject.of(Kind.JOB), wait.subject(), "a job has no resource path"));
         }
 
         @ParameterizedTest
@@ -804,8 +824,8 @@ class PlanTimeTest {
             assertAll("the wait for the job",
                     () -> assertEquals(reason, wait.reason(), "the job's kind gives the reason"),
                     () -> assertEquals(group, wait.group(), "the reason gives the group"),
-                    () -> assertEquals(new Subject("job", "b-0000000000000002"), wait.subject(),
-                            "a settled job is not waited for"));
+                    () -> assertEquals(Subject.of(Kind.JOB), wait.subject(), "the job is waited for"),
+                    () -> assertEquals(at(12), wait.since(), "a settled job is not waited for"));
         }
 
         @Test
@@ -816,7 +836,7 @@ class PlanTimeTest {
 
             var wait = only(inputs(status, List.of(entered(1, EXECUTE, BUILD_STATE, 10)), List.of(), 80));
 
-            assertEquals(new Subject("job", "b-0000000000000001"), wait.subject(), "the bound job is the subject");
+            assertEquals(Subject.of(Kind.JOB), wait.subject(), "the bound job is the subject");
         }
 
         @Test
@@ -830,7 +850,8 @@ class PlanTimeTest {
 
             assertAll("the open model wait",
                     () -> assertEquals(TimeGroup.MODELS, wait.group(), "the models are waited for"),
-                    () -> assertEquals(new Subject("task", QUEUE_TASK), wait.subject(), "the open task is the subject"));
+                    () -> assertEquals(new Subject(Kind.TASK, PLAN_PATH + "/tasks/" + QUEUE_TASK + "/activity", null),
+                            wait.subject(), "the open task is the subject"));
         }
 
         @Test
@@ -841,7 +862,8 @@ class PlanTimeTest {
 
             var wait = only(inputs(status, List.of(entered(1, EXECUTE, ASK, 10)), List.of(), 80));
 
-            assertEquals(new Subject("waiver_request", "WR-0002"), wait.subject(), "the open request is the subject");
+            assertEquals(new Subject(Kind.DECISION, PLAN_PATH + "/waiver-requests/WR-0002", null), wait.subject(),
+                    "the open request is the subject");
         }
 
         private WaiverRequest waiver(String id, @Nullable WaiverRequestOutcome outcome) {
@@ -849,16 +871,24 @@ class PlanTimeTest {
                     .requestedAt(at(5)).outcome(outcome).build();
         }
 
-        @Test
+        @ParameterizedTest
+        @EnumSource(ReplanRecord.Prerequisite.Kind.class)
         @DisplayName("a prerequisite wait names what it waits for and how long it may take")
-        void prerequisiteIsTheSubject() {
+        void prerequisiteIsTheSubject(ReplanRecord.Prerequisite.Kind kind) {
+            var ref = Generators.letterStrings(4, 12).next();
+            // Contract: a plan has a path, a pull request's record holds its number alone, a follow-up is no plan yet
+            var subject = switch (kind) {
+                case PULL_REQUEST -> new Subject(Kind.PR, null, ref);
+                case PLAN -> new Subject(Kind.PLAN, "/api/v1/plans/" + ref, null);
+                case FOLLOW_UP -> new Subject(Kind.PLAN, null, ref);
+            };
             var replan = ReplanRecord.builder().replanId("RP-1")
                     .trigger(ReplanTrigger.builder().kind(ReplanTrigger.Kind.CEILING).evidenceKey("evidence")
                             .checkpoint("execute.next").phase(EXECUTE).raisedAt(at(8)).build())
                     .decidedBy(ReplanRecord.DecidedBy.TASK).queueTaskId(QUEUE_TASK)
                     .action(ReplanRecord.Action.WAIT_FOR_PREREQUISITE).rationale("rationale")
-                    .prerequisite(ReplanRecord.Prerequisite.builder().kind(ReplanRecord.Prerequisite.Kind.PULL_REQUEST)
-                            .ref("17").waitStartedAt(at(10)).deadlineAt(at(3610)).build())
+                    .prerequisite(ReplanRecord.Prerequisite.builder().kind(kind)
+                            .ref(ref).waitStartedAt(at(10)).deadlineAt(at(3610)).build())
                     .recordedAt(at(9)).build();
             var status = running(PREREQUISITE_STATE).toBuilder().replans(List.of(replan)).build();
 
@@ -866,7 +896,7 @@ class PlanTimeTest {
 
             assertAll("the open prerequisite wait",
                     () -> assertEquals(TimeGroup.OTHER_WORK, wait.group(), "other work is waited for"),
-                    () -> assertEquals(new Subject("pull_request", "17"), wait.subject(), "the prerequisite is named"),
+                    () -> assertEquals(subject, wait.subject(), "the prerequisite is named"),
                     () -> assertEquals(seconds(3600), wait.expected(), "its deadline gives the expected duration"));
         }
 
@@ -880,7 +910,72 @@ class PlanTimeTest {
                             PlanTime.of(inputs).split().unmeasuredPart().orElseThrow().nodeIds(),
                             "its state is named as unmeasured"),
                     () -> assertEquals(List.of(), PlanTime.nowOf(inputs).orElseThrow().waits(),
-                            "no reason is made up for it"));
+                            "no reason is made up for it"),
+                    () -> assertTrue(PlanTime.nowOf(inputs).orElseThrow().unmeasured(),
+                            "the plan waits for something unrecorded"));
+        }
+
+        @Test
+        @DisplayName("every awaited reviewer has a wait of its own, and the time is the same as with one")
+        void everyReviewerHasItsWait() {
+            var names = List.of(Generators.letterStrings(4, 12).next(), Generators.letterStrings(13, 20).next());
+            var unnamed = inputs(running(REVIEW_STATE), List.of(entered(1, FINALIZE, REVIEW_STATE, 10)), List.of(), 100);
+            var one = unnamed.toBuilder().awaitedReviewers(names.subList(0, 1)).build();
+            var two = unnamed.toBuilder().awaitedReviewers(names).build();
+
+            var waits = PlanTime.nowOf(two).orElseThrow().waits();
+
+            assertAll("the awaited reviewers",
+                    () -> assertEquals(names, waits.stream().map(wait -> wait.subject().label()).toList(),
+                            "each wait names its reviewer"),
+                    () -> assertTrue(waits.stream().allMatch(wait -> wait.subject().kind() == Kind.REVIEWER
+                            && "review_bot_window".equals(wait.reason()) && wait.group() == TimeGroup.EXTERNAL
+                            && wait.since().equals(at(10))), "the waits share reason, group and beginning"),
+                    () -> assertEquals(Subject.of(Kind.STATE), only(unnamed).subject(),
+                            "without a name it stays one wait"),
+                    () -> assertEquals(PlanTime.of(one).split(), PlanTime.of(two).split(), "the split is the same"),
+                    () -> assertEquals(PlanTime.of(one).reasons(), PlanTime.of(two).reasons(),
+                            "the reason counts one wait"));
+        }
+
+        @Test
+        @DisplayName("reviewers the plan does not wait for now add no wait")
+        void reviewersOfAnotherStateAddNone() {
+            var inputs = inputs(running(CI_STATE), List.of(entered(1, FINALIZE, CI_STATE, 10)), List.of(), 100)
+                    .toBuilder().awaitedReviewers(List.of(Generators.letterStrings(4, 12).next())).build();
+
+            assertEquals("ci", only(inputs).reason(), "the one wait is that of the state");
+        }
+
+        @Test
+        @DisplayName("a wait for the merge lease names the lease")
+        void leaseIsTheSubject() {
+            var inputs = inputs(running(LEASE_STATE), List.of(entered(1, FINALIZE, LEASE_STATE, 10)), List.of(), 80);
+
+            assertEquals(Subject.of(Kind.LEASE), only(inputs).subject(), "the lease is the subject of the wait");
+        }
+
+        @Test
+        @DisplayName("the kinds of a subject are the closed list of the contract")
+        void kindsAreTheContracts() {
+            assertEquals(List.of("task", "job", "decision", "hold", "pr", "reviewer", "plan", "lease", "provider",
+                    "state", "machine"), Arrays.stream(Kind.values()).map(Kind::wireName).toList(),
+                    "no kind stands outside the list");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"b-0000000000000001", "17", "", "plans/a", "ftp://example.org/1"})
+        @DisplayName("an address that is neither a path of the local API nor a link is refused")
+        void addressIsAPathOrALink(String address) {
+            assertThrows(IllegalArgumentException.class, () -> new Subject(Kind.PR, address, null),
+                    "an identifier alone is no address");
+        }
+
+        @Test
+        @DisplayName("a link of a provider is an address (control)")
+        void linkIsAnAddress() {
+            assertDoesNotThrow(() -> new Subject(Kind.PR, "https://example.org/pull/17", null),
+                    "a link at the provider is accepted");
         }
 
         @Test
@@ -891,6 +986,7 @@ class PlanTimeTest {
 
             assertAll("the working plan",
                     () -> assertEquals(Optional.empty(), now.firstWait(), "no wait is open for the plan"),
+                    () -> assertFalse(now.unmeasured(), "the plan works and waits for nothing"),
                     () -> assertEquals(Optional.of(at(5)), now.entered(), "the state still says since when"));
         }
 
@@ -906,6 +1002,7 @@ class PlanTimeTest {
 
             assertAll("the open composite",
                     () -> assertEquals(at(30), only(inputs).since(), "the wait counts from the job's start"),
+                    () -> assertFalse(PlanTime.nowOf(inputs).orElseThrow().unmeasured(), "its running job is recorded"),
                     () -> assertEquals(seconds(50), split.time(TimeGroup.BUILD), "the job's time is build"),
                     () -> assertEquals(seconds(20), split.unmeasuredPart().orElseThrow().time(),
                             "the time before the job is not measured"));
@@ -921,7 +1018,26 @@ class PlanTimeTest {
             assertAll("the composite between its jobs",
                     () -> assertEquals(Duration.ZERO, time.split().time(TimeGroup.BUILD), "no build time is counted"),
                     () -> assertEquals(seconds(70), time.split().unmeasuredPart().orElseThrow().time(),
-                            "the whole stay is not measured"));
+                            "the whole stay is not measured"),
+                    () -> assertTrue(time.current().orElseThrow().unmeasured(), "it waits for something unrecorded"),
+                    () -> assertEquals(List.of(), time.current().orElseThrow().waits(), "no wait is made up for it"));
+        }
+
+        @Test
+        @DisplayName("a composite between its jobs is not marked while the plan is paused or held")
+        void heldCompositeIsNotMarked() {
+            var pause = PlanPauseRecord.builder().point(PlanPauseRecord.NOW).requestedAt(at(20)).reachedAt(at(20))
+                    .channel(PlanPauseRecord.CLI).build();
+            var history = List.of(entered(1, EXECUTE, SWEEP, 10));
+            var paused = inputs(running(SWEEP).toBuilder().pause(pause).build(), history, List.of(), 80);
+            var held = inputs(running(SWEEP).toBuilder().pendingCondition(condition("integrity_breach", 50)).build(),
+                    history, List.of(), 80);
+
+            assertAll("the wait above the state",
+                    () -> assertFalse(PlanTime.nowOf(paused).orElseThrow().unmeasured(), "the pause is what it waits for"),
+                    () -> assertEquals("paused", only(paused).reason(), "the pause is the one open wait"),
+                    () -> assertFalse(PlanTime.nowOf(held).orElseThrow().unmeasured(), "the hold is what it waits for"),
+                    () -> assertEquals("integrity_hold", only(held).reason(), "the hold is the one open wait"));
         }
 
         @Test
