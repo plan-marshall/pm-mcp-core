@@ -18,7 +18,8 @@ Plan parameters:
 
 - R06 developer documentation: `runtime-job.adoc`, `core-buildsystem.adoc`, `core-discovery.adoc`, `workflow-dialect.adoc`. ADRs: `core-buildsystem/004` amended (what the check answers, and the path); a new one in `runtime-job` (a build job passes the path of its module).
 - **Read the skills first (R20).** Those the deliverables name; say in the first progress note which you read.
-- **Verify first.** Every claim below was read at `main` `2db5405a4` (2027-01-02), after PLAN-AR-41 (#1387). PLAN-CL-124 (#1389) changes `ArgumentCheck`, `JobRequest` and `ArgumentCheckTest` and should be on `main`; re-read them there.
+- **Verify first.** Every claim below was read at `main` `2db5405a4` (2027-01-02), after PLAN-AR-41 (#1387), and no file of the surface changed up to `82a805db5`. Re-read them at your start and again before deliverable 1.
+- **Two open pull requests touch the same classes.** #1389 (PLAN-CL-124) changes `ArgumentCheck`, `JobRequest` and `ArgumentCheckTest`, #1402 (PLAN-CL-127) `SubprocessJobRunner` and `TreeSetupJobTest`. The operator had this plan emitted on 2027-01-02 before they merged, so the part they do not touch comes first; see the order of the deliverables.
 
 ## Objective
 
@@ -30,7 +31,10 @@ A build job scoped to one module passes the id discovery gave the module. The bu
 
 ## Deliverables
 
-Three deliverables, one commit per concern, in this order.
+Three deliverables, one commit per concern, **in the order 2, 1, 3**. Deliverable 2 shares no file with an open pull request. Before deliverable 1, and again before the merge, look at #1389 and #1402:
+
+- Merged: take `main` in first and build on it. #1389 renders the `mutation` template in a place of its own (`MutationTemplateRenderer.render`, called from `ArgumentCheck.build` with the module); it gets the path too.
+- Still open: do not wait for it. Keep the changes in the shared classes small, move nothing there that the deliverable does not name, and say in the landing message that the later pull request has to pass the path at that call.
 
 1. **A build job passes the path of its module (tests first).** (a) `{module}` in a template is replaced by the path of the module below the root of the tree, for every build system. The request, the job record, the budget key and the ledger keep naming the module as they do today. (b) `JobRequest` carries the path of each module, as discovery knows it, in place of the bare set of ids and of `rootModuleId`. A module without an entry is refused `argument_rejected`, as an unknown one is today. (c) The package at the root is the module with the path `.`: npm gets no `--workspace` for it, Maven and Gradle get `.`. Guessing it from the name in `package.json` and from the form of an id goes, and so do the constructors of `JobRequest` that only leave a member out (pre-1.0, no shims). (d) The path passes the same check as every build argument, so none is taken for an option. (e) Domain Extensions 06 (_Typed Placeholder Validation_, which allows "path or coordinate") and 08 say that it is the path; `owed-outside.adoc` gets the row for `plan-marshall-mcp`: the assembly hands over the path of each module from its snapshot.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-lombok, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
@@ -60,17 +64,17 @@ Three deliverables, one commit per concern, in this order.
 ## Claim Labels
 
 - OBSERVED: `ArgumentCheck.arguments` puts the module as the request names it into the group, and the derived command names the id of discovery — read at `ArgumentCheck.java` and `VerificationPlan.Command`.
-  - verdict: corroborated | checked_at: 2db5405a4 | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: read at 2db5405a4
+  - verdict: corroborated | checked_at: 82a805db5 | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: the named sources are unchanged between 2db5405a4 and 82a805db5
 - OBSERVED: the id of a Maven module is its artifact id and that of an npm package its cleaned name — read at `DiscoveryParsers.java`.
-  - verdict: corroborated | checked_at: 2db5405a4 | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: read at 2db5405a4 lines 223 and 284
+  - verdict: corroborated | checked_at: 82a805db5 | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: the named sources are unchanged between 2db5405a4 and 82a805db5
 - OBSERVED: Maven 3.9.16 answers `Could not find the selected project in the reactor` to `-pl acme-web` for a module in `libs/web`, and takes `-pl libs/web` and `-pl .` — run on 2027-01-02.
-  - verdict: corroborated | checked_at: 2db5405a4 | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: run in a throw-away project with Maven 3.9.16
+  - verdict: corroborated | checked_at: 82a805db5 | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: the named sources are unchanged between 2db5405a4 and 82a805db5
 - OBSERVED: npm 9.2.0 answers `No workspaces found` to `--workspace acme-web` for `@acme/web`, and takes `--workspace packages/web` — run on 2027-01-02.
-  - verdict: corroborated | checked_at: 2db5405a4 | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: run in a throw-away project with npm 9.2.0
+  - verdict: corroborated | checked_at: 82a805db5 | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: the named sources are unchanged between 2db5405a4 and 82a805db5
 - OBSERVED: SnakeYAML 2.7 throws `ClassCastException` for `!!map x` and for `packages: !!str [a]`, and both catches name `YAMLException` and `IllegalArgumentException` alone — run on 2027-01-02, read at `OtherPackageManager.java`.
-  - verdict: corroborated | checked_at: 2db5405a4 | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: run with the library; both catches read at 2db5405a4
+  - verdict: corroborated | checked_at: 82a805db5 | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: the named sources are unchanged between 2db5405a4 and 82a805db5
 - OBSERVED: the version after `npm@` has to match a pattern without `^`, `>`, `~` and `*`, else another manager is answered — read at `declaredManager`.
-  - verdict: corroborated | checked_at: 2db5405a4 | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: read at 2db5405a4
+  - verdict: corroborated | checked_at: 82a805db5 | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: the named sources are unchanged between 2db5405a4 and 82a805db5
 
 ## Expected Surface
 
@@ -92,9 +96,9 @@ The tests of `pm-runtime` that build a `JobRequest` change with it. Guides, ADR 
 
 ## Dependencies and Sequencing
 
-- Waits outside this epic (R23): PLAN-CL-124 of `pm-mcp-core-closure` (#1389 open): it changes `ArgumentCheck`, `JobRequest`, `ArgumentCheckTest` and both specification files.
-- Beside PLAN-AR-42 it may run: no class in common. PLAN-AR-40 comes after both.
-- Overlaps with: PLAN-CL-125 (`ArgumentCheck`, `JobRequest`, `SubprocessJobRunner`), PLAN-CL-127 (`SubprocessJobRunner`, `TreePreparationTest`, `TreeSetupJobTest`), PLAN-CL-130 (`SubprocessJobRunner`), PLAN-KIT-22 (`08-catalogue-records.adoc`), PLAN-SE-20 (`06-configuration.adoc`). The pairing is checked at the emit.
+- Waits outside this epic (R23): none. PLAN-CL-124 (#1389) and PLAN-CL-127 (#1402) are open and share classes; the order of the deliverables says what to do.
+- PLAN-AR-42 has landed (#1399) and shares no class. PLAN-AR-40 comes after this plan.
+- Overlaps with: PLAN-CL-124, PLAN-CL-125 (`ArgumentCheck`, `JobRequest`, `SubprocessJobRunner`), PLAN-CL-127 (`SubprocessJobRunner`, `TreePreparationTest`, `TreeSetupJobTest`), PLAN-CL-130 (`SubprocessJobRunner`), PLAN-KIT-22 (`08-catalogue-records.adoc`), PLAN-SE-20 (`06-configuration.adoc`). The pairing is checked at the emit.
 
 ## Hand-Off Command
 
