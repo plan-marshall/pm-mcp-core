@@ -79,6 +79,12 @@ public final class ArgumentTemplateRules {
 
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{[^{}]*}");
 
+    /**
+     * A build-tool property expression such as Maven's {@code ${project.artifactId}}, passed through by the server in a
+     * mutation template's literal and expanded by the build tool for each module.
+     */
+    private static final Pattern BUILD_TOOL_EXPRESSION = Pattern.compile("\\$\\{[^{}]*}");
+
     private static final Set<String> JOB_PLACEHOLDERS = Set.of(JOB_DIR_PLACEHOLDER, WORKERS_PLACEHOLDER);
 
     private static Set<String> readServerOnlyVerbs() {
@@ -165,7 +171,8 @@ public final class ArgumentTemplateRules {
     }
 
     private static void validateLiteral(String value, int index, boolean mutation, List<Violation> violations) {
-        for (var token : tokens(value)) {
+        var checked = mutation ? BUILD_TOOL_EXPRESSION.matcher(value).replaceAll("") : value;
+        for (var token : tokens(checked)) {
             if (!mutation || !JOB_PLACEHOLDERS.contains(token)) {
                 violations.add(new Violation(index, null,
                         "a literal argument names no allowed placeholder: '%s'".formatted(token)));

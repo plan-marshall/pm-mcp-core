@@ -1408,7 +1408,7 @@ public final class MutationStep {
                     return null;
                 }
                 index = end + 1;
-            } else if ("ZBCSIJFD".indexOf(type) >= 0 && index == start) {
+            } else if ("ZBCSIJFD".indexOf(type) >= 0) {
                 index++;
             } else {
                 return null;
@@ -1466,6 +1466,20 @@ public final class MutationStep {
                 case "long" -> "J";
                 case "float" -> "F";
                 case "double" -> "D";
+                case "String" -> "Ljava/lang/String;";
+                case "Object" -> "Ljava/lang/Object;";
+                case "Boolean" -> "Ljava/lang/Boolean;";
+                case "Byte" -> "Ljava/lang/Byte;";
+                case "Character" -> "Ljava/lang/Character;";
+                case "Short" -> "Ljava/lang/Short;";
+                case "Integer" -> "Ljava/lang/Integer;";
+                case "Long" -> "Ljava/lang/Long;";
+                case "Float" -> "Ljava/lang/Float;";
+                case "Double" -> "Ljava/lang/Double;";
+                case "Number" -> "Ljava/lang/Number;";
+                case "CharSequence" -> "Ljava/lang/CharSequence;";
+                case "Throwable" -> "Ljava/lang/Throwable;";
+                case "Class" -> "Ljava/lang/Class;";
                 default -> "L" + type.replace('.', '/') + ";";
             };
         }

@@ -1872,8 +1872,8 @@ naming the format whatever the job's exit code was; `MutationStep.fromReport` is
 freshness and bound checks and the conversion over report fixtures. The shipped Maven record names `mutation_parser:
 pit-xml` and carries the `mutation` template that calls `org.pitest:pitest-maven:mutationCoverage` after `test-compile`
 with the change group `-DtargetClasses={changed_classes}`, zero score thresholds, `failWhenNoMutations=false`,
-`withHistory=false`, `timestampedReports=true`, `outputFormats=XML`, `reportsDirectory={job_dir}/pit-reports` and
-`threads={workers}`; `ArgumentCheckTest` compares its vector for a two-class change element by element and
+`withHistory=false`, `timestampedReports=false`, `outputFormats=XML`,
+`reportsDirectory={job_dir}/pit-reports/${project.artifactId}` and `threads={workers}`; `ArgumentCheckTest` compares its vector for a two-class change element by element and
 `BuildSystemRecordsParityTest` pins that only Maven ships a template and the `pit-xml` parser. npm, pyproject and Gradle
 ship none. Owed to `plan-marshall-mcp`: wiring the report path and exit-independent read into the job outcome, the
 cleanup of the job's directory, and the fixture job runs of the shipped template and both parsers end to end.

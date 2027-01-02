@@ -45,16 +45,19 @@ command `mutation`, from which the command-name lookup would propose a template 
 * *The Maven record ships the mutation template.* The shipped Maven record names `mutation_parser: pit-xml` and carries
   `test-compile`, `org.pitest:pitest-maven:mutationCoverage`, the change group `["-DtargetClasses={changed_classes}"]`,
   `-DmutationThreshold=0`, `-DcoverageThreshold=0`, `-DtestStrengthThreshold=0`, `-DfailWhenNoMutations=false`,
-  `-DwithHistory=false`, `-DtimestampedReports=true`, `-DoutputFormats=XML`, `-DreportsDirectory={job_dir}/pit-reports`
-  and `-Dthreads={workers}`. Every option is a documented PIT Maven plugin parameter: the three score thresholds are
-  zero, a run without mutants does not fail, PIT's temporary history is off (`withHistory=false`) so earlier results
-  are not reused unless the project sets an explicit `historyInputFile` or `historyInputLocation`, which the template
-  does not clear (a documented limitation; a project that sets one can still reuse earlier outcomes), each PIT run
-  writes a timestamped subdirectory below the job's own report directory so Maven reactor modules do not overwrite one
-  another's `mutations.xml`, only XML is written below the job's own directory, and the worker count comes from
-  `{workers}`. `PitReportParser.parse(Path, Instant)` accepts that report directory, reads every `mutations.xml`
-  below it in path order and combines the mutants and killed counts before conversion, so a multi-module run's
-  survivors are all classified. PIT is class-scoped, so the
+  `-DwithHistory=false`, `-DtimestampedReports=false`, `-DoutputFormats=XML`,
+  `-DreportsDirectory={job_dir}/pit-reports/${project.artifactId}` and `-Dthreads={workers}`. Every option is a
+  documented PIT Maven plugin parameter: the three score thresholds are zero, a run without mutants does not fail,
+  PIT's temporary history is off (`withHistory=false`) so earlier results are not reused unless the project sets an
+  explicit `historyInputFile` or `historyInputLocation`, which the template does not clear (a documented limitation; a
+  project that sets one can still reuse earlier outcomes), each Maven module evaluates `${project.artifactId}` in its
+  own PIT invocation and writes to its own deterministic report subdirectory below the job's own report directory, so
+  reactor modules cannot overwrite one another's `mutations.xml`; only XML is written below the job's own directory,
+  and the worker count comes from `{workers}`. A mutation template's literal may pass a build-tool property expression
+  of the form `${...}` through unchanged (the one source of the path above); the server never substitutes it.
+  `PitReportParser.parse(Path, Instant)` accepts that report directory, reads every `mutations.xml` below it in path
+  order and combines the mutants and killed counts before conversion, so a multi-module run's survivors are all
+  classified. PIT is class-scoped, so the
   change group carries `{changed_classes}` into `targetClasses`. The shipped Gradle, npm and pyproject records carry
   neither a `mutation` template nor a `mutation_parser`: their call has a name only the project knows, so a project
   enrols its own template.
@@ -71,7 +74,7 @@ command `mutation`, from which the command-name lookup would propose a template 
   name.
 
 The schema shape changes in place; it declares no `format_version`. Its digest is
-`2901ca7066088f41d614ff5fd9ef0cb636a1dd285cc056856831c21aba0c15d7`, and `ConfigFileKindPinTest` names this ADR beside
+`dfd6677ef2797f4e8eba3041388f433e2a47a2c18ec519991f6003951e493629`, and `ConfigFileKindPinTest` names this ADR beside
 it.
 
 == Alternatives considered

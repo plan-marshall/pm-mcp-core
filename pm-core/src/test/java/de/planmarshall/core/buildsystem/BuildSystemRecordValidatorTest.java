@@ -641,7 +641,8 @@ class BuildSystemRecordValidatorTest {
         void mutationTemplateCarriesPropertyOptions() {
             var document = withMutationParser(withMutation("[\"test-compile\", "
                     + "\"org.pitest:pitest-maven:mutationCoverage\", [\"-DtargetClasses={changed_classes}\"], "
-                    + "\"-DmutationThreshold=0\", \"-DreportsDirectory={job_dir}/pit-reports\", "
+                    + "\"-DmutationThreshold=0\", "
+                    + "\"-DreportsDirectory={job_dir}/pit-reports/${project.artifactId}\", "
                     + "\"-Dthreads={workers}\"]"), "\"pit-xml\"");
 
             var buildSystem = validate(document);
@@ -650,9 +651,18 @@ class BuildSystemRecordValidatorTest {
                             new Argv.Literal("org.pitest:pitest-maven:mutationCoverage"),
                             new Argv.ChangeGroup(List.of("-DtargetClasses={changed_classes}")),
                             new Argv.Literal("-DmutationThreshold=0"),
-                            new Argv.Literal("-DreportsDirectory={job_dir}/pit-reports"),
+                            new Argv.Literal("-DreportsDirectory={job_dir}/pit-reports/${project.artifactId}"),
                             new Argv.Literal("-Dthreads={workers}"))), buildSystem.canonicalTemplates().get("mutation"),
                     "The mutation template keeps its -D options");
+        }
+
+        @Test
+        @DisplayName("a build-tool property expression in another verb is refused")
+        void buildToolExpressionInAnotherVerbRefused() {
+            var document = mutated("\"verify\": [\"verify\"]",
+                    "\"verify\": [\"verify\", \"-DreportsDirectory=${project.artifactId}\"]");
+
+            assertRefused(refused(document), "canonical_templates", Outcome.BUILD_SYSTEM_RECORD_INVALID);
         }
 
         @ParameterizedTest(name = "{0}")
@@ -729,6 +739,18 @@ class BuildSystemRecordValidatorTest {
 
             assertFalse(SchemaValidation.validate(compiled, document).isEmpty(),
                     "The schema refuses a mutation template without a parser");
+        }
+
+        @Test
+        @DisplayName("the schema accepts a build-tool property expression in a mutation literal")
+        void schemaAcceptsBuildToolExpressionInMutationLiteral() {
+            var compiled = SchemaValidation.compile(SchemaResource.text(SCHEMA));
+            var document = withMutationParser(withMutation(
+                    "[\"mutation\", [\"targetClasses={changed_classes}\"], "
+                            + "\"-DreportsDirectory={job_dir}/${project.artifactId}\"]"), "\"pit-xml\"");
+
+            assertEquals(List.of(), SchemaValidation.validate(compiled, document),
+                    "The mutation template passes the build-tool property expression");
         }
 
         @Test

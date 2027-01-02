@@ -801,6 +801,41 @@ class MutationReportConversionTest {
     }
 
     @Test
+    @DisplayName("normalizes source signatures for primitive arrays and varargs")
+    void normalizesPrimitiveArrayAndVarargsSignatures() {
+        String xml = XML_HEADER + """
+                <mutation status="KILLED">
+                  <sourceFile>src/main/java/com/example/A.java</sourceFile>
+                  <mutatedClass>com.example.A</mutatedClass>
+                  <mutatedMethod>add</mutatedMethod>
+                  <methodDescription>([I)V</methodDescription>
+                  <lineNumber>5</lineNumber>
+                  <mutator>MathMutator</mutator>
+                </mutation>
+                <mutation status="KILLED">
+                  <sourceFile>src/main/java/com/example/A.java</sourceFile>
+                  <mutatedClass>com.example.A</mutatedClass>
+                  <mutatedMethod>add</mutatedMethod>
+                  <methodDescription>([Ljava/lang/String;)V</methodDescription>
+                  <lineNumber>15</lineNumber>
+                  <mutator>CallMutator</mutator>
+                </mutation>
+                </mutations>
+                """;
+        String filePath = "src/main/java/com/example/A.java";
+        MutationReport report = parsed(PitReportParser.parse(xml));
+        MutationRun run = MutationStep.fromReport(report, new DerivedMembers(List.of(
+                new ChangedMember(filePath, "com.example.A", "add", 1, 10, "add(int[])"),
+                new ChangedMember(filePath, "com.example.A", "add", 11, 20, "add(String...)"))));
+        var filed = new ArrayList<Finding>();
+
+        Result result = complete(run, filed);
+
+        assertTrue(result.notMutated().isEmpty(),
+                "Primitive arrays and varargs match their JVM descriptors");
+    }
+
+    @Test
     @DisplayName("combines per-module PIT reports before classifying changed modules")
     void combinesPerModuleReportsBeforeClassification() throws Exception {
         java.nio.file.Path first = directory.resolve("pit-reports/202601011200/module-a/mutations.xml");

@@ -96,7 +96,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 1024,
-            "not": { "pattern": "\\{(?!job_dir\\}|workers\\})[^{}]*\\}" }
+            "not": { "pattern": "(?<!\\$)\\{(?!job_dir\\}|workers\\})[^{}]*\\}" }
           },
           {
             "anyOf": [
@@ -106,7 +106,7 @@
           }
         ]
       },
-      "description": "The template of the mutation verb: literal strings may name only {job_dir} and {workers}, at most one module-argument group, exactly one change group with exactly one change placeholder, and at least one literal stands outside the groups."
+      "description": "The template of the mutation verb: literal strings may name only {job_dir} and {workers} or pass a build-tool property expression ${...} through unchanged, at most one module-argument group, exactly one change group with exactly one change placeholder, and at least one literal stands outside the groups."
     }
   },
   "properties": {
