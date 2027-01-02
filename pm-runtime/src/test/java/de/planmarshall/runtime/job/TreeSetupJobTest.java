@@ -535,8 +535,8 @@ class TreeSetupJobTest {
                 .pid(null).processStartedAt(null).spawnedAt(null).exitCode(null).childWallMs(null)
                 .endedAt(Instant.now()).build();
         try {
-            var written = Files.write(fixture.beside.resolve(job.jobId().value()), JobRecordCodec.write(killed));
-            Files.move(written, store().recordPath(job.jobId()), StandardCopyOption.ATOMIC_MOVE,
+            var cutOff = Files.write(fixture.beside.resolve(job.jobId().value()), JobRecordCodec.write(killed));
+            Files.move(cutOff, store().recordPath(job.jobId()), StandardCopyOption.ATOMIC_MOVE,
                     StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
             throw new UncheckedIOException(e);

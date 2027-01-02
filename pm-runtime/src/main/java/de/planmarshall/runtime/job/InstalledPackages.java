@@ -201,34 +201,34 @@ final class InstalledPackages {
         private static String nameOf(String place) {
             return place.substring(place.lastIndexOf(MODULES + "/") + MODULES.length() + 1);
         }
-    }
 
-    /** @return the packages directly in a {@code node_modules}, those of a scope as {@code @scope/name}, sorted */
-    private static List<String> packagesIn(Path folder) throws IOException {
-        var packages = new TreeMap<String, Path>();
-        for (var entry : entriesOf(folder)) {
-            var name = entry.getFileName().toString();
-            // a scope that is a link is one the operator linked as a whole
-            if (name.startsWith("@") && Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
-                entriesOf(entry).forEach(scoped -> packages.put(name + "/" + scoped.getFileName(), scoped));
-            } else {
-                packages.put(name, entry);
+        /** @return the packages directly in a {@code node_modules}, those of a scope as {@code @scope/name}, sorted */
+        private static List<String> packagesIn(Path folder) throws IOException {
+            var packages = new TreeMap<String, Path>();
+            for (var entry : entriesOf(folder)) {
+                var name = entry.getFileName().toString();
+                // a scope that is a link is one the operator linked as a whole
+                if (name.startsWith("@") && Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
+                    entriesOf(entry).forEach(scoped -> packages.put(name + "/" + scoped.getFileName(), scoped));
+                } else {
+                    packages.put(name, entry);
+                }
+            }
+            return List.copyOf(packages.keySet());
+        }
+
+        /** A name with a dot in front is no package: {@code .bin}, {@code .package-lock.json}, the caches of the tools. */
+        private static List<Path> entriesOf(Path folder) throws IOException {
+            try (var entries = Files.list(folder)) {
+                return entries.filter(entry -> !entry.getFileName().toString().startsWith(".")).toList();
             }
         }
-        return List.copyOf(packages.keySet());
-    }
 
-    /** A name with a dot in front is no package: {@code .bin}, {@code .package-lock.json}, the caches of the tools. */
-    private static List<Path> entriesOf(Path folder) throws IOException {
-        try (var entries = Files.list(folder)) {
-            return entries.filter(entry -> !entry.getFileName().toString().startsWith(".")).toList();
-        }
-    }
-
-    private static Named packageOf(Path descriptor) throws IOException {
-        try (var parser = JSON.createParser(read(descriptor, MAX_DESCRIPTOR_BYTES))) {
-            requireObject(parser.nextToken(), descriptor);
-            return named(parser);
+        private static Named packageOf(Path descriptor) throws IOException {
+            try (var parser = JSON.createParser(read(descriptor, MAX_DESCRIPTOR_BYTES))) {
+                requireObject(parser.nextToken(), descriptor);
+                return named(parser);
+            }
         }
     }
 
