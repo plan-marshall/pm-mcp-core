@@ -108,14 +108,18 @@ public class PyprojectOutputParser {
             Set.of("error", "warning", "note", "info", "hint", "help", "fatal");
 
     /**
-     * How a line starts that quotes text and is no row of ruff or mypy, whatever it quotes: the exception and the failing
-     * line in a traceback of pytest, the two lines of its short summary, and a changed line below ruff's {@code help:}.
+     * How a line starts that quotes text and is no row of ruff or mypy, whatever it quotes: the exception and the
+     * failing line in a traceback of pytest, the two lines of its short summary, and a changed line below ruff's
+     * {@code help:}.
      */
     private static final List<String> QUOTING_PREFIXES =
             List.of("E ", "E\t", "> ", FAILED_PREFIX, ERROR_LINE_PREFIX, "+ ", "- ");
 
     /** A numbered line below a finding of ruff: the source excerpt {@code 12 | …}, the changes {@code 1 + …}. */
     private static final Pattern NUMBERED_LINE = Pattern.compile("^\\d+(?:\\s*\\||\\s+[+-]\\s)");
+
+    /** A place with its message behind it, as the line of a failure that {@code pytest --tb=line} prints starts. */
+    private static final Pattern PLACE = Pattern.compile("\\.pyi?:\\d+: ");
 
     @SuppressWarnings("java:S8786") // ported pattern; the fixtures pin its behaviour, a rewrite risks a silent change
     private static final Pattern MYPY = Pattern.compile("^(.+\\.pyi?):(\\d+)(?::\\d+)?: error: (.+)$");
@@ -408,7 +412,7 @@ public class PyprojectOutputParser {
         var modules = new ArrayList<String>();
         for (String line : lines) {
             Matcher matcher = MYPY.matcher(line);
-            if (matcher.matches() && !isQuoted(line)) {
+            if (matcher.matches() && !isQuoted(line, matcher.group(1))) {
                 modules.add(SkippedTest.moduleOf(matcher.group(1)));
             }
         }
@@ -468,15 +472,13 @@ public class PyprojectOutputParser {
     }
 
     /**
-     * Reads a concise ruff row, or {@code null} for every other line. A line that quotes text ({@link #isQuoted}) is
-     * never a concise row, and a place is a Python file, a stub file or {@code pyproject.toml}.
+     * Reads a concise ruff row, or {@code null} for every other line. A line that quotes text
+     * ({@link #isQuoted(String, String)}) is never a concise row, and a place is a Python file, a stub file or
+     * {@code pyproject.toml}.
      */
     private static @Nullable RuffConcise conciseRuffFields(String line) {
-        if (isQuoted(line)) {
-            return null;
-        }
         var matcher = RUFF.matcher(line);
-        if (!matcher.matches() || !isRuffTitleToken(matcher.group(4))) {
+        if (!matcher.matches() || isQuoted(line, matcher.group(1)) || !isRuffTitleToken(matcher.group(4))) {
             return null;
         }
         Integer lineNumber = integer(matcher.group(2));
@@ -487,10 +489,14 @@ public class PyprojectOutputParser {
         return new RuffConcise(matcher.group(1), lineNumber, column, matcher.group(4) + " " + matcher.group(5));
     }
 
-    /** Whether a line quotes text. Ruff and mypy start a row with its path, so an indented line is no row either. */
-    private static boolean isQuoted(String line) {
+    /**
+     * Whether a line quotes the row it holds. Ruff and mypy start a row with its path, so an indented line is no row
+     * either, nor one whose path holds the place of another message ({@link #PLACE}).
+     */
+    private static boolean isQuoted(String line, String path) {
         return !line.isEmpty() && Character.isWhitespace(line.charAt(0))
-                || QUOTING_PREFIXES.stream().anyMatch(line::startsWith) || NUMBERED_LINE.matcher(line).find();
+                || QUOTING_PREFIXES.stream().anyMatch(line::startsWith) || NUMBERED_LINE.matcher(line).find()
+                || PLACE.matcher(path).find();
     }
 
     /**
@@ -751,7 +757,7 @@ public class PyprojectOutputParser {
         var seen = new HashSet<String>();
         for (String line : lines) {
             Matcher matcher = MYPY.matcher(line);
-            Integer number = matcher.matches() && !isQuoted(line) ? integer(matcher.group(2)) : null;
+            Integer number = matcher.matches() && !isQuoted(line, matcher.group(1)) ? integer(matcher.group(2)) : null;
             if (number != null) {
                 add(diagnostics, seen, Diagnostic.builder().file(matcher.group(1)).line(number)
                         .message(DiagnosticCollector.storedOrEmpty(matcher.group(3)).orElse(NO_VISIBLE_MESSAGE))

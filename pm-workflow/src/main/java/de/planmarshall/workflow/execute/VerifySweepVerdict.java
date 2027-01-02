@@ -219,8 +219,8 @@ public class VerifySweepVerdict {
     /**
      * The fallback: for each module of the step, or for the whole tree, the latest row of the gate and build system
      * that covers it, a build row or a proof, is a baseline-red proof of the measured tree the sweep ran against. A
-     * build row after the proof ends it, whatever tree it was recorded for. Behind a proof of the whole tree that is a row of
-     * the whole tree or a red row of any module; a green row of one module leaves the proof as it is.
+     * build row after the proof ends it, whatever tree it was recorded for. Behind a proof of the whole tree that is
+     * a row of the whole tree or a red row of any module; a green row of one module leaves the proof as it is.
      */
     private static boolean recordedBaselineRed(Constituent constituent, Input input) {
         return GateRows.allBaselineRed(input.ledger(), constituent.gateKind(), input.worktreeSha(),

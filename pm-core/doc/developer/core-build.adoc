@@ -396,19 +396,20 @@ link:../../../pm-runtime/doc/adr/runtime-job/016-the-npm-passing-summary-is-the-
   format, whose title line is followed by `--> path:line:column`; a title is read when it starts with a rule code such
   as `F401` or with a name and its colon, as `invalid-syntax: …` for a syntax error and the rule name ruff prints under
   `preview = true` (`unused-import: [*] …`), which can be a single word. A severity word is no rule name (`error`,
-  `warning`, `note`, `info`, `hint`, `help`, `fatal`), so `src/app.py:3:5: warning: …` is no row of ruff. A place is read
-  in a `.py` file, a `.pyi` stub and `pyproject.toml`, in both forms. A line that quotes text is no row of ruff or mypy,
-  whatever it quotes: a source excerpt (`12 | …`), a changed line below ruff's `help:` (`1 + …`, `2 - …`, `  - …`), a line
-  of a pytest traceback (`E   …`, `>   …`) or of its short summary (`FAILED …`, `ERROR …`), and every indented line. A
-  `-->` place whose title the parser does not
-  know takes the completeness evidence away (`everyFailureFiled` is `false`), because `ruff -q` prints no count that
-  would show the gap. The two forms can differ in the message: `F811` names the second place in the concise form alone.
-  The full-form place is parsed in linear time, so a hostile line of `-->` and blanks answers inside the bound
-  (link:../adr/core-build/026-a-gate-may-consist-of-several-jobs.adoc[ADR `core-build/026`]). A pytest failure or error resolves its `FAILURES` or `ERRORS` block by the node id
-  the summary line names, takes the deepest `path.py:NN` frame of the block's traceback as its location (ignoring
-  captured-output sections), and — for a collection error whose summary line carries no message tail — the exception line
-  of the block's `E` gutter. A trailing `@<group>` of a pytest-xdist node id is stripped before the block is looked up, and
-  a node id that carries a space or the ` - ` delimiter is split outside its parameter brackets.
+  `warning`, `note`, `info`, `hint`, `help`, `fatal`), so `src/app.py:3:5: warning: …` is no row of ruff. A place is
+  read in a `.py` file, a `.pyi` stub and `pyproject.toml`, in both forms. A line that quotes text is no row of ruff or
+  mypy, whatever it quotes: a source excerpt (`12 | …`), a changed line below ruff's `help:` (`1 + …`, `2 - …`,
+  `  - …`), a line of a pytest traceback (`E   …`, `>   …`) or of its short summary (`FAILED …`, `ERROR …`), and every
+  indented line. A `-->` place whose title the parser does not know takes the completeness evidence away
+  (`everyFailureFiled` is `false`), because `ruff -q` prints no count that would show the gap. The two forms can differ
+  in the message: `F811` names the second place in the concise form alone. The full-form place is parsed in linear time,
+  so a hostile line of `-->` and blanks answers inside the bound
+  (link:../adr/core-build/026-a-gate-may-consist-of-several-jobs.adoc[ADR `core-build/026`]). A pytest failure or error
+  resolves its `FAILURES` or `ERRORS` block by the node id the summary line names, takes the deepest `path.py:NN` frame
+  of the block's traceback as its location (ignoring captured-output sections), and — for a collection error whose
+  summary line carries no message tail — the exception line of the block's `E` gutter. A trailing `@<group>` of a
+  pytest-xdist node id is stripped before the block is looked up, and a node id that carries a space or the ` - `
+  delimiter is split outside its parameter brackets.
 
 *Every stored diagnostic is redacted.* `DiagnosticCollector.stored` redacts a message through `SecretRedactor` before it
 cuts it to the stored length, so the TAP, Jest, ESLint, TypeScript, Maven, Gradle and pyproject messages — and the npm
@@ -738,10 +739,11 @@ five- and six-member constructors default to `Unknown`, whereas the seven-member
 builder refuse a `null` `examinedPopulation` (matching `@NullMarked`).
 
 The population says what the log names, not that nothing was left out. `ParsedBuild.mayHaveStoppedEarly` says where a
-run ended, or may have ended, before it reached every module: a Maven reactor that lists a project as `SKIPPED`, a
+log reads as if the run ended before it reached every module: a Maven reactor that lists a project as `SKIPPED`, a
 pytest run with the banner of an early end, and every failed Gradle build, because Gradle ends at its first failed task
-and the log does not say whether `--continue` was given. The settlement step reads it where the footprint has no module of the run's own build system, since no
-module can then be missing in the log (ADR `core-build/019`, amendment of 2027-01-02).
+and the log does not say whether `--continue` was given. The settlement step reads it for a red run where the footprint
+has no module of the run's own build system, since no module can then be missing in the log (ADR `core-build/019`,
+amendment of 2027-01-02).
 
 Each parser reads examined modules only from evidence that compilation or test execution occurred: Maven's lifecycle
 lines and non-`SKIPPED` reactor summary rows when the log carries compiler or surefire/failsafe execution evidence (so
@@ -1040,22 +1042,23 @@ The table is deliberately narrow: an entry that would hide a worker-created file
 
 `FreshnessGate` evaluates whether recorded `change-ledger.jsonl` build rows stay `FRESH` for the live `worktree_sha`
 and path changes (link:../adr/core-build/020-the-build-neutral-freshness-gate-and-build-row-members.adoc[ADR 020]).
-When `buildNotNecessary` holds, the verdict is `EXEMPT`. `GateJobs.jobs(requiredModules, buildSystems)` names the jobs of
-a gate from the required modules (each with its build system) and the project's build systems: one job per build system,
-and for a whole-tree requirement one whole-tree job of every build system the caller names (none named is not fresh).
-The gate and its caller read the same function. For each required module the gate reads the latest row of that gate
-and build system that covers it (a module-scoped row covers its modules, a whole-tree row every module of its build
+When `buildNotNecessary` holds, the verdict is `EXEMPT`. `GateJobs.jobs(requiredModules, buildSystems)` names the jobs
+of a gate from the required modules (each with its build system) and the project's build systems: one job per build
+system, and for a whole-tree requirement one whole-tree job of every build system the caller names (none named is not
+fresh). The gate and its caller read the same function. For each required module the gate reads the latest row of that
+gate and build system that covers it (a module-scoped row covers its modules, a whole-tree row every module of its build
 system); a later red row that covers it wins, and a row of another build system or another module changes nothing for
-it. For a required whole tree it reads the latest whole-tree row and the runs of single modules after it: a red one makes
-the gate `last_build_failed` until one later row, green or a proof, covers all of its modules, and a green one changes
-nothing unless it stands in the place of such a red run or of a proof. `FreshnessGate.coveringRows` picks these rows for the gate and for `GateRows` of `workflow.execute`, so the two
-readers cannot drift apart. The gate is fresh when every required part is, and each row is checked against the live tree
-by itself. When `worktree_sha` matches live, a module is `FRESH` (`worktree_sha_match`); on mismatch it stays `FRESH`
-(`build_neutral_since_build`) only when every path across `diffPathsSinceHead ∪ dirtyPathsNow ∪ latest.dirtyPaths()`
-routes as `BuildClass.NONE` through `RoutePrecedence`, and otherwise returns `STALE` (`tree_modified_since_build` naming
-the modifying paths, while `last_build_failed` and other stale reasons keep precedence) or `UNDECIDABLE`
-(`worktree_sha_unavailable`). One `baseline_red` row among the jobs makes the basis `baseline_red`. A missing row is
-`MISSING_MODULE_BUILD`, and its `missingJobs` name every job without a row: the gate, the build system and the modules.
+it. For a required whole tree it reads the latest whole-tree row and the runs of single modules after it: a red one
+makes the gate `last_build_failed` until one later row, green or a proof, covers all of its modules, and a green one
+changes nothing unless it stands in the place of such a red run or of a proof. `FreshnessGate.coveringRows` picks these
+rows for the gate and for `GateRows` of `workflow.execute`, so the two readers cannot drift apart. The gate is fresh
+when every required part is, and each row is checked against the live tree by itself. When `worktree_sha` matches live,
+a module is `FRESH` (`worktree_sha_match`); on mismatch it stays `FRESH` (`build_neutral_since_build`) only when every
+path across `diffPathsSinceHead ∪ dirtyPathsNow ∪ latest.dirtyPaths()` routes as `BuildClass.NONE` through
+`RoutePrecedence`, and otherwise returns `STALE` (`tree_modified_since_build` naming the modifying paths, while
+`last_build_failed` and other stale reasons keep precedence) or `UNDECIDABLE` (`worktree_sha_unavailable`). One
+`baseline_red` row among the jobs makes the basis `baseline_red`. A missing row is `MISSING_MODULE_BUILD`, and its
+`missingJobs` name every job without a row: the gate, the build system and the modules.
 `BuildRowMembers` derives the build row's `head`, `dirty_paths`, `test_files`, and `failed_tests` in build-tool-neutral
 form. The module scope of a `build` or `baseline_red` row is closed by default: `FreshnessGate.Input.requiredModules` is mandatory, a
 notation with no entry requires whole-tree evidence (the same as an entry with no required module), and a module-scoped

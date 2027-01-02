@@ -448,12 +448,12 @@ public final class ChangeLedgerRowStep implements SettlementStep {
      * ({@link FootprintLabels#isCommandScoped(String, Collection)}): a command without a module covers every module of
      * the footprint, and one scoped to a module covers that module, and only where the row states that scope. A command
      * of another build system looked at no such module, so its log is asked, and one that names none withholds the row.
-     * For the rest of it see {@link #uncoveredPopulation(GateInput, String, List)}.
+     * For the rest of it see {@link #uncoveredPopulation(JobRecord, GateInput, List)}.
      */
     private @Nullable String populationProblem(JobRecord job, GateInput input, boolean testEvidenceRequired) {
         var buildSystem = BuildOutputParser.buildSystem(job);
         var modules = modulesOf(input.footprintModules(), buildSystem);
-        var uncovered = uncoveredPopulation(input, buildSystem, modules);
+        var uncovered = uncoveredPopulation(job, input, modules);
         if (uncovered.isPresent()) {
             return uncovered.get();
         }
@@ -464,22 +464,24 @@ public final class ChangeLedgerRowStep implements SettlementStep {
     }
 
     /**
-     * What the run did not cover, by the scope of its command or by its log. Where the footprint has no module of the
-     * run's own build system, no module of it can be missing in the log, so the row is withheld for what else says that
-     * it would claim modules the run never looked at: a run that may have ended before it reached every module
-     * ({@link ParsedBuild#mayHaveStoppedEarly()}), and one scoped to a module its row does not state.
+     * What the run did not cover, by the scope of its command or by its log. A run scoped to a module gets no row that
+     * does not state the scope. Where the footprint has no module of the run's own build system, no module of it can be
+     * missing in the log, so a red run that may have ended before it reached every module
+     * ({@link ParsedBuild#mayHaveStoppedEarly()}) gets no row either. A passing run reached its end, whatever its log
+     * quotes.
      */
-    private Optional<String> uncoveredPopulation(GateInput input, String buildSystem,
+    private Optional<String> uncoveredPopulation(JobRecord job, GateInput input,
             List<FootprintLabels.ModuleInput> modules) {
+        var buildSystem = BuildOutputParser.buildSystem(job);
         boolean foreign = modules.isEmpty();
-        if (foreign && input.parsedBuild().mayHaveStoppedEarly()) {
+        if (foreign && job.fate() == Fate.FAILED && input.parsedBuild().mayHaveStoppedEarly()) {
             return Optional.of("the run may have ended before it reached every module");
         }
         boolean byCommand = !TEST_GATES.contains(input.gateKind())
                 && (foreign ? FootprintLabels.isCommandScopedBuildSystem(buildSystem)
                 : FootprintLabels.isCommandScoped(buildSystem, modules));
         var moduleScope = input.selection().moduleScope();
-        if ((foreign || byCommand) && moduleScope != null && !input.derived().modules().equals(List.of(moduleScope))) {
+        if (moduleScope != null && !input.derived().modules().equals(List.of(moduleScope))) {
             return Optional.of(scopeNotStated(moduleScope));
         }
         if (foreign && byCommand) {

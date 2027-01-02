@@ -42,11 +42,12 @@ import org.jspecify.annotations.Nullable;
  * {@code false} where a chain of commands can have stopped before its end ({@link NpmCommandChain}); TAP and npm's own
  * errors state no number that compares and are never complete. A parse that does not know says {@code false}, which is also the value of a builder
  * that does not set it.</li>
- * <li>{@link #mayHaveStoppedEarly()} says whether the run ended, or may have ended, before it reached every module.
- * Maven lists the modules it did not build as {@code SKIPPED}. A Gradle build ends at its first failed task unless it was
- * started with {@code --continue}, and its log does not say which, so a failed one answers {@code true}. Pytest prints a
- * banner for a run that ended before its last test. The parsers of the npm tools say {@code false}: a run whose log shows
- * that it stopped is one whose failures are not all filed, and a log that does not show it says nothing here.</li>
+ * <li>{@link #mayHaveStoppedEarly()} says whether the log reads as if the run ended before it reached every module.
+ * Maven lists the modules it did not build as {@code SKIPPED}. A Gradle build ends at its first failed task unless it
+ * was started with {@code --continue}, and its log does not say which, so a failed one answers {@code true}. Pytest
+ * prints a banner for a run that ended before its last test. The parsers of the npm tools say {@code false}: a chain of
+ * commands they see to have stopped is one whose failures are not all filed. A log can quote such a line, so the member
+ * says something about a run that failed only.</li>
  * </ul>
  *
  * @param diagnostics        the diagnostics in log order — or, for a log that several tools wrote, grouped by tool in the
@@ -60,7 +61,7 @@ import org.jspecify.annotations.Nullable;
  * @param examinedPopulation the modules the log says it compiled and tested, never null
  * @param everyFailureFiled  whether the parse filed a diagnostic for every failure the log states; {@code false} when it
  *                           did not or does not know
- * @param mayHaveStoppedEarly whether the run ended, or may have ended, before it reached every module
+ * @param mayHaveStoppedEarly whether the log reads as if the run ended before it reached every module
  * @since 0.1
  */
 @Builder

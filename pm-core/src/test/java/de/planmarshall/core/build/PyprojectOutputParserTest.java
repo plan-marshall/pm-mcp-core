@@ -521,6 +521,8 @@ class PyprojectOutputParserTest extends ParsedBuildPortedTest {
             "  E   src/app.py:3:5: F401 `os` imported but unused",
             ">       raise AssertionError('src/app.py:3:5: F401 `os` imported but unused')",
             "    message = 'src/app.py:3:5: F401 `os` imported but unused'",
+            "/repo/tests/test_lint.py:5: AssertionError: src/app.py:3:5: F401 `os` imported but unused",
+            "/repo/tests/test_lint.py:5: AssertionError: src/app.py:3: error: Incompatible types",
             "1 + src/app.py:3:5: F401 `os` imported but unused",
             "2 - src/app.py:3:5: F401 `os` imported but unused",
             "  - src/app.py:3:5: F401 `os` imported but unused",

@@ -158,6 +158,10 @@ class GateRowsTest {
         return proof("maven", List.of(modules), tree);
     }
 
+    /** The tables whose every part has a proof; where a green row stands beside a proof, a step is not excused. */
+    private static final Set<String> EVERY_PART_PROVEN = Set.of("a proven whole tree",
+            "a proven whole tree, then a run that was to be red", "two proven modules");
+
     static Stream<Arguments> tablesOfRows() {
         var other = ExecuteTestData.worktreeSha();
         var whole = List.<String>of();
@@ -193,6 +197,8 @@ class GateRowsTest {
                         List.of(proven(TREE), red(TREE).toBuilder().expect(Expect.RED).build()), Answer.PROVEN),
                 Arguments.of("two green modules", both, List.of(green(TREE, FIRST), green(TREE, SECOND)),
                         Answer.GREEN),
+                Arguments.of("two proven modules", both, List.of(proven(TREE, FIRST), proven(TREE, SECOND)),
+                        Answer.PROVEN),
                 Arguments.of("a green module beside a proven one", both,
                         List.of(green(TREE, FIRST), proven(TREE, SECOND)), Answer.PROVEN),
                 Arguments.of("a green whole tree, then one required module red", both,
@@ -213,9 +219,9 @@ class GateRowsTest {
                 () -> assertEquals(expected, answerOfTheGate(rows, required), "the gate gives the named answer"),
                 () -> assertEquals(expected, answerOfTheWorkflow(rows, required),
                         "the workflow gives the named answer"),
-                () -> assertTrue(expected == Answer.PROVEN
-                        || !GateRows.allBaselineRed(rows, GATE, TREE, modules, "maven"),
-                        "no step is excused where the gate has no proof"));
+                () -> assertEquals(EVERY_PART_PROVEN.contains(name),
+                        GateRows.allBaselineRed(rows, GATE, TREE, modules, "maven"),
+                        "a step is excused where every part has a proof"));
     }
 
     private static Answer answerOfTheGate(List<ChangeLedgerRecord> rows, List<RequiredModule> required) {

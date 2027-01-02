@@ -41,8 +41,8 @@ import de.planmarshall.core.store.JsonlStoreFile;
  * needs it, and it would end a proof although that run was to fail.
  * <p>
  * The rows are the same as the gate's, the question is another one. The gate asks whether every part is covered, so a
- * green row beside a proof is fresh on the basis of the proof. {@link #allBaselineRed} asks whether the failure of a step
- * is the baseline's, so every part needs a proof of its own and a green row is none.
+ * green row beside a proof is fresh on the basis of the proof. {@link #allBaselineRed} asks whether the failure of a
+ * step is the baseline's, so every part needs a proof of its own and a green row is none.
  *
  * @since 0.1
  */

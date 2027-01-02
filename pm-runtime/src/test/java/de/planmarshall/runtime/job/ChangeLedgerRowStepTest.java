@@ -3344,6 +3344,46 @@ class ChangeLedgerRowStepTest {
                 () -> assertFailedRowWithoutProof(outcome, STOPPED_EARLY));
     }
 
+    // Contract: lines of passing runs that read like an early end, as Maven, a build started by a test and a script
+    // print them.
+    static Stream<Arguments> passingRunsThatQuoteAnEarlyEnd() {
+        return Stream.of(
+                Arguments.of("a line of a plugin behind a first reactor", "maven", MavenOutputParser.parse("""
+                        [INFO] Building Core Engine 1.0-SNAPSHOT
+                        [INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+                        [INFO] Reactor Summary for Engine 1.0-SNAPSHOT:
+                        [INFO] Core Engine ........................................ SUCCESS [  1.2 s]
+                        [INFO] BUILD SUCCESS
+                        [INFO] licence check ...................................... SKIPPED
+                        [INFO] BUILD SUCCESS
+                        """)),
+                Arguments.of("a build that a test started and that was to fail", "maven", MavenOutputParser.parse("""
+                        [INFO] Building Core Engine 1.0-SNAPSHOT
+                        [INFO] Reactor Summary for Fixture 1.0:
+                        [INFO] first .............................................. FAILURE [  0.1 s]
+                        [INFO] second ............................................. SKIPPED
+                        [INFO] BUILD FAILURE
+                        [INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+                        [INFO] BUILD SUCCESS
+                        """)),
+                Arguments.of("a note of a script", "pyproject",
+                        PyprojectOutputParser.parse("!!! note: the cache is cold\nAll checks passed!\n")));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("passingRunsThatQuoteAnEarlyEnd")
+    @DisplayName("a passing run over npm modules alone did not stop early, whatever its log quotes")
+    void passingForeignRunDidNotStopEarly(String name, String buildSystem, ParsedBuild parsed) {
+        budgetKey = buildSystem + ":quality-gate";
+
+        settle(step(npmFootprint(parsed).build()), Fate.SUCCEEDED);
+
+        assertAll(name,
+                () -> assertTrue(parsed.mayHaveStoppedEarly(), "the log alone reads like an early end"),
+                () -> assertEquals(List.of(List.of()), rows().stream().map(ChangeLedgerRecord::modules).toList(),
+                        "the run reached its end and gets its row"));
+    }
+
     @Test
     @DisplayName("a Maven quality gate scoped to a module over npm modules alone gets no row that hides the scope")
     void foreignRunOfAnUnstatedScopeStampsNoRow() {
@@ -3422,19 +3462,22 @@ class ChangeLedgerRowStepTest {
         assertTrue(rows().isEmpty(), "the stated scope does not state the filter");
     }
 
-    // Contract: the modules a row names that do not state a run scoped to mod/core or to mod/other.
+    // Contract: the modules a row names that do not state a run scoped to mod/core or to mod/other, for a gate that
+    // claims tests and for one that claims none.
     static Stream<Arguments> unstatedScopes() {
-        return Stream.of(
-                Arguments.of("a whole-tree row", derivedOf(), MODIFIED_MODULE),
-                Arguments.of("a row of two modules", derivedOf(MODIFIED_MODULE, "mod/other"), MODIFIED_MODULE),
-                Arguments.of("a row of another module", derivedOf(MODIFIED_MODULE), "mod/other"));
+        return Stream.of("verify", "quality-gate").flatMap(gate -> Stream.of(
+                Arguments.of("a whole-tree row", gate, derivedOf(), MODIFIED_MODULE),
+                Arguments.of("a row of two modules", gate, derivedOf(MODIFIED_MODULE, "mod/other"), MODIFIED_MODULE),
+                Arguments.of("a row of another module", gate, derivedOf(MODIFIED_MODULE), "mod/other")));
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("unstatedScopes")
     @DisplayName("a run scoped to one module is not stamped under a row that does not state that scope")
-    void scopeTheRowDoesNotStateIsADivergence(String name, BuildRowMembers.Derived derived, String moduleScope) {
-        gateKind = "verify";
+    void scopeTheRowDoesNotStateIsADivergence(String name, String gate, BuildRowMembers.Derived derived,
+            String moduleScope) {
+        gateKind = gate;
+        budgetKey = "maven:" + gate;
         var input = inputBuilder(passingBuild()).derived(derived)
                 .selection(wholeTree().moduleScope(moduleScope).build()).build();
 

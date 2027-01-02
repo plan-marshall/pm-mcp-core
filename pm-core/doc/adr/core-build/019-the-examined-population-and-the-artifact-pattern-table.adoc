@@ -60,9 +60,9 @@ outline had to reuse it for the examined population or record here why the popul
    summary rows, gated by evidence that the run compiled or tested code (`Compiling N source file` or compiler
    plugin execution without `Nothing to compile`, or `Tests run:` / surefire / failsafe execution without `Tests are
    skipped.`); a `clean`, `validate`, or `package -DskipTests` log that compiles and tests nothing therefore yields
-   `Unknown` rather than passing a footprint. A row whose outcome is `SKIPPED` is no examined module, because a resumed
-   reactor (`-rf`) lists the modules it did not build that way, while a `FAILURE` row was built. Maven's packaging lines
-   are recognised by the path their remainder carries (`Building jar: /…`, `tar: /…`, also with Windows separators), so
+   `Unknown` rather than passing a footprint. A row whose outcome is `SKIPPED` is no examined module, because
+   Maven lists the modules behind a failed one that way and did not build them, while a `FAILURE` row was built. Maven's
+   packaging lines are recognised by the path their remainder carries (`Building jar: /…`, `tar: /…`, also with Windows separators), so
    no archiver's output vocabulary is mirrored, while a project name may carry punctuation (`Example: Core`) and is
    kept as Maven printed it. The label is Maven's project name, the name the reactor itself reports.
 ** Gradle: an executed `> Task :<project>:<task>` line whose task compiles or tests code — `compile…`, or a test task
@@ -277,12 +277,13 @@ deliverable 2):
   modules, and there was none to ask for. For a gate that claims tests the filter, the skipped-test property or the
   switched-off test compilation alone now withholds the row; a failing run gets a failed `build` row.
 * A run scoped to one module, where the gate claims no tests and its row does not state that scope. Such a run is now
-  refused for every build system, as the scope of a command of npm or Python was before.
+  refused for every build system and every footprint, as the scope of a command of npm or Python was before.
 * A red run that stopped early. Maven does not build the modules behind a failed one and lists them as `SKIPPED` in the
   reactor summary. Gradle ends at its first failed task unless it was started with `--continue`, which its log does not
   say. Pytest prints a banner (`Interrupted: 1 error during collection`). An old failure could so get a `baseline_red`
   row for modules nobody had looked at. `ParsedBuild.mayHaveStoppedEarly` holds what the log says about this, and such a
-  run gets a failed `build` row.
+  run gets a failed `build` row. Only a run that failed is asked: a passing one reached its end, and its log may quote
+  the output of a build that a test started.
 
 A run with a footprint module of its own build system is asked for that module as before, and an early end behind it
 changes nothing.
@@ -294,7 +295,8 @@ parents discovery does not know.
 
 The limits that stay: an early end that leaves no trace in the log is not seen. That is a script of a Python project
 that chains several tools and stops at the first red one, and a chain of npm scripts whose command lines the log does
-not show (`npm --silent`, a `pretest` script, `run-s`). Where npm prints the command lines, a chain that stopped is one
-whose failures are not all filed, and its red has no proof.
+not show (`npm --silent`, a `pretest` script, `run-s`). A chain of npm commands that `NpmCommandChain` recognises as
+stopped is one whose failures are not all filed, and its red has no proof. A Maven reactor resumed with `-rf` leaves the
+modules in front of its first one out of the log without a word, so it gets the row of a run without them.
 
 No format version changes.
