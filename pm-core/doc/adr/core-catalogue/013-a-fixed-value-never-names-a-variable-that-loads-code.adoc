@@ -1,0 +1,41 @@
+= ADR core-catalogue/013: A fixed value never names a variable that loads code
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2027-01-02
+
+== Context
+
+The launcher compares the program of a server with the template's pin before every start. Variables such as
+`LD_PRELOAD`, `NODE_OPTIONS` or `PYTHONPATH` make a program load code from a place their value names. The pin does not
+cover that place, so a change of the code there would pass the check.
+
+== Decision
+
+`RuntimeVariables.loadsCode` holds a closed list (operator's decision of 2026-12-30), compared without regard to
+case: every name that starts with `LD_`, `DYLD_` or `PYTHON`; `NODE_OPTIONS`, `NODE_PATH`; `JAVA_TOOL_OPTIONS`,
+`JDK_JAVA_OPTIONS`, `_JAVA_OPTIONS`, `CLASSPATH`; `RUBYOPT`, `RUBYLIB`, `GEM_HOME`, `GEM_PATH`; `PERL5OPT`, `PERL5LIB`,
+`PERLLIB`; `BASH_ENV`, `ZDOTDIR`. A template may fix none of them, whatever the value.
+
+== Alternatives Considered
+
+Judge the value:: Not taken. Each of these programs has its own option syntax, and a memory limit and a module to load
+stand in the same variable.
+
+An allowlist of harmless names:: Not taken. The variables a server reads are its own, and no list knows them.
+
+== Consequences
+
+A harmless option, such as a memory limit, goes into `argv`. The list is no proof: a variable that is missing from it
+passes. `env` is no second way in, since it passes only variables the runtime composes itself.
+
+== Source
+
+* PLAN-KIT-22 deliverables 2 and 4
+* link:../../../../doc/specification/domain-extensions/08-catalogue-records.adoc#server-template-environment[Domain Extensions § The Environment of the Server]
+* `RuntimeVariables.java`

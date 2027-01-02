@@ -108,7 +108,7 @@ class TemplateVerdictTest {
     @Test
     @DisplayName("an empty catalogue reports template_unknown for the reference")
     void emptyCatalogueReportsTemplateUnknown(@TempDir Path base) {
-        var catalogue = ServerTemplateCatalogue.load(base, null, null, null);
+        var catalogue = ServerTemplateCatalogue.load(base, null, null, null, Set.of());
 
         var verdict = TemplateVerdict.evaluate(TemplateRef.parse("missing-server@1.0.0"), RECORDED_PIN, catalogue);
 
@@ -128,7 +128,7 @@ class TemplateVerdictTest {
                         + "\"enabled\":false}]}");
         writeSidecar(level, key);
         var catalogue = ServerTemplateCatalogue.loadFrom(base, null, releaseFrom("valid-package.json"), key, null,
-                CatalogueAudit.NONE);
+                CatalogueAudit.NONE, Set.of());
 
         var verdict = TemplateVerdict.evaluate(TemplateRef.parse(TEMPLATE_ID + "@1.0.0"), RECORDED_PIN, catalogue);
 
@@ -142,7 +142,7 @@ class TemplateVerdictTest {
     @DisplayName("a loader refusal is its own result and never template_unknown")
     void catalogueUnreadableIsItsOwnResult(@TempDir Path base) throws Exception {
         var release = releaseFrom("missing-digest.json");
-        var catalogue = ServerTemplateCatalogue.loadFrom(base, null, release, null, null, CatalogueAudit.NONE);
+        var catalogue = ServerTemplateCatalogue.loadFrom(base, null, release, null, null, CatalogueAudit.NONE, Set.of());
 
         var verdict = TemplateVerdict.evaluate(TemplateRef.parse(TEMPLATE_ID + "@1.0.0"), RECORDED_PIN, catalogue);
 
@@ -162,7 +162,7 @@ class TemplateVerdictTest {
         var key = secret();
         writeSidecar(writeLevel(base, level), key);
         var catalogue = ServerTemplateCatalogue.loadFrom(base, null,
-                new ServerTemplateCatalogue.Release(List.of(), retired), key, null, CatalogueAudit.NONE);
+                new ServerTemplateCatalogue.Release(List.of(), retired), key, null, CatalogueAudit.NONE, Set.of());
 
         var verdict = TemplateVerdict.evaluate(TemplateRef.parse(TEMPLATE_ID + "@1.0.0"), RECORDED_PIN, catalogue);
 
@@ -189,7 +189,7 @@ class TemplateVerdictTest {
         var key = secret();
         writeSidecar(writeLevel(base, level), key);
         var catalogue = ServerTemplateCatalogue.loadFrom(base, null,
-                new ServerTemplateCatalogue.Release(List.of(), Set.of()), key, null, CatalogueAudit.NONE);
+                new ServerTemplateCatalogue.Release(List.of(), Set.of()), key, null, CatalogueAudit.NONE, Set.of());
 
         var verdict = TemplateVerdict.evaluate(TemplateRef.parse(TEMPLATE_ID + "@1.0.0"), RECORDED_PIN, catalogue);
 
@@ -213,7 +213,7 @@ class TemplateVerdictTest {
     void tamperedLevelFileIsUnreadable(@TempDir Path base) throws Exception {
         writeSidecar(writeLevel(base, level("{\"template_id\":\"other-server\"}")), secret());
         var catalogue = ServerTemplateCatalogue.loadFrom(base, null,
-                new ServerTemplateCatalogue.Release(List.of(), Set.of()), secret(), null, CatalogueAudit.NONE);
+                new ServerTemplateCatalogue.Release(List.of(), Set.of()), secret(), null, CatalogueAudit.NONE, Set.of());
 
         var verdict = TemplateVerdict.evaluate(TemplateRef.parse(TEMPLATE_ID + "@1.0.0"), RECORDED_PIN, catalogue);
 
@@ -263,7 +263,7 @@ class TemplateVerdictTest {
     }
 
     private static Catalogue load(Path base, String fixture) throws IOException {
-        return ServerTemplateCatalogue.loadFrom(base, null, releaseFrom(fixture), null, null, CatalogueAudit.NONE);
+        return ServerTemplateCatalogue.loadFrom(base, null, releaseFrom(fixture), null, null, CatalogueAudit.NONE, Set.of());
     }
 
     private static String fixture(String name) throws IOException {

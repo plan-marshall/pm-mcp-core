@@ -13,9 +13,11 @@
       },
       "argv": ["--stdio"],
       "env": ["1BAD-NAME"],
+      "env_values": [],
       "egress_hosts": ["api.example.com:443"],
       "state": "per_worker",
-      "tools_by_role_class": {}
+      "tools_by_role_class": {},
+      "licence": null
     }
   ]
 }

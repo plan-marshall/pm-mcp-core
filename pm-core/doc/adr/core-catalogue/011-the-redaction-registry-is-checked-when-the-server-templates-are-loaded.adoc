@@ -1,0 +1,44 @@
+= ADR core-catalogue/011: The redaction registry is checked when the server templates are loaded
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2027-01-02
+
+== Context
+
+A fixed value of a server template may not hold an exact value of the redaction registry. The registry has no
+implementation in this repository, and its values change while a level file stays as it is.
+
+== Decision
+
+`ServerTemplateCatalogue.load`, `loadFrom` and `descriptor` take the registered values as a parameter without a
+default, as `SanityRun.Input` does. They go into the validator of the descriptor, so an operator's change, which
+`CatalogueChange` validates through that descriptor, is refused like the record the next load would refuse. A value is
+refused when it contains a registered one. An empty registered value is ignored, since every text contains it. The
+finding names the entry and never the value.
+
+== Alternatives Considered
+
+An overload without the values:: Not taken. A caller that forgets them would load every record and nobody would see it.
+
+A check at the start of the server:: Not taken. The record would read as valid until then, and a refusal at the start
+says nothing about the file the operator has to correct.
+
+A check when a value enters the registry:: Not taken. The registry would have to know the catalogues.
+
+== Consequences
+
+A value that enters the registry later refuses the record at the next load, and the record of the level below is in
+force again or none is. A server that already runs keeps its environment until it ends. The caller that hands the
+registry in is owed by `plan-marshall-mcp` (`doc/plans/owed-outside.adoc`).
+
+== Source
+
+* PLAN-KIT-22 deliverable 3
+* link:../../../../doc/specification/domain-extensions/08-catalogue-records.adoc#server-template-environment[Domain Extensions § The Environment of the Server]
+* `ServerTemplateCatalogue.java`, `CatalogueChange.java`

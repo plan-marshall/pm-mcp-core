@@ -223,6 +223,11 @@ import de.planmarshall.core.testing.assertions.SchemaPins.Pin;
  * and adds the required {@code command_names} member under its unversioned shape — decided by ADR
  * {@code pm-core/doc/adr/core-buildsystem/004-the-command-names-a-project-gives-its-build-verbs.adoc}, which names the
  * new digest, for PLAN-AR-37 deliverable 1.</li>
+ * <li>{@code de/planmarshall/core/catalogue/server-template-v1.schema.json}: adds the required members
+ * {@code env_values} and {@code licence} under its unversioned shape — decided by ADRs
+ * {@code pm-core/doc/adr/core-catalogue/010-a-server-template-fixes-values-as-a-list-of-entries.adoc}, which names the
+ * new digest, and {@code 012-a-server-template-states-the-licence-of-its-server.adoc}, for PLAN-KIT-22 deliverables 2
+ * and 5.</li>
  * </ul>
  */
 @DisplayName("pm-core configuration file kind pin")
@@ -245,8 +250,9 @@ class ConfigFileKindPinTest {
                         "pm-core/doc/adr/core-buildsystem/004-the-command-names-a-project-gives-its-build-verbs.adoc",
                         "7497a2a6406fc2e3d7a4fec04edb0e7591824443a32b1e680b9927387473ecff"));
         pins.put("de/planmarshall/core/catalogue/server-template-v1.schema.json",
-                Pin.unversioned("a server-template record is a type plus validator, not a versioned file kind",
-                        "aebb53c71da485c4ade3228cf7ba77362d029a79908056a6f819415fa8c700b5"));
+                Pin.unversionedChanged("a server-template record is a type plus validator, not a versioned file kind",
+                        "pm-core/doc/adr/core-catalogue/010-a-server-template-fixes-values-as-a-list-of-entries.adoc",
+                        "580025732f1c5a187ea6cbb3903142af7061c8c5a0b71b9173337e5445827120"));
         pins.put("de/planmarshall/core/config/config-build-map.schema.json",
                 Pin.of("9350122fc1cabee3e7d3dc598767be3aadb647fc64b46125ab60f331c9b9d70f"));
         pins.put("de/planmarshall/core/config/config-domains.schema.json",

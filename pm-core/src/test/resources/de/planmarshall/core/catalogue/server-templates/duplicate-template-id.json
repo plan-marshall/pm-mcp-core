@@ -13,11 +13,13 @@
       },
       "argv": ["--stdio"],
       "env": ["PATH"],
+      "env_values": [],
       "egress_hosts": ["api.example.com:443"],
       "state": "per_worker",
       "tools_by_role_class": {
         "writer": ["search"]
-      }
+      },
+      "licence": null
     },
     {
       "template_id": "sample-server",
@@ -30,11 +32,13 @@
       },
       "argv": ["--stdio"],
       "env": ["PATH"],
+      "env_values": [],
       "egress_hosts": ["api.example.com:443"],
       "state": "per_worker",
       "tools_by_role_class": {
         "writer": ["search"]
-      }
+      },
+      "licence": null
     }
   ]
 }

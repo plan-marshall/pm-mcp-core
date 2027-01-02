@@ -2,9 +2,9 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://cuioss.de/plan-marshall-mcp/schemas/server-template-v1.json",
   "title": "ServerTemplateRecord",
-  "description": "One record of the effective local MCP server template catalogue: a template_id, the server version, the pinned package or executable, the launch arguments, the environment allowlist, the egress hosts, the state and the allowed tools per role class.",
+  "description": "One record of the effective local MCP server template catalogue: a template_id, the server version, the pinned package or executable, the launch arguments, the environment allowlist, the fixed environment values, the egress hosts, the state, the allowed tools per role class and the licence of the server.",
   "type": "object",
-  "required": ["template_id", "version", "package", "argv", "env", "egress_hosts", "state", "tools_by_role_class"],
+  "required": ["template_id", "version", "package", "argv", "env", "env_values", "egress_hosts", "state", "tools_by_role_class", "licence"],
   "additionalProperties": false,
   "properties": {
     "template_id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$", "description": "The key; a kit item names a template as template_id@version." },
@@ -40,6 +40,20 @@
       "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,127}$" },
       "description": "The allowlist of environment variable names passed to the server."
     },
+    "env_values": {
+      "type": "array",
+      "maxItems": 128,
+      "items": {
+        "type": "object",
+        "required": ["name", "value"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,127}$", "description": "The variable name. The validator also refuses, without regard to case, a name the runtime composes or sets, a credential variable and a variable that makes a program load code, and a name that is repeated or stands in env." },
+          "value": { "type": "string", "maxLength": 1024, "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]*$", "description": "The value the server gets, without a control character or an unpaired surrogate. The validator also refuses a value that holds a token of the credential pattern table or a value of the redaction registry." }
+        }
+      },
+      "description": "The variables the record fixes for the server, each a name with its value; no value is a secret."
+    },
     "egress_hosts": {
       "type": "array",
       "uniqueItems": true,
@@ -57,6 +71,18 @@
         "zero_tool": { "$ref": "#/$defs/tools" }
       },
       "description": "The tools allowed per role class."
+    },
+    "licence": {
+      "type": ["object", "null"],
+      "required": ["name", "notice", "reserved_name", "read_from"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 256, "pattern": "\\S", "description": "The licence's name." },
+        "notice": { "type": ["string", "null"], "minLength": 1, "maxLength": 32768, "pattern": "\\S", "description": "The notice to keep, or null." },
+        "reserved_name": { "type": ["string", "null"], "minLength": 1, "maxLength": 256, "pattern": "\\S", "description": "A name the licence forbids to use, or null." },
+        "read_from": { "enum": ["artefact", "source_repository"], "description": "What the licence was read from: the artefact the pin names or only its source repository." }
+      },
+      "description": "The licence of the server as the record states it; null when it is not stated."
     },
     "enabled": { "type": "boolean", "default": true, "description": "The reserved switch of the record contract; absent = true." }
   },

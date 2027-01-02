@@ -60,6 +60,9 @@ change of a level file.
 |The local MCP server template record, its descriptor (release and machine levels only, every member sealed), its
 closed schema `server-template-v1.schema.json`, its validator and its shipped `catalogues/server-templates.json`.
 
+|link:{src}/TemplateLicence.java[`TemplateLicence`]
+|The licence a server template states of its server; a record whose licence is not stated has none.
+
 |link:{src}/TemplateRef.java[`TemplateRef`], link:{src}/TemplateVerdict.java[`TemplateVerdict`]
 |The kit item reference `template_id@version` and its verdict (`current`, `update_available`, `template_unknown`,
 `catalogue_unreadable`) against the effective catalogue.
@@ -202,8 +205,12 @@ says which. The channel and the device of the record are the request's, so the a
   `catalogue_record_invalid` at the pointer of the key member, and only the first entry of that key is considered (the
   lower-level record stays in force when that entry fails validation); the loader tracks the keys encountered per level,
   independently of whether the first entry validated. Its `egress_hosts`
-  entries are the `host:port` destinations the server is intended to reach; the pool-process egress proxy that enforces
-  them remains owed to PLAN-KIT-02 (watch `PM-WATCH-JOB-52`). The kit item reference `template_id@version` parses through
+  entries are the `host:port` destinations the server is intended to reach. `env_values` is a list of entries `name` and
+  `value`; the validator refuses an entry at its pointer by the rules of `RuntimeVariables.fixedValueRefusal` and
+  `CredentialShapes` and repeats neither name nor value (ADRs 010, 013; watch `PM-WATCH-TOOL-34`). The merged record is
+  validated, so the pointer of a finding may name an entry of the lower level where a machine record changes `env` alone. `load`, `loadFrom` and
+  `descriptor` take the values of the redaction registry without a default; pass the same values to a change through
+  `CatalogueChange`, which validates with the descriptor (ADR 011). `licence` is required and may be `null` (ADR 012). The kit item reference `template_id@version` parses through
   `TemplateRef`, and `TemplateVerdict.evaluate` compares the effective record's version and record pin with the item's
   recorded pin, the bare hexadecimal value of `CatalogueLoader.digest`. When the effective catalogue holds no record for
   the id and the loader refused an entry that could be it, one that names its id or no id (`CatalogueFinding.key`), the
@@ -264,3 +271,7 @@ in the assembly through the accessor, registers it and removes its exemption in 
 * link:../adr/core-catalogue/007-a-level-file-is-written-by-one-act-as-a-staged-pair.adoc[ADR core-catalogue/007]
 * link:../adr/core-catalogue/008-an-unset-names-the-lower-value-and-a-refusal-says-whether-it-is-rewritable.adoc[ADR core-catalogue/008]
 * link:../adr/core-catalogue/009-the-server-template-pin-description-states-what-it-hashes.adoc[ADR core-catalogue/009]
+* link:../adr/core-catalogue/010-a-server-template-fixes-values-as-a-list-of-entries.adoc[ADR core-catalogue/010]
+* link:../adr/core-catalogue/011-the-redaction-registry-is-checked-when-the-server-templates-are-loaded.adoc[ADR core-catalogue/011]
+* link:../adr/core-catalogue/012-a-server-template-states-the-licence-of-its-server.adoc[ADR core-catalogue/012]
+* link:../adr/core-catalogue/013-a-fixed-value-never-names-a-variable-that-loads-code.adoc[ADR core-catalogue/013]

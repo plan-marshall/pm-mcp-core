@@ -1,0 +1,60 @@
+= ADR core-catalogue/010: A server template fixes environment values as a list of entries
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2027-01-02
+
+== Context
+
+A server that is set up only through its environment needs values of its own (a state directory, an offline switch).
+`env` passes names of the runtime's variables and never a value. A fixed value is a second way into the environment of
+a confined process, so it must neither replace a variable of the runtime nor carry a secret.
+
+== Decision
+
+`env_values` is a required list, which may be empty, of entries with exactly the members `name` and `value`.
+
+* An entry is refused at its own pointer, `/env_values/<index>`. The detail names the index and the rule. It repeats
+  neither the value nor the name, since either can be what was pasted by mistake.
+* Refused names: one the runtime composes or sets, one of a credential and one that loads code
+  (link:013-a-fixed-value-never-names-a-variable-that-loads-code.adoc[ADR core-catalogue/013]), all three without regard
+  to case; a name that is repeated or stands in `env`, compared exactly; a name outside the grammar of `env`.
+* Refused values: more than 1024 characters, a control character (`U+0000` to `U+001F`, `U+007F` to `U+009F`), an
+  unpaired surrogate (every digest reads each of them as the same character), a token of the credential pattern table, a
+  value of the redaction registry
+  (link:011-the-redaction-registry-is-checked-when-the-server-templates-are-loaded.adoc[ADR core-catalogue/011]).
+* `JobEnvironmentComposer.forUpstreamServer` applies the rules over the names once more, so a record that reached it
+  unchecked starts nothing. Its exception names the variable and never the value.
+
+The schema keeps its version, since a record is no versioned file kind, and there is no migration. With `licence`
+(link:012-a-server-template-states-the-licence-of-its-server.adoc[ADR core-catalogue/012]) the SHA-256 of the file is
+`580025732f1c5a187ea6cbb3903142af7061c8c5a0b71b9173337e5445827120`.
+
+== Alternatives Considered
+
+An object of name and value:: Not taken. `JsonDocument` refuses a document whose object names a member twice, so a
+repeated name would refuse the whole level file and not its entry.
+
+Compare the names exactly:: Not taken. Many programs read `https_proxy` as they read `HTTPS_PROXY`.
+
+Refuse every name that ends in `_PROXY`:: Not taken. The runtime sets three of them and none else. `ALL_PROXY` passes:
+the proxy is advisory, and keeping the server from every other route is the network confinement of `pm-exec`. That is
+owed to `pm-mcp-clients`; until it lands nothing prevents such a route, with or without the variable.
+
+An optional member:: Not taken. `env` is required as well, and an absent list reads like a forgotten one.
+
+== Consequences
+
+A record without the member is refused. The digest of a record covers every member, so a changed value makes an item
+`update_available` without further code. A machine record replaces the release's list as a whole.
+
+== Source
+
+* PLAN-KIT-22 deliverables 2 and 4
+* link:../../../../doc/specification/domain-extensions/08-catalogue-records.adoc#server-template-environment[Domain Extensions § The Environment of the Server]
+* `ServerTemplate.java`, `ServerTemplateCatalogue.java`, `server-template-v1.schema.json`
