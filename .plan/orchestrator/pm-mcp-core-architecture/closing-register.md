@@ -55,7 +55,8 @@ Accepted by the operator on 2026-12-26 ("yes" to the recommendation of the orche
 - **PLAN-AR-35 L3-1** (older major), L1-3 and L3-3: PLAN-AR-39 deliverables 2 and 3, landed (#1375). **L3-2 and L2-1** (`e2e`): PLAN-CL-122 deliverable 4(d), landed (#1379, #1380).
 - **PLAN-AR-37 L1-1 to L1-3, L2-1 to L2-8, L3-1 to L3-7** (three majors, false claims, two tests that cannot fail): PLAN-AR-41, landed (#1387); what it left is PLAN-AR-43.
 - **PLAN-AR-39 L3-1 to L3-5** (one major) and **L2-1 to L2-5** (false claims): PLAN-AR-38 deliverables 5(d) and 6, landed (#1392).
-- **PLAN-AR-38 L1-2, L1-3, L2-1 to L2-6, L2-8, L2-9, L3-1 to L3-4** (two majors, false claims, a test that cannot fail): PLAN-AR-42, staged 2027-01-02.
+- **PLAN-AR-38 L1-2, L1-3, L2-1 to L2-6, L2-8, L2-9, L3-1 to L3-4** (two majors, false claims, a test that cannot fail): PLAN-AR-42, landed (#1399).
+- **PLAN-AR-42 L2-1 to L2-5, L3-2, L3-3** (false claims, weak tests, two minors): PLAN-AR-40 deliverable 6, added 2027-01-02.
 - **PLAN-AR-41 L2-1 to L2-8, L3-1 to L3-7** (three majors, false claims, two tests that cannot fail): PLAN-AR-43, staged 2027-01-02.
 
 ## Dropped
@@ -102,6 +103,7 @@ Decided in handle-open above the threshold (80), read at `2db5405a4`; the operat
 
 - **PLAN-AR-38:** the unmet clause "no assertion changed" and L1-1, a contradiction of its own spec; L2-7, a message that names one changed assertion of several; L3-5, a required `ci_check` is never fresh, which fails closed and has no writer here.
 - **PLAN-AR-41:** L1-1 and L1-2, two labels of its spec.
+- **PLAN-AR-42** (read at `2d1f599e2`, threshold 70): L3-1, a major that is older: a Maven run that stops at an old failure of a footprint module proves the whole tree although the modules behind it were skipped (75). ADR `core-build/019` decides it, a test pins it, and the reason is in the landing record. L1-1 and L3-4, minors; the residue of its message.
 
 ## Open (to be dispositioned)
 
