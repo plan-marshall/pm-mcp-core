@@ -1816,6 +1816,7 @@ class ChangeLedgerRowStepTest {
     }
 
     private ChangeLedgerRowStep.GateInput.GateInputBuilder gradleInputBuilder(ParsedBuild parsed) {
+        budgetKey = "gradle:verify";
         return inputBuilder(parsed).footprintModules(List.of(ModuleInput.gradle(":")))
                 .discoveredModules(List.of(discoveredModule(".", "gradle", "build.gradle")));
     }
@@ -2979,21 +2980,20 @@ class ChangeLedgerRowStepTest {
     // them, each with what its tool prints for a run that ended well.
     static Stream<Arguments> passingGatesOfOtherBuildSystems() {
         return Stream.of(
-                Arguments.of("maven:quality-gate", passingBuild(), "population MISSING_MODULES"),
+                Arguments.of("maven:quality-gate", passingBuild()),
                 Arguments.of("gradle:quality-gate", GradleOutputParser.parse("""
                         > Task :app:compileJava
 
                         BUILD SUCCESSFUL in 4s
-                        """), "population MISSING_MODULES"),
-                Arguments.of("pyproject:quality-gate", PyprojectOutputParser.parse("All checks passed!\n"),
-                        "population UNKNOWN"),
-                Arguments.of("cargo:quality-gate", passingBuild(), "population MISSING_MODULES"));
+                        """)),
+                Arguments.of("pyproject:quality-gate", PyprojectOutputParser.parse("All checks passed!\n")),
+                Arguments.of("cargo:quality-gate", passingBuild()));
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("passingGatesOfOtherBuildSystems")
     @DisplayName("a passing quality gate of another build system gets its row from its own log or command scope")
-    void passingGateOfAnotherBuildSystemGetsItsRow(String key, ParsedBuild parsed, String ignoredReason) {
+    void passingGateOfAnotherBuildSystemGetsItsRow(String key, ParsedBuild parsed) {
         budgetKey = key;
         var input = inputBuilder(parsed).footprintModules(List.of(ModuleInput.jest("web", "src/app.test.ts")))
                 .discoveredModules(List.of(discoveredModule("web", "npm", "web/package.json"))).build();
@@ -3162,6 +3162,9 @@ class ChangeLedgerRowStepTest {
         assertBaselineRedRow();
     }
 
+    /** Contract: the words of the report for a run that may not have reached every module. */
+    private static final String STOPPED_EARLY = "may have ended before it reached every module";
+
     /** Contract: the module of the footprint, as the selection and the row name it. */
     private static final String MODIFIED_MODULE = "mod/core";
 
@@ -3221,6 +3224,198 @@ class ChangeLedgerRowStepTest {
         assertFailedRowWithoutProof(outcome, reason);
     }
 
+    private static ParsedBuild measuredPassingBuild() {
+        return new ParsedBuild(List.of(), BuildStatus.SUCCESS, true, new TestCounts.Measured(2, 0, 0, 2, null), false,
+                List.of(), ExaminedPopulation.of(List.of("Core Engine")));
+    }
+
+    private ChangeLedgerRowStep.GateInput.GateInputBuilder npmFootprint(ParsedBuild parsed) {
+        return inputBuilder(parsed).footprintModules(List.of(ModuleInput.jest("web", "src/app.test.ts")))
+                .discoveredModules(List.of(discoveredModule("web", "npm", "web/package.json")));
+    }
+
+    @ParameterizedTest(name = "{0} with {1}")
+    @MethodSource("selectionsThatLeaveTestsOut")
+    @DisplayName("a passing Maven run over npm modules alone gets a row only where no selection left tests out")
+    void passingForeignRunWithoutItsTestsStampsNoRow(String gate, String name, TestScopeDivergence.Selection selection,
+            String reason) {
+        gateKind = gate;
+        budgetKey = "maven:" + gate;
+        var parsed = measuredPassingBuild();
+        var leftOut = npmFootprint(parsed).selection(selection).build();
+        var whole = npmFootprint(parsed).build();
+
+        var outcome = settle(step(leftOut), Fate.SUCCEEDED);
+        var rowsOfTheRestrictedRun = rows();
+        step(whole).run(new SettlementStep.Settled(settled(Fate.SUCCEEDED), null));
+
+        assertAll(name,
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
+                () -> assertTrue(rowsOfTheRestrictedRun.isEmpty(), "no row claims the tests that did not run"),
+                () -> assertTrue(report(outcome).contains(reason), "the report names what left the tests out"),
+                () -> assertEquals(1, rows().size(), "the same run without the selection leaves its row"));
+    }
+
+    @ParameterizedTest(name = "{0} with {1}")
+    @MethodSource("selectionsThatLeaveTestsOut")
+    @DisplayName("a failing Maven run over npm modules alone whose selection left tests out gets no proof")
+    void failingForeignRunWithoutItsTestsIsNoBaselineRed(String gate, String name,
+            TestScopeDivergence.Selection selection, String reason) {
+        gateKind = gate;
+        budgetKey = "maven:" + gate;
+        var failure = diagnostic();
+        var input = npmFootprint(failingBuild(List.of(failure))).baseDiagnostics(List.of(failure))
+                .selection(selection).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        assertFailedRowWithoutProof(outcome, reason);
+    }
+
+    /** Contract: the reactor of a Maven build with one located compile error, and the row of the module behind it. */
+    private static ParsedBuild redReactor(String outcomeOfTheLastModule) {
+        return MavenOutputParser.parse("""
+                [INFO] Building Core Engine 1.0-SNAPSHOT                                  [1/2]
+                [INFO] --- compiler:3.14.0:compile (default-compile) @ core-engine ---
+                [INFO] Compiling 3 source files with javac
+                [ERROR] COMPILATION ERROR :
+                [ERROR] /src/App.java:[10,5] cannot find symbol
+                [INFO] Reactor Summary for Engine 1.0-SNAPSHOT:
+                [INFO]
+                [INFO] Core Engine ........................................ FAILURE [  1.212 s]
+                [INFO] Runtime ............................................ %s
+                [INFO] BUILD FAILURE
+                """.formatted(outcomeOfTheLastModule));
+    }
+
+    @Test
+    @DisplayName("an old Maven red over npm modules alone is a proof only where the reactor reached every module")
+    void foreignRedOfAStoppedReactorIsNoBaselineRed() {
+        budgetKey = "maven:quality-gate";
+        var stopped = redReactor("SKIPPED");
+        var whole = redReactor("SUCCESS [  2.001 s]");
+
+        var outcome = settle(step(npmFootprint(stopped).baseDiagnostics(stopped.diagnostics()).build()), Fate.FAILED);
+        var rowsOfTheStoppedRun = rows();
+        step(npmFootprint(whole).baseDiagnostics(whole.diagnostics()).build())
+                .run(new SettlementStep.Settled(settled(Fate.FAILED), null));
+
+        assertAll("the red of a build system without a module in the footprint",
+                () -> assertTrue(stopped.everyFailureFiled(), "the log of the stopped reactor files its failure"),
+                () -> assertEquals(List.of(Kind.BUILD),
+                        rowsOfTheStoppedRun.stream().map(ChangeLedgerRecord::kind).toList(),
+                        "the stopped run gets a failed row and no proof"),
+                () -> assertTrue(report(outcome).contains(STOPPED_EARLY), "the report names the early end"),
+                () -> assertEquals(Kind.BASELINE_RED, rows().getLast().kind(),
+                        "the run that reached every module gets its proof"));
+    }
+
+    @Test
+    @DisplayName("an old Gradle red over npm modules alone is no proof, because Gradle ends at its first failed task")
+    void foreignRedOfGradleIsNoBaselineRed() {
+        budgetKey = "gradle:quality-gate";
+        var parsed = failingGradleTasks(tasks(":app:compileJava", OLD_COMPILE_ERROR + "1 error\n"));
+        var input = npmFootprint(parsed).baseDiagnostics(parsed.diagnostics()).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        assertAll("the red of a Gradle build",
+                () -> assertTrue(parsed.everyFailureFiled(), "the log files the failure of its one failed task"),
+                () -> assertFailedRowWithoutProof(outcome, STOPPED_EARLY));
+    }
+
+    // Contract: what pytest prints for a file it could not collect; it runs no test then.
+    @Test
+    @DisplayName("an old pytest red over npm modules alone that ended at the collection is no proof")
+    void foreignRedOfAnInterruptedPytestIsNoBaselineRed() {
+        gateKind = "module-tests";
+        budgetKey = "pyproject:module-tests";
+        var parsed = PyprojectOutputParser.parse("""
+                ERROR test/test_api.py
+                !!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+                1 error in 0.12s
+                """);
+        var input = npmFootprint(parsed).baseDiagnostics(parsed.diagnostics()).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        assertAll("the red of an interrupted run",
+                () -> assertTrue(parsed.everyFailureFiled(), "the log files the error it states"),
+                () -> assertFailedRowWithoutProof(outcome, STOPPED_EARLY));
+    }
+
+    // Contract: lines of passing runs that read like an early end, as Maven, a build started by a test and a script
+    // print them.
+    static Stream<Arguments> passingRunsThatQuoteAnEarlyEnd() {
+        return Stream.of(
+                Arguments.of("a line of a plugin behind a first reactor", "maven", MavenOutputParser.parse("""
+                        [INFO] Building Core Engine 1.0-SNAPSHOT
+                        [INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+                        [INFO] Reactor Summary for Engine 1.0-SNAPSHOT:
+                        [INFO] Core Engine ........................................ SUCCESS [  1.2 s]
+                        [INFO] BUILD SUCCESS
+                        [INFO] licence check ...................................... SKIPPED
+                        [INFO] BUILD SUCCESS
+                        """)),
+                Arguments.of("a build that a test started and that was to fail", "maven", MavenOutputParser.parse("""
+                        [INFO] Building Core Engine 1.0-SNAPSHOT
+                        [INFO] Reactor Summary for Fixture 1.0:
+                        [INFO] first .............................................. FAILURE [  0.1 s]
+                        [INFO] second ............................................. SKIPPED
+                        [INFO] BUILD FAILURE
+                        [INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+                        [INFO] BUILD SUCCESS
+                        """)),
+                Arguments.of("a note of a script", "pyproject",
+                        PyprojectOutputParser.parse("!!! note: the cache is cold\nAll checks passed!\n")));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("passingRunsThatQuoteAnEarlyEnd")
+    @DisplayName("a passing run over npm modules alone did not stop early, whatever its log quotes")
+    void passingForeignRunDidNotStopEarly(String name, String buildSystem, ParsedBuild parsed) {
+        budgetKey = buildSystem + ":quality-gate";
+
+        settle(step(npmFootprint(parsed).build()), Fate.SUCCEEDED);
+
+        assertAll(name,
+                () -> assertTrue(parsed.mayHaveStoppedEarly(), "the log alone reads like an early end"),
+                () -> assertEquals(List.of(List.of()), rows().stream().map(ChangeLedgerRecord::modules).toList(),
+                        "the run reached its end and gets its row"));
+    }
+
+    @Test
+    @DisplayName("a Maven quality gate scoped to a module over npm modules alone gets no row that hides the scope")
+    void foreignRunOfAnUnstatedScopeStampsNoRow() {
+        budgetKey = "maven:quality-gate";
+        var oneModule = wholeTree().moduleScope(MODIFIED_MODULE).build();
+        var hidden = npmFootprint(passingBuild()).selection(oneModule).build();
+        var stated = npmFootprint(passingBuild()).selection(oneModule).derived(derivedOf(MODIFIED_MODULE)).build();
+
+        var outcome = settle(step(hidden), Fate.SUCCEEDED);
+        var rowsOfTheHiddenScope = rows();
+        step(stated).run(new SettlementStep.Settled(settled(Fate.SUCCEEDED), null));
+
+        assertAll("the scope of a run without a module in the footprint",
+                () -> assertTrue(rowsOfTheHiddenScope.isEmpty(), "no row claims the whole tree for one module"),
+                () -> assertTrue(report(outcome).contains(MODIFIED_MODULE), "the report names the scope of the run"),
+                () -> assertEquals(List.of(List.of(MODIFIED_MODULE)),
+                        rows().stream().map(ChangeLedgerRecord::modules).toList(),
+                        "the run whose row states the scope gets it"));
+    }
+
+    @Test
+    @DisplayName("an old red of a stopped reactor that examined the footprint module keeps its baseline_red row")
+    void stoppedReactorThatExaminedTheFootprintIsBaselineRed() {
+        budgetKey = "maven:quality-gate";
+        var parsed = redReactor("SKIPPED");
+        var input = inputBuilder(parsed).baseDiagnostics(parsed.diagnostics()).build();
+
+        settle(step(input), Fate.FAILED);
+
+        assertBaselineRedRow();
+    }
+
     @Test
     @DisplayName("a gate that claims no tests is stamped whatever the selection of its run")
     void gateWithoutTestsIgnoresTheSelection() {
@@ -3267,19 +3462,22 @@ class ChangeLedgerRowStepTest {
         assertTrue(rows().isEmpty(), "the stated scope does not state the filter");
     }
 
-    // Contract: the modules a row names that do not state a run scoped to mod/core or to mod/other.
+    // Contract: the modules a row names that do not state a run scoped to mod/core or to mod/other, for a gate that
+    // claims tests and for one that claims none.
     static Stream<Arguments> unstatedScopes() {
-        return Stream.of(
-                Arguments.of("a whole-tree row", derivedOf(), MODIFIED_MODULE),
-                Arguments.of("a row of two modules", derivedOf(MODIFIED_MODULE, "mod/other"), MODIFIED_MODULE),
-                Arguments.of("a row of another module", derivedOf(MODIFIED_MODULE), "mod/other"));
+        return Stream.of("verify", "quality-gate").flatMap(gate -> Stream.of(
+                Arguments.of("a whole-tree row", gate, derivedOf(), MODIFIED_MODULE),
+                Arguments.of("a row of two modules", gate, derivedOf(MODIFIED_MODULE, "mod/other"), MODIFIED_MODULE),
+                Arguments.of("a row of another module", gate, derivedOf(MODIFIED_MODULE), "mod/other")));
     }
 
-    @ParameterizedTest(name = "{0}")
+    @ParameterizedTest(name = "{1}: {0}")
     @MethodSource("unstatedScopes")
     @DisplayName("a run scoped to one module is not stamped under a row that does not state that scope")
-    void scopeTheRowDoesNotStateIsADivergence(String name, BuildRowMembers.Derived derived, String moduleScope) {
-        gateKind = "verify";
+    void scopeTheRowDoesNotStateIsADivergence(String name, String gate, BuildRowMembers.Derived derived,
+            String moduleScope) {
+        gateKind = gate;
+        budgetKey = "maven:" + gate;
         var input = inputBuilder(passingBuild()).derived(derived)
                 .selection(wholeTree().moduleScope(moduleScope).build()).build();
 

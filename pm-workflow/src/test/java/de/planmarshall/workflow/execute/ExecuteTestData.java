@@ -79,6 +79,14 @@ class ExecuteTestData {
                 .recordedAt(at).build();
     }
 
+    /** A build row of a tree git could not hash, which the record names {@code unavailable}. */
+    static ChangeLedgerRecord unmeasured(ChangeLedgerRecord row) {
+        return row.toBuilder().worktreeSha("unavailable")
+                .worktreeShaFailure(ChangeLedgerRecord.WorktreeShaFailure.builder().command(List.of("git", "status"))
+                        .failure(ChangeLedgerRecord.WorktreeShaFailure.FailureKind.EXIT_CODE).exitCode(128).build())
+                .build();
+    }
+
     static String path() {
         return WorkflowGenerators.repoPaths().next();
     }

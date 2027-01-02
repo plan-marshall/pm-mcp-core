@@ -74,6 +74,8 @@ public class PyprojectOutputParser {
 
     private static final String ERROR_LINE_PREFIX = "ERROR ";
 
+    private static final String FAILED_PREFIX = "FAILED ";
+
     private static final String NODE_SEPARATOR = "::";
 
     private static final String MESSAGE_DELIMITER = " - ";
@@ -101,8 +103,23 @@ public class PyprojectOutputParser {
 
     private static final Pattern RUFF_TITLE = Pattern.compile("^(" + RUFF_TITLE_TOKEN + ") (.+)$");
 
-    /** A line of the source excerpt ruff prints below a finding: {@code 12 | ...}. */
-    private static final Pattern SOURCE_EXCERPT = Pattern.compile("^\\s*\\d+\\s*\\|");
+    /** The severity words a tool prints where ruff prints the name of its rule. No rule of ruff has such a name. */
+    private static final Set<String> SEVERITY_WORDS =
+            Set.of("error", "warning", "note", "info", "hint", "help", "fatal");
+
+    /**
+     * How a line starts that quotes text and is no row of ruff or mypy, whatever it quotes: the exception and the
+     * failing line in a traceback of pytest, each behind its mark and three blanks, the two lines of its short summary,
+     * and a changed line below ruff's {@code help:}.
+     */
+    private static final List<String> QUOTING_PREFIXES =
+            List.of("E   ", ">   ", FAILED_PREFIX, ERROR_LINE_PREFIX, "+ ", "- ");
+
+    /** A numbered line below a finding of ruff: the source excerpt {@code 12 | …}, the changes {@code 1 + …}. */
+    private static final Pattern NUMBERED_LINE = Pattern.compile("^\\d+(?:\\s*\\||\\s+[+-]\\s)");
+
+    /** A place with its message behind it, as the line of a failure that {@code pytest --tb=line} prints starts. */
+    private static final Pattern PLACE = Pattern.compile("\\.pyi?:\\d+: ");
 
     @SuppressWarnings("java:S8786") // ported pattern; the fixtures pin its behaviour, a rewrite risks a silent change
     private static final Pattern MYPY = Pattern.compile("^(.+\\.pyi?):(\\d+)(?::\\d+)?: error: (.+)$");
@@ -110,8 +127,6 @@ public class PyprojectOutputParser {
     @SuppressWarnings("java:S8786") // ported pattern; the fixtures pin its behaviour, a rewrite risks a silent change
     private static final Pattern RUFF = Pattern.compile(
             "^(" + RUFF_PATH + "):(\\d+):(\\d+): (" + RUFF_TITLE_TOKEN + ") (.+)$");
-
-    private static final String FAILED_PREFIX = "FAILED ";
 
     private static final Pattern FAILURES_BANNER_LINE = Pattern.compile("^=+ FAILURES =+\\s*$");
 
@@ -389,6 +404,7 @@ public class PyprojectOutputParser {
                 .examinedPopulation(ExaminedPopulation.of(examined))
                 .everyFailureFiled(!cut && !ruffScan.unrecognizedPlace() && PythonFailureEvidence.isComplete(lines,
                         new PythonFailureEvidence.Filed(mypy, ruff, pytest)))
+                .mayHaveStoppedEarly(PythonFailureEvidence.endedEarly(lines))
                 .build();
     }
 
@@ -396,7 +412,7 @@ public class PyprojectOutputParser {
         var modules = new ArrayList<String>();
         for (String line : lines) {
             Matcher matcher = MYPY.matcher(line);
-            if (matcher.matches()) {
+            if (matcher.matches() && !isQuoted(line, matcher.group(1))) {
                 modules.add(SkippedTest.moduleOf(matcher.group(1)));
             }
         }
@@ -456,15 +472,13 @@ public class PyprojectOutputParser {
     }
 
     /**
-     * Reads a concise ruff row, or {@code null} for every other line. A source excerpt line ({@code 12 | ...}) is
-     * never a concise row, and a place is a Python file, a stub file or {@code pyproject.toml}.
+     * Reads a concise ruff row, or {@code null} for every other line. A line that quotes text
+     * ({@link #isQuoted(String, String)}) is never a concise row, and a place is a Python file, a stub file or
+     * {@code pyproject.toml}.
      */
     private static @Nullable RuffConcise conciseRuffFields(String line) {
-        if (SOURCE_EXCERPT.matcher(line).find()) {
-            return null;
-        }
         var matcher = RUFF.matcher(line);
-        if (!matcher.matches() || !isRuffTitleToken(matcher.group(4))) {
+        if (!matcher.matches() || isQuoted(line, matcher.group(1)) || !isRuffTitleToken(matcher.group(4))) {
             return null;
         }
         Integer lineNumber = integer(matcher.group(2));
@@ -473,6 +487,16 @@ public class PyprojectOutputParser {
             return null;
         }
         return new RuffConcise(matcher.group(1), lineNumber, column, matcher.group(4) + " " + matcher.group(5));
+    }
+
+    /**
+     * Whether a line quotes the row it holds. Ruff and mypy start a row with its path, so an indented line is no row
+     * either, nor one whose path holds the place of another message ({@link #PLACE}).
+     */
+    private static boolean isQuoted(String line, String path) {
+        return !line.isEmpty() && Character.isWhitespace(line.charAt(0))
+                || QUOTING_PREFIXES.stream().anyMatch(line::startsWith) || NUMBERED_LINE.matcher(line).find()
+                || PLACE.matcher(path).find();
     }
 
     /**
@@ -546,14 +570,15 @@ public class PyprojectOutputParser {
 
     /**
      * Whether the regex-matched title token is a rule name a ruff title carries: a rule code, or a lowercase rule name
-     * with its colon. {@code error:} and {@code note:} are the mypy diagnostic prefixes, not ruff titles.
+     * with its colon, which may be a single word. A severity word with a colon ({@link #SEVERITY_WORDS}) is what mypy
+     * and other tools print there, and no title of ruff.
      */
     private static boolean isRuffTitleToken(String token) {
         if (!token.endsWith(":")) {
             return true;
         }
         String name = token.substring(0, token.length() - 1);
-        if ("error".equals(name) || "note".equals(name) || name.isEmpty() || name.startsWith("-")
+        if (SEVERITY_WORDS.contains(name) || name.isEmpty() || name.startsWith("-")
                 || name.endsWith("-") || name.contains("--")) {
             return false;
         }
@@ -732,7 +757,7 @@ public class PyprojectOutputParser {
         var seen = new HashSet<String>();
         for (String line : lines) {
             Matcher matcher = MYPY.matcher(line);
-            Integer number = matcher.matches() ? integer(matcher.group(2)) : null;
+            Integer number = matcher.matches() && !isQuoted(line, matcher.group(1)) ? integer(matcher.group(2)) : null;
             if (number != null) {
                 add(diagnostics, seen, Diagnostic.builder().file(matcher.group(1)).line(number)
                         .message(DiagnosticCollector.storedOrEmpty(matcher.group(3)).orElse(NO_VISIBLE_MESSAGE))
