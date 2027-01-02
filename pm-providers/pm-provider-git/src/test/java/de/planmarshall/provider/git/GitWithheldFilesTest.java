@@ -103,6 +103,27 @@ class GitWithheldFilesTest extends JGitOperationsFixtures {
                 "each ignored secret file of each checkout is listed");
     }
 
+    @Test
+    @DisplayName("a tree that waits in renewals/ has lost its entry of git: each file with the name of a secret is listed")
+    void listsATreeOnItsWayAside() throws Exception {
+        write(".gitignore", "/.marshall/local/\n");
+        var tree = repo.resolve(".marshall/local/worktrees").resolve(names.next());
+        Files.createDirectories(tree.getParent());
+        assertTrue(git.worktreeAdd(GitOperations.WorktreeAddInput.builder().root(repo).path(tree)
+                .branch(names.next()).createBranch(true).startPoint(HEAD).build()).isOk(), "the linked worktree is added");
+        Files.writeString(Files.createDirectories(tree.resolve("generated/deep")).resolve("server.key"), text());
+        Files.writeString(tree.resolve(".env"), text());
+        Files.writeString(tree.resolve("note.txt"), text());
+        // what GitTreeRenewal does when the place for the tree is on another file system
+        var staged = repo.resolve(".marshall/local/renewals").resolve(tree.getFileName() + "-1798884000000");
+        Files.createDirectories(staged.getParent());
+        Files.move(tree, staged);
+
+        var place = "repo/.marshall/local/renewals/" + staged.getFileName();
+        assertEquals(List.of(place + "/.env", place + "/generated/deep/server.key"), listed(repo),
+                "no worker reads a secret on its way");
+    }
+
     private Path nested(String name) throws IOException {
         var nested = repo.resolve(name);
         assertTrue(git.init(nested, branch).isOk(), "the nested repository is initialised");

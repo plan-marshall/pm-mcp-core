@@ -59,7 +59,8 @@ import de.planmarshall.provider.git.GitOperations.WorktreeAddInput;
  * are written to {@code .marshall/local/renewals/}; the lock git holds while it adds a tree is released only when
  * nothing is left to be seen in it; and an entry of git that was half written or half deleted is removed. After a
  * failure an empty directory stays at the path. A tree that was being copied to another file system when the stop came
- * is taken over whole by the next call.
+ * is taken over whole by the next call. Where the tree stays at its new place it has no link file: the entry of git goes
+ * to the new tree, and a stop that left one is made good by the next call.
  *
  * @since 0.1
  */
@@ -159,9 +160,13 @@ public final class GitTreeRenewal implements TreeRenewalPort {
                 throw e;
             }
         }
-        if (!Files.isDirectory(target.resolve(LINK), LinkOption.NOFOLLOW_LINKS)) {
-            // its entry of git goes to the new tree
-            Files.deleteIfExists(target.resolve(LINK));
+        deleteLink(target);
+    }
+
+    /** Takes the link to git from a tree that is not at its path any more: its entry goes to the new tree. */
+    private static void deleteLink(Path moved) throws IOException {
+        if (!Files.isDirectory(moved.resolve(LINK), LinkOption.NOFOLLOW_LINKS)) {
+            Files.deleteIfExists(moved.resolve(LINK));
         }
     }
 
@@ -370,7 +375,8 @@ public final class GitTreeRenewal implements TreeRenewalPort {
     /**
      * Copies a tree that was moved away within the checkout to its place on another file system, and deletes it in the
      * checkout. The copy has its name only when it is whole, so after a stop it is known what is still to be done. Its
-     * place is told before the deletion, which may fail.
+     * place is told before the deletion. A deletion that fails harms nothing, since the copy is whole: the next renewal
+     * of the tree does it again.
      */
     private static void copyAway(Path staged, Path target, Aside aside) throws IOException {
         if (!Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
@@ -378,6 +384,7 @@ public final class GitTreeRenewal implements TreeRenewalPort {
             deleteAll(partial);
             try {
                 Files.walkFileTree(staged, new Copy(staged, partial));
+                deleteLink(partial);
             } catch (IOException e) {
                 deleteAll(partial);
                 throw e;
@@ -385,23 +392,35 @@ public final class GitTreeRenewal implements TreeRenewalPort {
             Files.move(partial, target);
         }
         aside.moved().accept(target);
-        deleteAll(staged);
+        try {
+            deleteAll(staged);
+        } catch (IOException e) {
+            LOGGER.debug(e, "What was copied to %s cannot be deleted in %s", target, staged);
+        }
     }
 
-    /** Brings to its place what a stop left of this tree in the checkout on its way to another file system. */
+    /**
+     * Brings to its place what a stop left of this tree in the checkout on its way to another file system, and takes the
+     * link from a tree that had arrived.
+     */
     private static void finishMoves(Path projectRoot, Path tree, Aside aside) throws IOException {
-        var renewals = renewalOf(projectRoot, tree).getParent();
-        if (!Files.isDirectory(renewals, LinkOption.NOFOLLOW_LINKS)) {
-            return;
-        }
-        List<Path> left;
-        try (var found = Files.list(renewals)) {
-            left = found.filter(entry -> Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)
-                    && isCopyOf(entry.getFileName().toString(), tree.getFileName().toString())).toList();
-        }
-        for (var staged : left) {
+        for (var staged : copiesOf(tree, renewalOf(projectRoot, tree).getParent())) {
             createPrivate(aside.directory());
             copyAway(staged, aside.directory().resolve(staged.getFileName()), aside);
+        }
+        for (var arrived : copiesOf(tree, aside.directory())) {
+            deleteLink(arrived);
+        }
+    }
+
+    /** @return the trees in a directory that were moved there from the path of this one */
+    private static List<Path> copiesOf(Path tree, Path directory) throws IOException {
+        if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
+            return List.of();
+        }
+        try (var found = Files.list(directory)) {
+            return found.filter(entry -> Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)
+                    && isCopyOf(entry.getFileName().toString(), tree.getFileName().toString())).toList();
         }
     }
 

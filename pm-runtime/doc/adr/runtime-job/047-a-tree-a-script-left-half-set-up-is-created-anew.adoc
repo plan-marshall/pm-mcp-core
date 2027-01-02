@@ -24,7 +24,8 @@ first. The runtime has no git, and `git worktree remove` refuses a tree with cha
   from the job records, so it holds after a restart.
 * *Nothing of somebody else is deleted.* Somebody may have put a file git ignores into the tree before the script ran,
   or have begun to repair the tree after it failed. The job records say from when to when each installation and the
-  script ran there. The tree is moved to `.marshall/local/set-aside/<name>-<time>/` first. It is deleted there only when
+  script ran there. The tree is moved to `.marshall/local/set-aside/<name>-<time>/` first (the place was
+  replaced by the amendment of 2027-01-02). It is deleted there only when
   each file git does not vouch for was written in one of these spans and nothing changed after the last; else it stays,
   and WARN `PM_RUNTIME-195` names the place. It is looked at again after the move, because nobody finds it at its path
   any more. The change is read from the time of the inode, which no tool sets back, so a file that was copied or moved
@@ -118,9 +119,16 @@ it, and the jobs there are refused until the worktree is created again.
   `<PM_MCP_BASE>/set-aside/<project_id>/<name>-<time>/`. No read set of a worker, of an upstream server or of a job holds
   the base. The directory has the mode `rwx------`, and WARN `PM_RUNTIME-195` names the place as before.
 * *Another file system.* The base and the project can lie on two. The tree then goes to
-  `.marshall/local/renewals/<name>-<time>/` in one step and keeps its link, so that git still names its secret files there.
-  It is judged, and copied only when it stays. The copy gets its name once it is whole, and the next renewal of the tree
-  finishes one that was stopped. When the copy fails, the tree goes back to its path and the renewal fails.
+  `.marshall/local/renewals/<name>-<time>/` in one step. It is judged there, and copied only when it stays. The copy gets
+  its name once it is whole, and the next renewal of the tree finishes one that was stopped. When the copy fails, the
+  tree goes back to its path and the renewal fails. When only the deletion after the copy fails, the renewal goes on and
+  the next one deletes the rest.
+* *On its way it is closed by name.* Git takes the moved tree for a worktree that is gone, also while it has its link, and
+  names none of its files. `GitWithheldFiles` therefore lists every file below `.marshall/local/renewals/` whose name is
+  a secret's, tracked or not. A worker that runs already keeps the read set it was started with, and a file is on its way
+  for the time of the copy, or until the next renewal after a stop.
+* *No copy keeps the link.* The link file goes before the tree has its name in the base, and the next renewal takes one
+  that a stop left there. Two trees would name one entry of git otherwise.
 
 Not taken:
 

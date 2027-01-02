@@ -15,6 +15,7 @@ import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.expectLastCall;
 import static org.easymock.EasyMock.getCurrentArguments;
+import static org.easymock.EasyMock.makeThreadSafe;
 import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -40,7 +41,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -290,6 +293,36 @@ class KillSettleTest {
                 () -> assertEquals(7, refusals.size(), "every refused job has its record"),
                 () -> assertTrue(refusals.stream().allMatch(entry -> TREE_OCCUPIED.equals(entry.refusalReason())),
                         "every record names the occupied tree"));
+    }
+
+    @Test
+    @DisplayName("a question about a tree on a mount that does not answer stops no start in another tree")
+    void silentMount() throws Exception {
+        runner = runner(survivingGroup(() -> {
+        }));
+        var asked = new CountDownLatch(1);
+        var answers = new CountDownLatch(1);
+        Path silent = createMock(Path.class);
+        makeThreadSafe(silent, false);
+        expect(silent.toAbsolutePath()).andReturn(silent).anyTimes();
+        expect(silent.normalize()).andReturn(silent).anyTimes();
+        expect(silent.toRealPath()).andAnswer(() -> {
+            asked.countDown();
+            answers.await(SETTLE_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
+            return fixture.worktree;
+        }).anyTimes();
+        replay(silent);
+
+        var question = CompletableFuture.supplyAsync(() -> runner.occupied(silent));
+        assertTrue(asked.await(SETTLE_TIMEOUT.toSeconds(), TimeUnit.SECONDS), "the path of the tree is asked for");
+        var elsewhere = settled(started(git(fixture.root, 60, "ok")));
+        var stillAsked = !question.isDone();
+        answers.countDown();
+
+        assertAll(
+                () -> assertEquals(Fate.SUCCEEDED, elsewhere.fate(), "the job in the checkout ran"),
+                () -> assertTrue(stillAsked, "it ran while the mount did not answer"),
+                () -> assertFalse(question.join(), "the tree is free once its path is known"));
     }
 
     @Test

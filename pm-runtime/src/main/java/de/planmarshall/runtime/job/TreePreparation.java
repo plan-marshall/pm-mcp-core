@@ -114,11 +114,11 @@ final class TreePreparation {
      * @param step     what is done there
      * @param identity the tree as it is now
      * @param inputs   the files by which the step is due again
-     * @param lack     what an installation lacks in a tree of the operator, by which it is due again as well;
-     *                 {@code null} for every other need
+     * @param lack     everything by which an installation in a tree of the operator does not fit, by which it is due
+     *                 again as well; {@code null} for every other need
      */
     @Builder(toBuilder = true)
-    record Need(Path tree, Step step, String identity, List<FileDigest.Result> inputs, @Nullable String lack) {
+    record Need(Path tree, Step step, String identity, List<FileDigest.Result> inputs, @Nullable Set<String> lack) {
 
         Need(Path tree, Step step, String identity, List<FileDigest.Result> inputs) {
             this(tree, step, identity, inputs, null);
@@ -126,6 +126,16 @@ final class TreePreparation {
 
         private Place place() {
             return new Place(tree, step);
+        }
+
+        /**
+         * @param done a need that was met before
+         * @return whether nothing is to be done for this one: it is the same, and what it lacks was lacking after that as
+         *         well
+         */
+        private boolean isMetBy(Need done) {
+            return toBuilder().lack(done.lack()).build().equals(done)
+                    && (lack == null || done.lack() != null && done.lack().containsAll(lack));
         }
     }
 
@@ -142,7 +152,7 @@ final class TreePreparation {
         private final AtomicReference<@Nullable JobRecord> ended = new AtomicReference<>();
         private final AtomicReference<@Nullable String> refusal = new AtomicReference<>();
         private final AtomicBoolean forWorker = new AtomicBoolean();
-        private final AtomicReference<@Nullable String> left = new AtomicReference<>();
+        private final AtomicReference<Set<String>> left = new AtomicReference<>(Set.of());
 
         private Run(Need need) {
             this.need = need;
@@ -367,8 +377,8 @@ final class TreePreparation {
      */
     private boolean isDone(Need need, List<Need> needs) {
         var done = prepared.get(need.place());
-        return need.equals(done) || done != null && done.identity().equals(need.identity())
-                && needs.getLast().step() instanceof Step.Setup;
+        return done != null && (need.isMetBy(done) || done.identity().equals(need.identity())
+                && needs.getLast().step() instanceof Step.Setup);
     }
 
     /**
@@ -415,7 +425,7 @@ final class TreePreparation {
         synchronized (this) {
             ended = Optional.ofNullable(byJob.get(jobId)).filter(run -> run.need().lack() != null);
         }
-        ended.ifPresent(run -> run.left.set(InstalledPackages.difference(run.need().tree()).orElse(null)));
+        ended.ifPresent(run -> run.left.set(InstalledPackages.differences(run.need().tree())));
     }
 
     /** @return whether nobody else may work in the tree: it is created anew, or its script runs there */

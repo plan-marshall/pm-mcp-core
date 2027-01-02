@@ -2126,7 +2126,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     /** Runs the script in a tree nobody has worked in since it was found due; else what waits is examined again. */
     private void setUp(Asker asked, TreePreparation.Run run, TreePreparation.Step.Setup setsUp) {
         try {
-            if (requirements.isStillDue(run.need())) {
+            if (requirements.isStillDue(run.need(), setsUp.script().scriptPath())) {
                 launchPreparation(asked, run, JobId.Kind.PROJECT_SCRIPT,
                         new JobBudget(setsUp.budgetKey(), setsUp.script().maxTimeoutSeconds(),
                                 new JobRecord.BudgetDerivation(JobRecord.BudgetDerivation.Kind.OPERATOR, null)),
@@ -2536,7 +2536,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      * does not count those files.
      * <p>
      * A failed change moves nothing: what it left behind is a difference. The caller asks {@link #occupied(Path)} before a
-     * removal; this method does not.
+     * removal and makes one change of a tree at a time; this method does neither.
      *
      * @param enrolment the verified enrolment of the project
      * @param tree      the root of the worktree

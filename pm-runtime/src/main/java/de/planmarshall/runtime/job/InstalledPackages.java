@@ -68,6 +68,9 @@ final class InstalledPackages {
     /** The lockfiles of npm in the order it reads them. */
     private static final List<String> LOCKFILES = List.of("npm-shrinkwrap.json", "package-lock.json");
 
+    private static final String MISSING = "%s is missing";
+    private static final String UNCOMPARED = "%s cannot be compared: %s";
+
     private static final long MAX_LOCKFILE_BYTES = 64L * 1024 * 1024;
     private static final long MAX_DESCRIPTOR_BYTES = 4L * 1024 * 1024;
 
@@ -85,23 +88,23 @@ final class InstalledPackages {
 
     /**
      * @param tree the root of a working tree with a package of npm
-     * @return the first thing by which the installation does not fit the lockfile; empty when it fits, and for a package
+     * @return everything by which the installation does not fit the lockfile; empty when it fits, and for a package
      *         without a lockfile as soon as there is an installation
      */
-    static Optional<String> difference(Path tree) {
+    static Set<String> differences(Path tree) {
         if (!Files.isDirectory(tree.resolve(MODULES))) {
-            return Optional.of("%s is missing".formatted(MODULES));
+            return Set.of(MISSING.formatted(MODULES));
         }
         var lockfile = LOCKFILES.stream().map(tree::resolve)
                 .filter(file -> Files.exists(file, LinkOption.NOFOLLOW_LINKS)).findFirst();
         if (lockfile.isEmpty()) {
-            return Optional.empty();
+            return Set.of();
         }
         try {
             return new Comparison(tree, packagesOf(lockfile.get())).run();
         } catch (IOException | UncheckedIOException | InvalidPathException e) {
             LOGGER.debug(e, "What is installed in %s cannot be compared with its lockfile", tree);
-            return Optional.of("it cannot be compared: " + e.getMessage());
+            return Set.of(UNCOMPARED.formatted("it", e.getMessage()));
         }
     }
 
@@ -112,66 +115,72 @@ final class InstalledPackages {
         private final SortedMap<String, Named> named;
         private final Set<String> found = new HashSet<>();
         private final Set<String> linked = new HashSet<>();
+        private final Set<String> differences = new HashSet<>();
 
         private Comparison(Path tree, SortedMap<String, Named> named) {
             this.tree = tree;
             this.named = named;
         }
 
-        private Optional<String> run() throws IOException {
+        private Set<String> run() throws IOException {
             // the root, and the packages of a workspace, which have their own node_modules
             for (var place : named.keySet()) {
                 if (!isInstalled(place) && isInTree(place)) {
-                    var difference = compareFolders(place);
-                    if (difference.isPresent()) {
-                        return difference;
-                    }
+                    compareFolders(place);
                 }
             }
-            return named.entrySet().stream()
+            named.entrySet().stream()
                     .filter(entry -> isInstalled(entry.getKey()) && isInTree(entry.getKey()))
                     .filter(entry -> !entry.getValue().optional() && !found.contains(entry.getKey()))
                     .map(Map.Entry::getKey).filter(place -> linked.stream().noneMatch(link -> place.startsWith(link + "/")))
-                    .findFirst().map("%s is missing"::formatted);
+                    .map(MISSING::formatted).forEach(differences::add);
+            return Set.copyOf(differences);
         }
 
-        private Optional<String> compareFolders(String owner) throws IOException {
+        private void compareFolders(String owner) throws IOException {
             var prefix = owner.isEmpty() ? MODULES : owner + "/" + MODULES;
             var folder = tree.resolve(prefix);
-            if (!Files.isDirectory(folder)) {
-                return Optional.empty();
-            }
-            for (var name : packagesIn(folder)) {
-                var difference = compare(prefix + "/" + name, folder.resolve(name));
-                if (difference.isPresent()) {
-                    return difference;
+            if (Files.isDirectory(folder)) {
+                for (var name : packagesIn(folder)) {
+                    compare(prefix + "/" + name, folder.resolve(name));
                 }
             }
-            return Optional.empty();
         }
 
-        private Optional<String> compare(String place, Path folder) throws IOException {
+        private void compare(String place, Path folder) throws IOException {
             if (Files.isSymbolicLink(folder)) {
                 found.add(place);
                 linked.add(place);
-                return Files.exists(folder) ? Optional.empty() : Optional.of("%s leads nowhere".formatted(place));
+                if (!Files.exists(folder)) {
+                    differences.add("%s leads nowhere".formatted(place));
+                }
+                return;
             }
             var descriptor = folder.resolve("package.json");
             var expected = expectedAt(place);
             if (!Files.isDirectory(folder) || expected == null && !Files.exists(descriptor, LinkOption.NOFOLLOW_LINKS)) {
                 // what a tool keeps there is no package
-                return Optional.empty();
+                return;
             }
             if (expected == null) {
-                return Optional.of("%s is not in the lockfile".formatted(place));
-            }
-            var installed = packageOf(descriptor);
-            var name = Objects.requireNonNullElseGet(expected.name(), () -> nameOf(place));
-            if (!name.equals(installed.name()) || !Objects.equals(expected.version(), installed.version())) {
-                return Optional.of("%s is %s %s".formatted(place, installed.name(), installed.version()));
+                differences.add("%s is not in the lockfile".formatted(place));
+                return;
             }
             found.add(place);
-            return compareFolders(place);
+            compareDescriptor(place, descriptor, expected);
+            compareFolders(place);
+        }
+
+        private void compareDescriptor(String place, Path descriptor, Named expected) {
+            try {
+                var installed = packageOf(descriptor);
+                var name = Objects.requireNonNullElseGet(expected.name(), () -> nameOf(place));
+                if (!name.equals(installed.name()) || !Objects.equals(expected.version(), installed.version())) {
+                    differences.add("%s is %s %s".formatted(place, installed.name(), installed.version()));
+                }
+            } catch (IOException e) {
+                differences.add(UNCOMPARED.formatted(place, e.getMessage()));
+            }
         }
 
         /** @return the package of the lockfile at the place, for a link the one it leads to */
@@ -201,7 +210,8 @@ final class InstalledPackages {
         var packages = new TreeMap<String, Path>();
         for (var entry : entriesOf(folder)) {
             var name = entry.getFileName().toString();
-            if (name.startsWith("@") && Files.isDirectory(entry)) {
+            // a scope that is a link is one the operator linked as a whole
+            if (name.startsWith("@") && Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
                 entriesOf(entry).forEach(scoped -> packages.put(name + "/" + scoped.getFileName(), scoped));
             } else {
                 packages.put(name, entry);
@@ -227,17 +237,21 @@ final class InstalledPackages {
     private static SortedMap<String, Named> packagesOf(Path lockfile) throws IOException {
         try (var parser = JSON.createParser(read(lockfile, MAX_LOCKFILE_BYTES))) {
             requireObject(parser.nextToken(), lockfile);
+            var places = Optional.<SortedMap<String, Named>>empty();
+            // read to its end: a file that is cut off somewhere is not what npm writes
             while (parser.nextToken() == JsonToken.FIELD_NAME) {
                 var isPackages = "packages".equals(parser.currentName());
                 var value = parser.nextToken();
                 if (isPackages) {
                     requireObject(value, lockfile);
-                    return places(parser, lockfile);
+                    places = Optional.of(places(parser, lockfile));
+                } else {
+                    parser.skipChildren();
                 }
-                parser.skipChildren();
             }
+            return places.orElseThrow(
+                    () -> new IOException("%s names no places".formatted(lockfile.getFileName())));
         }
-        throw new IOException("%s names no places".formatted(lockfile.getFileName()));
     }
 
     private static SortedMap<String, Named> places(JsonParser parser, Path lockfile) throws IOException {

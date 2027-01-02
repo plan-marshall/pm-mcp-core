@@ -67,10 +67,14 @@ were.
 
 == Amendment of 2027-01-02 (PLAN-CL-127)
 
-* *The path is known before the lock.* `SubprocessJobRunner.isLeft` and the check before a launch asked for the real path
-  of a tree under the admission lock, which this decision rules out: a file system that does not answer would have
-  stopped every start of the runtime. `OccupiedTrees.hasSurvivorIn` takes the canonical path, which each of them has
-  from the examination of the job. `hasSurvivor` resolves the path and stays for the callers outside the lock.
+* *The path is known before the lock.* `SubprocessJobRunner.isLeft`, asked before a tree is created anew, looked for the
+  real path of that tree under the admission lock, which this decision rules out: a file system that does not answer
+  would have stopped every start of the runtime. `OccupiedTrees.hasSurvivorIn` takes the canonical path, which the
+  renewal has from the examination of the job. `hasSurvivor` resolves the path and stays for the callers outside the
+  lock.
+* *What is left.* A probe is verified under the lock (`enterProbe`): its program is digested and its working directory
+  resolved there. The operator confirms a probe by hand, and one on a mount that does not answer still holds every other
+  start until the mount answers.
 
 == Source
 

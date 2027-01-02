@@ -240,7 +240,7 @@ npm keeps its dependencies inside the tree, and a new worktree has none. The run
 Only the name and the version of a package are compared, not its files. A `node_modules` in which files were changed or lost still fits. The operator deletes the directory by hand, and the next build installs it again.
 ====
 
-A difference an installation does not remove is not asked for again until another one appears or the runtime starts.
+The differences an installation does not remove are not asked for again until another one appears or the runtime starts. A build that compared the folder while an installation was ending may cause one more.
 
 [cols="2,3"]
 |===
@@ -276,11 +276,11 @@ Whether it is due says link:{src}/TreeSetup.java[`TreeSetup`], from the job reco
 |git cannot say, no port is wired, or the directory is no complete working tree |every build and worker is refused `tree_not_read`, WARN `PM_RUNTIME-192` (`TREE_NOT_READ`)
 |===
 
-A tree in which the script is due is compared again at every start and right before the script runs. When somebody has begun to work there, the script does not run and the job that waited goes on without it. While the script or an installation before it runs, no job starts in the tree, and both wait for those that work there.
+A tree in which the script is due is compared again at every start and right before the script runs. When somebody has begun to work there, the script does not run and the job that waited goes on without it. A tree that only moved to another commit is as new as before: the script of that commit runs. While the script or an installation before it runs, no job starts in the tree, and both wait for those that work there.
 
 IMPORTANT: A script that is enrolled while a plan is under way does not run in the trees that plan already works in. It runs in the trees created afterwards. To set such a tree up, end its work and let the tree be created again.
 
-IMPORTANT: A plan whose commit has an older version of the script cannot build: nobody confirmed that version. Let the plan take the present base first.
+IMPORTANT: A plan whose commit has an older version of the script cannot build: nobody confirmed that version. Let the plan take the present base first. The next build or worker then finds the tree at another commit with nothing else in it, and the script runs.
 
 IMPORTANT: A repository with a filter driver, as Git LFS installs one, cannot use `tree_setup`. Whether a file is changed could only be told by running the filter, and the runtime starts no program a repository names (`RefusingFS` of the git provider). The status of the tree therefore fails, and every build and worker in a worktree of the product is refused `tree_not_read`.
 

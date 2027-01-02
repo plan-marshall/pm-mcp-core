@@ -107,8 +107,7 @@ final class TreeRequirements {
      */
     Optional<Needs> of(ProjectEnrolment enrolment, Path root, Path tree, @Nullable BuildSystem own,
             JobRecordStore store) {
-        var ownNeeds = own == null ? List.<Need>of()
-                : isOperators(root, tree) ? lacking(enrolment, tree, own) : install(enrolment, tree, own);
+        var ownNeeds = own == null ? List.<Need>of() : ownNeeds(enrolment, root, tree, own);
         if (!isCreatedByTheProduct(root, tree)) {
             return Optional.of(new Needs(ownNeeds, List.of(), null));
         }
@@ -239,7 +238,7 @@ final class TreeRequirements {
                 return Optional.of(setup.read(tree, identity, born, history(store), status, scriptPath));
             }
             if (scriptPath != null && known.get() == TreeSetup.State.DUE) {
-                setup.isStillDue(tree, identity, status, preparation::isActiveIn);
+                setup.isStillDue(tree, identity, scriptPath, status, preparation::isActiveIn);
             }
             return setup.known(tree, identity);
         } catch (IOException e) {
@@ -249,12 +248,13 @@ final class TreeRequirements {
     }
 
     /**
-     * @param need the script that is about to start
+     * @param need   the script that is about to start
+     * @param script its enrolled path, relative to the root of the tree
      * @return whether nobody has worked in its tree since it was found due
      * @throws IOException if git cannot report the tree
      */
-    boolean isStillDue(Need need) throws IOException {
-        return setup.isStillDue(need.tree(), need.identity(), Objects.requireNonNull(status, "status"), _ -> false);
+    boolean isStillDue(Need need, String script) throws IOException {
+        return setup.isStillDue(need.tree(), need.identity(), script, Objects.requireNonNull(status, "status"), _ -> false);
     }
 
     /** Remembers what an installation left in a tree in which the script is due. */
@@ -315,6 +315,10 @@ final class TreeRequirements {
         return TreePreparation.needOf(tree, buildSystem).stream().toList();
     }
 
+    private List<Need> ownNeeds(ProjectEnrolment enrolment, Path root, Path tree, BuildSystem buildSystem) {
+        return isOperators(root, tree) ? lacking(enrolment, tree, buildSystem) : install(enrolment, tree, buildSystem);
+    }
+
     /**
      * What a build needs in a tree of the operator. {@code npm ci} deletes {@code node_modules}, and with it what the
      * operator linked there by hand, so it runs only where the installation does not fit the lockfile.
@@ -324,10 +328,12 @@ final class TreeRequirements {
         if (buildSystem != BuildSystem.NPM || needs.isEmpty()) {
             return needs;
         }
-        var difference = InstalledPackages.difference(tree);
-        difference.ifPresent(found -> LOGGER.debug("The installation in %s is made anew: %s", tree, found));
-        return difference.map(found -> needs.stream().map(need -> need.toBuilder().lack(found).build()).toList())
-                .orElseGet(List::of);
+        var differences = InstalledPackages.differences(tree);
+        if (differences.isEmpty()) {
+            return List.of();
+        }
+        LOGGER.debug("The installation in %s does not fit its lockfile: %s", tree, differences);
+        return needs.stream().map(need -> need.toBuilder().lack(differences).build()).toList();
     }
 
     /** @return whether the project enrolled what runs the build system: a descriptor alone is no build of the project */

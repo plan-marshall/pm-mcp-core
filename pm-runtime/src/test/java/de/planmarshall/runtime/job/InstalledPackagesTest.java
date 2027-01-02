@@ -11,6 +11,7 @@ package de.planmarshall.runtime.job;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -18,7 +19,7 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -70,12 +71,12 @@ class InstalledPackagesTest {
     }
 
     private void assertFits(String message) {
-        assertEquals(Optional.empty(), InstalledPackages.difference(tree), message);
+        assertEquals(Set.of(), InstalledPackages.differences(tree), message);
     }
 
     private void assertDiffers(String expected, String message) {
-        var difference = InstalledPackages.difference(tree).orElse("");
-        assertTrue(difference.contains(expected), () -> message + ": " + difference);
+        var differences = InstalledPackages.differences(tree);
+        assertTrue(differences.stream().anyMatch(found -> found.contains(expected)), () -> message + ": " + differences);
     }
 
     @Nested
@@ -104,6 +105,18 @@ class InstalledPackagesTest {
             Files.createSymbolicLink(tree.resolve("node_modules/a"), byHand);
 
             assertFits("the linked package is the operator's");
+        }
+
+        @Test
+        @DisplayName("when the folder of a whole scope is linked by hand")
+        void scopeLinkedByHand() throws Exception {
+            lockfile(locked("node_modules/@scope/b", "") + "," + locked("node_modules/@scope/c", ""));
+            var byHand = Files.createDirectories(machine.resolve("scope/b"));
+            Files.writeString(byHand.resolve("package.json"), "{\"name\":\"@scope/b\",\"version\":\"%s\"}".formatted(other));
+            Files.createDirectory(tree.resolve("node_modules"));
+            Files.createSymbolicLink(tree.resolve("node_modules/@scope"), byHand.getParent());
+
+            assertFits("the packages of the scope are the operator's");
         }
 
         @Test
@@ -176,11 +189,11 @@ class InstalledPackagesTest {
         @Test
         @DisplayName("when there is no installation, with and without a lockfile")
         void missingInstallation() throws Exception {
-            var without = InstalledPackages.difference(tree);
+            var without = InstalledPackages.differences(tree);
             lockfile(locked("node_modules/a", ""));
 
             assertAll(
-                    () -> assertTrue(without.isPresent(), "a package without a lockfile is installed"),
+                    () -> assertFalse(without.isEmpty(), "a package without a lockfile is installed"),
                     () -> assertDiffers("node_modules is missing", "the missing folder is the difference"));
         }
 
@@ -245,7 +258,7 @@ class InstalledPackagesTest {
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {
                 "", "<<<<<<< HEAD", "[]", "{\"lockfileVersion\":3}", "{\"packages\":[]}", "{\"packages\":{\"node_modules/a\":1}}",
-                "{\"packages\":{\"node_modules/a\":{\"version\":\"1", "{\"lockfileVersion\":1,\"dependencies\":{\"a\":{}}}"
+                "{\"packages\":{\"node_modules/a\":{\"version\":\"1", "{\"packages\":{}", "{\"lockfileVersion\":1,\"dependencies\":{\"a\":{}}}"
         })
         @DisplayName("when the lockfile names no places or cannot be read")
         void unreadableLockfile(String content) throws Exception {
@@ -272,7 +285,7 @@ class InstalledPackagesTest {
             installed("node_modules/a", "a", version);
             Files.writeString(tree.resolve("node_modules/a/package.json"), content);
 
-            assertDiffers("it cannot be compared", "what cannot be decided does not fit");
+            assertDiffers("node_modules/a cannot be compared", "what cannot be decided does not fit");
         }
 
         @Test
@@ -281,7 +294,27 @@ class InstalledPackagesTest {
             lockfile(locked("node_modules/a", ""));
             Files.createDirectories(tree.resolve("node_modules/a"));
 
-            assertDiffers("it cannot be compared", "an interrupted installation does not fit");
+            assertDiffers("node_modules/a cannot be compared", "an interrupted installation does not fit");
+        }
+
+        @Test
+        @DisplayName("and every difference is named, one within a package that differs as well")
+        void everyDifference() throws Exception {
+            lockfile(locked("node_modules/a", "") + "," + locked("node_modules/a/node_modules/c", "") + ","
+                    + locked("node_modules/b", "") + "," + locked("node_modules/d", ""));
+            installed("node_modules/a", "a", other);
+            installed("node_modules/a/node_modules/c", "c", other);
+            installed("node_modules/b", "b", version);
+            Files.writeString(tree.resolve("node_modules/b/package.json"), "");
+
+            var differences = InstalledPackages.differences(tree);
+
+            assertAll(
+                    () -> assertEquals(4, differences.size(), () -> "each place is named once: " + differences),
+                    () -> assertDiffers("node_modules/a is a " + other, "the package has another version"),
+                    () -> assertDiffers("node_modules/a/node_modules/c is c " + other, "so has the one within it"),
+                    () -> assertDiffers("node_modules/b cannot be compared", "the unreadable one is named by its place"),
+                    () -> assertDiffers("node_modules/d is missing", "the missing one is named beside them"));
         }
 
         @Test

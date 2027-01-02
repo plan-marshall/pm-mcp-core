@@ -93,8 +93,10 @@ linked there by hand (`npm link`), at the first build after every start of the r
   the smaller harm than a build without its dependencies.
 * *The folders are read*, not `node_modules/.package-lock.json`. npm writes that file, and somebody who changes a folder
   does not. The reading happens before the admission lock is taken.
-* *A difference the installation leaves* is compared once after it and counts as met from then on. Otherwise a package
-  whose script changes `node_modules` would be installed before every build.
+* *The differences an installation leaves* are noted once after it and count as met from then on. Otherwise a package
+  whose script changes `node_modules` would be installed before every build. All of them are noted, each by the place of
+  its package. Another one that appears is installed, and one that goes away, because the operator linked a package
+  there, starts nothing that would delete the link.
 
 The costs:
 
@@ -103,6 +105,7 @@ The costs:
 * A package the lockfile does not name, put there by `npm install --no-save`, is a difference, because it can hide the
   one the lockfile names further up. The installation removes it.
 * Each npm build in a tree of the operator reads the descriptor of every installed package.
+* A build that compared the folder while an installation was ending may ask for one more.
 
 Not taken: a switch in the enrolment that turns the preparation of the checkout off. The operator would have to know of
 it before the first loss.

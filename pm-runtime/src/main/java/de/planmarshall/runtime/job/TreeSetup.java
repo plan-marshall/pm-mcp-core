@@ -120,13 +120,16 @@ final class TreeSetup {
             return learn(tree, new Known(identity, found, null));
         }
         var left = status.read(tree);
-        // git reported every tracked file as unchanged, so a missing one is missing in the commit
-        var missing = Files.notExists(tree.resolve(script), LinkOption.NOFOLLOW_LINKS);
-        if (!hidden && left.atCommit() && !missing) {
+        if (!hidden && left.atCommit() && hasScript(tree, script)) {
             return learn(tree, new Known(identity, State.DUE, left));
         }
         LOGGER.warn(WARN.TREE_NOT_SET_UP, tree, whyNot(hidden, left, script));
         return learn(tree, new Known(identity, State.SETTLED, null));
+    }
+
+    /** Asked of a tree at its commit: git reports every tracked file as unchanged, so a missing one is not in the commit. */
+    private static boolean hasScript(Path tree, String script) {
+        return Files.exists(tree.resolve(script), LinkOption.NOFOLLOW_LINKS);
     }
 
     private static String whyNot(boolean hidden, TreeStatus left, String script) {
@@ -169,26 +172,39 @@ final class TreeSetup {
 
     /**
      * Reads a tree again in which the script is due: a job before it may have waited or failed, and somebody may have
-     * begun to work there in the meantime. Such a tree is left alone from now on.
+     * begun to work there in the meantime. Such a tree is left alone from now on. One that is at another commit and holds
+     * nothing else took the present base, or was switched: it is as new as before, so the script stays due there when
+     * that commit has it.
      *
      * @param tree     the root of a linked working tree
      * @param identity its identity
+     * @param script   the enrolled path of the script, relative to the root of the tree
      * @param status   reads the tree
      * @param busy     whether an installation changes the tree at this moment, so that a difference says nothing
      * @return whether the script is still due
      * @throws IOException if git cannot report the tree
      */
-    boolean isStillDue(Path tree, String identity, TreeStatusPort status, Predicate<Path> busy) throws IOException {
+    boolean isStillDue(Path tree, String identity, String script, TreeStatusPort status, Predicate<Path> busy)
+            throws IOException {
         var before = entry(tree, identity).filter(entry -> entry.state() == State.DUE);
         if (before.isEmpty()) {
             return false;
         }
-        if (busy.test(tree) || status.read(tree).equals(before.get().left()) || busy.test(tree)) {
+        if (busy.test(tree)) {
             return true;
         }
+        var left = status.read(tree);
+        if (left.equals(before.get().left()) || busy.test(tree)) {
+            return true;
+        }
+        var atAnotherCommit = left.atCommit() && hasScript(tree, script);
         synchronized (this) {
             if (trees.get(tree) == before.get()) {
-                leaveAlone(tree, identity);
+                if (atAnotherCommit) {
+                    trees.put(tree, new Known(identity, State.DUE, left));
+                } else {
+                    leaveAlone(tree, identity, whyNot(false, left, script));
+                }
             }
             return isDue(tree, identity);
         }
@@ -196,8 +212,12 @@ final class TreeSetup {
 
     /** Somebody works in a tree in which the script is due: it does not run there any more. */
     synchronized void leaveAlone(Path tree, String identity) {
+        leaveAlone(tree, identity, DIFFERS);
+    }
+
+    private synchronized void leaveAlone(Path tree, String identity, String why) {
         if (isDue(tree, identity)) {
-            LOGGER.warn(WARN.TREE_NOT_SET_UP, tree, DIFFERS);
+            LOGGER.warn(WARN.TREE_NOT_SET_UP, tree, why);
             worked(tree);
         }
     }

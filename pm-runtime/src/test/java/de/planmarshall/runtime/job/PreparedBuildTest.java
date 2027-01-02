@@ -730,6 +730,48 @@ class PreparedBuildTest {
         }
 
         @Test
+        @DisplayName("a package that goes missing beside a difference no installation removes is installed")
+        void missingBesideALastingDifference() throws Exception {
+            installed(fixture.root);
+            install(tree.resolve("registry/dep"), "1.9.9");
+            Lack.VERSION.leave(tree);
+            settled(npm());
+            var second = settled(npm());
+            var before = preparations().size();
+            Files.delete(tree.resolve("node_modules/linked/package.json"));
+            Files.delete(tree.resolve("node_modules/linked"));
+
+            var build = settled(npm());
+
+            assertAll(
+                    () -> assertEquals(Fate.SUCCEEDED, second.fate(), "a build runs with the lasting difference"),
+                    () -> assertEquals(1, before, "the lasting difference is not asked for again"),
+                    () -> assertEquals(Fate.SUCCEEDED, build.fate(), "the build found its dependencies"),
+                    () -> assertEquals(2, preparations().size(), "the missing package was installed"));
+        }
+
+        @Test
+        @DisplayName("a package linked by hand in the place of one that never fits stays, whatever else does not fit")
+        void linkedBesideALastingDifference() throws Exception {
+            installed(fixture.root);
+            install(tree.resolve("registry/dep"), "1.9.9");
+            install(tree.resolve("registry/linked"), "1.5.0");
+            Lack.VERSION.leave(tree);
+            settled(npm());
+            Files.delete(tree.resolve("node_modules/linked/package.json"));
+            Files.delete(tree.resolve("node_modules/linked"));
+            Files.createSymbolicLink(tree.resolve("node_modules/linked"), byHand);
+
+            var build = settled(npm());
+
+            assertAll(
+                    () -> assertEquals(Fate.SUCCEEDED, build.fate(), "the build found its dependencies"),
+                    () -> assertEquals(1, preparations().size(), "the checkout was prepared once"),
+                    () -> assertTrue(Files.isSymbolicLink(tree.resolve("node_modules/linked")),
+                            "the linked package is still a link"));
+        }
+
+        @Test
         @DisplayName("without a lockfile it is installed only where there is no installation")
         void withoutLockfile() throws Exception {
             installed(fixture.root);

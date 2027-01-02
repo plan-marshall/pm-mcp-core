@@ -250,6 +250,17 @@ class TreeSetupJobTest {
                 .build());
     }
 
+    /** As {@link #git()}, with a commit of the tree that the test moves. */
+    private static TreeStatusPort git(AtomicReference<String> commit) throws IOException {
+        TreeStatusPort port = createMock(TreeStatusPort.class);
+        expect(port.read(anyObject())).andAnswer(() -> {
+            var read = status((Path) getCurrentArguments()[0]);
+            return new TreeStatus(commit.get() + read.worktreeSha(), read.changed(), read.untracked(), read.secrets());
+        }).anyTimes();
+        replay(port);
+        return port;
+    }
+
     private static TreeStatusPort git() throws IOException {
         TreeStatusPort port = createMock(TreeStatusPort.class);
         expect(port.read(anyObject())).andAnswer(() -> status((Path) getCurrentArguments()[0])).anyTimes();
@@ -630,6 +641,45 @@ class TreeSetupJobTest {
         assertAll(
                 () -> assertEquals("executable_digest_mismatch", build.refusalReason(), "the build is refused"),
                 () -> assertEquals(List.of(), runs(), "nothing ran in the tree"));
+    }
+
+    @Test
+    @DisplayName("a plan that took the present base after its script was refused is set up, without a start of the runtime")
+    void presentBaseTaken() throws Exception {
+        var commit = new AtomicReference<>("old");
+        runner = runner(git(commit), renewing());
+        var enrolled = Files.readString(tree.resolve(JobEnrolmentFixture.SCRIPT_PATH));
+        Files.writeString(tree.resolve(JobEnrolmentFixture.SCRIPT_PATH), "exit 0\n");
+        var refused = settled(build(tree));
+        // a merge of the base: another commit, with the script the operator confirmed
+        Files.writeString(tree.resolve(JobEnrolmentFixture.SCRIPT_PATH), enrolled);
+        commit.set("new");
+
+        var build = settled(build(tree));
+
+        assertAll(
+                () -> assertEquals("executable_digest_mismatch", refused.refusalReason(), "the old version is refused"),
+                () -> assertEquals(Fate.SUCCEEDED, build.fate(), "the build of the new commit ran"),
+                () -> assertEquals(List.of("run", "build"), runs(), "the script ran before it"));
+    }
+
+    @Test
+    @DisplayName("a tree that moved to a commit without the script has none to run, and a WARN says why")
+    void movedToCommitWithoutScript() throws Exception {
+        var commit = new AtomicReference<>("old");
+        runner = runner(git(commit), renewing());
+        Files.writeString(tree.resolve(JobEnrolmentFixture.SCRIPT_PATH), "exit 0\n");
+        settled(build(tree));
+        Files.delete(tree.resolve(JobEnrolmentFixture.SCRIPT_PATH));
+        commit.set("new");
+
+        var build = settled(build(tree));
+
+        assertAll(
+                () -> assertEquals(Fate.SUCCEEDED, build.fate(), "the tree is used as it is"),
+                () -> assertEquals(List.of("build"), runs(), "no script ran"),
+                () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                        "its commit has no file at the enrolled path"));
     }
 
     @Test
