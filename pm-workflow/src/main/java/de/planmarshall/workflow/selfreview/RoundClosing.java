@@ -106,7 +106,7 @@ List<String> observedOutOfSurface, Set<String> fixCommits, String base, String h
         if (findings.stream().anyMatch(Finding::blocking)) {
             return Optional.of(RoundOutcome.FINDINGS);
         }
-        if (findings.stream().anyMatch(finding -> ownedByFindingsTask(finding))) {
+        if (findings.stream().anyMatch(this::ownedByFindingsTask)) {
             return Optional.of(RoundOutcome.FINDINGS);
         }
         if (expectedTasks.isEmpty() || expectedTasks.stream().anyMatch(task -> verdicts.get(task) == null)) {

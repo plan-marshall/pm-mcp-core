@@ -1152,8 +1152,9 @@ class SelfReviewRoundTest {
             var findings = List.<Finding>of();
             var notes = List.<String>of();
             var fixCommits = Set.<String>of();
+            var taskIds = queueTaskIds(TASKS);
             var thrown = assertThrows(IllegalArgumentException.class,
-                    () -> new RoundClosing(TASKS, queueTaskIds(TASKS), verdicts, "Not A Reason", findings, notes,
+                    () -> new RoundClosing(TASKS, taskIds, verdicts, "Not A Reason", findings, notes,
                             fixCommits, BASE, HEAD, Instant.EPOCH), "the reason form is refused at hand-in");
 
             assertEquals("not a reason: Not A Reason", thrown.getMessage(), "the reason form is named at hand-in");
@@ -1166,9 +1167,10 @@ class SelfReviewRoundTest {
             var findings = List.<Finding>of();
             var notes = List.<String>of();
             var fixCommits = Set.<String>of();
+            var taskIds = queueTaskIds(TASKS);
 
             var thrown = assertThrows(IllegalArgumentException.class,
-                    () -> new RoundClosing(TASKS, queueTaskIds(TASKS), verdicts, null, findings, notes, fixCommits,
+                    () -> new RoundClosing(TASKS, taskIds, verdicts, null, findings, notes, fixCommits,
                             BASE, HEAD, Instant.EPOCH), "an unknown task is refused at hand-in");
 
             assertEquals("unknown task: review-unknown", thrown.getMessage(), "the unknown task is named");
