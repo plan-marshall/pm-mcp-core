@@ -248,10 +248,10 @@ public final class PlanLocation {
         try {
             return switch (resolver.lookupArchivedDirectory(epicId)) {
                 case EpicLedgerResolver.ArchivedDirectory.Found(var directory) ->
-                        epicUnreadable(directory, "the epic is readable in both the active and archived ledger roots");
+                    epicUnreadable(directory, "the epic is readable in both the active and archived ledger roots");
                 case EpicLedgerResolver.ArchivedDirectory.Indeterminate(var directory, var reason) ->
-                        epicUnreadable(resolver.archivedRoot().resolve(directory),
-                                "the archived epic ledger is unreadable: " + reason);
+                    epicUnreadable(resolver.archivedRoot().resolve(directory),
+                            "the archived epic ledger is unreadable: " + reason);
                 case EpicLedgerResolver.ArchivedDirectory.Absent _ -> activeAnswer;
             };
         } catch (IllegalArgumentException e) {
@@ -269,8 +269,8 @@ public final class PlanLocation {
                 case EpicLedgerResolver.ArchivedDirectory.Found(var directory) -> new EpicArchived(directory);
                 case EpicLedgerResolver.ArchivedDirectory.Absent _ -> fallbackEpic(machineDirectory, machine);
                 case EpicLedgerResolver.ArchivedDirectory.Indeterminate(var directory, var reason) ->
-                        epicUnreadable(resolver.archivedRoot().resolve(directory),
-                                "the archived epic ledger is unreadable: " + reason);
+                    epicUnreadable(resolver.archivedRoot().resolve(directory),
+                            "the archived epic ledger is unreadable: " + reason);
             };
         } catch (IllegalArgumentException e) {
             return epicUnreadable(resolver.archivedRoot(), "the archived epic ledger is unreadable: "
@@ -296,7 +296,7 @@ public final class PlanLocation {
     }
 
     private record EpicMachineState(boolean statusPresent, @Nullable String statusTerminal,
-            @Nullable Answer answer) {
+    @Nullable Answer answer) {
 
         private static EpicMachineState answered(Answer answer) {
             return new EpicMachineState(false, null, answer);
