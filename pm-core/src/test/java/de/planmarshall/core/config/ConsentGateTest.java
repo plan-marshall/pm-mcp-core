@@ -137,7 +137,8 @@ class ConsentGateTest {
     @MethodSource("standingKinds")
     @DisplayName("a standing kind has no plain yes")
     void standingKindHasNoPlainYes(ConsentKind kind) {
-        var request = ConsentGate.Request.machine(kind);
+        var request = kind.projectScoped() ? ConsentGate.Request.project(kind, PROJECT)
+                : ConsentGate.Request.machine(kind);
         var gate = empty();
 
         assertThrows(IllegalArgumentException.class,
@@ -149,14 +150,15 @@ class ConsentGateTest {
     @MethodSource("standingKinds")
     @DisplayName("a remembered standing kind still has no plain yes")
     void rememberedStandingKindHasNoPlainYes(ConsentKind kind) {
-        var request = ConsentGate.Request.machine(kind);
-        // the provider's transcription consent is the entry bound to its provider, the others are machine entries
+        var request = kind.projectScoped() ? ConsentGate.Request.project(kind, PROJECT)
+                : ConsentGate.Request.machine(kind);
+        // the provider's transcription consent carries its binding; the others are machine or project entries
         var gate = kind == ConsentKind.TRANSCRIBE_PROVIDER
                 ? gate(Consent.transcribeProvider(new Consent.ProviderBinding(
                         CoreGenerators.lowerCaseWords(4, 10).next(),
                         "https://" + CoreGenerators.lowerCaseWords(4, 10).next() + ".example"),
                 NOW, Consent.Channel.CLI, null))
-                : remembered(kind, "", List.of());
+                : remembered(kind, kind.projectScoped() ? PROJECT : "", List.of());
 
         var again = gate.answer(request, ConsentGate.Answer.YES_REMEMBER, Consent.Channel.CLI, null);
 
@@ -166,6 +168,39 @@ class ConsentGateTest {
                         "a plain yes is refused with the consent"),
                 () -> assertTrue(again.runs(), "a remembered consent still passes"),
                 () -> assertNull(again.toRecord(), "a remembered consent is not recorded again"));
+    }
+
+    @Test
+    @DisplayName("update_project_skill needs a project and update_kit_skill accepts none")
+    void updateConsentScopes() {
+        var gate = empty();
+        var withoutProject = ConsentGate.Request.machine(ConsentKind.UPDATE_PROJECT_SKILL);
+        var withProject = ConsentGate.Request.project(ConsentKind.UPDATE_KIT_SKILL, PROJECT);
+
+        assertAll(
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> gate.answer(withoutProject, ConsentGate.Answer.YES_REMEMBER, Consent.Channel.CLI, null),
+                        "update_project_skill without a project is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> gate.answer(withProject, ConsentGate.Answer.YES_REMEMBER, Consent.Channel.CLI, null),
+                        "update_kit_skill with a project is refused"),
+                () -> assertEquals(PROJECT, gate.answer(ConsentGate.Request.project(ConsentKind.UPDATE_PROJECT_SKILL,
+                                PROJECT), ConsentGate.Answer.YES_REMEMBER, Consent.Channel.CLI, null).toRecord().projectId(),
+                        "update_project_skill records its project"),
+                () -> assertNull(gate.answer(ConsentGate.Request.machine(ConsentKind.UPDATE_KIT_SKILL),
+                                ConsentGate.Answer.YES_REMEMBER, Consent.Channel.CLI, null).toRecord().projectId(),
+                        "update_kit_skill records no project"));
+    }
+
+    @Test
+    @DisplayName("scan_toolchains takes a plain yes")
+    void scanToolchainsTakesPlainYes() {
+        var decision = empty().answer(ConsentGate.Request.machine(ConsentKind.SCAN_TOOLCHAINS),
+                ConsentGate.Answer.YES, Consent.Channel.CLI, null);
+
+        assertAll(
+                () -> assertTrue(decision.runs(), "scan_toolchains runs on a plain yes"),
+                () -> assertNull(decision.toRecord(), "a plain yes records nothing"));
     }
 
     @Test

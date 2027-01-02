@@ -41,6 +41,7 @@ class KitItemWriter {
         source(generator, KitFields.SOURCE, item.source());
         generator.writeStringField(KitFields.RECORDED_AT, item.recordedAt().toString());
         licence(generator, item.licence());
+        generator.writeStringField(KitFields.SENDS_CONFIRMED, item.sendsConfirmed());
         digests(generator, item.digests());
         verdicts(generator, item.verdicts());
         labels(generator, item.labels());
@@ -78,6 +79,7 @@ class KitItemWriter {
         generator.writeStringField(KitFields.NAME, licence.name());
         generator.writeStringField(KitFields.NOTICE, licence.notice());
         generator.writeStringField(KitFields.RESERVED_NAME, licence.reservedName());
+        generator.writeStringField(KitFields.READ_FROM, licence.readFrom().wireName());
         generator.writeEndObject();
     }
 

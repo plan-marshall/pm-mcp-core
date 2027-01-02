@@ -37,6 +37,8 @@ import de.planmarshall.core.kit.KitItem;
  * @param source     the pinned source
  * @param recordedAt when the pin was recorded
  * @param licence    the licence the item was found under, or {@code null} where the source names none
+ * @param sendsConfirmed the digest of the tool list whose parameter names the operator confirmed as sent; set
+ *                   exactly for a remote server
  * @param digests    the SHA-256 per file of a skill, or the one of a server's tool list
  * @param verdicts   what the intake found
  * @param labels     the labels per axis
@@ -49,8 +51,8 @@ import de.planmarshall.core.kit.KitItem;
  */
 @Builder(toBuilder = true)
 public record KitItemRecord(String id, KitItemKind kind, KitOrigin origin, KitSource source, Instant recordedAt,
-@Nullable KitLicence licence, Map<String, String> digests, KitVerdicts verdicts, ItemLabels labels,
-@Nullable String provides, @Nullable String refines, boolean reference, KitStatus status,
+@Nullable KitLicence licence, @Nullable String sendsConfirmed, Map<String, String> digests, KitVerdicts verdicts,
+ItemLabels labels, @Nullable String provides, @Nullable String refines, boolean reference, KitStatus status,
 @Nullable KitServer server) {
 
     private static final String CREDENTIAL_KEY_PREFIX = "mcp-";
@@ -74,6 +76,10 @@ public record KitItemRecord(String id, KitItemKind kind, KitOrigin origin, KitSo
         require(!KitOrigin.SHIPPED.equals(origin), "an item of the release is no entry of the registry");
         require(source.kind().serves(kind), "the source's kind is none of the item's kind");
         require((kind == KitItemKind.SERVER) == (server != null), "exactly a server has the server's members");
+        require((kind == KitItemKind.SERVER && source.kind() == KitSourceKind.REMOTE) == (sendsConfirmed != null),
+                "exactly a remote server has 'sends_confirmed'");
+        require(sendsConfirmed == null || sendsConfirmed.equals(digests.get(KitDigests.TOOL_LIST)),
+                "'sends_confirmed' is not the digest of the recorded tool list");
         requireDigests(kind, digests);
         requireContentPin(source, digests);
         requireLabels(labels);

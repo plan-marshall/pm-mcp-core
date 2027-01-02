@@ -47,6 +47,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import de.planmarshall.core.kit.ItemLabels;
+import de.planmarshall.core.kit.LicenceReadFrom;
 import de.planmarshall.runtime.credentials.CredentialAccount;
 import de.planmarshall.runtime.kit.KitIntakePorts.Fetch;
 
@@ -197,7 +198,8 @@ class KitIntakeReAddTest {
 
         private final String itemId = id("sk");
         private final Map<String, String> files = skillFiles();
-        private final KitLicence licence = new KitLicence("Apache-2.0", "Copyright " + word(), null);
+        private final KitLicence licence = new KitLicence("Apache-2.0", "Copyright " + word(), null,
+                LicenceReadFrom.ARTEFACT);
         private final String provides = "standards:" + word();
         private KitIntake intake;
         private Path directory;
@@ -220,13 +222,26 @@ class KitIntakeReAddTest {
         @Test
         @DisplayName("a corrected licence is recorded; one that is stated again or not at all changes nothing")
         void correctedLicence() {
-            var corrected = new KitLicence("EUPL-1.2", "Copyright " + word(), word());
+            var corrected = new KitLicence("EUPL-1.2", "Copyright " + word(), word(), LicenceReadFrom.ARTEFACT);
 
             assertPinUnchanged(intake.update(request().toBuilder().licence(licence).build()));
             assertPinUnchanged(intake.update(request()));
             var item = confirmed(intake.update(request().toBuilder().licence(corrected).build()));
 
             assertEquals(corrected, item.licence(), "the corrected licence is recorded");
+        }
+
+        @Test
+        @DisplayName("a request that states another read_from alone states something new and reaches confirmation")
+        void anotherReadFrom() {
+            var other = new KitLicence(licence.name(), licence.notice(), licence.reservedName(),
+                    LicenceReadFrom.SOURCE_REPOSITORY);
+
+            var waiting = proposed(intake.update(request().toBuilder().licence(other).build()));
+            var item = confirmed(waiting);
+
+            assertEquals(LicenceReadFrom.SOURCE_REPOSITORY, item.licence().readFrom(),
+                    "the new read_from is recorded");
         }
 
         @Test
