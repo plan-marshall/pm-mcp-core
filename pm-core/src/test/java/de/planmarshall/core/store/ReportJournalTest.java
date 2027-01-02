@@ -15,10 +15,12 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -27,7 +29,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -51,7 +55,7 @@ import de.planmarshall.core.store.ReportJournal.State;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
- * The report journal (PM-WF-21, Store Schemas § Report Journal): the fold of the three events, the identity above the
+ * The report journal (PM-WF-21, Store Schemas § Report Journal): the fold of the four events, the identity above the
  * highest id the journal has ever carried — including the {@code last_report_id} of a {@code deleted} event — one
  * append path that repairs a torn tail, the ids two concurrent appends allocate, and the report a stopped writer leaves
  * owed in the intent beside the journal, which the next recovery writes once.
@@ -502,6 +506,159 @@ class ReportJournalTest {
                             "the report stays read after a restart"),
                     () -> assertEquals(marked.at(), restarted.report(written.reportId()).orElseThrow().readAt(),
                             "the read instant survives the restart"));
+        }
+    }
+
+    @Nested
+    @DisplayName("Taking a read back")
+    class UnreadActs {
+
+        private static final String DEVICE = "dev-0123456789ab";
+
+        @Test
+        @DisplayName("a report taken back is unread with nothing left of its read, and its event names who did it")
+        void takenBackIsUnread() {
+            var written = append();
+            var other = append();
+            markRead(List.of(written.reportId(), other.reportId()), ReportChannel.CLI, null);
+
+            var event = markUnread(List.of(written.reportId()), ReportChannel.WEB, DEVICE).orElseThrow();
+
+            var fold = journal.fold();
+            var report = fold.report(written.reportId()).orElseThrow();
+            assertAll("the report taken back",
+                    () -> assertEquals(Event.UNREAD, event.event(), "the act appends an unread event"),
+                    () -> assertEquals(List.of(written.reportId()), event.reportIds(), "the event names the report"),
+                    () -> assertEquals(ReportChannel.WEB, event.channel(), "the event carries the channel"),
+                    () -> assertEquals(DEVICE, event.deviceId(), "the event carries the device"),
+                    () -> assertTrue(report.unread(), "the report is unread again"),
+                    () -> assertNull(report.readAt(), "no read instant is left"),
+                    () -> assertNull(report.channel(), "no channel of the read is left"),
+                    () -> assertNull(report.deviceId(), "no device of the read is left"),
+                    () -> assertEquals(State.REPORTS, fold.state(), "the journal holds an unread report again"),
+                    () -> assertFalse(fold.report(other.reportId()).orElseThrow().unread(),
+                            "a report not named stays read"));
+        }
+
+        @Test
+        @DisplayName("read, unread and read again folds to read, with the last read's own instant, channel and device")
+        void readAgain() {
+            var first = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next());
+            var again = first.plusSeconds(Generators.integers(1, 100_000).next());
+            journal = new ReportJournal(base, Clock.fixed(first, ZoneOffset.UTC));
+            var written = append();
+            markRead(List.of(written.reportId()), ReportChannel.WEB, DEVICE);
+            markUnread(List.of(written.reportId()), ReportChannel.WEB, DEVICE);
+            journal = new ReportJournal(base, Clock.fixed(again, ZoneOffset.UTC));
+
+            markRead(List.of(written.reportId()), ReportChannel.CLI, null);
+
+            var report = new ReportJournal(base).fold().report(written.reportId()).orElseThrow();
+            assertAll("the report read again",
+                    () -> assertFalse(report.unread(), "the last event of the report is a read"),
+                    () -> assertEquals(again, report.readAt(), "the second read stamps its own instant"),
+                    () -> assertEquals(ReportChannel.CLI, report.channel(), "the second read names its own channel"),
+                    () -> assertNull(report.deviceId(), "the first read's device is not left behind"));
+        }
+
+        @Test
+        @DisplayName("an id that is unknown or deleted is passed over, and the others are taken back")
+        void unknownAndDeletedArePassedOver() {
+            var gone = append();
+            var kept = append();
+            markRead(List.of(gone.reportId(), kept.reportId()), ReportChannel.CLI, null);
+            appendEvent(deleted(List.of(gone.reportId()), kept.reportId()));
+
+            var event = markUnread(List.of(gone.reportId(), ReportId.of(9_999), kept.reportId(), kept.reportId()),
+                    ReportChannel.CLI, null);
+
+            assertAll("the ids passed over",
+                    () -> assertEquals(List.of(kept.reportId()), event.orElseThrow().reportIds(),
+                            "the event names the one report it took back"),
+                    () -> assertTrue(journal.fold().report(gone.reportId()).isEmpty(), "the deleted report stays gone"),
+                    () -> assertTrue(journal.fold().report(kept.reportId()).orElseThrow().unread(),
+                            "the report still there is unread"));
+        }
+
+        @Test
+        @DisplayName("writes nothing for a report that is unread already, for an unknown one and for no id")
+        void nothingToTakeBack() throws Exception {
+            var written = append();
+            var before = Files.readString(journal.file());
+
+            assertAll("nothing to take back",
+                    () -> assertTrue(markUnread(List.of(written.reportId()), ReportChannel.CLI, null).isEmpty(),
+                            "an unread report is not taken back"),
+                    () -> assertTrue(markUnread(List.of(ReportId.of(9_999)), ReportChannel.CLI, null).isEmpty(),
+                            "an unknown report is not taken back"),
+                    () -> assertTrue(markUnread(List.of(), ReportChannel.CLI, null).isEmpty(),
+                            "no id takes nothing back"),
+                    () -> assertEquals(before, Files.readString(journal.file()), "the journal holds no further line"));
+        }
+
+        @Test
+        @DisplayName("a null id is refused as an argument, and an unreadable journal as a state")
+        void refusals() throws Exception {
+            var written = append();
+            markRead(List.of(written.reportId()), ReportChannel.CLI, null);
+            var nullId = Arrays.asList((ReportId) null);
+
+            assertThrows(IllegalArgumentException.class, () -> markUnread(nullId, ReportChannel.CLI, null),
+                    "a null report id is refused as an argument");
+            Files.writeString(journal.file(), "{\"format_version\":1,\"event\":\"other\"}\n",
+                    StandardOpenOption.APPEND);
+            assertThrows(IllegalStateException.class,
+                    () -> markUnread(List.of(written.reportId()), ReportChannel.CLI, null),
+                    "no act is written over an unreadable line");
+        }
+
+        @Test
+        @DisplayName("writes the report a stopped writer left owed before it takes a read back")
+        void recoversTheOwedReportFirst() {
+            var written = append();
+            markRead(List.of(written.reportId()), ReportChannel.CLI, null);
+            var owed = owedReport();
+            writeIntent(ReportIntentFile.beside(journal.file(), journal.lockKey()).file(), owed);
+
+            markUnread(List.of(written.reportId()), ReportChannel.CLI, null);
+
+            assertAll("the owed report",
+                    () -> assertTrue(journal.fold().report(owed.reportId()).isPresent(),
+                            "the owed report is in the journal"),
+                    () -> assertTrue(journal.fold().report(written.reportId()).orElseThrow().unread(),
+                            "the read is taken back"));
+        }
+
+        @Test
+        @DisplayName("a journal written before the event existed is read as before")
+        void journalWrittenBefore() throws Exception {
+            // the lines of a journal as it was written under version 1 before the event unread; the wire is the contract
+            Files.writeString(journal.file(), """
+                    {"format_version":1,"event":"report","at":"2026-12-12T09:00:00Z","report_id":"rep-0001",\
+                    "kind":"project.released","from":{"project_id":"project-one"},\
+                    "subject":{"key":"report.subject.project_released","args":{}},\
+                    "body":{"key":"report.body.project_released","args":{}},"created_at":"2026-12-12T09:00:00Z",\
+                    "sent_at":"2026-12-12T09:00:00Z","detail":null}
+                    {"format_version":1,"event":"read","at":"2026-12-12T10:00:00Z","report_ids":["rep-0001"],\
+                    "channel":"web","device_id":"dev-0123456789ab"}
+                    """);
+
+            var fold = journal.fold();
+
+            var report = fold.report(ReportId.of(1)).orElseThrow();
+            assertAll("the journal written before",
+                    () -> assertEquals(State.ALL_READ, fold.state(), "every line of it is readable"),
+                    () -> assertEquals(Instant.parse("2026-12-12T10:00:00Z"), report.readAt(),
+                            "the read instant is the one it names"),
+                    () -> assertEquals(DEVICE, report.deviceId(), "the device is the one it names"));
+        }
+    }
+
+    private Optional<ReportEvent> markUnread(List<ReportId> reportIds, ReportChannel channel,
+            @Nullable String deviceId) {
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(journal.lockKey());
+            return journal.markUnread(transaction, auditSink, reportIds, channel, deviceId);
         }
     }
 

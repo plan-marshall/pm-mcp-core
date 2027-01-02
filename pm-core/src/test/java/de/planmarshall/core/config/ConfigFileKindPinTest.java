@@ -99,7 +99,10 @@ import de.planmarshall.core.testing.assertions.SchemaPins.Pin;
  * and PLAN-AR-19; ADR {@code core-store/072} is about job-record egress, not this change.</li>
  * <li>{@code de/planmarshall/core/store/report-event.schema.json}: clarifies the {@code created_at} description as the
  * sink-call instant in place under {@code format_version: 1} — decided by ADR
- * {@code pm-core/doc/adr/core-store/110-the-report-journal-is-one-leaf-locked-journal.adoc} and PLAN-CL-31.</li>
+ * {@code pm-core/doc/adr/core-store/110-the-report-journal-is-one-leaf-locked-journal.adoc} and PLAN-CL-31; and adds
+ * the event {@code unread} in the same way — decided by ADR
+ * {@code pm-core/doc/adr/core-store/188-a-reading-is-taken-back-by-an-event-of-its-own.adoc}, for PLAN-CL-121
+ * deliverable 4, which the pin names since.</li>
  * <li>{@code de/planmarshall/core/findings/finding-record.schema.json}: ties {@code finding_type} to {@code source} and
  * adds {@code security.reproduced_test}, in place under {@code format_version: 1} per standing rule R13 — decided by ADR
  * {@code pm-core/doc/adr/core-findings/009-the-finding-type-member-and-the-in-place-version-1-rollback.adoc} and
@@ -428,8 +431,8 @@ class ConfigFileKindPinTest {
                 Pin.unversioned("a replan record is a type plus codec, not a versioned file kind",
                         "824128fafa7ffb00eaa3960cd312ab01e19a7d87a64ca8fd27f6a47458aa1996"));
         pins.put("de/planmarshall/core/store/report-event.schema.json",
-                Pin.changed("pm-core/doc/adr/core-store/110-the-report-journal-is-one-leaf-locked-journal.adoc",
-                        "1925b84f408c3551793ddafda929d679d8bb56e5dd29a3a062d19075c65bd4af"));
+                Pin.changed("pm-core/doc/adr/core-store/188-a-reading-is-taken-back-by-an-event-of-its-own.adoc",
+                        "a34609e36de00a33df59d08f958239fdc0d7afa41c427b3c6d010679f79e405a"));
         pins.put("de/planmarshall/core/store/merge-queue.schema.json",
                 Pin.of("459e215be12db62bf8c22da288b2866ed31601f9e0b90cf33e6bc91493eafc47"));
         pins.put("de/planmarshall/core/store/review-draft.schema.json",

@@ -1,0 +1,62 @@
+= ADR 188: A Reading Is Taken Back by an Event of Its Own
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2027-01-02
+
+== Context
+
+An operator who opened a report by mistake, or who wants to come back to it, marks it unread again
+(link:../../../../doc/specification/store-schemas/12-machine-stores.adoc#report-journal[Store Schemas § Report Journal]).
+The journal knew three events and no way back: a report once read stayed read, and the cleanup deleted it when its time
+was over. The journal is append-only, so the `read` event itself cannot go.
+
+== Decision
+
+* The journal has a fourth event, `unread`, with the members of a `read` event: the `report_ids`, the `channel` and the
+  `device_id`, which is `null` outside the web channel.
+* A report's state is that of its last `read` or `unread` event. After an `unread` event the fold holds the report as it
+  was sent, without an instant, a channel or a device of a reading; a later `read` event sets all three anew. The
+  retention of the cleanup therefore counts from the last reading.
+* `ReportJournal.markUnread` appends one event per call, for the named reports that are read. A named report that is
+  unread already changes nothing. One that the journal does not hold is passed over, unlike in `markRead`.
+* The journaled rewrite of the cleanup filters an `unread` event to the surviving ids, as it does with a `read` event.
+* The cleanup counts the age of a report again where it deletes it: a report taken back since the check, or read anew
+  after that, is skipped as `no_longer_due`.
+* `report-event.schema.json` changed in place under `format_version: 1` per standing rule R13. Its new SHA-256 digest is
+  `a34609e36de00a33df59d08f958239fdc0d7afa41c427b3c6d010679f79e405a`. A journal written before holds no `unread` event
+  and folds as before.
+
+== Alternatives Considered
+
+1. *Remove the `read` event by a rewrite.* _Rejected_: the one rewrite of the journal is the cleanup's, and the journal
+   would no longer say that the report had been read.
+2. *Refuse the whole act for an id the journal does not hold, as `markRead` does.* _Rejected_: an operator takes several
+   reports back after a while, when the cleanup may have deleted one of them. Nothing is left to do for that one, and the
+   refusal would keep the others read.
+3. *Let a later reading keep the instant of the first one.* _Rejected_: the cleanup would delete a report the operator
+   took back and read again just now.
+4. *Trust the check of the cleanup for the age.* _Rejected_: the operator confirms a cleanup some time after the check.
+   A report that was taken back and read again in between is read, and would be deleted although its time begins anew.
+
+== Consequences
+
+* `ReportEventCodec` and the schema file refuse an `unread` event without one of its three members, and its members on
+  every other event.
+* `ReportJournalTest` (nested `UnreadActs`), `ReportJournalRewriteTest`, `ReportEventCodecTest`, `CleanupCheckTest` and
+  `CleanupEngineTest` hold the decision.
+* The route and the event of the stream belong to `plan-marshall-mcp` (`doc/plans/owed-outside.adoc`, _A report unread
+  again_).
+
+== Source
+
+* Staged spec `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-121-waits-that-know-their-limit.md`, deliverable 4
+* link:110-the-report-journal-is-one-leaf-locked-journal.adoc[ADR core-store/110],
+  link:166-the-report-journal-is-rewritten-through-a-journaled-swap.adoc[ADR core-store/166]
+* `pm-core/src/main/java/de/planmarshall/core/store/ReportJournal.java`, `ReportEvent.java`, `ReportEventCodec.java`,
+  `pm-runtime/src/main/java/de/planmarshall/runtime/start/CleanupEngine.java`

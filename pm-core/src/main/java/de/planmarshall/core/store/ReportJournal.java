@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -54,10 +55,15 @@ import de.planmarshall.core.store.JsonlStoreFile.Refused;
  * a report whose line is gone. A line the codec cannot read contributes no id, so an id is never reused from a line the
  * journal cannot read.
  * <p>
+ * <b>Read and unread.</b> The last of a report's {@code read} and {@code unread} events decides: a {@code read} event
+ * makes an unread report read, an {@code unread} event takes that back and leaves the report as it was sent, without the
+ * instant, the channel and the device of its reading. A report read again after that is read from the later event, so
+ * the cleanup counts its age from there.
+ * <p>
  * <b>The owed report.</b> The durable window this class covers is a stop between the intent write and the journal
  * append. The writer writes the complete {@code report} event into the intent file beside the journal
  * ({@link ReportIntentFile}) before it appends the journal and removes the intent only after the append. A stop leaves
- * the intent, and {@link #recoverOwed(LockTransaction, AuditSink)} — which append and markRead run first — writes the
+ * the intent, and {@link #recoverOwed(LockTransaction, AuditSink)} — which append, markRead and markUnread run first — writes the
  * owed reports once. A stop between the committed transition and the sink call writes no intent and is not covered
  * here; the caller-side durable record and the start hook that calls {@code recoverOwed} and {@code recoverRewrite}
  * are owed outside to {@code plan-marshall-mcp}. {@code created_at} is the sink-call instant (the journal's clock at the append);
@@ -75,6 +81,8 @@ public final class ReportJournal {
     private static final String REPORT_IDS = "reportIds";
 
     private static final String TRANSACTION = "transaction";
+
+    private static final String NULL_REPORT_ID = "A report id is not null";
 
     /** The suffix of the new journal written beside the journal during a rewrite. */
     static final String REWRITE_SUFFIX = ".rewrite";
@@ -190,7 +198,7 @@ public final class ReportJournal {
 
     /**
      * Writes the reports whose transitions committed while the journal could not be appended, and removes the intent.
-     * Append and markRead run this first, so a report a stopped writer left owed lands before the next report act.
+     * Append, markRead and markUnread run this first, so a report a stopped writer left owed lands before the next report act.
      *
      * @param transaction a transaction that holds the lock of the journal
      * @param auditSink   where the record of a tail repair is handed over
@@ -260,8 +268,8 @@ public final class ReportJournal {
 
     /**
      * Removes read reports from the journal by a journaled rewrite under the journal's leaf lock: the surviving events
-     * — every report not named and every read event filtered to the surviving ids — are written to a new file, one
-     * {@code deleted} event carrying the cleanup job and {@code last_report_id} is appended to the new content, the
+     * — every report not named and every read and unread event filtered to the surviving ids — are written to a new
+     * file, one {@code deleted} event carrying the cleanup job and {@code last_report_id} is appended to the new content, the
      * rewrite journal marks the operation, the journal is replaced atomically and the rewrite journal is removed. An
      * unread report is never removed: a requested id that is absent or still unread is skipped and no rewrite happens
      * when no report remains to remove.
@@ -274,7 +282,7 @@ public final class ReportJournal {
      * @throws IllegalArgumentException if a report id is {@code null}
      * @throws IllegalStateException    if the journal holds a line it cannot read
      */
-    // java:S3776 and java:S6916 do not apply: the single pass filters the three event kinds in the journal's order,
+    // java:S3776 and java:S6916 do not apply: the single pass filters the event kinds in the journal's order,
     // and a `when` guard on a constant switch label is not expressible.
     @SuppressWarnings({"java:S3776", "java:S6916"})
     public Removed removeRead(LockTransaction transaction, AuditSink auditSink, CleanupJobId job,
@@ -312,7 +320,7 @@ public final class ReportJournal {
                         events.add(event);
                     }
                 }
-                case READ -> {
+                case READ, UNREAD -> {
                     var surviving = event.reportIds().stream().filter(id -> !removed.contains(id)).toList();
                     if (!surviving.isEmpty()) {
                         events.add(surviving.equals(event.reportIds()) ? event
@@ -462,7 +470,7 @@ public final class ReportJournal {
         var unread = new LinkedHashSet<ReportId>();
         for (var reportId : reportIds) {
             if (reportId == null) {
-                throw new IllegalArgumentException("A report id is not null");
+                throw new IllegalArgumentException(NULL_REPORT_ID);
             }
             var report = fold.report(reportId)
                     .orElseThrow(() -> new UnknownReportException(reportId));
@@ -470,14 +478,60 @@ public final class ReportJournal {
                 unread.add(reportId);
             }
         }
-        if (unread.isEmpty()) {
+        return appendMark(transaction, auditSink, ReportEvent.Event.READ, unread, channel, deviceId);
+    }
+
+    /**
+     * Takes the reading of reports back: each of them is unread again, as it was sent. One call appends one
+     * {@code unread} event, and only for the reports that are read, so taking a report back twice changes nothing and
+     * appends nothing. A named report the journal does not hold, one the cleanup deleted among them, is passed over: an
+     * operator who takes back what the cleanup removed meanwhile gets the others back and no refusal.
+     *
+     * @param transaction a transaction that holds the lock of the journal
+     * @param auditSink   where the record of a tail repair is handed over
+     * @param reportIds   the reports to mark unread
+     * @param channel     the channel the operator took the reading back in
+     * @param deviceId    the paired web device, {@code null} outside the web channel
+     * @return the {@code unread} event that was appended; empty when none of the named reports is read
+     * @throws IllegalArgumentException if a report id is {@code null}
+     * @throws IllegalStateException    if the journal holds a line it cannot read
+     */
+    public Optional<ReportEvent> markUnread(LockTransaction transaction, AuditSink auditSink,
+            List<ReportId> reportIds, ReportChannel channel, @Nullable String deviceId) {
+        Objects.requireNonNull(transaction, TRANSACTION);
+        Objects.requireNonNull(reportIds, REPORT_IDS);
+        Objects.requireNonNull(channel, "channel");
+        recoverRewrite(transaction);
+        recoverOwed(transaction, auditSink);
+        var fold = fold(store.read(transaction));
+        requireReadable(fold);
+        var read = new LinkedHashSet<ReportId>();
+        for (var reportId : reportIds) {
+            if (reportId == null) {
+                throw new IllegalArgumentException(NULL_REPORT_ID);
+            }
+            if (fold.report(reportId).filter(report -> !report.unread()).isPresent()) {
+                read.add(reportId);
+            }
+        }
+        return appendMark(transaction, auditSink, ReportEvent.Event.UNREAD, read, channel, deviceId);
+    }
+
+    /**
+     * Appends the one event of a marking.
+     *
+     * @return the event; empty, and nothing appended, when the marking changes no report
+     */
+    private Optional<ReportEvent> appendMark(LockTransaction transaction, AuditSink auditSink,
+            ReportEvent.Event marking, Set<ReportId> changed, ReportChannel channel, @Nullable String deviceId) {
+        if (changed.isEmpty()) {
             return Optional.empty();
         }
         var event = ReportEvent.builder()
                 .formatVersion(ReportEvent.FORMAT_VERSION)
-                .event(ReportEvent.Event.READ)
+                .event(marking)
                 .at(clock.instant())
-                .reportIds(List.copyOf(unread))
+                .reportIds(List.copyOf(changed))
                 .channel(channel)
                 .deviceId(deviceId)
                 .build();
@@ -510,6 +564,8 @@ public final class ReportJournal {
                         reports.put(reportId, report.read(event));
                     }
                 });
+                case UNREAD -> event.reportIds()
+                        .forEach(reportId -> reports.computeIfPresent(reportId, (_, report) -> report.takenBack()));
                 case DELETED -> event.reportIds().forEach(reports::remove);
             }
         }
@@ -583,7 +639,7 @@ public final class ReportJournal {
     }
 
     /**
-     * One report as the fold establishes it: the members of its {@code report} event and, when it was read, the
+     * One report as the fold establishes it: the members of its {@code report} event and, while it is read, the
      * {@code read_at}, the channel and the device of the {@code read} event that marked it.
      *
      * @param reportId  the store-assigned identity
@@ -640,6 +696,11 @@ public final class ReportJournal {
                     .channel(channel == null ? event.channel() : channel)
                     .deviceId(deviceId == null ? event.deviceId() : deviceId)
                     .build();
+        }
+
+        /** @return the report as it was sent, without what its reading recorded */
+        Report takenBack() {
+            return toBuilder().readAt(null).channel(null).deviceId(null).build();
         }
 
         /** @return whether the report is still unread */
