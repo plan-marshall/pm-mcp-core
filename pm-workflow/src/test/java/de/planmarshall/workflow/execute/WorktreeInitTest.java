@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -83,7 +84,11 @@ class WorktreeInitTest {
     }
 
     private WorktreeInit.Outcome run() {
-        var input = new WorktreeInit.Input(PLAN, branch, new WorktreeInit.AtBase());
+        return run(new WorktreeInit.AtBase());
+    }
+
+    private WorktreeInit.Outcome run(WorktreeInit.Start start) {
+        var input = new WorktreeInit.Input(PLAN, branch, start);
         return plan.committed(transaction -> WorktreeInit.run(plan.scope(), transaction, input, worktrees));
     }
 
@@ -257,6 +262,30 @@ class WorktreeInitTest {
     void landPlanWithoutSnapshot() {
         assertThrows(NullPointerException.class, () -> new WorktreeInit.AtSnapshot(null),
                 "The missing snapshot is refused");
+    }
+
+    @Test
+    @DisplayName("a preserved ref that is gone, or that cannot be read, creates nothing and leaves the planning tree")
+    void preservedRefWithoutCommit() {
+        var ref = "refs/pm-mcp/splits/" + PLAN + "/1";
+        var reason = ExecuteTestData.text();
+        for (var answer : List.of(new Outcome.Done<>(Optional.<String>empty()),
+                new Outcome.Failed<Optional<String>>(reason))) {
+            expect(worktrees.find(PLAN)).andReturn(new Outcome.Done<>(Optional.empty()));
+            expect(worktrees.branchExists(branch)).andReturn(new Outcome.Done<>(false));
+            expect(worktrees.commitOf(ref)).andReturn(answer);
+        }
+        replay(worktrees);
+        var start = new WorktreeInit.AtPreservedRef(ref);
+
+        var gone = run(start);
+        var unread = run(start);
+
+        verify(worktrees);
+        assertAll("The ref without a commit",
+                () -> assertEquals(new Failed("preserved_ref_missing"), gone, "A missing ref has its own reason"),
+                () -> assertEquals(new Failed(reason), unread, "A failure of git is passed on"),
+                () -> assertNull(plan.status().worktreePath(), "No worktree path is recorded"));
     }
 
     @Test

@@ -54,6 +54,7 @@ import de.planmarshall.runtime.lock.StaleLeaseSweep.EmptyPopulation;
 import de.planmarshall.runtime.metrics.FreeDiskSpaceSink;
 import de.planmarshall.runtime.metrics.MachineStoreSize;
 import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
+import de.planmarshall.runtime.workspace.WorktreeRemovals;
 
 /**
  * The run surface of the periodic sweep (Runtime Lifecycle § Periodic Sweep): the listing names what the next pass would
@@ -108,8 +109,8 @@ class SweepRunTest {
             case ROTATED_AUDIT_FILES -> new FilesystemResidueSweep(SweepStep.Name.ROTATED_AUDIT_FILES, base,
                     events::add, clock, 365, Set::of, FilesystemResidueSweep.DaemonProcesses.NONE);
             case RETIRED_LESSON_BODIES -> new RetiredLessonBodiesSweep(base, locks, events::add, clock, retention);
-            case PLANNING_TREES -> new PlanningTreeSweep(base, _ -> createMock(PlanWorktrees.class), events::add,
-                    clock);
+            case PLANNING_TREES -> new PlanningTreeSweep(base, _ -> createMock(PlanWorktrees.class),
+                    WorktreeRemovals.none(), events::add, clock);
             case CLEANUP_CHECK -> new CleanupCheck(base, locks, events::add, clock,
                     (kind, from, subject, body, detail) -> null);
             case SHORT_DISK -> new ShortDiskStep(base, EnrolledProjects.NONE,

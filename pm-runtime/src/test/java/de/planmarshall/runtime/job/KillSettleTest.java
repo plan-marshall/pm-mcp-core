@@ -15,6 +15,7 @@ import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.expectLastCall;
 import static org.easymock.EasyMock.getCurrentArguments;
+import static org.easymock.EasyMock.makeThreadSafe;
 import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -40,7 +41,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -293,6 +296,36 @@ class KillSettleTest {
     }
 
     @Test
+    @DisplayName("a question about a tree on a mount that does not answer stops no start in another tree")
+    void silentMount() throws Exception {
+        runner = runner(survivingGroup(() -> {
+        }));
+        var asked = new CountDownLatch(1);
+        var answers = new CountDownLatch(1);
+        Path silent = createMock(Path.class);
+        makeThreadSafe(silent, false);
+        expect(silent.toAbsolutePath()).andReturn(silent).anyTimes();
+        expect(silent.normalize()).andReturn(silent).anyTimes();
+        expect(silent.toRealPath()).andAnswer(() -> {
+            asked.countDown();
+            answers.await(SETTLE_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
+            return fixture.worktree;
+        }).anyTimes();
+        replay(silent);
+
+        var question = CompletableFuture.supplyAsync(() -> runner.occupied(silent));
+        assertTrue(asked.await(SETTLE_TIMEOUT.toSeconds(), TimeUnit.SECONDS), "the path of the tree is asked for");
+        var elsewhere = settled(started(git(fixture.root, 60, "ok")));
+        var stillAsked = !question.isDone();
+        answers.countDown();
+
+        assertAll(
+                () -> assertEquals(Fate.SUCCEEDED, elsewhere.fate(), "the job in the checkout ran"),
+                () -> assertTrue(stillAsked, "it ran while the mount did not answer"),
+                () -> assertFalse(question.join(), "the tree is free once its path is known"));
+    }
+
+    @Test
     @DisplayName("a job elsewhere runs beside an occupied tree, and once the group is gone the tree is free again")
     void treeIsFreed() {
         runner = runner(survivingGroup(() -> {
@@ -312,6 +345,29 @@ class KillSettleTest {
                 () -> assertFalse(freed, "the tree is free once the group is gone"),
                 () -> assertEquals(Fate.SUCCEEDED, again.fate(), "a job in the freed tree runs again"),
                 () -> assertEquals(Fate.SUCCEEDED, removed.fate(), "the freed tree can be removed"));
+    }
+
+    @Test
+    @DisplayName("a tree in which a job runs is occupied, by its real path and by a link, and no other tree is")
+    void treeOfARunningJob() throws Exception {
+        runner = runner(survivingGroup(() -> {
+        }));
+        var link = Files.createSymbolicLink(fixture.base.resolve("another-path"), fixture.worktree);
+        var before = runner.occupied(fixture.worktree);
+        var jobId = started(git(fixture.worktree, 600, "release"));
+
+        var during = runner.occupied(fixture.worktree);
+        var linked = runner.occupied(link);
+        var elsewhere = runner.occupied(fixture.root);
+        endTheProcess();
+        settled(jobId);
+
+        assertAll(
+                () -> assertFalse(before, "a tree nobody works in is free"),
+                () -> assertTrue(during, "the running job occupies its tree"),
+                () -> assertTrue(linked, "another path of the tree names it too"),
+                () -> assertFalse(elsewhere, "the checkout around the tree is free"),
+                () -> assertFalse(runner.occupied(fixture.worktree), "the tree is free after the job"));
     }
 
     @Test

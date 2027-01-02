@@ -40,6 +40,7 @@ import java.util.SortedMap;
 import java.util.SortedSet;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 
@@ -121,6 +122,18 @@ public final class GitMetadataDigest {
      * @return the part names with the digest of their bytes, sorted; empty for a project without git
      */
     public static SortedMap<String, String> of(Path projectRoot) {
+        return of(projectRoot, _ -> false);
+    }
+
+    /**
+     * Digests the git metadata of a project in which this process creates or removes a worktree meanwhile.
+     *
+     * @param projectRoot the canonical enrolled project root
+     * @param changing    whether a part belongs to such a worktree, asked after the files were read: one that cannot be
+     *                    read is then no failure, since git writes and deletes these files one by one
+     * @return as {@link #of(Path)}
+     */
+    static SortedMap<String, String> of(Path projectRoot, Predicate<String> changing) {
         Objects.requireNonNull(projectRoot, "projectRoot");
         var root = projectRoot.toAbsolutePath().normalize();
         var paths = GitMetadataPaths.of(root);
@@ -153,6 +166,8 @@ public final class GitMetadataDigest {
         hooks(root, gitDirectory.resolve(HOOKS), parts, failures);
         digestLinkFiles(inclusion, paths.linkFiles());
         digestAdministrations(inclusion, gitDirectory);
+        var refused = paths.refused().stream().map(refusal -> name(root, refusal.path())).toList();
+        failures.removeIf(name -> !refused.contains(name) && changing.test(name));
         failClosed(parts, failures);
         return parts;
     }
@@ -899,6 +914,27 @@ public final class GitMetadataDigest {
     private static Path resolve(Path directory, String value) {
         var path = Path.of(value);
         return (path.isAbsolute() ? path : directory.resolve(path)).toAbsolutePath().normalize();
+    }
+
+    /**
+     * @param root the canonical enrolled project root
+     * @param tree the canonical root of a worktree, which need not exist
+     * @param part the name of a part
+     * @return whether the part is the link file of the worktree or one of its administration files; not when the entry
+     *         cannot be looked at
+     */
+    static boolean isPartOf(Path root, Path tree, String part) {
+        if (part.equals(name(root, tree.resolve(GitMetadataPaths.GIT)))) {
+            return true;
+        }
+        var entries = root.resolve(GitMetadataPaths.GIT).resolve(WORKTREES);
+        var path = root.resolve(part);
+        try {
+            return !path.equals(entries) && path.startsWith(entries)
+                    && TreePreparation.isEntryOf(entries.resolve(entries.relativize(path).getName(0)), tree);
+        } catch (UncheckedIOException _) {
+            return false;
+        }
     }
 
     private static String name(Path root, Path path) {

@@ -16,11 +16,13 @@ import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -29,6 +31,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -49,6 +52,7 @@ import de.planmarshall.core.store.WorkflowStatusCodec;
 import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.lock.FileLockManager;
+import de.planmarshall.runtime.workspace.WorktreeRemovals;
 
 /**
  * The step of the periodic sweep for the planning trees. The directory names {@code planning-<plan_id>} are the
@@ -62,6 +66,7 @@ class PlanningTreeSweepTest {
     Path temp;
 
     private final List<AuditEvent> events = new ArrayList<>();
+    private final List<Path> reported = new ArrayList<>();
     private final PlanWorktrees worktrees = createStrictMock(PlanWorktrees.class);
     private Instant now;
     private Path base;
@@ -83,7 +88,8 @@ class PlanningTreeSweepTest {
                     .projectRoot(checkout.toString()).displayName(projectId).createdAt(now).build());
         }
         events.clear();
-        sweep = new PlanningTreeSweep(base, _ -> worktrees, events::add, Clock.fixed(now, ZoneOffset.UTC));
+        sweep = new PlanningTreeSweep(base, _ -> worktrees, new WorktreeRemovals(List.of(reported::add)), events::add,
+                Clock.fixed(now, ZoneOffset.UTC));
     }
 
     private String tree(String plan) throws IOException {
@@ -133,6 +139,8 @@ class PlanningTreeSweepTest {
                         listed.stream().map(ResidueLister.Candidate::id).toList(), "the listing names the same trees"),
                 () -> assertEquals(List.of(ended, working, gone),
                         events.stream().map(event -> event.details().get("id")).toList(), "each removal is recorded"),
+                () -> assertEquals(Stream.of(ended, working, gone).map(root::resolve).toList(), reported,
+                        "a listener is told each removed tree"),
                 () -> assertEquals(3, listed.stream().map(ResidueLister.Candidate::evidence).distinct().count(),
                         "each removal names its evidence"));
     }
@@ -157,7 +165,24 @@ class PlanningTreeSweepTest {
 
         assertAll(
                 () -> assertEquals(new RecoveryStep.Outcome.Done("all_kept"), outcome, "every tree of the plans is kept"),
-                () -> assertTrue(events.isEmpty(), "nothing is recorded as removed"));
+                () -> assertTrue(events.isEmpty(), "nothing is recorded as removed"),
+                () -> assertTrue(reported.isEmpty(), "a listener is told no kept tree"));
+    }
+
+    @Test
+    @DisplayName("a listener is told a removed tree also when its audit record cannot be written")
+    void auditFails() throws Exception {
+        var gone = tree(planId);
+        expect(worktrees.discardDetached(gone)).andReturn(new Outcome.Done<>(true));
+        replay(worktrees);
+        var unwritable = new PlanningTreeSweep(base, _ -> worktrees, new WorktreeRemovals(List.of(reported::add)),
+                _ -> {
+                    throw new UncheckedIOException(new IOException(planId));
+                }, Clock.fixed(now, ZoneOffset.UTC));
+
+        assertThrows(UncheckedIOException.class, () -> unwritable.run(projectId, now), "the step says that it failed");
+
+        assertEquals(List.of(root.resolve(gone)), reported, "what served the tree ends with it");
     }
 
     @Test
@@ -177,7 +202,8 @@ class PlanningTreeSweepTest {
                 () -> assertEquals("removed 1 planning trees; not removed: %s (%s), %s (no worktree of git)"
                         .formatted(refused, reason, foreign), failed.reason(), "the reason names what stays"),
                 () -> assertEquals(List.of(removed), events.stream().map(event -> event.details().get("id")).toList(),
-                        "the removed tree alone is recorded"));
+                        "the removed tree alone is recorded"),
+                () -> assertEquals(List.of(root.resolve(removed)), reported, "a listener is told that one alone"));
     }
 
     @Test

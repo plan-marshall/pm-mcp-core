@@ -72,6 +72,7 @@ import de.planmarshall.core.service.JobRunner;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.spi.JobStarter;
+import de.planmarshall.core.spi.PlanWorktrees;
 import de.planmarshall.core.spi.TreeRenewalPort;
 import de.planmarshall.core.spi.TreeStatusPort;
 import de.planmarshall.core.spi.WithheldFilesPort;
@@ -395,6 +396,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     private final TreeRequirements requirements;
     private final PreparationBudget preparationBudget;
 
+    /** The worktrees this process creates or removes at the moment, each with the parts it had before. */
+    private final Map<Path, SortedSet<String>> changingWorktrees = new ConcurrentHashMap<>();
+
     /**
      * How many passes over the held jobs were asked for and not made yet. One thread makes them, so the jobs are admitted
      * in their order, and nobody waits for it: a pass reads disks, and one that does not answer must stop no other start.
@@ -419,6 +423,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
 
     /** The refusal of a job or a worker in a tree of which git cannot say whether its project script is due. */
     private static final String TREE_NOT_READ = "tree_not_read";
+
+    /** Where below the base the trees go that may hold somebody's files, a directory for each project. */
+    private static final String SET_ASIDE = "set-aside";
 
     /** The refusal of a job or a worker whose tree could not be created anew. */
     private static final String TREE_NOT_RENEWED = "tree_not_renewed";
@@ -1027,7 +1034,6 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         if (job == null) {
             return new JobRunner.StartResult.Started(worker.get().first().jobId());
         }
-        job.workIn(tree.orElse(null));
         tree.ifPresent(treeSetup::worked);
         return launchWorker(request, job);
     }
@@ -1119,6 +1125,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                 new GitBaseline(baselineStore(request.enrolment()), GitMetadataGuard.Advance.NONE,
                         new TreeSet<>(), GitMetadataDigest.Configuration.NONE, null,
                         request.enrolment().projectId()));
+        job.ifPresent(worker -> worker.workIn(tree));
         return new Entered(first, job.orElse(null), null);
     }
 
@@ -1557,7 +1564,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         if (checkoutRoot != null && occupiedTrees.occupied(checkoutRoot)) {
             return new JobRunner.StartResult.Refused(JobRefusal.Reason.TREE_OCCUPIED.code());
         }
-        var entered = recordedUnlessOccupied(checkoutRoot, () -> enterProbe(candidate, budget, store));
+        var tree = checkoutRoot == null ? null : OccupiedTrees.canonical(checkoutRoot);
+        var entered = recordedUnlessOccupied(checkoutRoot, () -> enterProbe(candidate, budget, store, tree));
         if (entered.isEmpty()) {
             return new JobRunner.StartResult.Refused(JobRefusal.Reason.TREE_OCCUPIED.code());
         }
@@ -1572,7 +1580,6 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             return new JobRunner.StartResult.Started(first.jobId());
         }
         var verified = (ProbeVerification.Verified) verification;
-        job.workIn(checkoutRoot);
         return run(job, log -> Launch.builder()
                 .workingDirectory(verified.workingDirectory())
                 .argv(verified.argv())
@@ -1599,7 +1606,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     }
 
     /** Verifies a probe, writes its first record under the admission lock and registers it. */
-    private EnteredProbe enterProbe(ProbeCandidate candidate, JobBudget budget, JobRecordStore store) {
+    private EnteredProbe enterProbe(ProbeCandidate candidate, JobBudget budget, JobRecordStore store,
+            @Nullable Path tree) {
         var scope = candidate.scope();
         JobRecord first;
         ProbeVerification.Result verification;
@@ -1626,8 +1634,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                 first = admit(transaction, store, draft);
             }
         }
-        return new EnteredProbe(first, verification,
-                register(first, store, budget, candidate.successExitCodes(), null, null).orElse(null));
+        var job = register(first, store, budget, candidate.successExitCodes(), null, null);
+        job.ifPresent(probe -> probe.workIn(tree));
+        return new EnteredProbe(first, verification, job.orElse(null));
     }
 
     /**
@@ -2034,6 +2043,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      * Ends a job whose tree could not be prepared. It was never started, so a missing dependency is never read as an
      * error of its own; its log is the one of the preparation, from which its failure is read. A cancel that was
      * answered {@code true} before decides the fate.
+     * <p>
+     * The record is written before the log. A job without a record of its end and with a log is one whose process a stop
+     * of the runtime cut off ({@link TreeRequirements}), and a tree in which such a job ran is used as it is.
      */
     private boolean settleUnprepared(QueuedJob.Start start, TreePreparation.Run run, QueuedJob waiting) {
         var refusal = run.refusal();
@@ -2041,13 +2053,17 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             return settleDeclined(start, new Examined.Declined(refusal.get(), null, null, null), waiting);
         }
         var cancelled = waiting.closeAdmission();
-        if (cancelled.isEmpty()) {
+        if (cancelled.isPresent()) {
+            if (!settleQueued(waiting, outcomeOf(cancelled.get()))) {
+                return false;
+            }
+        } else {
+            var jobId = waiting.job().jobId();
             var failure = run.failure().orElseThrow();
-            LOGGER.warn(WARN.TREE_NOT_PREPARED, waiting.job().jobId(), failure.jobId(), failure.fate().wireName());
-            copyLog(start.store(), failure.jobId(), waiting.job().jobId());
-        }
-        if (!settleQueued(waiting, cancelled.map(SubprocessJobRunner::outcomeOf).orElse(UNPREPARED))) {
-            return false;
+            LOGGER.warn(WARN.TREE_NOT_PREPARED, jobId, failure.jobId(), failure.fate().wireName());
+            if (!settleQueued(waiting, UNPREPARED, () -> copyLog(start.store(), failure.jobId(), jobId))) {
+                return false;
+            }
         }
         queued.remove(waiting.job().jobId(), waiting);
         return true;
@@ -2107,7 +2123,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     /** Runs the script in a tree nobody has worked in since it was found due; else what waits is examined again. */
     private void setUp(Asker asked, TreePreparation.Run run, TreePreparation.Step.Setup setsUp) {
         try {
-            if (requirements.isStillDue(run.need())) {
+            if (requirements.isStillDue(run.need(), setsUp.script().scriptPath())) {
                 launchPreparation(asked, run, JobId.Kind.PROJECT_SCRIPT,
                         new JobBudget(setsUp.budgetKey(), setsUp.script().maxTimeoutSeconds(),
                                 new JobRecord.BudgetDerivation(JobRecord.BudgetDerivation.Kind.OPERATOR, null)),
@@ -2165,7 +2181,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         var tree = run.need().tree();
         admission.lock();
         try {
-            var left = running.values().stream().noneMatch(job -> job.worksIn(tree)) && !occupiedTrees.hasSurvivor(tree);
+            var left = running.values().stream().noneMatch(job -> job.worksIn(tree)) && !occupiedTrees.hasSurvivorIn(tree);
             if (!left) {
                 preparation.abandon(run);
             }
@@ -2184,16 +2200,19 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             return Optional.of(GIT_METADATA_CHANGED);
         }
         var parts = worktreeParts(root, List.of(tree));
+        gitMetadataGuard.beginChange(tree);
         try {
             Objects.requireNonNull(treeRenewal, "treeRenewal").renew(root, tree,
-                    TreeRequirements.writtenIn(tree, asked.store()),
+                    base.resolve(SET_ASIDE).resolve(asked.projectId()), TreeRequirements.writtenIn(tree, asked.store()),
                     aside -> LOGGER.warn(WARN.TREE_SET_ASIDE, tree, aside));
+            gitMetadataGuard.advance(root, store, GitMetadataGuard.Advance.WORKTREE,
+                    refreshedWorktreeParts(root, parts), GitMetadataDigest.Configuration.NONE);
         } catch (IOException e) {
             LOGGER.warn(e, WARN.TREE_NOT_RENEWED, tree, e.getMessage());
             return Optional.of(TREE_NOT_RENEWED);
+        } finally {
+            gitMetadataGuard.endChange(tree);
         }
-        gitMetadataGuard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, refreshedWorktreeParts(root, parts),
-                GitMetadataDigest.Configuration.NONE);
         LOGGER.info(INFO.TREE_RENEWED, tree);
         return Optional.empty();
     }
@@ -2201,38 +2220,40 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     /**
      * Compares the git metadata of a project with its baseline. The files of a worktree that is being created anew, or
      * whose renewal stopped halfway, do not count: they are gone for a while, nobody works in that tree, and the renewal
-     * writes the same files again.
+     * writes the same files again. Nor do those of a worktree this process creates or removes at the moment
+     * ({@link #changingWorktree}).
      */
     private GitMetadataGuard.Verdict metadataOf(Path projectRoot, GitMetadataBaselineStore baseline,
             String projectId) {
         while (true) {
             var renewals = preparation.renewals();
+            var ended = gitMetadataGuard.endedChanges();
             if (!(gitMetadataGuard.verify(projectRoot, baseline) instanceof GitMetadataGuard.Changed(var parts))) {
                 return new GitMetadataGuard.Unchanged();
             }
             var root = OccupiedTrees.canonical(projectRoot);
             var unfinished = requirements.unfinishedRenewals(root, JobRecordStore.ofProject(base, projectId));
-            var changed = parts.stream().filter(part -> unfinished.stream().noneMatch(tree -> isPartOf(root, tree, part)))
+            var changing = Map.copyOf(changingWorktrees);
+            var changed = parts.stream()
+                    .filter(part -> unfinished.stream()
+                            .noneMatch(tree -> GitMetadataDigest.isPartOf(root, tree, part)))
+                    .filter(part -> changing.entrySet().stream().noneMatch(change -> isPartOfChange(root, change, part)))
                     .collect(Collectors.toCollection(TreeSet::new));
             if (changed.isEmpty()) {
                 return new GitMetadataGuard.Unchanged();
             }
-            if (renewals == preparation.renewals()) {
+            if (renewals == preparation.renewals() && ended == gitMetadataGuard.endedChanges()) {
                 return new GitMetadataGuard.Changed(changed);
             }
-            // a renewal ended after the files had been read, so they are read again
+            // a renewal or a change ended after the files had been read, so they are read again
         }
     }
 
-    /** @return whether the part is the link file of a worktree or one of its administration files */
-    private static boolean isPartOf(Path root, Path tree, String part) {
-        if (part.equals(partName(root, tree.resolve(GitMetadataPaths.GIT)))) {
-            return true;
-        }
-        var entries = root.resolve(GitMetadataPaths.GIT).resolve("worktrees");
-        var path = root.resolve(part);
-        return !path.equals(entries) && path.startsWith(entries)
-                && TreePreparation.isEntryOf(entries.resolve(entries.relativize(path).getName(0)), tree);
+    /** @return whether the part belongs to the changed worktree, as it is now or as it was before the change */
+    private static boolean isPartOfChange(Path root, Map.Entry<Path, SortedSet<String>> change, String part) {
+        var tree = change.getKey();
+        return tree.startsWith(root) && change.getValue().contains(part)
+                || GitMetadataDigest.isPartOf(root, tree, part);
     }
 
     /** Changes what an admission decides by under its lock, so no job is queued for what has just ended. */
@@ -2351,9 +2372,16 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     }
 
     private boolean settleQueued(QueuedJob waiting, OutcomeDerivation.Outcome outcome) {
+        return settleQueued(waiting, outcome, () -> {
+        });
+    }
+
+    /** As {@link #settleQueued(QueuedJob, OutcomeDerivation.Outcome)}, with a step between the record and its announcement. */
+    private boolean settleQueued(QueuedJob waiting, OutcomeDerivation.Outcome outcome, Runnable recorded) {
         var settled = waiting.job().toBuilder().status(Status.ENDED).fate(outcome.fate())
                 .outcomeRow(outcome.row()).endedAt(clock.instant()).build();
         if (settleRecord(waiting.store(), settled)) {
+            recorded.run();
             remember(settled);
             stores.remove(settled.jobId());
             return true;
@@ -2397,6 +2425,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         if (preparation.prepares(settled.jobId())) {
             try {
                 preparation.installedBy(settled.jobId()).ifPresent(requirements::installed);
+                preparation.compare(settled.jobId());
             } finally {
                 // whatever git cannot say of the tree, the jobs that wait for the run learn its end
                 underAdmission(() -> preparation.settled(settled, draining));
@@ -2468,14 +2497,70 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     }
 
     /**
-     * Answers a removal of a working tree that runs in this process, not as a job.
+     * Answers a removal of a working tree that runs in this process, not as a job. The tree must be left alone while a
+     * job of this runner works in it, while a process group that outlived its termination still lives there, and while
+     * the tree is being created anew. A job that is queued or held has not begun and occupies nothing.
      *
-     * @param tree the canonical root of a working tree
-     * @return whether a process group that outlived its termination still lives in the tree, which must then not be
-     *         removed
+     * @param tree the root of a working tree, by any path that names it
+     * @return whether the tree must not be removed now
      */
     public boolean occupied(Path tree) {
-        return occupiedTrees.occupied(Objects.requireNonNull(tree, "tree"));
+        var root = OccupiedTrees.canonical(Objects.requireNonNull(tree, "tree"));
+        // the jobs first: a survivor is noted before its job leaves them, so a job that ends in between is not missed
+        return isWorkedIn(root) || occupiedTrees.occupied(root);
+    }
+
+    private boolean isWorkedIn(Path tree) {
+        admission.lock();
+        try {
+            return running.values().stream().anyMatch(job -> job.worksIn(tree));
+        } finally {
+            admission.unlock();
+        }
+    }
+
+    /**
+     * Carries out a change of a linked worktree that runs in this process and not as a job of this runner: the creation
+     * of a tree or its removal by an adapter of {@link PlanWorktrees}. The git metadata of the project is compared
+     * before the change, and after a change that answers {@code Done} its baseline is moved over the parts of this one
+     * worktree, as after a {@code git worktree} job. Without that the next comparison takes the link file and the
+     * administration files of the tree for tampering and stops the project. A job that starts or ends beside the change
+     * does not count those files.
+     * <p>
+     * A failed change moves nothing: what it left behind is a difference. The caller asks {@link #occupied(Path)} before a
+     * removal and makes one change of a tree at a time; this method does neither.
+     *
+     * @param enrolment the verified enrolment of the project
+     * @param tree      the root of the worktree
+     * @param change    creates or removes it
+     * @param <T>       what the change answers
+     * @return the answer of the change; {@code git_metadata_changed} without carrying it out when the git metadata of
+     *         the project differ from their baseline already
+     */
+    public <T> PlanWorktrees.Outcome<T> changingWorktree(ProjectEnrolment enrolment, Path tree,
+            Supplier<PlanWorktrees.Outcome<T>> change) {
+        Objects.requireNonNull(change, "change");
+        var root = projectRoot(enrolment);
+        var store = baselineStore(enrolment);
+        var worktree = OccupiedTrees.canonical(tree);
+        if (metadataOf(root, store, enrolment.projectId()) instanceof GitMetadataGuard.Changed) {
+            return new PlanWorktrees.Outcome.Failed<>(GIT_METADATA_CHANGED);
+        }
+        var parts = worktreeParts(root, List.of(worktree));
+        changingWorktrees.put(worktree, parts);
+        gitMetadataGuard.beginChange(worktree);
+        try {
+            var outcome = change.get();
+            if (outcome instanceof PlanWorktrees.Outcome.Done) {
+                gitMetadataGuard.advance(root, store, GitMetadataGuard.Advance.WORKTREE,
+                        refreshedWorktreeParts(root, parts), GitMetadataDigest.Configuration.NONE);
+            }
+            return outcome;
+        } finally {
+            // first, because it counts: a comparison that no longer finds the change reads the files again
+            gitMetadataGuard.endChange(worktree);
+            changingWorktrees.remove(worktree);
+        }
     }
 
     /**
@@ -2718,7 +2803,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                     ? Optional.of(new Hold(TREE_PREPARING, null)) : Optional.empty();
         }
         var due = site.needs().due(treeSetup).stream()
-                .filter(need -> waiting == null || !waiting.isPreparedFor(need)).toList();
+                .filter(need -> waiting == null || !waiting.isPreparedFor(need) || preparation.isForgotten(need)).toList();
         return preparation.before(tree, due).map(awaited -> new Hold(TREE_PREPARING, awaited));
     }
 

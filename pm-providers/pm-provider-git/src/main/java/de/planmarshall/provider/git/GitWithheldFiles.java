@@ -16,11 +16,13 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.DirectoryIteratorException;
 import java.nio.file.FileSystemException;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -50,6 +52,10 @@ import de.planmarshall.core.spi.WithheldFilesPort;
  * The git adapter of {@link WithheldFilesPort}: it reads the ignored entries of every checkout through
  * {@link WorktreeStatusReader#ignoredEntries}, which reports a directory ignored as a whole as one entry and does not
  * enter it. A repository within a checkout, a submodule or a clone, is a checkout of its own.
+ * <p>
+ * A worktree that waits in {@code .marshall/local/renewals/} on its way to another file system
+ * ({@link GitTreeRenewal}) is no worktree of git any more, so nothing tells its ignored files from the tracked ones. Every
+ * file there whose name is a secret's is listed.
  *
  * @since 0.1
  */
@@ -63,6 +69,9 @@ public final class GitWithheldFiles implements WithheldFilesPort {
 
     /** The name of a repository's directory in its main worktree, and of the pointer file in a linked one. */
     private static final String GIT_DIRECTORY = ".git";
+
+    /** Where a worktree of the product waits while it is moved to another file system. */
+    private static final Path RENEWALS = Path.of(".marshall", "local", "renewals");
 
     /** The configuration of the common directory's own worktree, beside {@code config}: git's own layout. */
     private static final String WORKTREE_CONFIGURATION = "config.worktree";
@@ -122,6 +131,9 @@ public final class GitWithheldFiles implements WithheldFilesPort {
                 readAll(checkoutsOf(repository, roots), listing);
             }
         }
+        for (var checkout : listing.checkouts().keySet()) {
+            addWaiting(checkout, listing.secrets());
+        }
         var withheld = new TreeSet<Path>();
         for (var secret : listing.secrets()) {
             if (Files.isSymbolicLink(secret)) {
@@ -133,6 +145,62 @@ public final class GitWithheldFiles implements WithheldFilesPort {
             }
         }
         return List.copyOf(withheld);
+    }
+
+    /**
+     * Adds the files with the name of a secret in the trees that wait in a checkout; a part that is deleted meanwhile
+     * holds none. A worker can write in its worktree, so a link there never leads the search out of the checkout.
+     */
+    private static void addWaiting(Path checkout, SortedSet<Path> secrets) throws IOException {
+        var place = waitingIn(checkout);
+        if (place.isEmpty()) {
+            return;
+        }
+        Files.walkFileTree(place.get(), new SimpleFileVisitor<>() {
+
+            @Override
+            public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
+                if (WithheldFilesPort.isSecretName(file.getFileName().toString())) {
+                    secrets.add(file);
+                }
+                return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult visitFileFailed(Path file, IOException failure) throws IOException {
+                requireGone(file, unlisted(file, failure));
+                return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult postVisitDirectory(Path directory, @Nullable IOException failure)
+                    throws IOException {
+                if (failure != null) {
+                    requireGone(directory, unlisted(directory, failure));
+                }
+                return FileVisitResult.CONTINUE;
+            }
+        });
+    }
+
+    /**
+     * The real directory in which trees wait in a checkout; empty when there is none, and for a link out of the checkout.
+     * One that cannot be looked at, and a link that cannot be followed, is a failure and never an absent one.
+     */
+    private static Optional<Path> waitingIn(Path checkout) throws IOException {
+        var place = checkout;
+        for (var name : RENEWALS) {
+            var next = realPath(place.resolve(name)).filter(path -> path.startsWith(checkout) && Files.isDirectory(path));
+            if (next.isEmpty()) {
+                return next;
+            }
+            place = next.get();
+        }
+        return Optional.of(place);
+    }
+
+    private static IOException unlisted(Path file, IOException failure) {
+        return new IOException("The files of '%s' cannot be listed: %s".formatted(file, failure), failure);
     }
 
     private static void readAll(List<Path> checkouts, Listing listing) throws IOException {

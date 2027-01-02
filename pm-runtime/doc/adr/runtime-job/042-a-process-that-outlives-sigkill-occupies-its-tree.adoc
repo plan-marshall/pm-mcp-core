@@ -29,7 +29,8 @@ writes.
   before the note looks again before it is recorded. Under the admission lock it compares the number of occupations and
   does not read the tree for it, since a directory that does not answer would stop every start there. A job, a probe and a worker in
   the tree, and a `git worktree` operation that removes, moves or creates it from elsewhere, is refused `tree_occupied`;
-  `SubprocessJobRunner.occupied(Path)` answers a removal in the same process. A removal whose target the parser cannot
+  `SubprocessJobRunner.occupied(Path)` answers a removal in the same process, for which a tree with a running job is
+  occupied too (PLAN-CL-127). A removal whose target the parser cannot
   place is refused while any tree of the project is occupied.
 * *The end of the occupation.* Every question probes the whole group. It ends when no member answers, or when the
   process of that id started at another instant: the kernel gives no id away while a group has it, so the old group is
@@ -54,7 +55,8 @@ Probe the leader alone:: Not taken. A descendant that is left writes into the tr
 A restart of the runtime forgets the occupied trees. The recovery terminates the group of every job it finds `running`,
 but the job of a surviving group is settled already, so the recovery does not see it: after a restart a job can start in
 a tree the old process still lives in. The audit record `process_survived` with `pid` and `process_started_at` is then
-the only trace.
+the only trace. A group that the recovery itself could not end is not noted either: the recovery settles the job and goes
+on, and the tree counts as free.
 
 A killed process nobody reaps still counts as a member of its group. Where the runtime runs in a container whose first
 process reaps no orphans, a killed descendant occupies the tree until the runtime ends; such a container needs an init
@@ -63,9 +65,20 @@ that reaps.
 The bound holds for job groups only. The waits for a language server and for the probes of an upstream server are as they
 were.
 
+== Amendment of 2027-01-02 (PLAN-CL-127)
+
+* *The path is known before the lock.* `SubprocessJobRunner.isLeft`, asked before a tree is created anew, looked for the
+  real path of that tree under the admission lock, which this decision rules out: a file system that does not answer
+  would have stopped every start of the runtime. `OccupiedTrees.hasSurvivorIn` takes the canonical path, which the
+  renewal has from the examination of the job. `hasSurvivor` resolves the path and stays for the callers outside the
+  lock.
+* *What is left.* A probe is verified under the lock (`enterProbe`): its program is digested and its working directory
+  resolved there. A probe runs only with the operator's consent to its kind, and one whose program or directory lies on a
+  mount that does not answer still holds every other start until the mount answers.
+
 == Source
 
-* PLAN-CL-120 deliverable 1
+* PLAN-CL-120 deliverable 1, PLAN-CL-127 deliverable 2
 * link:../../../../doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc#kill-settle[Job Runtime § A Process That
   Outlives SIGKILL]; link:../../../../doc/specification/timeouts/01-job-budgets-and-waits.adoc#kill-settle-bound[Timeouts &
   Budgets § Kill Settle Bound]

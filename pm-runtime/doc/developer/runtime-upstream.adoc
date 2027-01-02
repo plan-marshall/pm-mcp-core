@@ -166,8 +166,8 @@ generation.
   until `WorkerEnding.completed(generationId)` drops the generation's request, and a fault of the listener is logged
   and never leaves the end path. `WorktreeRemovals.removed(Path)` of `runtime.workspace` tells its listeners a removed
   worktree (link:../adr/runtime-workspace/002-a-worktree-removal-is-reported-through-one-seam.adoc[ADR
-  runtime-workspace/002]): the runtime's own removal site, `WorkerGradingHarness.release`, calls it, and the assembly
-  calls it for the removals of the modules that cannot see `pm-runtime`. The registry's side of the seam is
+  runtime-workspace/002]): the runtime's own removal sites, `WorkerGradingHarness.release` and `PlanningTreeSweep`, call it, and the
+  assembly calls it for the removals of the modules that cannot see `pm-runtime`. The registry's side of the seam is
   `UpstreamServerRegistry.workerEnded(String)` and `UpstreamServerRegistry.worktreeRemoved(Path)`, which the assembly
   registers as those listeners (`registry::workerEnded`, `registry::worktreeRemoved`). These two ADRs supersede the
   alternative ADR `runtime-upstream/001` rejected. A live instance of

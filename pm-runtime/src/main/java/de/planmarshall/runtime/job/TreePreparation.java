@@ -44,14 +44,15 @@ import de.planmarshall.core.store.ProjectEnrolment.ProjectScript;
  * What is done in a working tree before a job starts there (PM-EXEC-4). A new worktree holds only what git tracks, so
  * npm finds no {@code node_modules} there: before the first build of such a build system in a tree, and again once the
  * descriptor or the lockfile changed, the runner runs the verb {@value #VERB} as a job of its own. The project script
- * that sets a new tree up follows, and a tree it failed in is created anew ({@link Step}).
+ * that sets a new tree up follows, and a tree it failed in is created anew ({@link Step}). In a tree of the operator the
+ * verb runs only for an installation that does not fit ({@link InstalledPackages}).
  * <p>
- * What a tree was prepared for is held in memory, so a start of the runtime prepares each tree once more. A tree that
- * was removed and created again at the same path is another tree.
+ * What a tree was prepared for is held in memory, so a start of the runtime prepares each worktree of the product once
+ * more. A tree that was removed and created again at the same path is another tree.
  * <p>
  * The runner calls every method that decides or ends a run while it holds its admission lock, so a job is never queued
- * behind a run that has ended already. None of them reads a file; {@link #forgetGoneTrees()} does and is called without
- * that lock.
+ * behind a run that has ended already. None of them reads a file; {@link #forgetGoneTrees()} and {@link #compare(JobId)}
+ * do and are called without that lock.
  *
  * @since 0.1
  */
@@ -59,9 +60,6 @@ final class TreePreparation {
 
     /** The verb that installs the dependencies of a tree. The runtime alone runs it. */
     static final String VERB = "prepare";
-
-    /** The files a lockfile install of npm reads its versions from. */
-    private static final List<String> NPM_LOCKFILES = List.of("package-lock.json", "npm-shrinkwrap.json");
 
     private static final Argv NPM_LOCKED = Argv.of("ci");
     private static final Argv NPM_UNLOCKED = Argv.of("install", "--no-package-lock");
@@ -113,12 +111,29 @@ final class TreePreparation {
      * @param step     what is done there
      * @param identity the tree as it is now
      * @param inputs   the files by which the step is due again
+     * @param lack     everything by which an installation in a tree of the operator does not fit, by which it is due
+     *                 again as well; {@code null} for every other need
      */
-    @Builder
-    record Need(Path tree, Step step, String identity, List<FileDigest.Result> inputs) {
+    @Builder(toBuilder = true)
+    record Need(Path tree, Step step, String identity, List<FileDigest.Result> inputs, @Nullable Set<String> lack) {
+
+        Need(Path tree, Step step, String identity, List<FileDigest.Result> inputs) {
+            this(tree, step, identity, inputs, null);
+        }
 
         private Place place() {
             return new Place(tree, step);
+        }
+
+        /**
+         * @param done a need that was met before
+         * @return whether nothing is to be done for this one: it is the same, and what it lacks was lacking after that as
+         *         well
+         */
+        private boolean isMetBy(Need done) {
+            var left = done.lack();
+            return toBuilder().lack(left).build().equals(done)
+                    && (lack == null || left != null && left.containsAll(lack));
         }
     }
 
@@ -135,6 +150,7 @@ final class TreePreparation {
         private final AtomicReference<@Nullable JobRecord> ended = new AtomicReference<>();
         private final AtomicReference<@Nullable String> refusal = new AtomicReference<>();
         private final AtomicBoolean forWorker = new AtomicBoolean();
+        private final AtomicReference<Set<String>> left = new AtomicReference<>(Set.of());
 
         private Run(Need need) {
             this.need = need;
@@ -142,6 +158,11 @@ final class TreePreparation {
 
         Need need() {
             return need;
+        }
+
+        /** @return the need that counts as met now: what the installation could not change is not asked for again */
+        private Need met() {
+            return need.lack() == null ? need : need.toBuilder().lack(left.get()).build();
         }
 
         /** @return the settled record of a run that did not succeed */
@@ -195,7 +216,7 @@ final class TreePreparation {
             case MAVEN -> List.of("pom.xml");
             case GRADLE -> List.of("settings.gradle", "settings.gradle.kts", "build.gradle", "build.gradle.kts",
                     "gradle.lockfile");
-            case NPM -> Stream.concat(Stream.of("package.json"), NPM_LOCKFILES.stream()).toList();
+            case NPM -> Stream.concat(Stream.of("package.json"), InstalledPackages.LOCKFILES.stream()).toList();
             case PYPROJECT -> List.of("pyproject.toml", "pw.lock");
         };
     }
@@ -322,7 +343,8 @@ final class TreePreparation {
     }
 
     private static boolean hasLockfile(Path tree) {
-        return NPM_LOCKFILES.stream().anyMatch(name -> FileDigest.of(tree, name) instanceof FileDigest.Regular);
+        return InstalledPackages.LOCKFILES.stream()
+                .anyMatch(name -> FileDigest.of(tree, name) instanceof FileDigest.Regular);
     }
 
     /**
@@ -354,8 +376,8 @@ final class TreePreparation {
      */
     private boolean isDone(Need need, List<Need> needs) {
         var done = prepared.get(need.place());
-        return need.equals(done) || done != null && done.identity().equals(need.identity())
-                && needs.getLast().step() instanceof Step.Setup;
+        return done != null && (need.isMetBy(done) || done.identity().equals(need.identity())
+                && needs.getLast().step() instanceof Step.Setup);
     }
 
     /**
@@ -391,6 +413,20 @@ final class TreePreparation {
         return Optional.ofNullable(byJob.get(jobId)).map(Run::need).filter(need -> need.step() instanceof Step.Install);
     }
 
+    /**
+     * Notes what an installation in a tree of the operator did not change. It reads the tree, so it is asked before the
+     * end of the run is noted under the admission lock.
+     *
+     * @param jobId the job that installed
+     */
+    void compare(JobId jobId) {
+        Optional<Run> ended;
+        synchronized (this) {
+            ended = Optional.ofNullable(byJob.get(jobId)).filter(run -> run.need().lack() != null);
+        }
+        ended.ifPresent(run -> run.left.set(InstalledPackages.differences(run.need().tree())));
+    }
+
     /** @return whether nobody else may work in the tree: it is created anew, or its script runs there */
     synchronized boolean isTaken(Path tree) {
         return active.keySet().stream().anyMatch(place -> place.tree().equals(tree)
@@ -412,6 +448,19 @@ final class TreePreparation {
     /** @return how many renewals have ended, so that a caller sees whether one did in the meantime */
     synchronized long renewals() {
         return renewals;
+    }
+
+    /**
+     * @return whether an installation that was made in the tree does not count any more ({@link #forgetInstallations}),
+     *         for a job that waited for it either
+     */
+    synchronized boolean isForgotten(Need need) {
+        return need.step() instanceof Step.Install && !prepared.containsKey(need.place());
+    }
+
+    /** The tree is at another commit, so what was installed there says nothing about its lockfile any more. */
+    synchronized void forgetInstallations(Path tree) {
+        prepared.keySet().removeIf(place -> place.tree().equals(tree) && place.step() instanceof Step.Install);
     }
 
     /** Forgets the trees that are gone. It reads the disks, so it holds no lock while it does. */
@@ -460,7 +509,7 @@ final class TreePreparation {
         }
         var succeeded = job.fate() == Fate.SUCCEEDED;
         if (succeeded) {
-            prepared.put(run.need().place(), run.need());
+            prepared.put(run.need().place(), run.met());
             failedForWorker.remove(run.need().tree());
         }
         if (run.need().step() instanceof Step.Setup) {

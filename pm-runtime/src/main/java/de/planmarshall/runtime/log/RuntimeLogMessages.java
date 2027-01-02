@@ -1856,7 +1856,8 @@ public final class RuntimeLogMessages {
 
         /**
          * Logged when the project script that sets a new tree up is not run because somebody works in the tree or may
-         * have worked there; the parameters are the tree and what says so. The component is {@code TreeSetup}.
+         * have worked there, or because the commit of the tree has no file at the enrolled path; the parameters are the
+         * tree and what says so. The component is {@code TreeSetup}.
          */
         public static final LogRecord TREE_NOT_SET_UP = LogRecordModel.builder()
                 .prefix(PREFIX)
@@ -1865,9 +1866,13 @@ public final class RuntimeLogMessages {
                 .build();
 
         /**
-         * Logged when a working tree in which the project script failed is moved aside and not deleted, because
-         * something changed there after the script had ended; the parameters are the tree and where its files are now.
-         * The component is {@code SubprocessJobRunner}.
+         * Logged when a working tree in which the project script failed is moved aside and not deleted, because its files
+         * may be somebody's; the parameters are the tree and where its files are now. The causes: a file git does not
+         * track or does not look at that no job of the setup wrote, a change after the last of these jobs, a job record
+         * that does not say when its job ran, a clock that stands before the end of the last job, a file that cannot be
+         * read, and a deletion that failed halfway. It is logged once more with the place in the checkout when a tree that
+         * was copied to another file system could not be deleted there or was changed there since: that is the rest, and
+         * the whole tree is where the record before names it. The component is {@code SubprocessJobRunner}.
          */
         public static final LogRecord TREE_SET_ASIDE = LogRecordModel.builder()
                 .prefix(PREFIX)

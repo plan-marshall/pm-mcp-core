@@ -48,6 +48,12 @@ public interface PlanWorktrees {
     Outcome<Boolean> branchExists(String branch);
 
     /**
+     * @param ref the full name of a ref, such as the one a split preserved its commits under
+     * @return the commit the ref names; empty when the repository has no such ref
+     */
+    Outcome<Optional<String>> commitOf(String ref);
+
+    /**
      * Creates the plan's branch off its base and the plan's worktree on that branch. The caller has read that
      * neither exists; an adapter that finds the branch refuses and creates no second one.
      *
@@ -101,8 +107,8 @@ public interface PlanWorktrees {
      * Removes a detached worktree with everything in it. What a job left there is nobody's work, so a change does not
      * stop the removal, as it stops {@link #removeDetached}; still no removal of git is forced: an adapter deletes the
      * directory, never through a symbolic link, and clears the entry afterwards. A worktree that has a branch, is
-     * locked, is in the middle of an operation of git such as a rebase, or in which a process the runtime could not end
-     * still lives is refused.
+     * locked, is in the middle of an operation of git such as a rebase, in which a job runs, or in which a process the
+     * runtime could not end still lives is refused.
      *
      * @param name the name of the worktree below the worktree directory
      * @return {@code true} when a worktree was removed, {@code false} when none existed

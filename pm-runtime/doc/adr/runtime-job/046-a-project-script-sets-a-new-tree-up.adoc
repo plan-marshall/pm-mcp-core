@@ -85,9 +85,28 @@ tree. The runtime can hold off its own jobs, not an editor. A git job that names
 After a restart between `prepare` and the script, a `prepare` that left files git does not ignore keeps the script from
 running: the tree differs from its commit.
 
+== Amendment of 2027-01-02 (PLAN-CL-127)
+
+* *A commit without the script.* A plan can work on a base from before the script. The tree of such a plan has no file at
+  the enrolled path, so there is nothing to run: the tree is used as it is, and WARN `PM_RUNTIME-194` names the path.
+  Before, every build there was refused, and the plan could not go on. Git is asked first, so a script that somebody
+  deleted in the tree is a change of it and not a commit without one.
+* *A commit with another version.* It is refused as before, because nobody confirmed that version
+  (`executable_digest_mismatch`). Such a plan first takes the present base.
+  The tree is then at another commit with nothing else in it, so the script is still due there, without a start of the
+  runtime. A commit that moves while an installation runs is not noticed: what the installation leaves is taken as its
+  own, since a package can commit in a script of its own.
+* *What counts as work.* A job whose preparation failed gets a copy of the log of that preparation. A stop of the runtime
+  between the copy and the record of its end left a job with a log and without a process, as one whose launch was cut
+  off; the recovery took the tree for one somebody had built in and used it half set up. The record is now written first
+  and the log copied after it. A stop between the two leaves a settled job without a log and nothing else.
+
+Not taken: a mark in the job record that says that the job waited. The order says the same, and the record keeps its
+shape.
+
 == Source
 
-* PLAN-CL-120 deliverable 4
+* PLAN-CL-120 deliverable 4, PLAN-CL-127 deliverable 2
 * link:../../../../doc/specification/job-runtime/02-confinement-and-environment.adoc#tree-setup[Job Runtime § What Else a
   New Tree Needs]
 * `TreeSetup.java`, `TreeRequirements.java`, `TreeSetupCheck.java`, `ProjectScriptPayload.java`,

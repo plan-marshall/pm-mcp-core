@@ -78,7 +78,8 @@ public final class TerminationProtocol {
 
     /**
      * The longest time from a cancel to the end of the wait for the job's process: the attempts of step 4, the grace
-     * period and the kill settle bound. Who waits for the settlement of a cancelled job waits longer than this.
+     * period and the kill settle bound. What follows is not counted: the sweep of the descendants outside the group (step
+     * 3a) and the record. Who waits for the settlement of a cancelled job waits longer than this.
      */
     public static final Duration LONGEST_TERMINATION = GROUP_RETRY_INTERVAL.multipliedBy(GROUP_RETRY_ATTEMPTS)
             .plus(GRACE_PERIOD).plus(KILL_SETTLE);

@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
@@ -107,7 +108,7 @@ final class TreeRequirements {
      */
     Optional<Needs> of(ProjectEnrolment enrolment, Path root, Path tree, @Nullable BuildSystem own,
             JobRecordStore store) {
-        var ownNeeds = own == null ? List.<Need>of() : install(enrolment, tree, own);
+        var ownNeeds = own == null ? List.<Need>of() : ownNeeds(enrolment, root, tree, own);
         if (!isCreatedByTheProduct(root, tree)) {
             return Optional.of(new Needs(ownNeeds, List.of(), null));
         }
@@ -118,7 +119,8 @@ final class TreeRequirements {
             return incomplete(tree, script.isPresent(), ownNeeds, store);
         }
         var renewal = new Need(tree, new Step.Renewal(), identity.get(), List.of());
-        var state = read(tree, identity.get(), born.get(), store, script.isPresent());
+        var state = read(tree, identity.get(), born.get(), store,
+                script.map(setsUp -> setsUp.script().scriptPath()).orElse(null));
         if (state.isEmpty()) {
             return Optional.empty();
         }
@@ -164,6 +166,11 @@ final class TreeRequirements {
     static boolean isCreatedByTheProduct(Path root, Path tree) {
         return root.resolve(OccupiedTrees.WORKTREES).equals(tree.getParent())
                 && !tree.getFileName().toString().startsWith("_");
+    }
+
+    /** @return whether the tree is the checkout or a worktree the operator added outside the directory of the worktrees */
+    private static boolean isOperators(Path root, Path tree) {
+        return !root.resolve(OccupiedTrees.WORKTREES).equals(tree.getParent());
     }
 
     /**
@@ -218,21 +225,21 @@ final class TreeRequirements {
 
     /** @return the state of the tree; empty when it cannot be read */
     private Optional<TreeSetup.State> read(Path tree, String identity, Instant born, JobRecordStore store,
-            boolean hasScript) {
-        if (hasScript && status == null) {
+            @Nullable String scriptPath) {
+        if (scriptPath != null && status == null) {
             LOGGER.warn(WARN.TREE_NOT_READ, tree, "no git is wired");
             return Optional.empty();
         }
         try {
             var known = setup.known(tree, identity);
-            if (known.isEmpty() && !hasScript) {
+            if (known.isEmpty() && scriptPath == null) {
                 return Optional.of(setup.readWithoutScript(tree, identity, born, history(store)));
             }
             if (known.isEmpty()) {
-                return Optional.of(setup.read(tree, identity, born, history(store), status));
+                return Optional.of(setup.read(tree, identity, born, history(store), status, scriptPath));
             }
-            if (hasScript && known.get() == TreeSetup.State.DUE) {
-                setup.isStillDue(tree, identity, status, preparation::isActiveIn);
+            if (scriptPath != null && known.get() == TreeSetup.State.DUE) {
+                isStillDue(tree, identity, scriptPath, status, preparation::isActiveIn);
             }
             return setup.known(tree, identity);
         } catch (IOException e) {
@@ -242,12 +249,22 @@ final class TreeRequirements {
     }
 
     /**
-     * @param need the script that is about to start
-     * @return whether nobody has worked in its tree since it was found due
+     * @param need   the script that is about to start
+     * @param script its enrolled path, relative to the root of the tree
+     * @return whether its tree is as it was when it was found due; when the tree went to another commit meanwhile, its
+     *         needs are asked for again first
      * @throws IOException if git cannot report the tree
      */
-    boolean isStillDue(Need need) throws IOException {
-        return setup.isStillDue(need.tree(), need.identity(), Objects.requireNonNull(status, "status"), _ -> false);
+    boolean isStillDue(Need need, String script) throws IOException {
+        return isStillDue(need.tree(), need.identity(), script, Objects.requireNonNull(status, "status"), _ -> false);
+    }
+
+    private boolean isStillDue(Path tree, String identity, String script, TreeStatusPort git, Predicate<Path> busy)
+            throws IOException {
+        var before = setup.left(tree, identity);
+        // forgotten before the new state is known: no other start may find it with what was installed for the old commit
+        return setup.isStillDue(tree, identity, script, git, busy, () -> preparation.forgetInstallations(tree))
+                && before.equals(setup.left(tree, identity));
     }
 
     /** Remembers what an installation left in a tree in which the script is due. */
@@ -285,8 +302,9 @@ final class TreeRequirements {
     }
 
     /**
-     * A start of the runtime ends a job that was held or queued with the same record as one whose launch it cut off. The
-     * log tells the two apart: it is created with the process.
+     * A start of the runtime ends a job that was held or queued with the same record as one whose launch it cut off. Of
+     * these two the second has a log: it is created with the process, and a job that only waited gets one, a copy of the
+     * log of the preparation that failed, after the record of its own end and never before.
      */
     private static boolean hasBegun(JobRecordStore store, JobRecord job) {
         return job.signal() == null || job.pid() != null || job.spawnedAt() != null
@@ -305,6 +323,27 @@ final class TreeRequirements {
             return List.of();
         }
         return TreePreparation.needOf(tree, buildSystem).stream().toList();
+    }
+
+    private List<Need> ownNeeds(ProjectEnrolment enrolment, Path root, Path tree, BuildSystem buildSystem) {
+        return isOperators(root, tree) ? lacking(enrolment, tree, buildSystem) : install(enrolment, tree, buildSystem);
+    }
+
+    /**
+     * What a build needs in a tree of the operator. {@code npm ci} deletes {@code node_modules}, and with it what the
+     * operator linked there by hand, so it runs only where the installation does not fit the lockfile.
+     */
+    private List<Need> lacking(ProjectEnrolment enrolment, Path tree, BuildSystem buildSystem) {
+        var needs = install(enrolment, tree, buildSystem);
+        if (buildSystem != BuildSystem.NPM || needs.isEmpty()) {
+            return needs;
+        }
+        var differences = InstalledPackages.differences(tree);
+        if (differences.isEmpty()) {
+            return List.of();
+        }
+        LOGGER.debug("The installation in %s does not fit its lockfile: %s", tree, differences);
+        return needs.stream().map(need -> need.toBuilder().lack(differences).build()).toList();
     }
 
     /** @return whether the project enrolled what runs the build system: a descriptor alone is no build of the project */

@@ -60,7 +60,7 @@ Every repository checkout of an enrolled project contains a `.marshall/` directo
 │       │       └── <repo-source-files>  # The branch's checkout, including its git-tracked .marshall/
 │       │
 │       ├── renewals/<name>              # Branch and commit of a worktree while it is created anew after a failed setup
-│       ├── set-aside/<name>-<time>/     # A worktree that was moved aside, because it may hold somebody's work
+│       ├── renewals/<name>-<time>/      # That worktree on its way to set-aside/ of <PM_MCP_BASE> on another file system
 │       └── temp/                        # Disposable temporary files of the runtime and its jobs
 ----
 

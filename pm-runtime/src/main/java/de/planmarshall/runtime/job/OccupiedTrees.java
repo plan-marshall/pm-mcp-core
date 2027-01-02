@@ -105,7 +105,18 @@ final class OccupiedTrees {
      * @return whether a process group that outlived its termination still lives in it
      */
     boolean hasSurvivor(Path tree) {
-        return groups.computeIfPresent(canonical(tree), (_, known) -> {
+        return hasSurvivorIn(canonical(tree));
+    }
+
+    /**
+     * As {@link #hasSurvivor(Path)} for a tree whose real path is known. No file system is asked, so it may be called
+     * under a lock.
+     *
+     * @param canonical the canonical root of a working tree
+     * @return whether a process group that outlived its termination still lives in it
+     */
+    boolean hasSurvivorIn(Path canonical) {
+        return groups.computeIfPresent(canonical, (_, known) -> {
             var living = known.stream().filter(this::lives).toList();
             return living.isEmpty() ? null : living;
         }) != null;

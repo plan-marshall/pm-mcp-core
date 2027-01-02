@@ -77,6 +77,12 @@ A directory that is gone when the walk reaches it holds no file and fails nothin
 included: builds delete directories, and lanes remove worktrees, at any moment. The failure is met first and the absence
 is asked for afterwards; one that is there, or whose absence cannot be told, stays a failure.
 
+One place is listed by name alone (PLAN-CL-127, 2027-01-02): below `.marshall/local/renewals/` a worktree of the product
+waits on its way to another file system (link:../../../../../pm-runtime/doc/adr/runtime-job/047-a-tree-a-script-left-half-set-up-is-created-anew.adoc[ADR
+runtime-job/047]). Git takes it for a worktree that is gone, so nothing tells its ignored files from the tracked ones.
+Every file there whose name is on the list is listed, a tracked one and one in an ignored directory included. A directory
+there that cannot be read fails the listing like any other.
+
 == Alternatives Considered
 
 * *The status of `GitOperations`.* Not taken: see the context.

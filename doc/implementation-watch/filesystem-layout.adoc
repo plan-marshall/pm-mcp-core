@@ -122,6 +122,7 @@ clean at the base): in all four the planning worker's working directory and the 
 `main_sha`. The decision, the creation of the tree, the untouched checkout, the base ref and its stamp, the start of the branch
 and the sweep are built and verified
 (link:../../pm-core/doc/developer/core-build.adoc#_the_planning_tree[Core Build Developer Guide § The Planning Tree]); open are
-the two readers and a synchronisation that takes the same base ref in a project without a remote.
+the two readers and a synchronisation that takes the same base ref in a project without a remote, all three in the
+assembly (link:../plans/owed-outside.adoc[owed-outside register]).
 Source:: Article analysis `t3-code-life-t3code-topics` of plan-marshall-documentation; plan-marshall phase 2, baseline
 reconciliation.

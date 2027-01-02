@@ -148,8 +148,8 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/ProjectStoreTest.java[P
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_project_store[Scope Stores Developer Guide § The Per-Project Machine Store],
 link:../pm-core/doc/adr/core-store/038-per-project-machine-store-with-its-identity-record.adoc[ADR core-store/038]
 
-Implementation (the planning tree of a plan, its base ref and its base stamp, the branch at `main_sha`, the resolution
-that takes no planning tree for a plan worktree, and the sweep. Not implemented here: the adapters of the two ports, the
+Implementation (the planning tree of a plan, its base ref and its base stamp, the branch at `main_sha` or at the preserved
+ref of a split, the change of a worktree inside the runtime that moves the git metadata baseline, the resolution that takes no planning tree for a plan worktree, and the sweep. Not implemented here: the adapters of the two ports, the
 working directory of the planning jobs and the planning reads of the server
 (link:plans/owed-outside.adoc[owed-outside register])):
 link:../pm-core/src/main/java/de/planmarshall/core/build/PlanningWorktreePlan.java[PlanningWorktreePlan],
@@ -158,6 +158,8 @@ link:../pm-core/src/main/java/de/planmarshall/core/spi/BaseRefPort.java[BaseRefP
 link:../pm-core/src/main/java/de/planmarshall/core/store/ProjectResolver.java[ProjectResolver],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/BaseStamp.java[BaseStamp],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/execute/WorktreeInit.java[WorktreeInit],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/SubprocessJobRunner.java[SubprocessJobRunner]
+(`changingWorktree`),
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/PlanningTreeSweep.java[PlanningTreeSweep]
 
 Verified by (the planning tree): link:../pm-core/src/test/java/de/planmarshall/core/build/PlanningWorktreePlanTest.java[PlanningWorktreePlanTest],
@@ -166,10 +168,14 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusBaseTest.
 link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/PlanningTreeRepositoryTest.java[PlanningTreeRepositoryTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/BaseStampTest.java[BaseStampTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/execute/WorktreeInitTest.java[WorktreeInitTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/execute/WorktreeInitRepositoryTest.java[WorktreeInitRepositoryTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/TreeSetupJobTest.java[TreeSetupJobTest]
+(`changeInTheProcess`, `halfAnEntryInTheProcess`, `changeInTheProcessRefused`),
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/PlanningTreeSweepTest.java[PlanningTreeSweepTest]
 
 Documentation (the planning tree): link:../pm-core/doc/developer/core-build.adoc#_the_planning_tree[Core Build Developer Guide § The Planning Tree],
 link:../pm-workflow/doc/developer/workflow-primitive.adoc#_the_base_stamp[Primitives Developer Guide § The Base Stamp],
+link:../pm-runtime/doc/developer/runtime-job.adoc#_a_process_that_outlives_sigkill[Job Runtime Developer Guide § A Process That Outlives SIGKILL],
 link:../pm-runtime/doc/developer/runtime-start.adoc#_the_planning_tree_sweep[Runtime Start Developer Guide § The Planning Tree Sweep],
 link:../pm-core/doc/adr/core-build/025-the-planning-tree-is-decided-without-reading-the-checkout.adoc[ADR core-build/025],
 link:../pm-core/doc/adr/core-store/181-main-sha-is-the-commit-of-the-base-ref-a-plan-is-made-on.adoc[ADR core-store/181],
@@ -5375,6 +5381,7 @@ link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/TerminationProtocol
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/OccupiedTrees.java[OccupiedTrees],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/QueuedJob.java[QueuedJob],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/TreePreparation.java[TreePreparation],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/InstalledPackages.java[InstalledPackages],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/PreparationBudget.java[PreparationBudget],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/TreeSetup.java[TreeSetup],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/TreeRequirements.java[TreeRequirements],
@@ -5423,6 +5430,7 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/HeldJobTest.java[He
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/QueuedJobTest.java[QueuedJobTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/PreparedBuildTest.java[PreparedBuildTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/TreePreparationTest.java[TreePreparationTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/InstalledPackagesTest.java[InstalledPackagesTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/PreparationBudgetTest.java[PreparationBudgetTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/TreePreparationIT.java[TreePreparationIT],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/TreeSetupJobTest.java[TreeSetupJobTest],

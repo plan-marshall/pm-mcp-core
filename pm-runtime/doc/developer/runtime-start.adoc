@@ -1388,7 +1388,8 @@ read, a plan directory without one, and a directory a plan of that whole name re
 
 The removal is `PlanWorktrees.discardDetached`, so a tree with a branch, a locked one and one a process still lives in
 stay and are named in the failure of the step. The audit record `technical_residue_removed` of the kind `planning_tree`
-follows the removal and is written only for one that happened. `list` names what the next pass would remove.
+follows the removal and is written only for one that happened, and so does the report to `WorktreeRemovals`
+(link:runtime-workspace.adoc[Workspace Developer Guide]), which ends what served the tree. `list` names what the next pass would remove.
 `PlanningTreeSweepTest` holds the cases.
 
 == The Residue Sweeps and the Sweep Run

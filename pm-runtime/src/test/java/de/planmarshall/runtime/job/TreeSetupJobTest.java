@@ -9,7 +9,9 @@
  */
 package de.planmarshall.runtime.job;
 
+import static org.easymock.EasyMock.anyLong;
 import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.anyString;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.expectLastCall;
@@ -31,13 +33,16 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.test.juli.LogAsserts;
 import de.cuioss.test.juli.TestLogLevel;
+import de.cuioss.test.juli.TestLoggerFactory;
 import de.cuioss.test.juli.junit5.EnableTestLogger;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.InstantSource;
 import java.util.Comparator;
 import java.util.List;
@@ -73,6 +78,7 @@ import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.service.JobRunner;
+import de.planmarshall.core.spi.PlanWorktrees;
 import de.planmarshall.core.spi.TreeRenewalPort;
 import de.planmarshall.core.spi.TreeStatusPort;
 import de.planmarshall.core.spi.TreeStatusPort.TreeStatus;
@@ -83,6 +89,7 @@ import de.planmarshall.core.store.JobRecord.BudgetDerivation;
 import de.planmarshall.core.store.JobRecord.Fate;
 import de.planmarshall.core.store.JobRecord.Scope;
 import de.planmarshall.core.store.JobRecord.Status;
+import de.planmarshall.core.store.JobRecordCodec;
 import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ProjectEnrolment.ArgumentSchema;
@@ -100,6 +107,7 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.launch.LaunchPrompt;
 import de.planmarshall.runtime.launch.ResolvedSkill;
 import de.planmarshall.runtime.launch.WorkerLaunch;
+import de.planmarshall.runtime.log.RuntimeLogMessages.ERROR;
 import de.planmarshall.runtime.log.RuntimeLogMessages.INFO;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 import de.planmarshall.runtime.metrics.FreeDiskSpaceSink;
@@ -173,6 +181,7 @@ class TreeSetupJobTest {
 
     private final AtomicInteger renewals = new AtomicInteger();
     private final AtomicReference<List<TreeRenewalPort.Span>> written = new AtomicReference<>(List.of());
+    private final AtomicReference<Path> asideIn = new AtomicReference<>();
     private final AtomicLong free = new AtomicLong(1000L << 30);
     private final AtomicReference<CountDownLatch> renewal = new AtomicReference<>(new CountDownLatch(0));
     private JobEnrolmentFixture fixture;
@@ -243,6 +252,17 @@ class TreeSetupJobTest {
                 .build());
     }
 
+    /** As {@link #git()}, with a commit of the tree that the test moves. */
+    private static TreeStatusPort git(AtomicReference<String> commit) throws IOException {
+        TreeStatusPort port = createMock(TreeStatusPort.class);
+        expect(port.read(anyObject())).andAnswer(() -> {
+            var read = status((Path) getCurrentArguments()[0]);
+            return new TreeStatus(commit.get() + read.worktreeSha(), read.changed(), read.untracked(), read.secrets());
+        }).anyTimes();
+        replay(port);
+        return port;
+    }
+
     private static TreeStatusPort git() throws IOException {
         TreeStatusPort port = createMock(TreeStatusPort.class);
         expect(port.read(anyObject())).andAnswer(() -> status((Path) getCurrentArguments()[0])).anyTimes();
@@ -260,10 +280,11 @@ class TreeSetupJobTest {
     private TreeRenewalPort renewing() throws IOException {
         TreeRenewalPort port = createMock(TreeRenewalPort.class);
         makeThreadSafe(port, false);
-        port.renew(anyObject(), anyObject(), anyObject(), anyObject());
+        port.renew(anyObject(), anyObject(), anyObject(), anyObject(), anyObject());
         expectLastCall().andAnswer(() -> {
             var directory = (Path) getCurrentArguments()[1];
-            written.set(getCurrentArgument(2));
+            asideIn.set(getCurrentArgument(2));
+            written.set(getCurrentArgument(3));
             delete(directory);
             renewals.incrementAndGet();
             assertTrue(renewal.get().await(SETTLE_TIMEOUT.toSeconds(), TimeUnit.SECONDS), "the test releases it");
@@ -284,10 +305,17 @@ class TreeSetupJobTest {
 
     private SubprocessJobRunner runner(@Nullable TreeStatusPort status, @Nullable TreeRenewalPort renewing)
             throws IOException {
+        return runner(status, renewing, Map.of(), new TerminationProtocol(ProcessGroupSignals.system()),
+                SubprocessJobRunner.Supervision.VIRTUAL_THREADS);
+    }
+
+    private SubprocessJobRunner runner(@Nullable TreeStatusPort status, @Nullable TreeRenewalPort renewing,
+            Map<SettlementStep.Name, SettlementStep> steps, TerminationProtocol termination,
+            SubprocessJobRunner.Supervision supervision) throws IOException {
         return SubprocessJobRunner.builder().base(fixture.base).lockManager(fixture.locks)
                 .pipeline(fixture.pipeline(new RecordDefaultTemplates()))
                 .launcher(new PmExecLauncher(FakePmExec.install(fixture.base.resolve("home"), FakePmExec.Mode.REPORT)))
-                .termination(new TerminationProtocol(ProcessGroupSignals.system()))
+                .termination(termination).supervision(supervision).settlementSteps(steps)
                 .environment(environment()).probeEnvironment((candidate, jobId) -> ENVIRONMENT)
                 .parser(new BuildOutputParser()).primitives(request -> Optional.empty())
                 .treeStatus(status).treeRenewal(renewing).diskSpace(space()).build();
@@ -503,6 +531,306 @@ class TreeSetupJobTest {
                 () -> assertEquals(Fate.SUCCEEDED, next.fate(), "the next build ran to its end"));
     }
 
+    /** Writes the record a start of the runtime leaves of a job that had no process yet, in one step. */
+    private void cutOffByRestart(JobRecord job) {
+        var killed = job.toBuilder().status(Status.ENDED).fate(Fate.KILLED).outcomeRow(4).signal("runtime_restart")
+                .pid(null).processStartedAt(null).spawnedAt(null).exitCode(null).childWallMs(null)
+                .endedAt(Instant.now()).build();
+        try {
+            var cutOff = Files.write(fixture.beside.resolve(job.jobId().value()), JobRecordCodec.write(killed));
+            Files.move(cutOff, store().recordPath(job.jobId()), StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Test
+    @DisplayName("a build that waited for a failed script is no work, also when the runtime ends before its record")
+    void endedBeforeTheRecord() throws Exception {
+        var waited = new AtomicReference<JobRecord>();
+        SettlementStep step = createMock(SettlementStep.class);
+        makeThreadSafe(step, true);
+        expect(step.name()).andReturn(SettlementStep.Name.METRICS_ROW).anyTimes();
+        expect(step.run(anyObject())).andAnswer(() -> {
+            if (waited.get() == null) {
+                // the script has its record, and that of the build cannot be written any more
+                var build = store().records().stream().filter(job -> job.status() == Status.QUEUED).findFirst();
+                Files.writeString(store().recordPath(build.orElseThrow().jobId()), "{");
+                waited.set(build.get());
+            }
+            return new SettlementStep.Outcome.Done("done");
+        }).anyTimes();
+        replay(step);
+        runner = runner(git(), renewing(), Map.of(SettlementStep.Name.METRICS_ROW, step),
+                new TerminationProtocol(ProcessGroupSignals.system()), SubprocessJobRunner.Supervision.VIRTUAL_THREADS);
+        mode("broken");
+        build(tree);
+        await(() -> !TestLoggerFactory.getTestHandler().resolveLogMessagesContaining(TestLogLevel.ERROR,
+                ERROR.JOB_SETTLEMENT_STEP_FAILED.resolveIdentifierString()).isEmpty());
+        cutOffByRestart(waited.get());
+        mode("ok");
+        runner = runner(git(), renewing());
+
+        var next = settled(build(tree));
+
+        assertAll(
+                () -> assertEquals(Fate.SUCCEEDED, next.fate(), "the next build ran to its end"),
+                () -> assertEquals(1, renewals.get(), "the tree was created anew before it"),
+                () -> assertEquals(List.of("run", "run", "build"), runs(), "the script ran again before the build"));
+    }
+
+    @Test
+    @DisplayName("a build a stop of the runtime cut off at its launch keeps its tree: its log is there with the process")
+    void cutOffAtLaunch() throws Exception {
+        enrol(WorkerKind.LOG_PARSER);
+        cutOffByRestart(settled(build(tree)));
+        enrol(WorkerKind.TREE_SETUP);
+        runner = runner(git(), renewing());
+
+        settled(build(tree));
+
+        assertAll(
+                () -> assertEquals(List.of("build", "build"), runs(), "the script never ran in the tree"),
+                () -> assertEquals(0, renewals.get(), "the tree was not removed"));
+    }
+
+    @Test
+    @DisplayName("a tree that is created anew leaves its files where no worker and no upstream server may read")
+    void asideIsClosed() throws Exception {
+        mode("broken");
+        settled(build(tree));
+        mode("ok");
+        settled(build(tree));
+
+        var secret = asideIn.get().resolve("plan-1").resolve(".env");
+        var composer = JobConfinementComposer.standard(fixture.base);
+        var home = fixture.beside.resolve("home");
+        var worker = composer.forJob(enrolment, new JobId(RuntimeGenerators.jobIds(JobId.Kind.LLM).next()),
+                WorkerReadSet.builder().home(home).build(), List.of(), RoleClass.WRITER, tree, false);
+        var server = composer.forUpstreamServer(enrolment,
+                new UpstreamServerScope(Generators.letterStrings(3, 9).next(), null, tree), List.of(), home);
+        var granted = Stream.of(worker, server)
+                .flatMap(confinement -> Stream.concat(confinement.readPaths().stream(), confinement.writePaths().stream()))
+                .filter(secret::startsWith).toList();
+        assertAll(
+                () -> assertEquals(List.of(), granted, "no grant reaches a file of the tree"),
+                () -> assertTrue(asideIn.get().endsWith(fixture.project), "the place names the project"));
+    }
+
+    @Test
+    @DisplayName("a tree whose commit has no such script is used as it is, and one WARN says so")
+    void commitWithoutScript() throws Exception {
+        Files.delete(tree.resolve(JobEnrolmentFixture.SCRIPT_PATH));
+
+        var first = settled(build(tree));
+        var worker = settled(started(runner.startWorker(worker())));
+        var second = settled(build(tree));
+
+        assertAll(
+                () -> assertEquals(Fate.SUCCEEDED, first.fate(), "the build ran to its end"),
+                () -> assertEquals(Status.ENDED, worker.status(), "a worker starts there as well"),
+                () -> assertEquals(Fate.SUCCEEDED, second.fate(), "the next build ran to its end"),
+                () -> assertEquals(List.of("build", "worker", "build"), runs(), "no script ran in the tree"),
+                () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                        WARN.TREE_NOT_SET_UP.resolveIdentifierString()));
+    }
+
+    @Test
+    @DisplayName("a tree whose commit has another version of the script is refused")
+    void commitWithOtherScript() throws Exception {
+        Files.writeString(tree.resolve(JobEnrolmentFixture.SCRIPT_PATH), "exit 0\n");
+
+        var build = settled(build(tree));
+
+        assertAll(
+                () -> assertEquals("executable_digest_mismatch", build.refusalReason(), "the build is refused"),
+                () -> assertEquals(List.of(), runs(), "nothing ran in the tree"));
+    }
+
+    @Test
+    @DisplayName("a plan that took the present base after its script was refused is set up, without a start of the runtime")
+    void presentBaseTaken() throws Exception {
+        var commit = new AtomicReference<>("old");
+        runner = runner(git(commit), renewing());
+        var enrolled = Files.readString(tree.resolve(JobEnrolmentFixture.SCRIPT_PATH));
+        Files.writeString(tree.resolve(JobEnrolmentFixture.SCRIPT_PATH), "exit 0\n");
+        var refused = settled(build(tree));
+        // a merge of the base: another commit, with the script the operator confirmed
+        Files.writeString(tree.resolve(JobEnrolmentFixture.SCRIPT_PATH), enrolled);
+        commit.set("new");
+
+        var build = settled(build(tree));
+
+        assertAll(
+                () -> assertEquals("executable_digest_mismatch", refused.refusalReason(), "the old version is refused"),
+                () -> assertEquals(Fate.SUCCEEDED, build.fate(), "the build of the new commit ran"),
+                () -> assertEquals(List.of("run", "build"), runs(), "the script ran before it"));
+    }
+
+    @Test
+    @DisplayName("what was installed for the old commit is installed again for the new one, before its script runs")
+    void installedForTheNewCommit() throws Exception {
+        withNpm();
+        var commit = new AtomicReference<>("old");
+        runner = runner(git(commit), renewing());
+        var enrolled = Files.readString(tree.resolve(JobEnrolmentFixture.SCRIPT_PATH));
+        Files.writeString(tree.resolve(JobEnrolmentFixture.SCRIPT_PATH), "exit 0\n");
+        settled(build(tree));
+        var before = runs();
+        Files.writeString(tree.resolve(JobEnrolmentFixture.SCRIPT_PATH), enrolled);
+        Files.writeString(tree.resolve("package-lock.json"), "{\"lockfileVersion\":3,\"packages\":{}}");
+        commit.set("new");
+
+        var build = settled(build(tree));
+
+        assertAll(
+                () -> assertEquals(List.of("install"), before, "the script of the old commit was refused"),
+                () -> assertEquals(Fate.SUCCEEDED, build.fate(), "the build of the new commit ran"),
+                () -> assertEquals(List.of("install", "install", "run", "build"), runs(),
+                        "the script ran after the new installation"));
+    }
+
+    @Test
+    @DisplayName("a commit that moves right before the script starts has its dependencies installed first")
+    void movedRightBeforeTheScript() throws Exception {
+        withNpm();
+        var commit = new AtomicReference<>("old");
+        TreeStatusPort moving = createMock(TreeStatusPort.class);
+        makeThreadSafe(moving, false);
+        expect(moving.read(anyObject())).andAnswer(() -> {
+            // the thread of a preparation reads the tree for the first time right before it starts the script
+            if (Thread.currentThread().getName().startsWith("prepare-")) {
+                commit.set("new");
+            }
+            return new TreeStatus(commit.get(), List.of(), List.of(), List.of());
+        }).anyTimes();
+        replay(moving);
+        runner = runner(moving, renewing());
+
+        var build = settled(build(tree));
+
+        assertAll(
+                () -> assertEquals(Fate.SUCCEEDED, build.fate(), "the build of the new commit ran"),
+                () -> assertEquals(List.of("install", "install", "run", "build"), runs(),
+                        "the script ran after the new installation"));
+    }
+
+    @Test
+    @DisplayName("a renewal asks no file system whether a surviving process still lives in its tree")
+    void renewalBesideASurvivor() throws Exception {
+        mode("broken");
+        settled(build(tree));
+        mode("ok");
+        var survives = new AtomicBoolean();
+        var renewing = new CountDownLatch(1);
+        var given = new CountDownLatch(1);
+        var passed = new CountDownLatch(1);
+        runner = runner(git(), renewing(), Map.of(), outliving(survives), holding(renewing, given, passed));
+        Files.createFile(fixture.beside.resolve("hold-git"));
+        var git = started(start(JobId.Kind.GIT, "git:status", tree,
+                new JobRequest.HostToolCall(HostToolName.GIT, List.of("status"))));
+        var build = build(tree);
+        survives.set(true);
+        runner.cancel(git, JobRunner.CancelCause.ENGINE_CANCEL);
+        settled(git);
+        // the end of the git job asks for a pass over the held jobs, which looks for the tree at its path
+        assertTrue(passed.await(SETTLE_TIMEOUT.toSeconds(), TimeUnit.SECONDS), "the pass after the git job ended");
+        // a look at the file system would now lead to another path, on which nobody is known to live
+        var worktrees = tree.getParent();
+        var elsewhere = fixture.beside.resolve("elsewhere");
+        Files.move(worktrees, elsewhere);
+        Files.createSymbolicLink(worktrees, elsewhere);
+
+        renewing.countDown();
+        assertTrue(given.await(SETTLE_TIMEOUT.toSeconds(), TimeUnit.SECONDS), "the renewal was asked for");
+        var beside = renewals.get();
+        Files.delete(worktrees);
+        Files.move(elsewhere, worktrees);
+        survives.set(false);
+        Files.delete(fixture.beside.resolve("hold-git"));
+        await(() -> !runner.occupied(tree));
+        runner.admitHeld();
+
+        var ended = settled(build);
+        assertAll(
+                () -> assertEquals(0, beside, "the tree of the surviving process was not created anew"),
+                () -> assertEquals(Fate.SUCCEEDED, ended.fate(), "the build ran once the process was gone"),
+                () -> assertEquals(1, renewals.get(), "the tree was created anew before it"));
+    }
+
+    /** A protocol whose signals reach no process while the switch is on; its grace period passes on a clock of its own. */
+    private static TerminationProtocol outliving(AtomicBoolean survives) {
+        var system = ProcessGroupSignals.system();
+        ProcessGroupSignals signals = createMock(ProcessGroupSignals.class);
+        makeThreadSafe(signals, false);
+        expect(signals.signalGroup(anyLong(), anyObject(ProcessGroupSignals.Signal.class))).andAnswer(
+                () -> survives.get() ? new ProcessGroupSignals.Delivered()
+                        : system.signalGroup(getCurrentArgument(0), getCurrentArgument(1))).anyTimes();
+        replay(signals);
+        var now = new AtomicReference<>(Instant.now());
+        return new TerminationProtocol(signals, now::get, pause -> now.updateAndGet(instant -> instant.plus(pause)),
+                Duration.ofMillis(300));
+    }
+
+    /**
+     * Holds each preparation until the first latch opens, opens the second when one has ended and the third when a pass
+     * over the held jobs has.
+     */
+    private static SubprocessJobRunner.Supervision holding(CountDownLatch until, CountDownLatch ended,
+            CountDownLatch passed) {
+        SubprocessJobRunner.Supervision supervision = createMock(SubprocessJobRunner.Supervision.class);
+        makeThreadSafe(supervision, false);
+        supervision.start(anyString(), anyObject(), anyObject());
+        expectLastCall().andAnswer(() -> {
+            String name = getCurrentArgument(0);
+            Runnable task = getCurrentArgument(2);
+            SubprocessJobRunner.Supervision.VIRTUAL_THREADS.start(name, getCurrentArgument(1), () -> {
+                var prepares = name.startsWith("prepare-");
+                if (prepares) {
+                    awaitOpen(until);
+                }
+                task.run();
+                if (prepares) {
+                    ended.countDown();
+                } else if ("admit-held".equals(name)) {
+                    passed.countDown();
+                }
+            });
+            return null;
+        }).anyTimes();
+        replay(supervision);
+        return supervision;
+    }
+
+    private static void awaitOpen(CountDownLatch latch) {
+        try {
+            assertTrue(latch.await(SETTLE_TIMEOUT.toSeconds(), TimeUnit.SECONDS), "the test lets the preparation go");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(e);
+        }
+    }
+
+    @Test
+    @DisplayName("a tree that moved to a commit without the script has none to run, and a WARN says why")
+    void movedToCommitWithoutScript() throws Exception {
+        var commit = new AtomicReference<>("old");
+        runner = runner(git(commit), renewing());
+        Files.writeString(tree.resolve(JobEnrolmentFixture.SCRIPT_PATH), "exit 0\n");
+        settled(build(tree));
+        Files.delete(tree.resolve(JobEnrolmentFixture.SCRIPT_PATH));
+        commit.set("new");
+
+        var build = settled(build(tree));
+
+        assertAll(
+                () -> assertEquals(Fate.SUCCEEDED, build.fate(), "the tree is used as it is"),
+                () -> assertEquals(List.of("build"), runs(), "no script ran before the build"),
+                () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                        "its commit has no file at the enrolled path"));
+    }
+
     @Test
     @DisplayName("a tree in which a build ran before the script was enrolled is left alone, also after a start")
     void enrolledLater() throws Exception {
@@ -646,7 +974,7 @@ class TreeSetupJobTest {
     @DisplayName("a tree that cannot be created anew ends what waits for it with that reason")
     void notRenewed() throws Exception {
         TreeRenewalPort failing = createMock(TreeRenewalPort.class);
-        failing.renew(anyObject(), anyObject(), anyObject(), anyObject());
+        failing.renew(anyObject(), anyObject(), anyObject(), anyObject(), anyObject());
         expectLastCall().andThrow(new IOException("the tree is locked")).anyTimes();
         replay(failing);
         runner = runner(git(), failing);
@@ -693,9 +1021,9 @@ class TreeSetupJobTest {
     void movedAside() throws Exception {
         var place = fixture.root.resolve("aside");
         TreeRenewalPort port = createMock(TreeRenewalPort.class);
-        port.renew(anyObject(), anyObject(), anyObject(), anyObject());
+        port.renew(anyObject(), anyObject(), anyObject(), anyObject(), anyObject());
         expectLastCall().andAnswer(() -> {
-            Consumer<Path> setAside = getCurrentArgument(3);
+            Consumer<Path> setAside = getCurrentArgument(4);
             setAside.accept(place);
             throw new IOException("no space left");
         });
@@ -713,7 +1041,7 @@ class TreeSetupJobTest {
     private TreeRenewalPort stopping(int times) throws IOException {
         TreeRenewalPort port = createMock(TreeRenewalPort.class);
         makeThreadSafe(port, false);
-        port.renew(anyObject(), anyObject(), anyObject(), anyObject());
+        port.renew(anyObject(), anyObject(), anyObject(), anyObject(), anyObject());
         expectLastCall().andAnswer(() -> {
             var directory = (Path) getCurrentArguments()[1];
             delete(directory);
@@ -789,6 +1117,41 @@ class TreeSetupJobTest {
     }
 
     @Test
+    @DisplayName("a file of its entry that cannot be read while a tree is created anew holds no other job")
+    void unreadableDuringRenewal() throws Exception {
+        var root = fixture.root.toRealPath();
+        var baseline = GitMetadataBaselineStore.of(new ProjectStore(fixture.base, fixture.project));
+        new GitMetadataGuard().rebaseline(root, baseline);
+        var during = new AtomicReference<JobRunner.StartResult>();
+        TreeRenewalPort port = createMock(TreeRenewalPort.class);
+        makeThreadSafe(port, false);
+        port.renew(anyObject(), anyObject(), anyObject(), anyObject(), anyObject());
+        expectLastCall().andAnswer(() -> {
+            // a directory in its place cannot be read as the file, like one that is deleted after it was listed
+            var file = root.resolve(".git/worktrees/plan/commondir");
+            Files.delete(file);
+            Files.createDirectory(file);
+            during.set(gitStatus());
+            Files.delete(file);
+            delete((Path) getCurrentArguments()[1]);
+            createTree((Path) getCurrentArguments()[1]);
+            return null;
+        });
+        replay(port);
+        runner = runner(git(), port);
+        mode("broken");
+        settled(build(tree));
+        mode("ok");
+
+        settled(build(tree));
+
+        assertAll(
+                () -> assertInstanceOf(JobRunner.StartResult.Started.class, during.get(), "a git job beside it starts"),
+                () -> assertInstanceOf(GitMetadataGuard.Unchanged.class, new GitMetadataGuard().verify(root, baseline),
+                        "nothing is a difference after it"));
+    }
+
+    @Test
     @DisplayName("the files of a tree whose renewal stopped are no change of the git metadata")
     void metadataDuringRenewal() throws Exception {
         var root = fixture.root.toRealPath();
@@ -833,6 +1196,132 @@ class TreeSetupJobTest {
 
         assertInstanceOf(GitMetadataGuard.Unchanged.class, new GitMetadataGuard().verify(root, baseline),
                 "the baseline has the files of the new tree");
+    }
+
+    @Test
+    @DisplayName("a worktree this process creates and removes is no change of the git metadata, before or after it")
+    void changeInTheProcess() throws Exception {
+        var root = fixture.root.toRealPath();
+        var baseline = GitMetadataBaselineStore.of(new ProjectStore(fixture.base, fixture.project));
+        new GitMetadataGuard().rebaseline(root, baseline);
+        var planning = root.resolve(".marshall/local/worktrees/planning-plan");
+        var during = new AtomicReference<JobRunner.StartResult>();
+
+        var created = runner.changingWorktree(enrolment, planning, () -> {
+            createdTree(planning);
+            during.set(gitStatus());
+            return new PlanWorktrees.Outcome.Done<>(true);
+        });
+        var afterCreation = gitStatus();
+        var removed = runner.changingWorktree(enrolment, planning, () -> {
+            deletedTree(planning);
+            return new PlanWorktrees.Outcome.Done<>(true);
+        });
+        var afterRemoval = gitStatus();
+
+        assertAll(
+                () -> assertEquals(new PlanWorktrees.Outcome.Done<>(true), created, "the creation is carried out"),
+                () -> assertInstanceOf(JobRunner.StartResult.Started.class, during.get(), "a job beside it starts"),
+                () -> assertInstanceOf(JobRunner.StartResult.Started.class, afterCreation, "a job after it starts"),
+                () -> assertEquals(new PlanWorktrees.Outcome.Done<>(true), removed, "the removal is carried out"),
+                () -> assertInstanceOf(JobRunner.StartResult.Started.class, afterRemoval, "a job starts then as well"));
+    }
+
+    @Test
+    @DisplayName("an entry git has not written yet holds no job and no baseline while the process creates its worktree")
+    void halfAnEntryInTheProcess() throws Exception {
+        var root = fixture.root.toRealPath();
+        var baseline = GitMetadataBaselineStore.of(new ProjectStore(fixture.base, fixture.project));
+        var entries = root.resolve(".git/worktrees");
+        var planning = root.resolve(".marshall/local/worktrees/planning-plan");
+        settled(build(tree));
+        // the first worker of the project: its start takes the baseline
+        var worker = worker();
+        var first = new AtomicReference<JobRunner.StartResult>();
+        var own = new AtomicReference<JobRunner.StartResult>();
+        var foreign = new AtomicReference<JobRunner.StartResult>();
+
+        runner.changingWorktree(enrolment, planning, () -> {
+            createdDirectory(entries.resolve("planning-plan"));
+            first.set(runner.startWorker(worker));
+            own.set(gitStatus());
+            createdDirectory(entries.resolve("foreign"));
+            foreign.set(gitStatus());
+            deletedDirectory(entries.resolve("foreign"));
+            createdTree(planning);
+            return new PlanWorktrees.Outcome.Done<>(true);
+        });
+        var afterwards = gitStatus();
+
+        assertAll(
+                () -> assertInstanceOf(JobRunner.StartResult.Started.class, first.get(), "the worker starts beside it"),
+                () -> assertInstanceOf(JobRunner.StartResult.Started.class, own.get(), "a git job starts beside it"),
+                () -> assertEquals(refused("git_metadata_changed"), foreign.get(), "another entry holds the project"),
+                () -> assertInstanceOf(JobRunner.StartResult.Started.class, afterwards, "a job starts after it as well"),
+                () -> assertInstanceOf(GitMetadataGuard.Unchanged.class, new GitMetadataGuard().verify(root, baseline),
+                        "the baseline has the files of the tree"));
+    }
+
+    @Test
+    @DisplayName("a changed git metadata refuses the change of a worktree, and a failed change moves no baseline")
+    void changeInTheProcessRefused() throws Exception {
+        var root = fixture.root.toRealPath();
+        var baseline = GitMetadataBaselineStore.of(new ProjectStore(fixture.base, fixture.project));
+        new GitMetadataGuard().rebaseline(root, baseline);
+        var planning = root.resolve(".marshall/local/worktrees/planning-plan");
+        var reason = Generators.nonBlankStrings().next();
+        var calls = new AtomicInteger();
+
+        var failed = runner.changingWorktree(enrolment, planning, () -> {
+            createdTree(planning);
+            return new PlanWorktrees.Outcome.Failed<>(reason);
+        });
+        var refused = runner.changingWorktree(enrolment, planning,
+                () -> new PlanWorktrees.Outcome.Done<>(calls.incrementAndGet()));
+
+        assertAll(
+                () -> assertEquals(new PlanWorktrees.Outcome.Failed<>(reason), failed, "the failure is passed on"),
+                () -> assertEquals(new PlanWorktrees.Outcome.Failed<>("git_metadata_changed"), refused,
+                        "what the failure left is a difference"),
+                () -> assertEquals(0, calls.get(), "the refused change is not carried out"));
+    }
+
+    private JobRunner.StartResult gitStatus() {
+        return start(JobId.Kind.GIT, "git:status", fixture.root,
+                new JobRequest.HostToolCall(HostToolName.GIT, List.of("status")));
+    }
+
+    private void createdTree(Path directory) {
+        try {
+            createTree(directory);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static void createdDirectory(Path directory) {
+        try {
+            Files.createDirectories(directory);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static void deletedDirectory(Path directory) {
+        try {
+            delete(directory);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private void deletedTree(Path directory) {
+        try {
+            delete(fixture.root.resolve(".git/worktrees").resolve(directory.getFileName()));
+            delete(directory);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     @Test
@@ -1361,7 +1850,8 @@ class TreeSetupJobTest {
         var born = TreePreparation.addedAt(tree).orElseThrow();
 
         var state = new TreeSetup().read(tree, TreePreparation.identityOf(tree).orElseThrow(), born,
-                new TreeSetup.History(List.of(running), null), git());
+                new TreeSetup.History(List.of(running), null), git(),
+                JobEnrolmentFixture.SCRIPT_PATH);
 
         assertAll(
                 () -> assertEquals(TreeSetup.State.RENEW, state, "the tree is created anew"),
@@ -1469,7 +1959,8 @@ class TreeSetupJobTest {
         var build = settled(build(tree)).toBuilder().createdAt(born.minusSeconds(60)).build();
 
         var state = new TreeSetup().read(tree, TreePreparation.identityOf(tree).orElseThrow(), born,
-                new TreeSetup.History(List.of(build), null), git());
+                new TreeSetup.History(List.of(build), null), git(),
+                JobEnrolmentFixture.SCRIPT_PATH);
 
         assertEquals(TreeSetup.State.SETTLED, state, "the build began in this tree");
     }

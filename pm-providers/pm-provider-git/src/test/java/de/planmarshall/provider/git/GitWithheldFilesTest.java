@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import de.cuioss.git.document.core.GitOutcome;
 import de.cuioss.git.document.core.GitResult;
@@ -101,6 +102,87 @@ class GitWithheldFilesTest extends JGitOperationsFixtures {
         assertEquals(List.of("repo/.env", "repo/app/.env.local", "repo/untracked/deep/server.key",
                         "repo/worktrees/" + worktree.getFileName() + "/.env"), listed(repo),
                 "each ignored secret file of each checkout is listed");
+    }
+
+    @Test
+    @DisplayName("a tree that waits in renewals/ has lost its entry of git: each file with the name of a secret is listed")
+    void listsATreeOnItsWayAside() throws Exception {
+        write(".gitignore", "/.marshall/local/\n");
+        write("deploy.key", text());
+        commit(text());
+        var tree = repo.resolve(".marshall/local/worktrees").resolve(names.next());
+        Files.createDirectories(tree.getParent());
+        assertTrue(git.worktreeAdd(GitOperations.WorktreeAddInput.builder().root(repo).path(tree)
+                .branch(names.next()).createBranch(true).startPoint(HEAD).build()).isOk(), "the linked worktree is added");
+        Files.writeString(Files.createDirectories(tree.resolve("generated/deep")).resolve("server.key"), text());
+        Files.writeString(tree.resolve(".env"), text());
+        Files.writeString(tree.resolve("note.txt"), text());
+        // what GitTreeRenewal does when the place for the tree is on another file system
+        var staged = repo.resolve(".marshall/local/renewals").resolve(tree.getFileName() + "-1798884000000");
+        Files.createDirectories(staged.getParent());
+        Files.move(tree, staged);
+
+        var place = "repo/.marshall/local/renewals/" + staged.getFileName();
+        assertEquals(List.of(place + "/.env", place + "/deploy.key", place + "/generated/deep/server.key"), listed(repo),
+                "each secret on its way is listed, a tracked one too");
+    }
+
+    @Test
+    @DisplayName("a link in the place of renewals/ leads the listing nowhere outside the checkout")
+    void linkInThePlaceOfWaitingTrees() throws Exception {
+        write(".gitignore", "/.marshall/local/\n");
+        Files.writeString(Files.createDirectories(temp.resolve("outside")).resolve("server.key"), text());
+        Files.createDirectories(repo.resolve(".marshall/local"));
+        Files.createSymbolicLink(repo.resolve(".marshall/local/renewals"), temp.resolve("outside").toRealPath());
+
+        assertEquals(List.of(), listed(repo), "nothing outside the checkout is searched");
+    }
+
+    @Test
+    @DisplayName("a file in the place of the directories of the product fails no listing")
+    void fileInThePlaceOfTheDirectory() throws Exception {
+        write(".marshall", text());
+        write(".env", text());
+
+        assertEquals(List.of("repo/.env"), listed(repo), "there is no tree on its way");
+    }
+
+    @Test
+    @DisplayName("a place of the waiting trees that cannot be looked at fails the listing")
+    void closedPlaceOfWaitingTrees() throws Exception {
+        write(".gitignore", "/.marshall/local/\n");
+        var local = Files.createDirectories(repo.resolve(".marshall/local/renewals/plan-1798884000000")).getParent()
+                .getParent();
+        Files.setPosixFilePermissions(local, Set.of());
+        assumeFalse(Files.isReadable(local), "the user of the test is bound by permissions");
+        try {
+            var roots = List.of(repo);
+
+            assertThrows(IOException.class, () -> withheld.withheldFiles(roots),
+                    "nobody knows whether a secret waits there");
+        } finally {
+            Files.setPosixFilePermissions(local, PosixFilePermissions.fromString("rwx------"));
+        }
+    }
+
+    @Test
+    @DisplayName("a directory of a waiting tree that cannot be read fails the listing, and the failure says where")
+    void unreadableOnItsWayAside() throws Exception {
+        write(".gitignore", "/.marshall/local/\n");
+        var closed = Files.createDirectories(repo.resolve(".marshall/local/renewals/plan-1798884000000/closed"));
+        Files.setPosixFilePermissions(closed, Set.of());
+        assumeFalse(Files.isReadable(closed), "the user of the test is bound by permissions");
+        try {
+            var roots = List.of(repo);
+
+            var failure = assertThrows(IOException.class, () -> withheld.withheldFiles(roots),
+                    "an incomplete list starts no worker");
+
+            assertTrue(failure.getMessage().startsWith("The files of '%s' cannot be listed".formatted(closed)),
+                    "the failure names the directory it is about");
+        } finally {
+            Files.setPosixFilePermissions(closed, PosixFilePermissions.fromString("rwx------"));
+        }
     }
 
     private Path nested(String name) throws IOException {
