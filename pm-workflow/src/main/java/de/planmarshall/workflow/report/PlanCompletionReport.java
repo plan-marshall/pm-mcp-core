@@ -93,8 +93,11 @@ public sealed interface PlanCompletionReport
             case PlanLocation.Live(Path directory) -> build(planId, directory, sections, sources);
             case PlanLocation.Archived(Path directory) -> build(planId, directory, sections, sources);
             case PlanLocation.Deleted(Path tombstone) -> new DeletedReport(ReportLinks.deletedAt(tombstone));
-            case PlanLocation.Absent() -> new Refused(Refusal.ABSENT, null);
+            case PlanLocation.Absent(), PlanLocation.EpicLive _, PlanLocation.EpicArchived _,
+                    PlanLocation.EpicDeleted _ -> new Refused(Refusal.ABSENT, null);
             case PlanLocation.Unreadable(StoreRefusal refusal) -> new Refused(Refusal.UNREADABLE,
+                    refusal.file().toString());
+            case PlanLocation.EpicUnreadable(StoreRefusal refusal) -> new Refused(Refusal.UNREADABLE,
                     refusal.file().toString());
             case PlanLocation.Fault(Path live, Path archived) -> new Refused(Refusal.FAULT,
                     live + " and " + archived);

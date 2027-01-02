@@ -3,8 +3,9 @@
 epic: pm-mcp-core-closure
 workstream: WS-11-worker-and-job-runtime
 lane: runbook
+runner: land-spec
 
-> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief. A later leftover on a similar location is added here while it is staged, up to six deliverables (R22 item 3).
+> Staged plan spec, one shippable unit of work, ready for the `/land-spec` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief. A later leftover on a similar location is added here while it is staged, up to six deliverables (R22 item 3).
 
 ## First Instruction: Read The Standing Rules
 
@@ -54,7 +55,7 @@ A finding of an analysis tool that arrives after the push costs a commit, a CI r
 
 ## Standing Constraints
 
-- **Runner (operator, 2026-12-30): the runbook lane** (`plan-marshall:runbook-lane`). "At outline" or "at refine" in this spec means before the code that builds on the point is written; "the first progress note" is the lane's progress file. One pull request; if the change would pass the 100 files a review covers, the lane asks the operator before it splits it. No deliverable is left out: where a "Done when" cannot be met as written, the lane asks the operator before the merge; "reported as not built" applies only after the operator's answer.
+- **Runner (operator, 2027-01-02): the project skill `land-spec`** (`.claude/skills/land-spec/SKILL.md`), started by the operator; it replaces the runbook lane for this plan. "The lane" in this spec means that run, "the first progress note" its progress file, and "at outline" or "at refine" before the code that builds on the point is written. One pull request, unless the 100-file limit of `land-spec` (Setup 1) forces a split. No deliverable is left out: where a "Done when" cannot be met as written, the run asks the operator before the merge; "reported as not built" applies only after the operator's answer.
 - **The failing run (Orchestrator, 2026-12-23):** where this spec asks that a test fails at an older commit, the failing run is made at the merge base of the branch with `origin/main`. A behaviour that is already there is reported as held, with the test that shows it. No old commit is built.
 - **Settled (Orchestrator, 2026-12-30):** this epic takes the work: the providers epic is closed, and message `-002` names this one. The rule on `default:analysis-roundtrip` asks for Sonar alone today, although the code scanning provider has landed; the specification sentence this plan implements names all three remote ones, so it is put right here (~85 %). The digest of a package is not built a second time; that is why PLAN-KIT-20 comes first (~88 %). The network stays closed also with `build_network: open`, because the specification says so without an exception (~95 %). No registry rule pack: the documentation keeps that question open and blocks nothing with it (~95 %).
 - **Decided by the operator (2026-12-30) for deliverable 6:** the address `https://github.com/plan-marshall/plan-marshall-mcp/issues` is the official one, and it is a configuration.
@@ -65,32 +66,32 @@ A finding of an analysis tool that arrives after the push costs a commit, a CI r
 - **A schema that changes under its version:** its pin becomes `Pin.changed(adr, digest)` in the `ConfigFileKindPinTest` of its module, and that ADR names the new digest; no line of `schema-first-digests.txt` changes (`CLAUDE.md`, Code Standards). A new schema adds its line.
 - ADR rule: the next free number of each ADR directory at outline time (R11); never assume a number, and look at the open pull requests for one that takes it.
 - Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin. No `catch` of `Exception` or `RuntimeException` in production code beyond the sites ADR 035 records; a cited line that moves is derived again. No test writes below the real home of the machine it runs on, and no test opens a document R10 names.
-- Sonar issues are fixed in a pushed commit. The run dismisses none: a finding it holds to be wrong is put to the operator with its key and reason before the merge (for this plan this replaces the dismissal clause of R18).
-- Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit), `verify -Pcoverage` green. The builds of the gate run as the lane says (its section _Build gate_): a full `verify` outlasts the shell's bound on this host, so its split form is used where the bound expires. Targeted `-Dtest` and per-module runs serve the work before the gate and replace none of it.
+- Sonar issues are fixed in a pushed commit. The run dismisses none: a finding it holds to be wrong is put to the operator with its key and reason before the merge (`land-spec`, _Run on your own_; for this plan this replaces the dismissal clause of R18).
+- Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit), `verify -Pcoverage` green. The builds of the gates run as `land-spec` says (its _Builds_ and _Gates_ 1), which may make both one build. Targeted `-Dtest` and per-module runs serve the work between the gates and replace none.
 - **Sonar:** the open-finding read at the head (the pull request's open new-code findings, issues plus security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready.
 
 ## Claim Labels
 
 - OBSERVED: No SARIF reader, no local provider and no step `default:local-analysis` stand in the main sources.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: no occurrence in pm-*/src/main; core.analysis holds the contract and the result alone
+  - verdict: corroborated | checked_at: 2db5405a4 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: no occurrence in pm-*/src/main; core.analysis holds the contract and the result alone
 - OBSERVED: The provider record has five implementations and three CLI variants and refuses an unknown member.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: ProviderCatalogue.java IMPLEMENTATIONS, CLI_VARIANTS, MEMBERS; provider-v1.schema.json
+  - verdict: corroborated | checked_at: 2db5405a4 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: ProviderCatalogue.java IMPLEMENTATIONS, CLI_VARIANTS, MEMBERS; provider-v1.schema.json
 - OBSERVED: The team file admits `sonar` and `github-code-scanning` below `integrations` and nothing else.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: config-project.schema.json /properties/integrations
+  - verdict: corroborated | checked_at: 2db5405a4 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: config-project.schema.json /properties/integrations
 - OBSERVED: The composition rule prunes `default:analysis-roundtrip` when Sonar alone is unset.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: composition-rules.json analysis-provider-unconfigured
-- OBSERVED: `host-tools.json` admits `git`, `gh` and `glab` with one digest each; an enrolled host tool has one digest of one file.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: host-tools.schema.json; ProjectEnrolment.java:529
+  - verdict: corroborated | checked_at: 2db5405a4 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: composition-rules.json analysis-provider-unconfigured
+- OBSERVED: `host-tools.json` admits `git`, `gh`, `glab` and, since PLAN-CL-123, `rg` with one digest each; `MachineHostTools` reads it for the launch of a worker and checks that digest; an enrolled host tool has one digest of one file.
+  - verdict: corroborated | checked_at: 2db5405a4 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: host-tools.schema.json; MachineHostTools.java; ProjectEnrolment.java:529
 - OBSERVED: The form of the budget key admits `analysis:semgrep` already.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: job-record.schema.json:71
+  - verdict: corroborated | checked_at: 2db5405a4 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: job-record.schema.json:71
 - HYPOTHESIS: the settlement of a job can hand the reader the file below the job's directory before that directory is removed.
   - verdict: unverifiable | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: read at the outline
 - OBSERVED: No specification names the tracker; Store Schemas 10 says "the vendor's tracker", and the machine configuration has no key for lessons.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: store-schemas/10:84; machine-config.schema.json, properties
+  - verdict: corroborated | checked_at: 2db5405a4 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: store-schemas/10:84; machine-config.schema.json, properties
 - OBSERVED: `UpstreamRelease.Released` answers the issue body and no address; nothing in the main sources of this repository calls `release` yet.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: UpstreamRelease.java:202; no caller in pm-*/src/main
+  - verdict: corroborated | checked_at: 2db5405a4 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: UpstreamRelease.java:202; no caller in pm-*/src/main
 - OBSERVED: The terminal client holds the address as a constant.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: pm-mcp-clients LessonSourceCommand.java:54
+  - verdict: corroborated | checked_at: 2db5405a4 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: pm-mcp-clients LessonSourceCommand.java:54
 
 ## Expected Surface
 
@@ -163,12 +164,12 @@ A finding of an analysis tool that arrives after the push costs a commit, a CI r
 
 - Depends on: none
 - Waits outside this epic: none. PLAN-KIT-20 of `pm-mcp-core-kit` landed on 2027-01-01 (#1374, `f0d884d3f`): the digest of an installation is `InstallationDigest` in `runtime.job`, beside `ExecutableCheck`; its reasons for a refusal are closed (`shared_prefix`, `unreadable`, `bounds_exceeded`, `special_file`, `not_regular`). It also changed `UpstreamServerLauncher`, `runtime-job.adoc` and Store Schemas 12: read them again.
-- Overlaps: the form of a provider id is the constant `FindingSourceKey.PROVIDER_ID` since PLAN-CL-122 (#1380); the enrolment, `ArgumentCheck` and the pins with PLAN-CL-124, so one after the other; `host-tools.schema.json` with PLAN-CL-123; `ArgumentCheck` with PLAN-AR-41, and with the enrolment with PLAN-AR-40 of `pm-mcp-core-architecture`; `JobEnvironmentComposer` and `UpstreamServerLauncher` with PLAN-KIT-22 of `pm-mcp-core-kit`; `CompositionRules` with PLAN-SE-06 and `PlanFacts` with PLAN-SE-14 of `pm-mcp-core-shared-engine`; Store Schemas 12 with PLAN-CL-121; `ExecutableCheck`, `JobConfinementComposer` and `SubprocessJobRunner` with PLAN-CL-127, so one after the other; the pins of `pm-runtime` with PLAN-CL-123.
+- Overlaps: the form of a provider id is the constant `FindingSourceKey.PROVIDER_ID` since PLAN-CL-122 (#1380); the enrolment, `ArgumentCheck` and the pins with PLAN-CL-124, so one after the other; landed and to be read again: PLAN-CL-123 (#1393: `host-tools.schema.json` with `rg`, the new reader `MachineHostTools`, `JobConfinementComposer`, the pins), PLAN-AR-41 (#1387: `ArgumentCheck`, `JobRequest`), PLAN-AR-38 (#1392: `core-config.adoc`, `core-build.adoc`); `ArgumentCheck` and the enrolment with PLAN-AR-40 of `pm-mcp-core-architecture`; `MachineHostTools` and `host-tools.json` with PLAN-CL-130, so one after the other; `JobEnvironmentComposer` and `UpstreamServerLauncher` with PLAN-KIT-22 of `pm-mcp-core-kit`; `CompositionRules` with PLAN-SE-06 and `PlanFacts` with PLAN-SE-14 of `pm-mcp-core-shared-engine`; Store Schemas 12 with PLAN-CL-121; `ExecutableCheck`, `JobConfinementComposer` and `SubprocessJobRunner` with PLAN-CL-127, so one after the other; `runtime-config.adoc` and the pins with PLAN-KIT-21, which runs: bookkeeping.
 
 ## Hand-Off Command
 
 ```text
-/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-125-a-code-analysis-that-runs-before-the-push.md
+/land-spec .plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-125-a-code-analysis-that-runs-before-the-push.md
 ```
 
 ## Write-Boundary

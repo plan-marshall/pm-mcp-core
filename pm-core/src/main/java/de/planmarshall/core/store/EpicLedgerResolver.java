@@ -13,10 +13,12 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
@@ -223,24 +225,61 @@ public record EpicLedgerResolver(Path worktreeRoot) implements EpicLedgerResolve
     public ArchivedDirectory lookupArchivedDirectory(String epicId) {
         var id = LockKey.identifier(epicId, EPIC_ID);
         var archivedRootPath = archivedRoot();
+        if (Files.notExists(archivedRootPath)) {
+            return new ArchivedDirectory.Absent();
+        }
+        if (!Files.isDirectory(archivedRootPath)) {
+            return new ArchivedDirectory.Indeterminate("", "the archived root is not a readable directory");
+        }
+        final List<Path> entries;
+        try {
+            entries = archivedEntries(archivedRootPath);
+        } catch (UncheckedIOException e) {
+            return new ArchivedDirectory.Indeterminate("", "the archived root cannot be listed: " + e.getMessage());
+        }
         ArchivedDirectory.Indeterminate indeterminate = null;
-        for (var directory : EpicLinkage.directories(archivedRootPath)) {
-            try {
-                var relative = LedgerPaths.ARCHIVED_DIRECTORY + "/" + directory.getFileName() + "/"
-                        + EpicHeaderStore.FILE_NAME;
-                var headerFile = confine(relative);
-                var content = StoreSnapshot.read(headerFile).content();
-                if (content.isPresent() && EpicHeaderCodec.read(headerFile, content.get()).epicId().equals(id)) {
-                    return new ArchivedDirectory.Found(directory);
-                }
-            } catch (StoreRefusal | IllegalArgumentException | UncheckedIOException e) {
-                if (indeterminate == null) {
-                    indeterminate = new ArchivedDirectory.Indeterminate(directory.getFileName().toString(),
-                            e.getMessage());
-                }
+        for (var entry : entries) {
+            var answer = archivedEntry(entry, id);
+            if (answer instanceof ArchivedDirectory.Found) {
+                return answer;
+            }
+            if (indeterminate == null && answer instanceof ArchivedDirectory.Indeterminate bad) {
+                indeterminate = bad;
             }
         }
         return indeterminate != null ? indeterminate : new ArchivedDirectory.Absent();
+    }
+
+    private List<Path> archivedEntries(Path root) {
+        try (var entries = Files.list(root)) {
+            return entries.sorted().toList();
+        } catch (IOException e) {
+            throw new UncheckedIOException("The archived epic root cannot be listed: " + root, e);
+        }
+    }
+
+    private ArchivedDirectory archivedEntry(Path entry, String id) {
+        if (Files.isSymbolicLink(entry) || !Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
+            return new ArchivedDirectory.Indeterminate(entry.getFileName().toString(),
+                    "the archived entry is a symbolic link or not a plain directory");
+        }
+        return lookupArchivedDirectory(entry, id);
+    }
+
+    private ArchivedDirectory lookupArchivedDirectory(Path directory, String id) {
+        var name = directory.getFileName().toString();
+        try {
+            var relative = LedgerPaths.ARCHIVED_DIRECTORY + "/" + name + "/" + EpicHeaderStore.FILE_NAME;
+            var headerFile = confine(relative);
+            var content = StoreSnapshot.read(headerFile).content();
+            if (content.isEmpty()) {
+                return new ArchivedDirectory.Indeterminate(name, "the archived directory holds no header");
+            }
+            return EpicHeaderCodec.read(headerFile, content.get()).epicId().equals(id)
+                    ? new ArchivedDirectory.Found(directory) : new ArchivedDirectory.Absent();
+        } catch (StoreRefusal | IllegalArgumentException | UncheckedIOException e) {
+            return new ArchivedDirectory.Indeterminate(name, e.getMessage());
+        }
     }
 
     /**

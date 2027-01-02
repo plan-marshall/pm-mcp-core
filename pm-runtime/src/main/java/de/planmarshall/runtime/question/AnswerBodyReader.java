@@ -187,16 +187,16 @@ public class AnswerBodyReader {
         JsonNode root;
         try {
             root = JsonDocument.parse(body, "answer body");
-        } catch (ProfileRefusal refusal) {
-            throw refused(refusal.pointer(), "the body is not readable JSON");
+        } catch (ProfileRefusal _) {
+            // The parser's pointer may name a member of the operator's text; the body as a whole is refused.
+            throw refused("", "the body is not readable JSON");
         }
         if (!root.isObject()) {
             throw refused("", "the body is not a JSON object");
         }
-        root.members().keySet().stream().filter(member -> !ROOT_MEMBERS.contains(member)).findFirst()
-                .ifPresent(member -> {
-                    throw refused("/" + escape(member), "is an unknown member");
-                });
+        if (root.members().keySet().stream().anyMatch(member -> !ROOT_MEMBERS.contains(member))) {
+            throw refused("", "holds an unknown member");
+        }
         var revision = revision(root);
         var present = List.of(PARTS, NONE_FITS, LATER).stream().filter(name -> root.member(name).isPresent())
                 .toList();
@@ -269,10 +269,9 @@ public class AnswerBodyReader {
         if (!element.isObject()) {
             throw refused(pointer, "is not an object");
         }
-        element.members().keySet().stream().filter(member -> !PART_MEMBERS.contains(member)).findFirst()
-                .ifPresent(member -> {
-                    throw refused(pointer + "/" + escape(member), "is an unknown member");
-                });
+        if (element.members().keySet().stream().anyMatch(member -> !PART_MEMBERS.contains(member))) {
+            throw refused(pointer, "holds an unknown member");
+        }
         var questionIdNode = element.member(QUESTION_ID_MEMBER);
         if (questionIdNode.isEmpty()) {
             throw refused(pointer + "/" + QUESTION_ID_MEMBER, "is missing");
@@ -382,10 +381,6 @@ public class AnswerBodyReader {
             throw refused(pointer + "/" + NOTE, "must have at most %d characters".formatted(MAX_NOTE));
         }
         return Optional.of(text);
-    }
-
-    private static String escape(String member) {
-        return member.replace("~", "~0").replace("/", "~1");
     }
 
     private static AnswerBodyRefusal refused(String pointer, String detail) {

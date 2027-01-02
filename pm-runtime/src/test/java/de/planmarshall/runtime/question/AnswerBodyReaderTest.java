@@ -176,23 +176,23 @@ class AnswerBodyReaderTest {
 
     static List<Arguments> refusals() {
         return List.of(
-                Arguments.of("{\"revision\":1,\"none_fits\":true,\"channel\":\"cli\"}", "/channel",
+                Arguments.of("{\"revision\":1,\"none_fits\":true,\"channel\":\"cli\"}", "",
                         "an unknown channel member"),
-                Arguments.of("{\"revision\":1,\"none_fits\":true,\"device_id\":\"dev-0123456789ab\"}", "/device_id",
+                Arguments.of("{\"revision\":1,\"none_fits\":true,\"device_id\":\"dev-0123456789ab\"}", "",
                         "an unknown device_id member"),
-                Arguments.of("{\"revision\":1,\"unknown\":1,\"none_fits\":true}", "/unknown",
+                Arguments.of("{\"revision\":1,\"unknown\":1,\"none_fits\":true}", "",
                         "an unknown top-level member"),
                 Arguments.of("{\"revision\":1,\"parts\":[{\"question_id\":\"Q-001\",\"none_fits\":true}]}",
-                        "/parts/0/none_fits", "an unknown part member"),
+                        "/parts/0", "an unknown part member"),
                 Arguments.of("{\"revision\":1,\"parts\":[{\"question_id\":\"Q-001\",\"kind\":\"chosen\","
-                        + "\"branch_keys\":[\"light\"]}]}", "/parts/0/kind", "a sent kind is refused"),
+                        + "\"branch_keys\":[\"light\"]}]}", "/parts/0", "a sent kind is refused"),
                 Arguments.of("{\"parts\":[{\"question_id\":\"Q-001\",\"branch_keys\":[\"light\"]}]}", "/revision",
                         "a missing revision"),
                 Arguments.of("{\"revision\":0,\"none_fits\":true}", "/revision", "a revision below one"),
                 Arguments.of("{\"revision\":\"1\",\"none_fits\":true}", "/revision", "a revision that is no integer"),
                 Arguments.of("{\"revision\":1.5,\"none_fits\":true}", "/revision", "a fractional revision"),
                 Arguments.of("{\"revision\":1,\"parts\":[{\"question_id\":\"Q-001\",\"value\":1,\"value\":2}]}",
-                        "/parts/0/value", "a repeated member keeps the parser's pointer"),
+                        "", "a repeated member refuses the body without a pointer"),
                 Arguments.of("{\"revision\":1}", "", "a body naming no answer"),
                 Arguments.of("{\"revision\":1,\"none_fits\":true,\"later\":true}", "/later",
                         "two whole-decision answers together"),
@@ -257,7 +257,12 @@ class AnswerBodyReaderTest {
                 "{\"revision\":1,\"parts\":[{\"question_id\":\"Q-001\",\"branch_keys\":[\"light\"],"
                         + "\"note\":\"" + marker + marker + "n".repeat(2000) + "\"}]}",
                 "{\"revision\":1,\"parts\":[{\"question_id\":\"Q-001\",\"value\":\"" + marker
-                        + "\"}],\"later\":true}");
+                        + "\"}],\"later\":true}",
+                "{\"revision\":1,\"" + marker + "\":true,\"none_fits\":true}",
+                "{\"revision\":1,\"parts\":[{\"question_id\":\"Q-001\",\"branch_keys\":[\"light\"],\""
+                        + marker + "\":1}]}",
+                "{\"revision\":1,\"" + marker + "\":1,\"" + marker + "\":2}",
+                "{\"revision\":1,\"" + marker + "\":");
 
         for (var body : bodies) {
             var refusal = refusal(body);

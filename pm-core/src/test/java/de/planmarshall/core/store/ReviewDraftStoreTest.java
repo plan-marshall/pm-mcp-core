@@ -183,17 +183,19 @@ class ReviewDraftStoreTest {
     }
 
     @Test
-    @DisplayName("the current revision is the stored one or the durable one after deletion")
+    @DisplayName("the current revision is the stored one, or zero with the last issued revision after deletion")
     void currentRevisionTracksTheStoredAndDurableRevision() {
         assertEquals(0L, store.currentRevision(), "an absent draft has revision zero");
         var written = store.write(draft(), 0L);
         var whileStored = store.currentRevision();
         assertTrue(store.delete(), "the draft is deleted after the commit");
         var afterDelete = store.currentRevision();
+        var lastIssued = store.lastIssuedRevision();
 
         assertAll("the current revision",
                 () -> assertEquals(written.revision(), whileStored, "a stored draft reports its own revision"),
-                () -> assertEquals(written.revision(), afterDelete, "a deleted draft reports the durable revision"));
+                () -> assertEquals(0L, afterDelete, "an absent draft names revision zero for a write"),
+                () -> assertEquals(written.revision(), lastIssued, "the last issued revision survives the deletion"));
     }
 
     @Test
@@ -201,15 +203,17 @@ class ReviewDraftStoreTest {
     void revisionCounterRefusesInvalidValues() throws Exception {
         var counter = scope.pathBase().resolve("review-revision");
         Files.writeString(counter, "-1");
-        var negative = assertThrows(StoreRefusal.class, store::currentRevision, "a negative counter is refused");
+        var negative = assertThrows(StoreRefusal.class, store::lastIssuedRevision, "a negative counter is refused");
         Files.writeString(counter, "not-a-number");
-        var malformed = assertThrows(StoreRefusal.class, store::currentRevision, "a malformed counter is refused");
+        var malformed = assertThrows(StoreRefusal.class, store::lastIssuedRevision, "a malformed counter is refused");
         Files.writeString(counter, Long.toString(Long.MAX_VALUE));
-        var overflow = assertThrows(IllegalArgumentException.class, () -> store.write(draft(), Long.MAX_VALUE),
+        var overflow = assertThrows(IllegalArgumentException.class, () -> store.write(draft(), 0L),
                 "a revision beyond the maximum is refused");
+        var staleAtMax = assertThrows(SettingsConflict.class, () -> store.write(draft(), 1L),
+                "a stale write is refused conflict at the revision bound");
         Files.delete(counter);
         Files.createDirectories(counter);
-        var unreadable = assertThrows(UncheckedIOException.class, store::currentRevision,
+        var unreadable = assertThrows(UncheckedIOException.class, store::lastIssuedRevision,
                 "a directory counter is refused as unreadable");
 
         assertAll("invalid revision counters",
@@ -219,6 +223,12 @@ class ReviewDraftStoreTest {
                         "the malformed counter is unreadable"),
                 () -> assertTrue(overflow.getMessage().contains("cannot advance"),
                         "the overflow refusal names the revision bound"),
+                () -> assertEquals(1L, staleAtMax.expectedRevision(),
+                        "the stale conflict names the named revision"),
+                () -> assertEquals(Long.MAX_VALUE, staleAtMax.currentRevision(),
+                        "the stale conflict names the last revision"),
+                () -> assertTrue(staleAtMax.currentValue().isEmpty(),
+                        "the stale conflict carries no current draft"),
                 () -> assertTrue(unreadable.getMessage().contains("revision counter"),
                         "the unreadable counter is named"));
     }
@@ -277,22 +287,23 @@ class ReviewDraftStoreTest {
     }
 
     @Test
-    @DisplayName("a draft made after a commit never takes up an earlier draft's revision")
+    @DisplayName("a write while no draft exists names zero, and a stale act is refused as a conflict")
     void aNewDraftAfterACommitNeverReusesARevision() {
         var old = store.write(draft(), 0L);
         assertTrue(store.delete(), "the first draft is deleted");
-        var resurrected = assertThrows(SettingsConflict.class, () -> store.write(draft(), 0L),
-                "a revision-zero write after a deleted draft is refused");
-        var fresh = store.write(draft(), old.revision());
         var stale = assertThrows(SettingsConflict.class, () -> store.write(draft(), old.revision()),
+                "an act of a client open over the deleted draft is refused");
+        var fresh = store.write(draft(), 0L);
+        var staleAfter = assertThrows(SettingsConflict.class, () -> store.write(draft(), old.revision()),
                 "a stale act of the old draft is refused");
 
         assertAll("the fresh draft",
-                () -> assertEquals(0L, resurrected.expectedRevision(), "the stale write named revision zero"),
-                () -> assertEquals(1L, resurrected.currentRevision(), "the conflict names the durable revision"),
+                () -> assertEquals(1L, stale.expectedRevision(), "the stale act names the deleted revision"),
+                () -> assertEquals(1L, stale.currentRevision(), "the conflict names the last revision"),
+                () -> assertTrue(stale.currentValue().isEmpty(), "the conflict carries no draft"),
                 () -> assertEquals(2L, fresh.revision(), "the new draft continues after the old revision"),
-                () -> assertEquals(1L, stale.expectedRevision(), "the stale act names the old revision"),
-                () -> assertEquals(2L, stale.currentRevision(), "the conflict names the new revision"));
+                () -> assertEquals(1L, staleAfter.expectedRevision(), "the stale act names the old revision"),
+                () -> assertEquals(2L, staleAfter.currentRevision(), "the conflict names the new revision"));
     }
 
     @Test
@@ -436,35 +447,129 @@ class ReviewDraftStoreTest {
     }
 
     @Test
-    @DisplayName("a model change becomes a disposition only through accept")
-    void aModelChangeBecomesADispositionOnlyThroughAccept() {
-        var draft = undecidedDraft();
-        var itemId = draft.items().getFirst().itemId();
+    @DisplayName("a proposed change is stored, survives a restart, and each of the three answers removes it")
+    void proposedChangeIsStoredAndRemovedByEachAnswer() {
+        var stored = store.write(undecidedDraft(), 0L);
+        var itemId = stored.items().getFirst().itemId();
         var proposed = ReviewDraft.Disposition.drop(text(5, 50));
         var at = instant();
+        var withChange = stored.propose(itemId, proposed, at);
+        var written = store.write(withChange, stored.revision());
+        var restarted = new ReviewDraftStore(scope, locks, auditSink, CLOCK);
+        var read = restarted.read().orElseThrow();
+        var change = read.proposedChange();
 
-        var change = draft.propose(itemId, proposed);
+        assertAll("the stored proposed change",
+                () -> assertEquals(stored.revision() + 1, withChange.revision(),
+                        "propose raises the revision"),
+                () -> assertEquals(new ReviewDraft.ProposedChange(itemId, null, proposed), change,
+                        "the stored proposal carries its item and dispositions"),
+                () -> assertEquals(written.revision(), read.revision(), "the stored proposal keeps its revision"),
+                () -> assertEquals(at, read.updatedAt(), "the proposal stamps the draft"));
+
         var reviewedVersion = version();
         var origin = CoreGenerators.chatOrigins().next();
-        var accepted = draft.accept(change, reviewedVersion, origin, at);
-        var discarded = draft.discard(change);
-        var again = draft.instructAgain(change);
-
-        assertAll("the read-back guard",
-                () -> assertNull(draft.item(itemId).orElseThrow().disposition(),
-                        "the proposal is no disposition before accept"),
-                () -> assertEquals(proposed, accepted.item(itemId).orElseThrow().disposition(),
+        var accepted = read.accept(change, reviewedVersion, origin, at.plusSeconds(1));
+        store.write(accepted, read.revision());
+        var acceptedRead = restarted.read().orElseThrow();
+        assertAll("the accept",
+                () -> assertNull(acceptedRead.proposedChange(), "accept removes the proposed change"),
+                () -> assertEquals(proposed, acceptedRead.item(itemId).orElseThrow().disposition(),
                         "accept writes the proposed disposition"),
-                () -> assertEquals(at, accepted.updatedAt(), "accept stamps the draft's update"),
-                () -> assertEquals(reviewedVersion, accepted.item(itemId).orElseThrow().reviewedVersion(),
+                () -> assertEquals(reviewedVersion, acceptedRead.item(itemId).orElseThrow().reviewedVersion(),
                         "accept records the reviewed version"),
-                () -> assertEquals(origin, accepted.item(itemId).orElseThrow().origin(),
+                () -> assertEquals(origin, acceptedRead.item(itemId).orElseThrow().origin(),
                         "accept records the chat origin"),
-                () -> assertEquals(draft, discarded, "discard leaves the item and draft unchanged"),
-                () -> assertNull(discarded.item(itemId).orElseThrow().disposition(),
-                        "discard leaves the item without a disposition"),
-                () -> assertEquals(draft.revision() + 1, accepted.revision(), "accept raises the revision"),
-                () -> assertEquals(draft, again, "instructing again leaves the draft unchanged"));
+                () -> assertEquals(read.revision() + 1, acceptedRead.revision(), "accept raises the revision"),
+                () -> assertEquals(at.plusSeconds(1), acceptedRead.updatedAt(), "accept stamps the draft"));
+
+        var withSecondChange = acceptedRead.propose(itemId, ReviewDraft.Disposition.keep(),
+                at.plusSeconds(2));
+        store.write(withSecondChange, acceptedRead.revision());
+        var secondRead = restarted.read().orElseThrow();
+        var secondChange = secondRead.proposedChange();
+        var discarded = secondRead.discard(secondChange, at.plusSeconds(3));
+        store.write(discarded, secondRead.revision());
+        var discardedRead = restarted.read().orElseThrow();
+
+        var withThirdChange = discardedRead.propose(itemId, ReviewDraft.Disposition.keep(),
+                at.plusSeconds(4));
+        store.write(withThirdChange, discardedRead.revision());
+        var thirdRead = restarted.read().orElseThrow();
+        var thirdChange = thirdRead.proposedChange();
+        var again = thirdRead.instructAgain(thirdChange, at.plusSeconds(5));
+        store.write(again, thirdRead.revision());
+        var againRead = restarted.read().orElseThrow();
+
+        assertAll("the discard and instruct-again",
+                () -> assertNotNull(secondChange, "the second proposal waits in the draft"),
+                () -> assertNull(discardedRead.proposedChange(), "discard removes the proposed change"),
+                () -> assertEquals(acceptedRead.item(itemId).orElseThrow(),
+                        discardedRead.item(itemId).orElseThrow(), "discard leaves the item unchanged"),
+                () -> assertEquals(secondRead.revision() + 1, discardedRead.revision(),
+                        "discard raises the revision"),
+                () -> assertNotNull(thirdChange, "the third proposal waits in the draft"),
+                () -> assertNull(againRead.proposedChange(), "instruct-again removes the proposed change"),
+                () -> assertEquals(discardedRead.item(itemId).orElseThrow(),
+                        againRead.item(itemId).orElseThrow(), "instruct-again leaves the item unchanged"),
+                () -> assertEquals(thirdRead.revision() + 1, againRead.revision(),
+                        "instruct-again raises the revision"),
+                () -> assertEquals(at.plusSeconds(5), againRead.updatedAt(),
+                        "instruct-again stamps the draft"));
+    }
+
+    @Test
+    @DisplayName("a waiting proposed change survives a change of another item and clears with its own item")
+    void pendingProposedChangeSurvivesUnrelatedChanges() {
+        var stored = store.write(undecidedDraft(), 0L);
+        var first = stored.items().get(0);
+        var second = stored.items().get(1);
+        var proposed = ReviewDraft.Disposition.keep();
+        var at = instant();
+        var pending = stored.propose(first.itemId(), proposed, at);
+        var kept = pending.proposedChange();
+
+        var afterProposal = pending.withProposal(second.itemId(), new Proposal(Kind.DROP, text(5, 50)), at);
+        var afterOtherDisposition = afterProposal.withDisposition(second.itemId(),
+                ReviewDraft.Disposition.drop(text(5, 50)), version(), null, at);
+        var afterOwnDisposition = afterOtherDisposition.withDisposition(first.itemId(), proposed,
+                version(), null, at);
+
+        var four = fourKindsDraft();
+        var promote = four.items().get(1);
+        var withPending = four.propose(promote.itemId(), proposed, at);
+        var reviewed = Map.of(four.items().get(0).itemId(), version(), four.items().get(2).itemId(), version());
+        var remaining = withPending.acceptRemaining(withPending.items(), reviewed, at);
+
+        assertAll("the waiting change",
+                () -> assertEquals(kept, afterProposal.proposedChange(),
+                        "the change waits after another item's proposal"),
+                () -> assertEquals(kept, afterOtherDisposition.proposedChange(),
+                        "the change waits after another item's disposition"),
+                () -> assertNull(afterOwnDisposition.proposedChange(),
+                        "the change is cleared by its own item's disposition"),
+                () -> assertEquals(withPending.proposedChange(), remaining.draft().proposedChange(),
+                        "the change waits for an item left open by accept_remaining"),
+                () -> assertTrue(remaining.leftOpen().contains(promote.itemId()),
+                        "the item of the waiting change stays open"));
+    }
+
+    @Test
+    @DisplayName("an answer without the stored proposed change is refused and changes nothing")
+    void answersWithoutTheStoredChangeAreRefused() {
+        var stored = store.write(undecidedDraft(), 0L);
+        var itemId = stored.items().getFirst().itemId();
+        var change = new ReviewDraft.ProposedChange(itemId, null, ReviewDraft.Disposition.keep());
+        var at = instant();
+
+        assertAll("the refusals",
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> stored.accept(change, version(), null, at),
+                        "accept without a stored proposal is refused"),
+                () -> assertThrows(IllegalArgumentException.class, () -> stored.discard(change, at),
+                        "discard without a stored proposal is refused"),
+                () -> assertThrows(IllegalArgumentException.class, () -> stored.instructAgain(change, at),
+                        "instruct-again without a stored proposal is refused"));
     }
 
     @Test

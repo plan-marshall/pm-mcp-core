@@ -119,9 +119,11 @@ final class PlanCoreReader {
             case PlanLocation.Live(var directory) -> ended(planId, directory);
             case PlanLocation.Deleted(_) -> ChatCoreReading.missing(
                     "The ended plan %s was deleted: its record is gone.".formatted(planId));
-            case PlanLocation.Absent() -> missing(planId);
-            case PlanLocation.Unreadable(_), PlanLocation.Fault(_, _) -> ChatCoreReading.missing(
-                    "The record of the ended plan %s cannot be read from the store.".formatted(planId));
+            case PlanLocation.Absent(), PlanLocation.EpicLive _, PlanLocation.EpicArchived _,
+                    PlanLocation.EpicDeleted _ -> missing(planId);
+            case PlanLocation.Unreadable(_), PlanLocation.Fault(_, _), PlanLocation.EpicUnreadable _ ->
+                    ChatCoreReading.missing(
+                            "The record of the ended plan %s cannot be read from the store.".formatted(planId));
         };
     }
 

@@ -1886,6 +1886,20 @@ public final class RuntimeLogMessages {
                 .identifier(196)
                 .template("Announcing a changed running list failed; it is announced again on a later poll: %s")
                 .build();
+
+        /**
+         * Logged when a drain participant's {@code running()} throws while its running work is read, for the first
+         * read, the watcher or the draining status; names the participant and the failure. The participant counts as
+         * one that cannot be read: the list is incomplete, and every phase of the drain still runs for it and the
+         * others.
+         * <p>
+         * The component is {@code RuntimeDrain}.
+         */
+        public static final LogRecord DRAIN_PARTICIPANT_UNREADABLE = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(197)
+                .template("Running work of drain participant '%s' cannot be read: %s")
+                .build();
     }
 
     /** ERROR level messages. */

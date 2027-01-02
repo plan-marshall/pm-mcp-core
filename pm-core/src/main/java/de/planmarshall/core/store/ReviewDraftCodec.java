@@ -44,6 +44,7 @@ import de.planmarshall.core.store.ReviewDraft.Disposition;
 import de.planmarshall.core.store.ReviewDraft.DraftedRow;
 import de.planmarshall.core.store.ReviewDraft.Item;
 import de.planmarshall.core.store.ReviewDraft.Proposal;
+import de.planmarshall.core.store.ReviewDraft.ProposedChange;
 
 /**
  * Reads and writes one {@link ReviewDraft} of {@code epics/<epic_id>/review.json} (Store Schemas § Review Dispositions).
@@ -64,7 +65,10 @@ public class ReviewDraftCodec {
     private static final String FIELD_REVISION = "revision";
     private static final String FIELD_REGISTER = "register";
     private static final String FIELD_ITEMS = "items";
+    private static final String FIELD_PROPOSED_CHANGE = "proposed_change";
     private static final String FIELD_UPDATED_AT = "updated_at";
+    private static final String FIELD_PREVIOUS = "previous";
+    private static final String FIELD_PROPOSED = "proposed";
     private static final String FIELD_ITEM_ID = "item_id";
     private static final String FIELD_PROPOSAL = "proposal";
     private static final String FIELD_DISPOSITION = "disposition";
@@ -90,7 +94,7 @@ public class ReviewDraftCodec {
 
     /** The members of the draft, in the order of the schema. */
     public static final List<String> MEMBERS = List.of(FIELD_FORMAT_VERSION, FIELD_REVISION, FIELD_REGISTER, FIELD_ITEMS,
-            FIELD_UPDATED_AT);
+            FIELD_PROPOSED_CHANGE, FIELD_UPDATED_AT);
 
     /** The members the draft requires: every member. */
     public static final List<String> REQUIRED = MEMBERS;
@@ -101,6 +105,9 @@ public class ReviewDraftCodec {
 
     /** The members of a proposal, in the order of the schema. */
     public static final List<String> PROPOSAL_MEMBERS = List.of(FIELD_KIND, FIELD_RATIONALE);
+
+    /** The members of the proposed change waiting for the operator, in the order of the schema. */
+    public static final List<String> PROPOSED_CHANGE_MEMBERS = List.of(FIELD_ITEM_ID, FIELD_PREVIOUS, FIELD_PROPOSED);
 
     /** The members of a disposition, in the order of the schema. */
     public static final List<String> DISPOSITION_MEMBERS = List.of(FIELD_KIND, FIELD_REASON, FIELD_STATEMENT,
@@ -133,6 +140,7 @@ public class ReviewDraftCodec {
                 writeItem(generator, item);
             }
             generator.writeEndArray();
+            writeProposedChange(generator, draft.proposedChange());
             writeInstant(generator, FIELD_UPDATED_AT, draft.updatedAt());
             generator.writeEndObject();
         } catch (IOException e) {
@@ -160,6 +168,25 @@ public class ReviewDraftCodec {
         });
     }
 
+    private static void writeProposedChange(JsonGenerator generator,
+            @Nullable ProposedChange change) throws IOException {
+        if (change == null) {
+            generator.writeNullField(FIELD_PROPOSED_CHANGE);
+            return;
+        }
+        generator.writeObjectFieldStart(FIELD_PROPOSED_CHANGE);
+        generator.writeStringField(FIELD_ITEM_ID, change.itemId());
+        if (change.previous() == null) {
+            generator.writeNullField(FIELD_PREVIOUS);
+        } else {
+            generator.writeFieldName(FIELD_PREVIOUS);
+            writeDispositionValue(generator, change.previous());
+        }
+        generator.writeFieldName(FIELD_PROPOSED);
+        writeDispositionValue(generator, change.proposed());
+        generator.writeEndObject();
+    }
+
     private static void writeItem(JsonGenerator generator, Item item) throws IOException {
         generator.writeStartObject();
         generator.writeStringField(FIELD_ITEM_ID, item.itemId());
@@ -174,7 +201,8 @@ public class ReviewDraftCodec {
         if (item.disposition() == null) {
             generator.writeNullField(FIELD_DISPOSITION);
         } else {
-            writeDisposition(generator, item.disposition());
+            generator.writeFieldName(FIELD_DISPOSITION);
+            writeDispositionValue(generator, item.disposition());
         }
         if (item.reviewedVersion() == null) {
             generator.writeNullField(FIELD_REVIEWED_VERSION);
@@ -189,8 +217,8 @@ public class ReviewDraftCodec {
         generator.writeEndObject();
     }
 
-    private static void writeDisposition(JsonGenerator generator, Disposition disposition) throws IOException {
-        generator.writeObjectFieldStart(FIELD_DISPOSITION);
+    private static void writeDispositionValue(JsonGenerator generator, Disposition disposition) throws IOException {
+        generator.writeStartObject();
         generator.writeStringField(FIELD_KIND, disposition.kind().wireName());
         writeNullable(generator, FIELD_REASON, disposition.reason());
         writeNullable(generator, FIELD_STATEMENT, disposition.statement());
@@ -277,12 +305,33 @@ public class ReviewDraftCodec {
                 case FIELD_REVISION -> draft.revision(StrictJson.integer(parser, field));
                 case FIELD_REGISTER -> draft.register(register(string(parser, field)));
                 case FIELD_ITEMS -> draft.items(array(parser, field, ReviewDraftCodec::readItem));
+                case FIELD_PROPOSED_CHANGE -> draft.proposedChange(isNull(parser) ? null
+                        : readProposedChange(parser, field));
                 case FIELD_UPDATED_AT -> draft.updatedAt(StrictJson.instant(parser, field));
                 default -> throw undeclared(field);
             }
         }
         requireFields(seen, "review draft", REQUIRED.toArray(String[]::new));
         return draft.build();
+    }
+
+    private static ProposedChange readProposedChange(JsonParser parser, String name) throws IOException {
+        requireObject(parser, name);
+        String itemId = null;
+        Disposition previous = null;
+        Disposition proposed = null;
+        var seen = new HashSet<String>();
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            var field = nextField(parser, seen);
+            switch (field) {
+                case FIELD_ITEM_ID -> itemId = string(parser, field);
+                case FIELD_PREVIOUS -> previous = isNull(parser) ? null : readDisposition(parser, field);
+                case FIELD_PROPOSED -> proposed = readDisposition(parser, field);
+                default -> throw undeclared(field);
+            }
+        }
+        requireFields(seen, name, PROPOSED_CHANGE_MEMBERS.toArray(String[]::new));
+        return new ProposedChange(itemId, previous, proposed);
     }
 
     private static Item readItem(JsonParser parser, String name) throws IOException {

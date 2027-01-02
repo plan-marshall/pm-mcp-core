@@ -165,6 +165,76 @@ class ChatReplyTest {
     }
 
     @Test
+    @DisplayName("text blocks keep a label at the start of the next block masked")
+    void textBlocksMaskALabelAtTheBlockStart() {
+        var deltas = new ArrayList<String>();
+        var completed = new ArrayList<ChatTurn>();
+        var events = capturingEvents(deltas, new ArrayList<>(), completed);
+        var reply = new ChatReply(store, chat, events, createNiceMock(ChatReplyStopPort.class), false, OFFERED);
+        var secret = CoreGenerators.lowerCaseWords(4, 8).next();
+        reply.begin();
+
+        reply.textBlocks(List.of("done", "password=" + secret + " "));
+
+        var streamed = String.join("", deltas);
+        var stored = store.turns(chat.chatId(), chat.subject(), chat.scope()).getFirst();
+        assertAll("the blocks kept apart in the reply",
+                () -> assertFalse(streamed.contains(secret), "no announcement carries the secret"),
+                () -> assertTrue(streamed.contains(SecretRedactor.REDACTED),
+                        "the announcement carries the mask"),
+                () -> assertFalse(stored.text().contains(secret), "the stored turn carries no secret"),
+                () -> assertTrue(stored.text().startsWith("done\npassword="),
+                        "the stored turn keeps the line end at the block boundary"));
+    }
+
+    @Test
+    @DisplayName("a credential continued after a multi-block line stays masked across events")
+    void credentialAfterMultiBlockLineIsMaskedAcrossEvents() {
+        var deltas = new ArrayList<String>();
+        var completed = new ArrayList<ChatTurn>();
+        var events = capturingEvents(deltas, new ArrayList<>(), completed);
+        var reply = new ChatReply(store, chat, events, createNiceMock(ChatReplyStopPort.class), false, OFFERED);
+        var secret = CoreGenerators.lowerCaseWords(4, 8).next();
+        reply.begin();
+
+        reply.textBlocks(List.of("done ", "password: --token "));
+        reply.text(secret + " ");
+
+        var streamed = String.join("", deltas);
+        var stored = store.turns(chat.chatId(), chat.subject(), chat.scope()).getFirst();
+        assertAll("the credential continued across the block boundary",
+                () -> assertFalse(streamed.contains(secret), "no announcement carries the secret"),
+                () -> assertTrue(streamed.contains(SecretRedactor.REDACTED),
+                        "the announcement carries the mask"),
+                () -> assertFalse(stored.text().contains(secret), "the stored turn carries no secret"));
+    }
+
+    @Test
+    @DisplayName("a provider token split across a block boundary and events stays masked")
+    void providerTokenAfterMultiBlockLineIsMaskedAcrossEvents() {
+        var deltas = new ArrayList<String>();
+        var completed = new ArrayList<ChatTurn>();
+        var events = capturingEvents(deltas, new ArrayList<>(), completed);
+        var reply = new ChatReply(store, chat, events, createNiceMock(ChatReplyStopPort.class), false, OFFERED);
+        var token = "ghp_" + CoreGenerators.lowerCaseWords(6, 12).next().replace("-", "")
+                + CoreGenerators.lowerCaseWords(6, 12).next().replace("-", "");
+        var first = token.substring(0, 12);
+        var second = token.substring(first.length());
+        reply.begin();
+
+        reply.textBlocks(List.of("done ", first));
+        reply.text(second + " ");
+
+        var streamed = String.join("", deltas);
+        var stored = store.turns(chat.chatId(), chat.subject(), chat.scope()).getFirst();
+        assertAll("the provider token split over the block and events",
+                () -> assertFalse(streamed.contains(token), "no announcement carries the token"),
+                () -> assertTrue(streamed.contains(SecretRedactor.REDACTED),
+                        "the announcement carries the mask"),
+                () -> assertFalse(stored.text().contains(token), "the stored turn carries no token"));
+    }
+
+    @Test
     @DisplayName("a credentialed URL longer than any window is held back and masked")
     void longUrlCredentialIsMaskedBeforeItIsAnnounced() {
         var deltas = new ArrayList<String>();
