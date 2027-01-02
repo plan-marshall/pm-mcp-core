@@ -88,7 +88,8 @@ differs as `update_available`, both before any process starts. The record's stat
 needs a worker owner and `shared` a worktree owner.
 
 The process starts through `PmExecLauncher.launchPiped` with the record's `argv`, the record's `env` allowlist applied
-to the job base environment of `JobEnvironmentComposer.forUpstreamServer`, the confinement of
+to the job base environment and its `env_values` beside them (`JobEnvironmentComposer.forUpstreamServer`), the
+confinement of
 `JobConfinementComposer.forUpstreamServer` (<<confinement>>), the record's working directory (the worktree of a `shared` instance, the project root of a
 `per_worker` instance) and the launcher's own process group. The proxy is a `WorkerEgressProxy` started
 for the instance with the record's `egress_hosts` and no record mode; its URL is available to the environment when the
@@ -142,10 +143,11 @@ read set for a pool process is `pm-exec`'s and owed (`doc/plans/owed-outside.ado
 === The Proxy Is Advisory
 
 The server learns of its egress proxy only through its environment, and its environment holds only what the template's
-`env` allowlist names. `HTTPS_PROXY` in that allowlist is therefore the only route from the server to
-the proxy, and a server may ignore the variable: nothing in this repository leaves the child no other route. That
-enforcement is `pm-exec`'s network confinement and owed to `pm-mcp-clients`. Until it lands the `egress_hosts` of a
-template describe what the proxy admits, not what the server can reach.
+`env` allowlist names and the values it fixes, which can name none of the three proxy variables. `HTTPS_PROXY` in that
+allowlist is therefore the only route from the server to the proxy, and a server may ignore the variable: nothing in
+this repository leaves the child no other route. That enforcement is `pm-exec`'s network confinement and owed to
+`pm-mcp-clients`. Until it lands the `egress_hosts` of a template describe what the proxy admits, not what the server
+can reach.
 
 A template that names `egress_hosts` and not `HTTPS_PROXY` describes a boundary nothing would apply, so
 `UpstreamServerLauncher.start` refuses it with `proxy_not_allowlisted` before any reservation, proxy or process
@@ -291,8 +293,9 @@ in the tests.
 link:{test}/UpstreamServerLauncherTest.java[`UpstreamServerLauncherTest`]: the `template_unknown`, version
 `update_available` and pin `update_available` refusals before any spawn and the matched control that a current
 template starts; the `proxy_not_allowlisted` refusal of a template with `egress_hosts` and no proxy variable or with
-`HTTP_PROXY` alone, with the matched controls of `HTTPS_PROXY` alone, of both variables and of no `egress_hosts`; the record's `argv` and allowlisted environment
-reaching the child and nothing else; the listed confinement arguments of a `per_worker` and of a `shared` instance with
+`HTTP_PROXY` alone, with the matched controls of `HTTPS_PROXY` alone, of both variables and of no `egress_hosts`; the record's `argv`, allowlisted environment
+and fixed values reaching the child and nothing else; a fixed path granting nothing; an unchecked record with a fixed
+variable of the runtime spawning nothing; the listed confinement arguments of a `per_worker` and of a `shared` instance with
 its worktree and withheld files, the start without a listing and the start a failed listing refuses; the process group
 and the absence of a listening TCP socket of the child the fixture launcher starts (the test's name says that the
 proof for `pm-exec` is owed); the egress proxy admitting
@@ -372,14 +375,19 @@ template's `package` pin names through `InstallationDigest` of `runtime.job`: th
 or the bounded listing of the package installation prefix (every regular file and symbolic link, in unsigned UTF-8 byte
 order of the relative paths, path, zero byte, SHA-256 of the content or link target text, line feed). A changed digest,
 an unreadable file or directory, a relative or bare `argv[0]` or a shared installation prefix throws
-`UpstreamRefusal.programUnverified`; every `argv` element after the first is resolved against the start's working
-directory and a regular file outside the pin is refused with a message naming the file. A reused live instance is no
-start and is not re-verified. The refusal crosses to the kit registry through the port `UpstreamProgramRefusal`; the
-kit implements it as `KitProgramRefusal` and refuses every item of the template and pin
+`UpstreamRefusal.programUnverified`; so does an `argv` element after the first that names a regular file outside the
+pin, with a message naming the file. A reused live instance is no
+start and is not re-verified. The refusal crosses to the kit registry through the port `UpstreamProgramRefusal`, which
+both constructors require
+(link:../adr/runtime-upstream/010-the-launcher-has-no-default-for-the-refusal-port.adoc[ADR runtime-upstream/010]); the
+kit implements it as `KitProgramRefusal` and refuses every item of the template and pin. One refusal is not told: a
+relative `argv` element names a file only because the working directory holds it, so it refuses that start alone and the
+item stays usable elsewhere. The absolute elements are checked first
+(link:../adr/runtime-upstream/009-a-relative-argument-that-names-a-project-file-refuses-that-start-alone.adoc[ADR runtime-upstream/009])
 (link:../adr/runtime-job/048-the-installation-digest-and-the-verification-window.adoc[ADR runtime-job/048],
 link:../adr/runtime-kit/023-the-kit-implements-the-program-refusal-port.adoc[ADR runtime-kit/023]). The `env` allowlist
 of the template still has to name `HTTPS_PROXY` when it names `egress_hosts` (ADR runtime-upstream/007). A forced end
-after the drain deadline names a leader that has not exited five seconds after `SIGKILL` among the failed instances, not
+after the drain deadline names a leader, also that of a pending start or of a failed end, that has not exited five seconds after `SIGKILL` among the failed instances, not
 among the terminated ones (ADR runtime-upstream/008).
 
 == Related Documents
@@ -392,6 +400,8 @@ among the terminated ones (ADR runtime-upstream/008).
 * link:../adr/runtime-upstream/006-the-spawn-runs-outside-the-registry-monitor.adoc[ADR runtime-upstream/006: The spawn runs outside the registry monitor]
 * link:../adr/runtime-upstream/007-a-template-with-egress-hosts-names-https-proxy.adoc[ADR runtime-upstream/007: A template with egress hosts names `HTTPS_PROXY`]
 * link:../adr/runtime-upstream/008-a-pass-over-instances-goes-on-after-a-failed-end.adoc[ADR runtime-upstream/008: A pass over instances goes on after a failed end]
+* link:../adr/runtime-upstream/009-a-relative-argument-that-names-a-project-file-refuses-that-start-alone.adoc[ADR runtime-upstream/009: A relative argument that names a project file refuses that start alone]
+* link:../adr/runtime-upstream/010-the-launcher-has-no-default-for-the-refusal-port.adoc[ADR runtime-upstream/010: The launcher has no default for the refusal port]
 * link:../adr/runtime-worker/046-the-end-path-tells-an-end-listener-once.adoc[ADR runtime-worker/046: The end path tells an end listener once]
 * link:../adr/runtime-workspace/002-a-worktree-removal-is-reported-through-one-seam.adoc[ADR runtime-workspace/002: A worktree removal is reported through one seam]
 * link:../adr/runtime-job/041-an-upstream-server-reads-a-listed-set-without-credentials.adoc[ADR runtime-job/041: An upstream server reads a listed set without credentials]

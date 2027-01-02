@@ -53,8 +53,10 @@ import org.junit.jupiter.params.provider.MethodSource;
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.catalogue.CatalogueDescriptor.MergeMode;
 import de.planmarshall.core.catalogue.CatalogueFinding.Code;
+import de.planmarshall.core.catalogue.ServerTemplate.EnvValue;
 import de.planmarshall.core.catalogue.ServerTemplate.PackagePin;
 import de.planmarshall.core.catalogue.ServerTemplate.State;
+import de.planmarshall.core.kit.LicenceReadFrom;
 import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.role.RoleClass;
@@ -77,7 +79,7 @@ class ServerTemplateCatalogueTest {
     @Test
     @DisplayName("the descriptor registers the catalogue at release and machine levels only")
     void descriptorRegistersReleaseAndMachineOnly() {
-        var descriptor = ServerTemplateCatalogue.descriptor();
+        var descriptor = ServerTemplateCatalogue.descriptor(Set.of());
 
         assertAll("The server-template descriptor",
                 () -> assertEquals("server-templates", descriptor.catalogue(), "the catalogue name is server-templates"),
@@ -99,7 +101,7 @@ class ServerTemplateCatalogueTest {
     @DisplayName("the shipped resource is reachable and holds no invented record")
     void shippedResourceIsReachableAndEmpty(@TempDir Path base) throws Exception {
         var release = ServerTemplateCatalogue.parseRelease(ServerTemplateCatalogue.shippedResource());
-        var catalogue = ServerTemplateCatalogue.load(base, null, null, null);
+        var catalogue = ServerTemplateCatalogue.load(base, null, null, null, Set.of());
 
         assertAll("The shipped server-template resource",
                 () -> assertTrue(release.records().isEmpty(), "the release ships no invented server record"),
@@ -112,7 +114,7 @@ class ServerTemplateCatalogueTest {
     @DisplayName("the valid package fixture loads into a typed server template")
     void validPackageFixtureLoads(@TempDir Path base) throws Exception {
         var catalogue = ServerTemplateCatalogue.loadFrom(base, null, releaseFrom("valid-package.json"), null, null,
-                CatalogueAudit.NONE);
+                CatalogueAudit.NONE, Set.of());
         var template = ServerTemplateCatalogue.find(catalogue, TEMPLATE_ID).orElseThrow();
 
         assertAll("The package fixture is a typed template",
@@ -125,6 +127,9 @@ class ServerTemplateCatalogueTest {
                         "the launch arguments are projected in order"),
                 () -> assertEquals(List.of("PATH", "HOME"), template.env(),
                         "the environment allowlist is projected"),
+                () -> assertEquals(List.of(new EnvValue("SAMPLE_MODE", "quiet")), template.envValues(),
+                        "the fixed values are projected in order"),
+                () -> assertNull(template.licence(), "a licence of null reads as not stated"),
                 () -> assertEquals(List.of("api.example.com:443"), template.egressHosts(),
                         "the egress hosts are projected"),
                 () -> assertEquals(State.PER_WORKER, template.state(), "the state is per_worker"),
@@ -138,7 +143,7 @@ class ServerTemplateCatalogueTest {
     @DisplayName("the valid executable fixture loads into a typed server template")
     void validExecutableFixtureLoads(@TempDir Path base) throws Exception {
         var catalogue = ServerTemplateCatalogue.loadFrom(base, null, releaseFrom("valid-executable.json"), null, null,
-                CatalogueAudit.NONE);
+                CatalogueAudit.NONE, Set.of());
         var template = ServerTemplateCatalogue.find(catalogue, TEMPLATE_ID).orElseThrow();
 
         assertAll("The executable fixture is a typed template",
@@ -148,6 +153,9 @@ class ServerTemplateCatalogueTest {
                         template.packagePin(), "the executable pin carries no version"),
                 () -> assertNull(template.packagePin().version(), "the executable pin version is absent"),
                 () -> assertEquals(State.SHARED, template.state(), "the executable state is shared"),
+                () -> assertEquals(List.of(), template.envValues(), "an empty env_values stays empty"),
+                () -> assertEquals(new TemplateLicence("Apache-2.0", "Copyright the sample authors", null,
+                        LicenceReadFrom.ARTEFACT), template.licence(), "the licence is projected whole"),
                 () -> assertEquals(List.of("serve"), template.argv(), "the executable argv is projected"),
                 () -> assertEquals(List.of("exec.example.com:443"), template.egressHosts(),
                         "the egress host is projected"));
@@ -162,7 +170,7 @@ class ServerTemplateCatalogueTest {
         writeSidecar(writeLevel(base, fixture(fixture)), key);
 
         var catalogue = ServerTemplateCatalogue.loadFrom(base, null, releaseFrom("valid-package.json"), key, null,
-                CatalogueAudit.NONE);
+                CatalogueAudit.NONE, Set.of());
 
         assertAll("The refusing fixture is refused",
                 () -> assertEquals(1, catalogue.refused().size(), "one finding is reported for the fixture"),
@@ -199,7 +207,7 @@ class ServerTemplateCatalogueTest {
         writeSidecar(writeLevel(base, fixture("duplicate-template-id.json")), key);
 
         var catalogue = ServerTemplateCatalogue.loadFrom(base, null, releaseFrom("valid-package.json"), key, null,
-                CatalogueAudit.NONE);
+                CatalogueAudit.NONE, Set.of());
 
         assertAll("The duplicate template_id is refused",
                 () -> assertEquals(1, catalogue.refused().size(), "one finding is reported for the duplicate"),
@@ -223,7 +231,7 @@ class ServerTemplateCatalogueTest {
                 + "\"sample-server\",\"version\":\"2.0.0\",\"argv\":[\"serve\"]}]}"), key);
 
         var catalogue = ServerTemplateCatalogue.loadFrom(base, null, releaseFrom("valid-package.json"), key, null,
-                CatalogueAudit.NONE);
+                CatalogueAudit.NONE, Set.of());
         var record = catalogue.record(TEMPLATE_ID);
 
         assertAll("The machine record is a patch",
@@ -263,7 +271,7 @@ class ServerTemplateCatalogueTest {
         var audit = new ArrayList<CatalogueFinding>();
 
         var catalogue = ServerTemplateCatalogue.loadFrom(base, null,
-                new ServerTemplateCatalogue.Release(List.of(), Set.of()), key, null, audit::add);
+                new ServerTemplateCatalogue.Release(List.of(), Set.of()), key, null, audit::add, Set.of());
 
         assertAll("The machine file without its sidecar is refused",
                 () -> assertTrue(catalogue.refused().stream().anyMatch(finding ->
@@ -282,7 +290,7 @@ class ServerTemplateCatalogueTest {
                 StandardCharsets.UTF_8);
 
         var catalogue = ServerTemplateCatalogue.loadFrom(base, projectId, releaseFrom("valid-package.json"), null,
-                null, CatalogueAudit.NONE);
+                null, CatalogueAudit.NONE, Set.of());
 
         assertAll("The project level file is refused",
                 () -> assertTrue(catalogue.refused().stream().anyMatch(finding ->
@@ -316,7 +324,7 @@ class ServerTemplateCatalogueTest {
         writeSidecar(writeLevel(base, "{\"format_version\":2,\"revision\":1,\"records\":[]}"), key);
 
         var catalogue = ServerTemplateCatalogue.loadFrom(base, null, releaseFrom("valid-package.json"), key, null,
-                CatalogueAudit.NONE);
+                CatalogueAudit.NONE, Set.of());
 
         assertAll("The other level format_version is refused",
                 () -> assertTrue(catalogue.refused().stream().anyMatch(finding ->
@@ -345,10 +353,10 @@ class ServerTemplateCatalogueTest {
 
             assertAll("The reported member",
                     () -> assertEquals(record.stream().map(name -> "/" + name).toList(),
-                            reported(record, ServerTemplateCatalogue::validate),
+                            reported(record, node -> ServerTemplateCatalogue.validate(node, Set.of())),
                             "the first absent record member is named"),
                     () -> assertEquals(pin.stream().map(name -> "/package/" + name).toList(),
-                            reported(pin, node -> ServerTemplateCatalogue.validate(withPackage(node))),
+                            reported(pin, node -> ServerTemplateCatalogue.validate(withPackage(node), Set.of())),
                             "the first absent package member is named"));
         }
 
@@ -376,7 +384,7 @@ class ServerTemplateCatalogueTest {
         @DisplayName("the validator refuses every malformed record shape and names the member")
         void validatorRefusesMalformedRecord(String record, String expectedPointer) {
             var violation = ServerTemplateCatalogue.validate(
-                    JsonDocument.parse(record.getBytes(StandardCharsets.UTF_8), "record"));
+                    JsonDocument.parse(record.getBytes(StandardCharsets.UTF_8), "record"), Set.of());
 
             assertAll("The malformed record is refused by the validator",
                     () -> assertTrue(violation.isPresent(), "the validator reports a violation"),
@@ -392,11 +400,11 @@ class ServerTemplateCatalogueTest {
                     Arguments.of(record(PACKAGE_OK, "[]", "[]", "[]", "shared", "{}", ",\"extra\":1"), "/extra"),
                     Arguments.of("{\"template_id\":\"sample-server\"}", ""),
                     Arguments.of("{\"template_id\":\"BAD\",\"version\":\"1.0.0\",\"package\":" + PACKAGE_OK
-                            + ",\"argv\":[],\"env\":[],\"egress_hosts\":[],\"state\":\"shared\","
-                            + "\"tools_by_role_class\":{}}", "/template_id"),
+                            + ",\"argv\":[],\"env\":[],\"env_values\":[],\"egress_hosts\":[],"
+                            + "\"state\":\"shared\",\"tools_by_role_class\":{},\"licence\":null}", "/template_id"),
                     Arguments.of("{\"template_id\":\"sample-server\",\"version\":\"bad version!\",\"package\":"
-                            + PACKAGE_OK + ",\"argv\":[],\"env\":[],\"egress_hosts\":[],\"state\":\"shared\","
-                            + "\"tools_by_role_class\":{}}", "/version"),
+                            + PACKAGE_OK + ",\"argv\":[],\"env\":[],\"env_values\":[],\"egress_hosts\":[],"
+                            + "\"state\":\"shared\",\"tools_by_role_class\":{},\"licence\":null}", "/version"),
                     Arguments.of(record("\"x\"", "[]", "[]", "[]", "shared", "{}", ""), "/package"),
                     Arguments.of(record("{\"kind\":\"package\",\"name\":\"sample-mcp-server\",\"version\":\"1.0.0\","
                             + "\"sha256\":\"" + SHA256_OK + "\",\"extra\":1}", "[]", "[]", "[]", "shared", "{}",
@@ -494,14 +502,14 @@ class ServerTemplateCatalogueTest {
 
         private static Optional<CatalogueValidator.Violation> value(String record) {
             return ServerTemplateCatalogue.validate(
-                    JsonDocument.parse(record.getBytes(StandardCharsets.UTF_8), "record"));
+                    JsonDocument.parse(record.getBytes(StandardCharsets.UTF_8), "record"), Set.of());
         }
 
         private static String record(String packageJson, String argv, String env, String hosts, String state,
                 String tools, String suffix) {
             return "{\"template_id\":\"sample-server\",\"version\":\"1.0.0\",\"package\":" + packageJson
-                    + ",\"argv\":" + argv + ",\"env\":" + env + ",\"egress_hosts\":" + hosts + ",\"state\":\""
-                    + state + "\",\"tools_by_role_class\":" + tools + suffix + "}";
+                    + ",\"argv\":" + argv + ",\"env\":" + env + ",\"env_values\":[],\"egress_hosts\":" + hosts
+                    + ",\"state\":\"" + state + "\",\"licence\":null,\"tools_by_role_class\":" + tools + suffix + "}";
         }
 
         private static String array(int count, String value) {
@@ -629,6 +637,70 @@ class ServerTemplateCatalogueTest {
                     () -> assertEquals(ServerTemplateCatalogue.MAX_TOOL_LENGTH,
                             ((Number) SchemaResource.object(tools.get("items")).get("maxLength")).intValue(),
                             "the tool name bound equals the validator bound"));
+        }
+
+        @Test
+        @DisplayName("the schema of a fixed environment value matches the validator")
+        void environmentValueMatches() {
+            var values = property(SchemaResource.load(SCHEMA), "env_values");
+            var entry = SchemaResource.object(values.get("items"));
+
+            assertAll("The fixed environment values of the server-template schema",
+                    () -> assertEquals(ServerTemplateCatalogue.ENV_VALUE_MEMBERS,
+                            new HashSet<>(SchemaResource.object(entry.get("properties")).keySet()),
+                            "the entry members equal the schema properties"),
+                    () -> assertEquals(ServerTemplateCatalogue.ENV_VALUE_MEMBERS,
+                            new HashSet<>(ordered(entry.get("required"))), "every entry member is required"),
+                    () -> assertEquals(Boolean.FALSE, entry.get("additionalProperties"), "the entry schema is closed"),
+                    () -> assertEquals(ServerTemplateCatalogue.ENV_NAME.pattern(), property(entry, "name").get("pattern"),
+                            "the name pattern equals the schema pattern"),
+                    () -> assertEquals(ServerTemplateCatalogue.ENV_VALUE.pattern(),
+                            property(entry, "value").get("pattern"), "the value pattern equals the schema pattern"),
+                    () -> assertEquals(ServerTemplateCatalogue.MAX_ENV_VALUES, number(values, "maxItems"),
+                            "the list bound equals the validator bound"),
+                    () -> assertEquals(ServerTemplateCatalogue.MAX_ENV_VALUE_LENGTH,
+                            number(property(entry, "value"), "maxLength"), "the value bound equals the validator bound"));
+        }
+
+        @Test
+        @DisplayName("the schema of the licence matches the validator")
+        void licenceMatches() {
+            var licence = property(SchemaResource.load(SCHEMA), "licence");
+
+            assertAll("The licence of the server-template schema",
+                    () -> assertEquals(List.of("object", "null"), ordered(licence.get("type")),
+                            "the licence is an object or null"),
+                    () -> assertEquals(ServerTemplateCatalogue.LICENCE_REQUIRED, ordered(licence.get("required")),
+                            "the required members equal the schema list"),
+                    () -> assertEquals(new HashSet<>(ServerTemplateCatalogue.LICENCE_REQUIRED),
+                            new HashSet<>(SchemaResource.object(licence.get("properties")).keySet()),
+                            "the licence members equal the schema's"),
+                    () -> assertEquals(Boolean.FALSE, licence.get("additionalProperties"),
+                            "the licence schema is closed"),
+                    () -> assertEquals(ServerTemplateCatalogue.READ_FROM,
+                            strings(SchemaResource.array(property(licence, "read_from").get("enum"))),
+                            "the read_from values equal the schema enum"),
+                    () -> assertEquals("string", property(licence, "name").get("type"), "the name may not be null"),
+                    () -> assertEquals(List.of("string", "null"), ordered(property(licence, "notice").get("type")),
+                            "the notice may be null"),
+                    () -> assertEquals(List.of("string", "null"),
+                            ordered(property(licence, "reserved_name").get("type")), "the reserved name may be null"),
+                    () -> assertEquals(ServerTemplateCatalogue.MAX_NAME_LENGTH,
+                            number(property(licence, "name"), "maxLength"), "the name bound equals the validator bound"),
+                    () -> assertEquals(ServerTemplateCatalogue.MAX_NOTICE_LENGTH,
+                            number(property(licence, "notice"), "maxLength"),
+                            "the notice bound equals the validator bound"),
+                    () -> assertEquals(ServerTemplateCatalogue.MAX_NAME_LENGTH,
+                            number(property(licence, "reserved_name"), "maxLength"),
+                            "the reserved name bound equals the validator's"));
+        }
+
+        private static Map<?, ?> property(Map<?, ?> schema, String name) {
+            return SchemaResource.object(SchemaResource.object(schema.get("properties")).get(name));
+        }
+
+        private static int number(Map<?, ?> schema, String keyword) {
+            return ((Number) schema.get(keyword)).intValue();
         }
 
         private static Set<String> strings(List<?> values) {

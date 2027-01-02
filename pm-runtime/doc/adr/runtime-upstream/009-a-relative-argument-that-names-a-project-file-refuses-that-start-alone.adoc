@@ -1,0 +1,48 @@
+= ADR runtime-upstream/009: A relative argument that names a project file refuses that start alone
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2027-01-02
+
+== Context
+
+An element of `argv` after the first that names a regular file outside the pin is refused `program_unverified`, and
+the refusal marked every item of the template and pin `refused`. A relative element is resolved against the working
+directory. The common argument `stdio` therefore refused a server in every project because one project held a file of
+that name, and the operator had to add the item again.
+
+== Decision
+
+The element itself draws the line (operator's decision of 2027-01-01).
+
+* A *relative* element depends on the working directory. Where it names a regular file the pin does not cover, this
+  start is refused `program_unverified`, nothing is spawned, and `UpstreamProgramRefusal` is not told. The message names
+  the file and says that the project holds it.
+* An *absolute* element names the same file everywhere. It marks the item as before, and so does everything about
+  `argv[0]` and the digest.
+* The absolute elements are checked first, so the order of `argv` does not decide whether the item is marked.
+
+== Alternatives Considered
+
+Start the server all the same:: Not taken. `node server.js` runs the project's file, and the runtime cannot tell that
+argument from `stdio`.
+
+Mark the item and let the operator add it again:: Not taken. One project would switch a server off for all others, and a
+file of the repository would be enough to do it.
+
+== Consequences
+
+A project that holds such a file cannot use the server until the file is renamed or the template names the argument in
+another way, and every start there is refused anew. The registry shows nothing of it: the item reads `active`, and only
+the refusal of the start says why.
+
+== Source
+
+* PLAN-KIT-22 deliverable 6(a)
+* link:../../../../doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc#upstream-program-pin[Job Runtime § Local Upstream MCP Servers]
+* `UpstreamServerLauncher.java`, `UpstreamProgramRefusal.java`

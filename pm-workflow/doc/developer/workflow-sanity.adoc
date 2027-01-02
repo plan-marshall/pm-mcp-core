@@ -91,13 +91,13 @@ positions, with a distinct occurrence key when identical lines repeat. The ledge
 with no exception (`LedgerTextCheck`, `PM-WATCH-DISP-73`). Instructions to a model: the `InstructionRules` port over
 the NFKC copy of each added line, only when the plan read untrusted text; a `model_instruction` item naming the rule.
 Credential-shaped values: the lines each commit adds and each commit message, scanned for a token of the compiled
-`PROVIDER_PREFIXES` table (each prefix with its length and alphabet), a PEM private-key header and the exact values of
+table `CredentialShapes` of `pm-core` (each prefix with its length and alphabet), a PEM private-key header and the exact values of
 the redaction registry; a `credential_shaped` item naming the pattern and the location, never the value. Registry
 values and provider-shaped tokens are replaced with `[redacted]` in every displayed path, and path components in item
 identities are SHA-256 digests of the original path, so a value in a file path is never carried either. The key holds
 the pattern, the path digest and the digest of the redacted line, and no commit id: an `accept` covers the occurrence
 the operator saw, and after a rewritten history in which that line is gone an equal redacted line keeps it. The
-`DOCUMENTED_EXAMPLES` set and a prefix without a value of its format are no item. An untrusted plan without the rule
+documented examples of the table and a prefix without a value of its format are no item. An untrusted plan without the rule
 port is `indeterminate`.
 
 |`fix-proof`

@@ -659,6 +659,46 @@ class UpstreamServerRegistryTest {
         assertTrue(terminated.contains(instance.id()), "the exited leader is named terminated");
     }
 
+    /** @return the id of a start whose process is bound and that has not become an instance */
+    private String pendingStart(Process process) throws IOException {
+        var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
+        var reference = TemplateRef.parse(UpstreamFixture.templateId() + "@" + UpstreamFixture.version());
+        var start = pool.registry.beginStart(owner);
+        var claim = (UpstreamServerRegistry.Claim.Leader) pool.registry.claim(owner, reference,
+                UpstreamFixture.digest(), start);
+        pool.registry.endStart(start);
+        var id = UpstreamServerInstance.newId();
+        pool.registry.launch(claim.reservation(), id, pool.termination, () -> process);
+        return id;
+    }
+
+    private void assertNamedFailed(String id) {
+        var refusal = assertThrows(IncompleteTerminationException.class, pool.registry::terminateRemaining,
+                "a process that outlives SIGKILL is not terminated");
+
+        assertAll("The outliving process that is no instance",
+                () -> assertTrue(refusal.getMessage().contains(id), "the process is named in the refusal"),
+                () -> assertFalse(refusal.terminated().contains(id), "the process is not named terminated"));
+    }
+
+    @Test
+    @DisplayName("a pending start that outlives SIGKILL is named failed and not terminated")
+    void pendingStartOutlivingSigkillIsFailed() throws Exception {
+        recordingSignals();
+
+        assertNamedFailed(pendingStart(mockedProcess(true)));
+    }
+
+    @Test
+    @DisplayName("the leader of a failed end that outlives SIGKILL again is named failed and not terminated")
+    void failedEndOutlivingSigkillIsFailed() throws Exception {
+        recordingSignals();
+        var id = UpstreamServerInstance.newId();
+        pool.registry.endSpawned(new UpstreamServerRegistry.Spawned(id, mockedProcess(true), pool.termination));
+
+        assertNamedFailed(id);
+    }
+
     @Test
     @DisplayName("stopping the runtime closes every instance")
     void closeEndsEveryInstance() throws Exception {

@@ -41,6 +41,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -53,6 +56,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.planmarshall.core.catalogue.ServerTemplate.EnvValue;
 import de.planmarshall.core.catalogue.ServerTemplate.State;
 import de.planmarshall.core.catalogue.TemplateRef;
 import de.planmarshall.core.profile.JsonNode;
@@ -287,6 +291,84 @@ class UpstreamServerLauncherTest {
                         "the child opens no listening TCP socket"));
         pool.registry.workerEnded(owner.id());
         UpstreamFixture.awaitProcessExit(instance);
+    }
+
+    /**
+     * What the fixture's own start adds: the shell's variables, the one of macOS, and the {@code LC_CTYPE} Python sets
+     * for itself when it starts without a locale.
+     */
+    private static final Set<String> SET_BY_THE_FIXTURE = Set.of("PWD", "OLDPWD", "SHLVL", "_",
+            "__CF_USER_TEXT_ENCODING", "LC_CTYPE");
+
+    private Map<String, String> environmentOf(UpstreamFixture.TemplateSpec spec) throws Exception {
+        var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+        var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
+        var instance = pool.start(catalogue, spec, owner);
+        var environment = new TreeMap<>(UpstreamFixture.environment(UpstreamFixture.request(instance, "fixture/env")));
+        environment.keySet().removeAll(SET_BY_THE_FIXTURE);
+        pool.registry.workerEnded(owner.id());
+        UpstreamFixture.awaitProcessExit(instance);
+        return environment;
+    }
+
+    @Test
+    @DisplayName("the server gets the allowlisted variables and the fixed values of its record, and nothing else")
+    void launchHandsOverTheFixedValues() throws Exception {
+        var mode = new EnvValue("SAMPLE_MODE", Generators.letterStrings(4, 12).next());
+        var directory = new EnvValue("SAMPLE_STATE_DIR", "/var/lib/" + Generators.letterStrings(4, 12).next());
+        var plain = fixtureSpec(UpstreamFixture.templateId(), UpstreamFixture.version(), State.PER_WORKER,
+                List.of("HOME", "TMPDIR"), List.of(), "--stdio");
+        var allowlisted = Map.of("HOME", System.getProperty("user.home"), "TMPDIR", pool.systemTemp.toString());
+        var expected = new TreeMap<>(allowlisted);
+        expected.put(mode.name(), mode.value());
+        expected.put(directory.name(), directory.value());
+
+        var fixed = environmentOf(plain.fixing(mode, directory));
+        var control = environmentOf(plain);
+
+        assertAll("The environment of the server",
+                () -> assertEquals(expected, fixed, "allowlisted and fixed variables, nothing else"),
+                () -> assertEquals(new TreeMap<>(allowlisted), control, "without fixed values nothing is added"));
+    }
+
+    @Test
+    @DisplayName("a fixed value that names a path adds nothing to the confinement")
+    void aFixedPathGrantsNothing() throws Exception {
+        var outside = Files.createDirectories(temp.resolve("outside"));
+        var plain = fixtureSpec(UpstreamFixture.templateId(), UpstreamFixture.version(), State.PER_WORKER, List.of(),
+                List.of(), "--stdio");
+
+        environmentOf(plain);
+        environmentOf(plain.fixing(new EnvValue("SAMPLE_STATE_DIR", outside.toString())));
+        var launches = UpstreamFixture.launches(pool.argsLog);
+
+        assertAll("The confinement beside a fixed path",
+                () -> assertEquals(2, launches.size(), "both servers were launched"),
+                () -> assertEquals(launches.getFirst(), launches.getLast(), "the fixed path grants nothing"),
+                () -> assertFalse(launches.getLast().contains(outside.toString()), "the path is in no grant"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"PATH", "HTTPS_PROXY", "NODE_OPTIONS", "SAMPLE_TOKEN"})
+    @DisplayName("a record that reached the launcher unchecked fixes no variable it may not: nothing is spawned")
+    void anUncheckedFixedValueStartsNothing(String name) {
+        var value = Generators.letterStrings(8, 16).next();
+        var valid = fixtureSpec(UpstreamFixture.templateId(), UpstreamFixture.version(), State.PER_WORKER, List.of(),
+                List.of(), "--stdio");
+        var unchecked = UpstreamFixture.unchecked(UpstreamFixture.catalogue(pool.base, valid),
+                new EnvValue(name, value));
+        var launcher = pool.launcher(unchecked);
+        var reference = valid.reference();
+        var pin = UpstreamFixture.pin(unchecked);
+        var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
+
+        var refusal = assertThrows(IllegalArgumentException.class,
+                () -> launcher.start(reference, pin, pool.enrolment, owner), "the fixed value refuses the start");
+
+        assertAll("The refused start",
+                () -> assertTrue(refusal.getMessage().contains(name), "the refusal names the variable"),
+                () -> assertFalse(refusal.getMessage().contains(value), "the refusal does not contain the value"),
+                () -> assertTrue(UpstreamFixture.launches(pool.argsLog).isEmpty(), "no process was started"));
     }
 
     @Test

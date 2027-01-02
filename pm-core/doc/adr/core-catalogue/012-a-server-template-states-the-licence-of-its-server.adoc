@@ -1,0 +1,41 @@
+= ADR core-catalogue/012: A server template states the licence of its server
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2027-01-02
+
+== Context
+
+The runtime finds no text of a local server that names its licence: it installs nothing and has only the files the
+pin covers. An unattended update compares the licence of the item before and after.
+
+== Decision
+
+`licence` is a required member that may be `null`, which means that the licence is not stated. An object has the
+members of the kit registry's licence, `name`, `notice`, `reserved_name` and `read_from`, all four required, and its
+`name` may not be `null`. `read_from` is `LicenceReadFrom` of `core.kit`. `TemplateLicence` is a record of its own in
+`pm-core`, because `KitLicence` is in `pm-runtime`.
+
+== Alternatives Considered
+
+An optional member:: Not taken. A licence that was forgotten and one that is not stated would look alike.
+
+A `name` that may be `null`, as in the registry:: Not taken. The whole member already says "not stated"; two forms of
+the same statement would have to be compared as one.
+
+== Consequences
+
+The licence enters the digest, so a changed licence alone makes an item `update_available`. The runtime cannot see a
+licence that was left as it was: whoever changes the version of a record states its licence anew. The comparison and
+the entry in the registry are not built here.
+
+== Source
+
+* PLAN-KIT-22 deliverable 5
+* link:../../../../doc/specification/domain-extensions/08-catalogue-records.adoc#catalogue-server-templates[Domain Extensions § Local MCP Server Templates]
+* `TemplateLicence.java`, `ServerTemplate.java`, `server-template-v1.schema.json`

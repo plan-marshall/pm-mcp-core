@@ -1,0 +1,35 @@
+= ADR runtime-upstream/010: The launcher has no default for the refusal port
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2027-01-02
+
+== Context
+
+Three constructors of `UpstreamServerLauncher` took no `UpstreamProgramRefusal` and used a port that does nothing. An
+assembly that called one of them refused a changed program at every start, and the item still read `active`.
+
+== Decision
+
+The port is a required parameter of both constructors, and `UpstreamProgramRefusal.NONE` is gone. The resolver and the
+connector of the egress proxy are given through `Seams` alone.
+
+== Alternatives Considered
+
+Log a warning when the port is missing:: Not taken. The compiler says it earlier, and to the one who can change it.
+
+== Consequences
+
+The assembly has to build `KitProgramRefusal` before the launcher; the wiring is owed by `plan-marshall-mcp`
+(`doc/plans/owed-outside.adoc`). `Seams.withheldFiles` stays optional, because a start without it is logged.
+
+== Source
+
+* PLAN-KIT-22 deliverable 6(c)
+* link:../runtime-kit/023-the-kit-implements-the-program-refusal-port.adoc[ADR runtime-kit/023]
+* `UpstreamServerLauncher.java`, `UpstreamProgramRefusal.java`

@@ -71,6 +71,7 @@ import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.JobRunner;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.LockTransaction;
+import de.planmarshall.core.service.RuntimeVariables;
 import de.planmarshall.core.spi.JobStarter;
 import de.planmarshall.core.spi.TreeRenewalPort;
 import de.planmarshall.core.spi.TreeStatusPort;
@@ -2790,9 +2791,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             var proxyUrl = egress.proxyUrl();
             if (proxyUrl.isPresent()) {
                 var copy = new TreeMap<>(env);
-                copy.put(JobEnvironmentComposer.HTTPS_PROXY, proxyUrl.get());
-                copy.put(JobEnvironmentComposer.HTTP_PROXY, proxyUrl.get());
-                copy.put(JobEnvironmentComposer.NO_PROXY, "localhost,127.0.0.1");
+                copy.put(RuntimeVariables.HTTPS_PROXY, proxyUrl.get());
+                copy.put(RuntimeVariables.HTTP_PROXY, proxyUrl.get());
+                copy.put(RuntimeVariables.NO_PROXY, "localhost,127.0.0.1");
                 env = copy;
             }
         }

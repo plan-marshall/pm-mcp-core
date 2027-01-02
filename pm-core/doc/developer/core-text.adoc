@@ -65,3 +65,13 @@ nothing. The emoji-sequence and byte-order-mark exceptions belong to the sanity 
 `LedgerTextCheckTest` covers every hidden-character class with its field and position, the emoji sequence refused and
 the ASCII escape accepted as controls, the throwing writer's message and the "nothing written" over the decomposition
 draft write.
+
+== The Credential Pattern Table
+
+`CredentialShapes` is the compiled table of values that look like a credential: the prefix of each provider with the
+length and the alphabet of its token, and the header line of a PEM private key. `find(text)` names the patterns a text
+holds; a documented example of a provider is none. `tokens(text)` answers the place of every token, the documented
+examples included, for a caller that masks them. The `added-lines` step of the sanity check and the validator of the
+server templates read this table
+(link:../adr/core-service/005-the-rules-over-variable-names-and-credential-shapes-live-in-pm-core.adoc[ADR core-service/005]);
+`CredentialShapesTest` covers every entry with its matched controls.

@@ -43,6 +43,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.service.AuditEvent;
+import de.planmarshall.core.service.RuntimeVariables;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord.Egress;
 import de.planmarshall.core.store.ProjectEnrolment;
@@ -229,11 +230,11 @@ class BuildEgressTest {
                 null, url, null, null, null, false, null);
 
         assertAll("the build environment points at the proxy",
-                () -> assertEquals(url, environment.get(JobEnvironmentComposer.HTTPS_PROXY),
+                () -> assertEquals(url, environment.get(RuntimeVariables.HTTPS_PROXY),
                         "HTTPS_PROXY names the proxy"),
-                () -> assertEquals(url, environment.get(JobEnvironmentComposer.HTTP_PROXY),
+                () -> assertEquals(url, environment.get(RuntimeVariables.HTTP_PROXY),
                         "HTTP_PROXY names the proxy"),
-                () -> assertEquals("localhost,127.0.0.1", environment.get(JobEnvironmentComposer.NO_PROXY),
+                () -> assertEquals("localhost,127.0.0.1", environment.get(RuntimeVariables.NO_PROXY),
                         "NO_PROXY keeps loopback reachable"));
     }
 

@@ -442,7 +442,8 @@ class UpstreamTeardownTest {
         }).anyTimes();
         replay(closedTimers);
         var launcher = new UpstreamServerLauncher(pool.launcher, pool.confinement, pool.environment, pool.registry,
-                pool.termination, pool.clock, closedTimers, pool.audit, _ -> catalogue);
+                pool.termination, pool.clock, closedTimers, pool.audit, _ -> catalogue,
+                UpstreamFixture.Pool.untold());
 
         assertThrows(RejectedExecutionException.class, () -> launcher.start(reference, pin, pool.enrolment, owner),
                 "the launch fails after its spawn");
@@ -585,7 +586,8 @@ class UpstreamTeardownTest {
                 .andThrow(new RejectedExecutionException("the timers are closed")).anyTimes();
         replay(closedTimers);
         var launcher = new UpstreamServerLauncher(pool.launcher, pool.confinement, pool.environment, pool.registry,
-                pool.termination, pool.clock, closedTimers, pool.audit, _ -> catalogue);
+                pool.termination, pool.clock, closedTimers, pool.audit, _ -> catalogue,
+                UpstreamFixture.Pool.untold());
 
         assertThrows(RejectedExecutionException.class, () -> launcher.start(reference, pin, pool.enrolment, owner),
                 "the caller is told why the launch failed");

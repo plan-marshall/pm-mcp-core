@@ -894,9 +894,11 @@ environment and egress types through narrow seams rather than a second implement
   device nodes and the `write_paths` that hold no credential location writable; the ignored secret files it is given as `withheldPaths`; and no job-private directory or socket. A project
   root that cannot be confined this way is refused. `UpstreamServerScope` names the instance id (for the log), the
   program and the worktree.
-* `JobEnvironmentComposer.forUpstreamServer(ProjectEnrolment, List<String>, String)` builds the base job environment
-  and the egress proxy rows from scratch and filters them to the template record's `env` allowlist only; a variable
-  outside the allowlist is absent in the child.
+* `JobEnvironmentComposer.forUpstreamServer(ProjectEnrolment, List<String>, List<ServerTemplate.EnvValue>, String)`
+  builds the base job environment and the egress proxy rows from scratch, filters them to the template record's `env`
+  allowlist and adds the record's `env_values`; every other variable is absent in the child. A fixed value whose name the
+  runtime composes, that names a credential or loads code, or that stands twice is an `IllegalArgumentException` that
+  names the variable and not the value, although the validator of the catalogue refuses such a record before.
 * `WorkerEgressProxy.startForBuild(String, List<String>, Consumer<String>, AuditSink, boolean, Consumer<String>,
   Connections)` is the public seam of the pool process's egress proxy over the record's `egress_hosts`, with the public
   `Connections(Resolver, TunnelConnector)` seams; the production launcher uses the overload without them and the test

@@ -533,6 +533,8 @@ committed, also before the next registry change after a crash; it hands it over 
 hand-over at the start of the next comparison when the sink refused it (link:../adr/runtime-kit/022-the-tool-comparison-compares-recorded-tools-by-value-and-audits-the-change.adoc[ADR runtime-kit/022]).
 `KitProgramRefusal` implements the upstream port: every registered server of the template and pin that is not already
 refused becomes `program_unverified` (link:../adr/runtime-kit/023-the-kit-implements-the-program-refusal-port.adoc[ADR runtime-kit/023]).
+The launcher does not tell the port when a relative `argv` element names a file of the project outside the pin: that start
+alone is refused (link:../adr/runtime-upstream/009-a-relative-argument-that-names-a-project-file-refuses-that-start-alone.adoc[ADR runtime-upstream/009]).
 `KitNeedsOperator(registry, origin)` contributes the kind `kit_refused` for the machine or one project.
 
 == Specification Tracing

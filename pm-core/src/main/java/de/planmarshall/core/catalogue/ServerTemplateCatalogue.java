@@ -14,6 +14,7 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -26,10 +27,13 @@ import javax.crypto.SecretKey;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.kit.LicenceReadFrom;
 import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.service.RuntimeVariables;
+import de.planmarshall.core.text.CredentialShapes;
 
 /**
  * The local MCP server template catalogue read through the catalogue mechanism of {@code core.catalogue} (Domain
@@ -63,25 +67,37 @@ public final class ServerTemplateCatalogue {
     static final Pattern SHA256 = Pattern.compile("^[0-9a-f]{64}$");
     @SuppressWarnings("java:S6353") // the schema file's pattern character for character; the parity test pins it
     static final Pattern ENV_NAME = Pattern.compile("^[A-Za-z_][A-Za-z0-9_]{0,127}$");
+    /**
+     * A value without a control character (neither one of ASCII nor U+0080 to U+009F) and without an unpaired surrogate,
+     * which no environment can hold and every digest reads as the same character.
+     */
+    static final Pattern ENV_VALUE = Pattern.compile("^[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF]*$");
     @SuppressWarnings({"java:S5843", "java:S5998", "java:S6353"})
     // the schema file's host:port pattern character for character; the parity test pins it
     static final Pattern HOST = Pattern.compile("^[a-z0-9]([a-z0-9-]*[a-z0-9])?"
             + "(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+:(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}"
             + "|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])$");
 
-    static final Set<String> MEMBERS = Set.of(KEY_MEMBER, "version", "package", "argv", "env", "egress_hosts", "state",
-            "tools_by_role_class", "enabled");
-    static final List<String> REQUIRED = List.of(KEY_MEMBER, "version", "package", "argv", "env", "egress_hosts", "state",
-            "tools_by_role_class");
+    static final Set<String> MEMBERS = Set.of(KEY_MEMBER, "version", "package", "argv", "env", "env_values",
+            "egress_hosts", "state", "tools_by_role_class", "licence", "enabled");
+    static final List<String> REQUIRED = List.of(KEY_MEMBER, "version", "package", "argv", "env", "env_values",
+            "egress_hosts", "state", "tools_by_role_class", "licence");
     static final Set<String> PACKAGE_MEMBERS = Set.of("kind", "name", "version", "sha256");
     static final List<String> PACKAGE_REQUIRED = List.of("kind", "name", "sha256");
     static final Set<String> PACKAGE_KINDS = Set.of("package", "executable");
+    static final Set<String> ENV_VALUE_MEMBERS = Set.of("name", "value");
+    static final List<String> LICENCE_REQUIRED = List.of("name", "notice", "reserved_name", "read_from");
+    static final Set<String> READ_FROM = Arrays.stream(LicenceReadFrom.values()).map(LicenceReadFrom::wireName)
+            .collect(Collectors.toUnmodifiableSet());
     static final Set<String> STATES = Arrays.stream(ServerTemplate.State.values())
             .map(ServerTemplate.State::wireName).collect(Collectors.toUnmodifiableSet());
 
     static final int MAX_ARGV = 128;
     static final int MAX_ARGV_LENGTH = 1024;
     static final int MAX_ENV = 128;
+    static final int MAX_ENV_VALUES = 128;
+    static final int MAX_ENV_VALUE_LENGTH = 1024;
+    static final int MAX_NOTICE_LENGTH = 32_768;
     static final int MAX_HOSTS = 128;
     static final int MAX_HOST_LENGTH = 259;
     static final int MAX_NAME_LENGTH = 256;
@@ -100,14 +116,23 @@ public final class ServerTemplateCatalogue {
         }
     }
 
-    /** @return the descriptor of the server-template catalogue */
-    public static CatalogueDescriptor descriptor() {
+    /**
+     * The descriptor carries the values of the redaction registry into its validator, so that the load and an operator's
+     * change, which validates with the same descriptor, refuse a record that holds one of them.
+     *
+     * @param redactionValues the exact values the redaction registry holds now, read anew for each act of an operator; an
+     *                        empty value refuses nothing
+     * @return the descriptor of the server-template catalogue
+     */
+    public static CatalogueDescriptor descriptor(Collection<String> redactionValues) {
+        var registered = Objects.requireNonNull(redactionValues, "redactionValues").stream()
+                .filter(value -> !value.isEmpty()).collect(Collectors.toUnmodifiableSet());
         return CatalogueDescriptor.builder().catalogue(CATALOGUE).keyMember(KEY_MEMBER)
                 .teamSettableMembers(Set.of()).sealedMembers(MEMBERS)
                 .mergeMode(CatalogueDescriptor.MergeMode.PATCH)
                 .levels(Set.of(CatalogueLevel.RELEASE, CatalogueLevel.MACHINE)).refuseDuplicateKeys(true)
                 .implementationMember(null).implementations(Set.of())
-                .validator(ServerTemplateCatalogue::validate).build();
+                .validator(record -> validate(record, registered)).build();
     }
 
     /** @return the bytes of the shipped server-template resource */
@@ -155,11 +180,12 @@ public final class ServerTemplateCatalogue {
      * @param projectId the project whose level would be read, or {@code null}
      * @param key       the integrity key, or {@code null}
      * @param locks     the lock manager, or {@code null} when the caller holds the lock
+     * @param redactionValues the exact values of the redaction registry: a fixed value that holds one is refused
      * @return the effective server-template catalogue
      */
     public static Catalogue load(Path base, @Nullable String projectId, @Nullable SecretKey key,
-            @Nullable LockManager locks) {
-        return load(base, projectId, key, locks, CatalogueAudit.NONE);
+            @Nullable LockManager locks, Collection<String> redactionValues) {
+        return load(base, projectId, key, locks, CatalogueAudit.NONE, redactionValues);
     }
 
     /**
@@ -168,11 +194,12 @@ public final class ServerTemplateCatalogue {
      * @param key       the integrity key, or {@code null}
      * @param locks     the lock manager, or {@code null} when the caller holds the lock
      * @param audit     the sink of a tampered-file security record
+     * @param redactionValues the exact values of the redaction registry: a fixed value that holds one is refused
      * @return the effective server-template catalogue
      */
     public static Catalogue load(Path base, @Nullable String projectId, @Nullable SecretKey key,
-            @Nullable LockManager locks, CatalogueAudit audit) {
-        return loadFrom(base, projectId, parseRelease(shippedResource()), key, locks, audit);
+            @Nullable LockManager locks, CatalogueAudit audit, Collection<String> redactionValues) {
+        return loadFrom(base, projectId, parseRelease(shippedResource()), key, locks, audit, redactionValues);
     }
 
     /**
@@ -182,12 +209,15 @@ public final class ServerTemplateCatalogue {
      * @param key       the integrity key, or {@code null}
      * @param locks     the lock manager, or {@code null} when the caller holds the lock
      * @param audit     the audit sink
+     * @param redactionValues the exact values of the redaction registry: a fixed value that holds one is refused
      * @return the effective server-template catalogue
      */
     public static Catalogue loadFrom(Path base, @Nullable String projectId, Release release,
-            @Nullable SecretKey key, @Nullable LockManager locks, CatalogueAudit audit) {
+            @Nullable SecretKey key, @Nullable LockManager locks, CatalogueAudit audit,
+            Collection<String> redactionValues) {
         Objects.requireNonNull(release, "release");
-        return CatalogueLoader.load(CatalogueRequest.builder().base(base).projectId(projectId).descriptor(descriptor())
+        return CatalogueLoader.load(CatalogueRequest.builder().base(base).projectId(projectId)
+                .descriptor(descriptor(redactionValues))
                 .releaseRecords(release.records()).retired(release.retired()).integrityKey(key).locks(locks)
                 .audit(Objects.requireNonNull(audit, "audit")).build());
     }
@@ -216,10 +246,11 @@ public final class ServerTemplateCatalogue {
      * The hand-written validator of one effective server-template record, pinned to
      * {@code server-template-v1.schema.json}.
      *
-     * @param record the effective record
+     * @param record          the effective record
+     * @param redactionValues the exact values of the redaction registry, none of them empty
      * @return empty when valid, otherwise the first violation
      */
-    public static Optional<CatalogueValidator.Violation> validate(JsonNode record) {
+    static Optional<CatalogueValidator.Violation> validate(JsonNode record, Set<String> redactionValues) {
         if (!record.isObject()) {
             return Optional.of(CatalogueValidator.Violation.of("a record is an object"));
         }
@@ -251,7 +282,15 @@ public final class ServerTemplateCatalogue {
         if (failure.isPresent()) {
             return failure;
         }
+        failure = validateEnvironmentValues(record, redactionValues);
+        if (failure.isPresent()) {
+            return failure;
+        }
         failure = validateStateAndTools(record);
+        if (failure.isPresent()) {
+            return failure;
+        }
+        failure = validateLicence(record.member("licence").orElseThrow());
         if (failure.isPresent()) {
             return failure;
         }
@@ -346,6 +385,111 @@ public final class ServerTemplateCatalogue {
             }
         }
         return Optional.empty();
+    }
+
+    /** Every refusal names the entry by its index and the rule, and repeats neither the name nor the value. */
+    private static Optional<CatalogueValidator.Violation> validateEnvironmentValues(JsonNode record,
+            Set<String> redactionValues) {
+        var values = record.member("env_values").orElseThrow();
+        if (!values.isArray() || values.elements().size() > MAX_ENV_VALUES) {
+            return Optional.of(CatalogueValidator.Violation.at("/env_values",
+                    "env_values is a bounded array of entries with a name and a value"));
+        }
+        var allowlist = record.member("env").orElseThrow().elements().stream().flatMap(entry -> entry.text().stream())
+                .collect(Collectors.toSet());
+        var seen = new HashSet<String>();
+        var entries = values.elements();
+        for (var index = 0; index < entries.size(); index++) {
+            var refusal = environmentValueRefusal(entries.get(index), allowlist, seen, redactionValues);
+            if (refusal.isPresent()) {
+                return Optional.of(CatalogueValidator.Violation.at("/env_values/" + index,
+                        "entry " + index + " of env_values: " + refusal.get()));
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<String> environmentValueRefusal(JsonNode entry, Set<String> allowlist, Set<String> seen,
+            Set<String> redactionValues) {
+        if (!entry.isObject() || !entry.members().keySet().equals(ENV_VALUE_MEMBERS)) {
+            return Optional.of("an entry is an object with the members name and value alone");
+        }
+        var name = entry.member("name").flatMap(JsonNode::text);
+        if (name.isEmpty() || !ENV_NAME.matcher(name.get()).matches()) {
+            return Optional.of("the name is not a variable name");
+        }
+        var refusal = RuntimeVariables.fixedValueRefusal(name.get());
+        if (refusal.isPresent()) {
+            return refusal;
+        }
+        if (allowlist.contains(name.get())) {
+            return Optional.of("the name stands in env as well");
+        }
+        if (!seen.add(name.get())) {
+            return Optional.of("the name is repeated");
+        }
+        return environmentValueTextRefusal(entry.member("value").flatMap(JsonNode::text).orElse(null), redactionValues);
+    }
+
+    private static Optional<String> environmentValueTextRefusal(@Nullable String value, Set<String> redactionValues) {
+        if (value == null || codePoints(value) > MAX_ENV_VALUE_LENGTH) {
+            return Optional.of("the value must be a string of at most " + MAX_ENV_VALUE_LENGTH + " characters");
+        }
+        if (!ENV_VALUE.matcher(value).matches()) {
+            return Optional.of("the value holds a control character or an unpaired surrogate");
+        }
+        if (!CredentialShapes.find(value).isEmpty()) {
+            return Optional.of("the value holds a token of the credential pattern table");
+        }
+        if (redactionValues.stream().anyMatch(value::contains)) {
+            return Optional.of("the value holds a value of the redaction registry");
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<CatalogueValidator.Violation> validateLicence(JsonNode licence) {
+        if (licence.isNull()) {
+            return Optional.empty();
+        }
+        if (!licence.isObject()) {
+            return Optional.of(CatalogueValidator.Violation.at("/licence", "licence is an object or null"));
+        }
+        for (var name : licence.members().keySet()) {
+            if (!LICENCE_REQUIRED.contains(name)) {
+                return Optional.of(CatalogueValidator.Violation.at("/licence/" + pointerToken(name),
+                        "unknown member " + name));
+            }
+        }
+        for (var name : LICENCE_REQUIRED) {
+            if (licence.member(name).isEmpty()) {
+                return Optional.of(CatalogueValidator.Violation.at("/licence/" + name, name + " is required"));
+            }
+        }
+        if (!isBoundedText(licence.member("name").orElseThrow(), MAX_NAME_LENGTH)) {
+            return Optional.of(CatalogueValidator.Violation.at("/licence/name",
+                    "the licence name must be a non-blank string of 1 to 256 characters"));
+        }
+        if (!isNullOrBoundedText(licence.member("notice").orElseThrow(), MAX_NOTICE_LENGTH)) {
+            return Optional.of(CatalogueValidator.Violation.at("/licence/notice",
+                    "the notice must be null or a non-blank string of at most 32768 characters"));
+        }
+        if (!isNullOrBoundedText(licence.member("reserved_name").orElseThrow(), MAX_NAME_LENGTH)) {
+            return Optional.of(CatalogueValidator.Violation.at("/licence/reserved_name",
+                    "the reserved name must be null or a non-blank string of 1 to 256 characters"));
+        }
+        if (licence.member("read_from").flatMap(JsonNode::text).filter(READ_FROM::contains).isEmpty()) {
+            return Optional.of(CatalogueValidator.Violation.at("/licence/read_from",
+                    "read_from is neither artefact nor source_repository"));
+        }
+        return Optional.empty();
+    }
+
+    private static boolean isNullOrBoundedText(JsonNode node, int bound) {
+        return node.isNull() || isBoundedText(node, bound);
+    }
+
+    private static boolean isBoundedText(JsonNode node, int bound) {
+        return node.text().filter(text -> codePoints(text) <= bound && nonBlank(text)).isPresent();
     }
 
     private static Optional<CatalogueValidator.Violation> validateStateAndTools(JsonNode record) {

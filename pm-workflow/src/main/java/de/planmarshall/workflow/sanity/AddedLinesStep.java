@@ -19,11 +19,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.regex.Pattern;
 
-
-import lombok.Builder;
-
+import de.planmarshall.core.text.CredentialShapes;
 import de.planmarshall.core.text.HiddenCharacters;
 import de.planmarshall.core.text.LedgerTextCheck;
 
@@ -43,10 +40,10 @@ import de.planmarshall.core.text.LedgerTextCheck;
  * {@link SanityRun.InstructionRules} port, run only in a plan that read untrusted text. A hit is an item of kind
  * {@code model_instruction} naming the rule.</li>
  * <li><em>Credential-shaped values</em>: the lines each commit of {@code base_ref..HEAD} adds and each commit message,
- * scanned for a token of the compiled {@link #PROVIDER_PREFIXES} table, the header line of a PEM private key and the
- * exact values of the redaction registry. A hit is an item of kind {@code credential_shaped} naming the pattern and
- * the file and line or the commit, and never carrying the value. A prefix without a value of its format and a value of
- * the documented {@link #DOCUMENTED_EXAMPLES} set are no item.</li>
+ * scanned for a token of the compiled {@link CredentialShapes#PROVIDER_PREFIXES} table, the header line of a PEM
+ * private key and the exact values of the redaction registry. A hit is an item of kind {@code credential_shaped} naming
+ * the pattern and the file and line or the commit, and never carrying the value. A prefix without a value of its format
+ * and a value of the documented {@link CredentialShapes#DOCUMENTED_EXAMPLES} set are no item.</li>
  * </ul>
  * A scan of every commit rather than only the final tree keeps a value one commit adds and a later one removes visible.
  * <p>
@@ -71,106 +68,10 @@ public final class AddedLinesStep implements SanityStep {
     /** The item kind of a credential-shaped value. */
     public static final String KIND_CREDENTIAL_SHAPED = "credential_shaped";
 
-    /** The pattern name of the header line of a PEM private key. */
-    public static final String PATTERN_PEM_PRIVATE_KEY = "pem_private_key";
-
     /** The pattern name of an exact value of the redaction registry. */
     public static final String PATTERN_REDACTION_REGISTRY = "redaction_registry";
 
-    /**
-     * One provider-prefix entry of the compiled credential pattern table: the pattern name, the literal prefix, the
-     * length of the value that must follow it, and the alphabet as a regular-expression character-class body.
-     *
-     * @param name     the pattern name the item names
-     * @param prefix   the literal provider prefix
-     * @param length   how many characters of the alphabet must follow the prefix
-     * @param alphabet the alphabet of those characters, as a regular-expression character-class body
-     * @since 0.1
-     */
-    @Builder
-    public record ProviderPrefix(String name, String prefix, int length, String alphabet) {
-
-        /**
-         * @throws NullPointerException if a required component is {@code null}
-         */
-        public ProviderPrefix {
-            Objects.requireNonNull(name, "name");
-            Objects.requireNonNull(prefix, "prefix");
-            Objects.requireNonNull(alphabet, "alphabet");
-        }
-    }
-
-    /** The pattern name of the GitHub token prefixes. */
-    private static final String GITHUB_TOKEN = "github_token";
-
-    /** The pattern name of the Slack token prefixes. */
-    private static final String SLACK_TOKEN = "slack_token";
-
-    private static final String EXAMPLE = "example";
     private static final String REDACTED = "[redacted]";
-    private static final String ALPHANUMERIC = "A-Za-z0-9";
-    private static final String ALPHANUMERIC_HYPHEN = "A-Za-z0-9-";
-    private static final String ALPHANUMERIC_UNDERSCORE_HYPHEN = "A-Za-z0-9_-";
-
-    /**
-     * The compiled provider-prefix table: each prefix with the length and alphabet of the value that follows it. The
-     * GitHub classic tokens ({@code ghp_}, {@code gho_}, {@code ghu_}, {@code ghs_}, {@code ghr_}) take 36
-     * alphanumerics; {@code github_pat_} 82 characters of alphanumerics and underscore; {@code glpat-} 20 characters of
-     * alphanumerics, underscore and hyphen; {@code sk-ant-} at least 40 characters of alphanumerics, underscore and
-     * hyphen; the AWS access key ids {@code AKIA} and {@code ASIA} 16 upper-case alphanumerics; {@code npm_} 36
-     * alphanumerics; {@code AIza} 35 characters of alphanumerics, underscore and hyphen; and the Slack tokens
-     * {@code xoxb-}, {@code xoxp-}, {@code xoxa-}, {@code xoxr-} and {@code xoxs-} 20 characters of alphanumerics and
-     * hyphen.
-     */
-    public static final List<ProviderPrefix> PROVIDER_PREFIXES = List.of(
-            new ProviderPrefix(GITHUB_TOKEN, "ghp_", 36, ALPHANUMERIC),
-            new ProviderPrefix(GITHUB_TOKEN, "gho_", 36, ALPHANUMERIC),
-            new ProviderPrefix(GITHUB_TOKEN, "ghu_", 36, ALPHANUMERIC),
-            new ProviderPrefix(GITHUB_TOKEN, "ghs_", 36, ALPHANUMERIC),
-            new ProviderPrefix(GITHUB_TOKEN, "ghr_", 36, ALPHANUMERIC),
-            new ProviderPrefix("github_fine_grained_pat", "github_pat_", 82, "A-Za-z0-9_"),
-            new ProviderPrefix("gitlab_pat", "glpat-", 20, ALPHANUMERIC_UNDERSCORE_HYPHEN),
-            new ProviderPrefix("anthropic_key", "sk-ant-", 40, ALPHANUMERIC_UNDERSCORE_HYPHEN),
-            new ProviderPrefix("aws_access_key_id", "AKIA", 16, "A-Z0-9"),
-            new ProviderPrefix("aws_temporary_access_key_id", "ASIA", 16, "A-Z0-9"),
-            new ProviderPrefix("npm_token", "npm_", 36, ALPHANUMERIC),
-            new ProviderPrefix("google_api_key", "AIza", 35, ALPHANUMERIC_UNDERSCORE_HYPHEN),
-            new ProviderPrefix(SLACK_TOKEN, "xoxb-", 20, ALPHANUMERIC_HYPHEN),
-            new ProviderPrefix(SLACK_TOKEN, "xoxp-", 20, ALPHANUMERIC_HYPHEN),
-            new ProviderPrefix(SLACK_TOKEN, "xoxa-", 20, ALPHANUMERIC_HYPHEN),
-            new ProviderPrefix(SLACK_TOKEN, "xoxr-", 20, ALPHANUMERIC_HYPHEN),
-            new ProviderPrefix(SLACK_TOKEN, "xoxs-", 20, ALPHANUMERIC_HYPHEN));
-
-    /**
-     * The documented example values of the pattern table (AWS's own {@code AKIAIOSFODNN7EXAMPLE} among them), which
-     * are no item: they are published samples, not a credential.
-     */
-    public static final Set<String> DOCUMENTED_EXAMPLES = Set.of(
-            "AKIAIOSFODNN7EXAMPLE",
-            "ghp_" + EXAMPLE.repeat(5) + "a",
-            "github_pat_" + EXAMPLE.repeat(12),
-            "glpat-" + EXAMPLE.repeat(3),
-            "sk-ant-" + EXAMPLE.repeat(6),
-            "npm_" + EXAMPLE.repeat(5) + "a",
-            "AIza" + EXAMPLE.repeat(5),
-            "xoxb-" + EXAMPLE.repeat(3));
-
-    private static final Pattern PEM_PRIVATE_KEY_HEADER = Pattern.compile(
-            "-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----");
-
-    private static final List<CompiledPrefix> COMPILED_PREFIXES = compile();
-
-    private record CompiledPrefix(String name, Pattern pattern) {
-    }
-
-    private static List<CompiledPrefix> compile() {
-        var compiled = new ArrayList<CompiledPrefix>();
-        for (var entry : PROVIDER_PREFIXES) {
-            compiled.add(new CompiledPrefix(entry.name(), Pattern.compile(
-                    Pattern.quote(entry.prefix()) + "[" + entry.alphabet() + "]{" + entry.length() + ",}")));
-        }
-        return List.copyOf(compiled);
-    }
 
     @Override
     public String id() {
@@ -271,10 +172,9 @@ public final class AddedLinesStep implements SanityStep {
                 addValueSpans(spans, text, value);
             }
         }
-        for (var compiled : COMPILED_PREFIXES) {
-            addPatternSpans(spans, compiled.pattern(), text);
+        for (var token : CredentialShapes.tokens(text)) {
+            spans.add(new Span(token.start(), token.end()));
         }
-        addPatternSpans(spans, PEM_PRIVATE_KEY_HEADER, text);
         return spans;
     }
 
@@ -287,13 +187,6 @@ public final class AddedLinesStep implements SanityStep {
             }
             spans.add(new Span(at, at + value.length()));
             from = at + 1;
-        }
-    }
-
-    private static void addPatternSpans(List<Span> spans, Pattern pattern, String text) {
-        var matcher = pattern.matcher(text);
-        while (matcher.find()) {
-            spans.add(new Span(matcher.start(), matcher.end()));
         }
     }
 
@@ -420,16 +313,7 @@ public final class AddedLinesStep implements SanityStep {
 
     /** The names of the patterns that find a credential in the text, each once, in the order of the table. */
     private static Set<String> credentialPatterns(String text, SanityRun.Input input) {
-        var found = new LinkedHashSet<String>();
-        for (var compiled : COMPILED_PREFIXES) {
-            if (compiled.pattern().matcher(text).results()
-                    .anyMatch(match -> !DOCUMENTED_EXAMPLES.contains(match.group()))) {
-                found.add(compiled.name());
-            }
-        }
-        if (PEM_PRIVATE_KEY_HEADER.matcher(text).find()) {
-            found.add(PATTERN_PEM_PRIVATE_KEY);
-        }
+        var found = new LinkedHashSet<>(CredentialShapes.find(text));
         if (input.redactionValues().stream().anyMatch(value -> !value.isEmpty() && text.contains(value))) {
             found.add(PATTERN_REDACTION_REGISTRY);
         }

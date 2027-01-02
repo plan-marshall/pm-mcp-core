@@ -13,9 +13,11 @@
       },
       "argv": ["--stdio"],
       "env": ["PATH"],
+      "env_values": [],
       "egress_hosts": ["not a host"],
       "state": "per_worker",
-      "tools_by_role_class": {}
+      "tools_by_role_class": {},
+      "licence": null
     }
   ]
 }

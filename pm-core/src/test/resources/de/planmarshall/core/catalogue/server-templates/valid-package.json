@@ -13,13 +13,15 @@
       },
       "argv": ["--stdio", "--telemetry=off"],
       "env": ["PATH", "HOME"],
+      "env_values": [{ "name": "SAMPLE_MODE", "value": "quiet" }],
       "egress_hosts": ["api.example.com:443"],
       "state": "per_worker",
       "tools_by_role_class": {
         "writer": ["search"],
         "read_only": ["search"],
         "zero_tool": []
-      }
+      },
+      "licence": null
     }
   ]
 }

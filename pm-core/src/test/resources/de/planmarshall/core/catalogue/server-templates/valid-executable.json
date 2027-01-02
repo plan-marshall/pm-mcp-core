@@ -12,11 +12,13 @@
       },
       "argv": ["serve"],
       "env": ["PATH"],
+      "env_values": [],
       "egress_hosts": ["exec.example.com:443"],
       "state": "shared",
       "tools_by_role_class": {
         "writer": ["exec_tool"]
-      }
+      },
+      "licence": { "name": "Apache-2.0", "notice": "Copyright the sample authors", "reserved_name": null, "read_from": "artefact" }
     }
   ]
 }

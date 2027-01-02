@@ -15,6 +15,8 @@
  * characters names this table and states only its own policy. A surface that refuses a text holding one of them (the
  * epic ledger's free text, a plan's outbox message) detects with {@link de.planmarshall.core.text.HiddenCharacters} and
  * writes nothing; a surface that cleans a text removes with it.
+ * <p>
+ * {@link de.planmarshall.core.text.CredentialShapes} is the compiled table of values that look like a credential.
  *
  * @since 0.1
  */
