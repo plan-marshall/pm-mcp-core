@@ -1331,7 +1331,8 @@ item's scope lock and the cleanup journal's leaf lock: the item's `deleted` or `
 removed item hands one `cleanup_deleted` audit record over (category `store`; kind, id, project where it has one,
 `job_id`, channel and size) before the journal event. A job log's or an unenrolled project store's audit record is
 handed over before its irreversibly removed files. An item no longer due when its turn comes is skipped as `deleted`
-with reason `no_longer_due`, and so is the read report of an end whose store stands again by then, which the engine
+with reason `no_longer_due`, and so is a report whose reading was taken back since the check, also when it was read anew,
+and the read report of an end whose store stands again by then, which the engine
 asks `EndReportProof` for under the lock of the report journal before it removes the report; a failure records `delete_failed` with its reason and the next item is processed; a resume
 after a stop processes only the remaining items. Before an unenrolled project's store is removed whole, the usage rows
 of its archived and live plans and of its epics are preserved in the usage aggregate store (existing rows of a scope are

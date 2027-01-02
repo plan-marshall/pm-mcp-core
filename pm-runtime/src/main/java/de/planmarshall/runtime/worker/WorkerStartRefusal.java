@@ -23,6 +23,12 @@ public enum WorkerStartRefusal {
     /** The start-failure guard of the role on the harness holds. */
     ROLE_GUARD_HELD("role_guard_held", "the start-failure guard of the role on the harness holds"),
 
+    /**
+     * The harness's account is at its usage limit ({@link UsageLimitHold}). The task stays queued, and the start-failure
+     * guard counts nothing.
+     */
+    USAGE_LIMIT_HELD("usage_limit_held", "the account of the harness is at its usage limit"),
+
     /** The verification-record gate of the harness does not admit workers of the role. */
     HARNESS_INELIGIBLE("harness_ineligible", "the verification record of the harness does not admit the role"),
 

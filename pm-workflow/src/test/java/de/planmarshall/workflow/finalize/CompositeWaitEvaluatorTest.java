@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.HashSet;
@@ -26,12 +27,15 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.analysis.AnalysisStatus;
 import de.planmarshall.workflow.finalize.CompositeWaitEvaluator.BotObservation;
@@ -182,10 +186,12 @@ class CompositeWaitEvaluatorTest {
         }
 
         @Test
-        @DisplayName("open findings settle findings_open")
+        @DisplayName("open findings settle findings_open, also when no bot is required")
         void findingsOpen() {
             var input = Input.builder().ciStatus(CiStatus.PASSED).analysisStatus(AnalysisStatus.PASSED)
                     .botStatus(BotStatus.COMPLETED).openFindings(2).build();
+            var optionalBot = CompositeWaitEvaluator.evaluate(Input.builder().ciStatus(CiStatus.PASSED)
+                    .analysisStatus(AnalysisStatus.PASSED).botStatus(BotStatus.NOT_CONFIGURED).openFindings(1).build());
 
             var decision = CompositeWaitEvaluator.evaluate(input);
 
@@ -193,7 +199,11 @@ class CompositeWaitEvaluatorTest {
                     () -> assertEquals(CompositeOutcome.FINDINGS_OPEN, decision.outcome(),
                             "open findings settle findings_open"),
                     () -> assertEquals(CompositeWaitEvaluator.REMEDIATE_REVIEW, decision.targetState(),
-                            "findings route to review remediation"));
+                            "findings route to review remediation"),
+                    () -> assertEquals(CompositeOutcome.FINDINGS_OPEN, optionalBot.outcome(),
+                            "a finding of an optional bot is open too"),
+                    () -> assertEquals(CompositeWaitEvaluator.REMEDIATE_REVIEW, optionalBot.targetState(),
+                            "it routes to review remediation as well"));
         }
 
         @Test
@@ -254,6 +264,113 @@ class CompositeWaitEvaluatorTest {
                     () -> assertEquals(CompositeWaitEvaluator.CONCURRENT_WAIT, awaitable.targetState(),
                             "the awaitable row stays in concurrent-wait"),
                     () -> assertTrue(other.keepWaiting(), "a running CI keeps waiting with another bot"));
+        }
+    }
+
+    /**
+     * The CI start window (Timeouts and Budgets, CI start window): 900 seconds after the push of the head, in which a
+     * read without any run is a run that has not started yet.
+     */
+    @Nested
+    @DisplayName("the CI start window of 900 seconds after the push of the head")
+    class CiStartWindow {
+
+        private final Instant pushedAt = Instant.ofEpochSecond(
+                Generators.longs(1_700_000_000L, 1_900_000_000L).next());
+
+        /** The last instant inside the window; the length is the contract. */
+        private final Instant lastSecond = pushedAt.plusSeconds(899);
+
+        /** The end of the window; the length is the contract. */
+        private final Instant end = pushedAt.plusSeconds(900);
+
+        private static CompositeWaitEvaluator.Decision read(CiStatus ci, boolean noChecks, @Nullable Instant push,
+                Instant readAt) {
+            return CompositeWaitEvaluator.evaluate(Input.builder().ciStatus(ci).noChecks(noChecks)
+                    .analysisStatus(AnalysisStatus.RUNNING).botStatus(BotStatus.PENDING).headPushedAt(push)
+                    .readAt(readAt).build());
+        }
+
+        @ParameterizedTest(name = "no_checks: {0}")
+        @ValueSource(booleans = {true, false})
+        @DisplayName("an empty read one second before the end settles nothing, and at the end it is the CI failure")
+        void emptyReadAtTheEdge(boolean noChecks) {
+            var inside = read(CiStatus.NOT_TRIGGERED, noChecks, pushedAt, lastSecond);
+            var atTheEnd = read(CiStatus.NOT_TRIGGERED, noChecks, pushedAt, end);
+
+            assertAll("The edge of the window",
+                    () -> assertTrue(inside.keepWaiting(), "an empty read inside the window keeps waiting"),
+                    () -> assertEquals(CompositeWaitEvaluator.CONCURRENT_WAIT, inside.targetState(),
+                            "the wait stays where it is"),
+                    () -> assertNull(inside.failureClass(), "no failure class is named inside it"),
+                    () -> assertEquals(CompositeOutcome.CI_FAILED, atTheEnd.outcome(),
+                            "the same read at the end is a CI failure"),
+                    () -> assertEquals(noChecks ? "no_checks" : "not_triggered", atTheEnd.failureClass(),
+                            "the failure at the end names its class"));
+        }
+
+        @Test
+        @DisplayName("a run that appears inside the window ends it")
+        void aRunEndsTheWindow() {
+            var running = read(CiStatus.RUNNING, false, pushedAt, lastSecond);
+            var failed = read(CiStatus.FAILED, false, pushedAt, lastSecond);
+            var cancelled = read(CiStatus.CANCELLED, false, pushedAt, lastSecond);
+            var late = read(CiStatus.RUNNING, false, pushedAt, end);
+
+            assertAll("A run inside the window",
+                    () -> assertTrue(running.keepWaiting(), "a run in progress is waited for"),
+                    () -> assertEquals("failed", failed.failureClass(), "a failed run fails at once"),
+                    () -> assertEquals("cancelled", cancelled.failureClass(), "a cancelled run fails at once"),
+                    () -> assertTrue(late.keepWaiting(), "the end of the window ends no run"));
+        }
+
+        @Test
+        @DisplayName("a second push starts a new window")
+        void aSecondPushStartsANewWindow() {
+            var secondPush = end.plusSeconds(Generators.integers(1, 10_000).next());
+
+            assertAll("The window of the second push",
+                    () -> assertFalse(read(CiStatus.NOT_TRIGGERED, false, pushedAt, secondPush).keepWaiting(),
+                            "the window of the first push is over"),
+                    () -> assertTrue(read(CiStatus.NOT_TRIGGERED, false, secondPush, secondPush.plusSeconds(899))
+                            .keepWaiting(), "the second push has a window of its own"),
+                    () -> assertFalse(read(CiStatus.NOT_TRIGGERED, false, secondPush, secondPush.plusSeconds(900))
+                            .keepWaiting(), "the second window ends like the first"));
+        }
+
+        @Test
+        @DisplayName("the window counts from the push, whatever restarts of the watch lie between")
+        void countsFromThePushAfterARestart() {
+            var restarted = Input.builder().ciStatus(CiStatus.NOT_TRIGGERED).analysisStatus(AnalysisStatus.RUNNING)
+                    .botStatus(BotStatus.PENDING).watchRestarts(1).headPushedAt(pushedAt);
+
+            var inside = CompositeWaitEvaluator.evaluate(restarted.readAt(lastSecond).build());
+            var atTheEnd = CompositeWaitEvaluator.evaluate(restarted.readAt(end).build());
+
+            assertAll("The window after a restart",
+                    () -> assertTrue(inside.keepWaiting(), "a restarted watch is still inside the window"),
+                    () -> assertEquals(CompositeOutcome.CI_FAILED, atTheEnd.outcome(),
+                            "a restart gives the window no second start"));
+        }
+
+        @Test
+        @DisplayName("without a recorded push of the head the window is closed")
+        void noPushNoWindow() {
+            var decision = read(CiStatus.NOT_TRIGGERED, false, null, lastSecond);
+
+            assertEquals(CompositeOutcome.CI_FAILED, decision.outcome(), "no recorded push means no window");
+        }
+
+        @Test
+        @DisplayName("a push without the instant of the read is refused, naming it")
+        void pushWithoutAReadIsRefused() {
+            var withoutRead = Input.builder().ciStatus(CiStatus.NOT_TRIGGERED).analysisStatus(AnalysisStatus.RUNNING)
+                    .botStatus(BotStatus.PENDING).headPushedAt(pushedAt);
+
+            var refusal = assertThrows(IllegalArgumentException.class, withoutRead::build,
+                    "a push needs the instant of the read");
+
+            assertTrue(refusal.getMessage().contains("readAt"), "the refusal names the missing instant");
         }
     }
 
@@ -447,7 +564,8 @@ class CompositeWaitEvaluatorTest {
             none        passed        *           pending              * -
             none        passed        *           no_unreviewed_commit * bot_no_unreviewed_commit
             none        passed        *           refused_awaitable    * bot_refused_awaitable
-            none        passed        *           not_configured       * all_green
+            none        passed        *           not_configured       0 all_green
+            none        passed        *           not_configured       1 findings_open
             none        passed        *           completed            0 all_green
             none        passed        *           completed            1 findings_open
             """;

@@ -265,6 +265,15 @@ class CleanupCheckTest {
         return id;
     }
 
+    /** Takes the read of a report back at an instant. */
+    private void takeBack(ReportId id, Instant at) {
+        var journalThen = new ReportJournal(base, Clock.fixed(at, ZoneOffset.UTC));
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(journalThen.lockKey());
+            journalThen.markUnread(transaction, audit::add, List.of(id), ReportChannel.CLI, null);
+        }
+    }
+
     private ReportId writeReadReport(ReportKind kind, ReportFrom from) {
         var oldJournal = new ReportJournal(base, Clock.fixed(OLD, ZoneOffset.UTC));
         try (var transaction = locks.openTransaction()) {
@@ -293,6 +302,18 @@ class CleanupCheckTest {
     private List<String> dueReportIds() {
         return jobs().stream().flatMap(job -> job.items().stream()).map(CleanupEvent.Item::ref)
                 .filter(ref -> ref.kind() == Kind.REPORT).map(CleanupEvent.ItemRef::id).toList();
+    }
+
+    @Test
+    @DisplayName("a report taken back is never due, however long ago it was read")
+    void aReportTakenBackIsNeverDue() {
+        var left = writeReport(OLD, true);
+        var takenBack = writeReport(OLD, true);
+        takeBack(takenBack, OLD);
+
+        check(30, 30).check(NOW);
+
+        assertEquals(List.of(left.value()), dueReportIds(), "only the report still read is due");
     }
 
     @Nested

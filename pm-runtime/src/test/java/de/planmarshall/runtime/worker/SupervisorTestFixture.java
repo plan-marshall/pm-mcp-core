@@ -165,6 +165,10 @@ final class SupervisorTestFixture {
     /** The generations whose slot was withdrawn, in order. */
     final List<String> withdrawn = new CopyOnWriteArrayList<>();
 
+    /** The usage-limit hold of the environment; {@code null} for one of its own. */
+    @Nullable
+    UsageLimitHold usageLimitHold;
+
     /** Whether the admission grants a slot; a test turns it off for the refused path. */
     boolean grant = true;
 
@@ -174,6 +178,9 @@ final class SupervisorTestFixture {
 
     /** The generations the protocol fenced, in order. */
     final List<String> fences = new CopyOnWriteArrayList<>();
+
+    /** The generations whose attempt ended at the usage limit, in order. */
+    final List<String> endedAtUsageLimit = new CopyOnWriteArrayList<>();
 
     /** Whether the job token was already revoked at each fence, in order. */
     final List<Boolean> revokedAtFence = new CopyOnWriteArrayList<>();
@@ -361,7 +368,7 @@ final class SupervisorTestFixture {
                 starter, stateWriter, jobTokens, slots, protocol, eventSink, clockSource(), timers,
                 new FileLockManager(event -> {
                 }), guard, gate, spacing, _ -> {
-                });
+                }, usageLimitHold);
     }
 
     /**
@@ -562,6 +569,12 @@ final class SupervisorTestFixture {
             fences.add(fenced);
             revokedAtFence.add(jobTokens.revoked(fenced));
             order.add("fence");
+            return null;
+        }).anyTimes();
+        mock.endedAtUsageLimit(anyObject(String.class));
+        expectLastCall().andAnswer(() -> {
+            endedAtUsageLimit.add((String) getCurrentArguments()[0]);
+            order.add("usage_limit");
             return null;
         }).anyTimes();
         mock.agentStarted(anyObject(String.class), anyObject(String.class), anyInt(), anyObject(String.class),

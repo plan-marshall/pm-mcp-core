@@ -326,7 +326,7 @@ The schema of an event is the file `report-event.schema.json` in
 include::../../../pm-core/src/main/resources/de/planmarshall/core/store/report-event.schema.json[]
 ----
 
-A read is taken back by an event of its own, `unread`, with the `report_id` values, its channel and its device; a report's state is that of its last event, and a report taken back counts for the cleanup as never read.
+A report's state is that of its last `read` or `unread` event, and a report taken back counts for the cleanup as never read.
 
 Read, validation and write: link:../../../pm-core/doc/developer/core-store.adoc#_the_report_journal[`core.store` Developer
 Guide, The Report Journal].

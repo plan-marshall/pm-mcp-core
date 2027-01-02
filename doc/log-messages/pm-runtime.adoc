@@ -152,6 +152,7 @@
 |PM_RUNTIME-195 |The files of the working tree '%s' may be somebody's work and are now in '%s'
 |PM_RUNTIME-196 |Announcing a changed running list failed; it is announced again on a later poll: %s
 |PM_RUNTIME-197 |Running work of drain participant '%s' cannot be read: %s
+|PM_RUNTIME-198 |Role '%s' starts no worker on harness '%s' until %s, the usage limit is reached: %s
 |===
 
 === ERROR Level (200-299)

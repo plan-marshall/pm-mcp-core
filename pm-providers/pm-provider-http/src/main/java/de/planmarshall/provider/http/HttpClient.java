@@ -21,6 +21,8 @@ import java.time.DateTimeException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -50,7 +52,10 @@ import org.jspecify.annotations.Nullable;
  *       {@code x-ratelimit-remaining} or a {@code Retry-After}, are {@link Outcome#RATE_LIMITED} with
  *       the reset instant from {@code Retry-After}, {@code x-ratelimit-reset} or
  *       {@code ratelimit-reset}. An answer that names none, or none that can be read, leaves the instant
- *       absent; no other one is assumed.</li>
+ *       absent; no other one is assumed. A {@code 403} that no header tells as a limit is one too where its
+ *       JSON {@code message} names the limit in words (GitHub's secondary limit); its reset is
+ *       {@value #TEXT_LIMIT_WAIT_SECONDS} s after the answer, whatever a reset header says: that header
+ *       then speaks of the primary limit, which still has requests left.</li>
  * </ul>
  * Every request carries the connect timeout ({@value #CONNECT_TIMEOUT_SECONDS} s) and the read timeout
  * ({@value #READ_TIMEOUT_SECONDS} s) of the outbound HTTPS calls.
@@ -63,6 +68,15 @@ public final class HttpClient implements AutoCloseable {
     public static final int CONNECT_TIMEOUT_SECONDS = 10;
     /** Read timeout of every request, in seconds. */
     public static final int READ_TIMEOUT_SECONDS = 60;
+
+    /** The characters of a forge's error message that are read for the name of a limit. */
+    static final int ERROR_MESSAGE_LIMIT = 500;
+
+    /** The wait after a limit that only the error message names (Timeouts &amp; Budgets, rate limit without a reset). */
+    static final int TEXT_LIMIT_WAIT_SECONDS = 60;
+
+    /** What GitHub's error message says at a secondary limit, in lower case. */
+    private static final List<String> LIMIT_TEXTS = List.of("rate limit", "abuse detection mechanism");
 
     private static final Pattern LINK_NEXT = Pattern.compile("<([^>]+)>\\s*;[^,]*rel=\"?next\"?");
     private static final String AUTHORIZATION = "Authorization";
@@ -259,15 +273,10 @@ public final class HttpClient implements AutoCloseable {
                     .build();
         }
         if (isRateLimited(status, headers)) {
-            return Response.builder()
-                    .outcome(Outcome.RATE_LIMITED)
-                    .status(status)
-                    .body(response.body())
-                    .etag(etag.orElse(null))
-                    .next(null)
-                    .resetAt(resetAt(headers).orElse(null))
-                    .detail("rate limited")
-                    .build();
+            return rateLimited(response, resetAt(headers).orElse(null));
+        }
+        if (status == 403 && namesLimit(response.body())) {
+            return rateLimited(response, clock.instant().plusSeconds(TEXT_LIMIT_WAIT_SECONDS));
         }
         return Response.builder()
                 .outcome(Outcome.HTTP_ERROR)
@@ -278,6 +287,32 @@ public final class HttpClient implements AutoCloseable {
                 .resetAt(null)
                 .detail("HTTP " + status)
                 .build();
+    }
+
+    private static Response rateLimited(HttpResponse<String> response, @Nullable Instant resetAt) {
+        return Response.builder()
+                .outcome(Outcome.RATE_LIMITED)
+                .status(response.statusCode())
+                .body(response.body())
+                .etag(response.headers().firstValue("ETag").orElse(null))
+                .next(null)
+                .resetAt(resetAt)
+                .detail("rate limited")
+                .build();
+    }
+
+    /**
+     * @param body the body of a 403
+     * @return whether the beginning of its {@code message} names a limit; a body that is no JSON object, or one without
+     *         a text there, names none
+     */
+    private static boolean namesLimit(String body) {
+        return Json.parseOrNull(body).flatMap(root -> Json.at(root, "message"))
+                .filter(String.class::isInstance).map(String.class::cast)
+                .map(message -> message.substring(0, Math.min(message.length(), ERROR_MESSAGE_LIMIT))
+                        .toLowerCase(Locale.ROOT))
+                .filter(message -> LIMIT_TEXTS.stream().anyMatch(message::contains))
+                .isPresent();
     }
 
     private static boolean isRateLimited(int status, HttpHeaders headers) {

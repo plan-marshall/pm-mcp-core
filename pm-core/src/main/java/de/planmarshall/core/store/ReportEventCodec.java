@@ -47,8 +47,8 @@ import de.planmarshall.core.store.ReportEvent.Event;
  * The reader accepts exactly one shape through {@link StrictJson}: the {@code format_version} first, then every member
  * at most once, only the declared members, one JSON type per member, the members its event requires, and the rules of
  * {@link ReportEvent}. The two members the schema requires while allowing a {@code null} — the report's {@code detail}
- * and the read's {@code device_id} — must be present and may be {@code null}. Whatever does not parse is a
- * {@link StoreRefusal} naming the file.
+ * and the {@code device_id} of a reading and of one taken back — must be present and may be {@code null}. Whatever does
+ * not parse is a {@link StoreRefusal} naming the file.
  * <p>
  * The writer writes every member in the order of the schema: the members the event requires always, a required
  * {@code null} as {@code null}, and every other member only when the record holds it, so the same record always gives
@@ -98,6 +98,7 @@ public class ReportEventCodec {
             Event.REPORT, List.of(FIELD_REPORT_ID, FIELD_KIND, FIELD_FROM, FIELD_SUBJECT, FIELD_BODY, FIELD_CREATED_AT,
                     FIELD_SENT_AT, FIELD_DETAIL),
             Event.READ, List.of(FIELD_REPORT_IDS, FIELD_CHANNEL, FIELD_DEVICE_ID),
+            Event.UNREAD, List.of(FIELD_REPORT_IDS, FIELD_CHANNEL, FIELD_DEVICE_ID),
             Event.DELETED, List.of(FIELD_REPORT_IDS, FIELD_JOB_ID, FIELD_LAST_REPORT_ID));
 
     /** The members of the origin object, in the order of the schema. */
@@ -258,17 +259,17 @@ public class ReportEventCodec {
         var declaredEvent = Objects.requireNonNull(event, FIELD_EVENT);
         requireFields(seen, "%s event".formatted(declaredEvent.wireName()),
                 REQUIRED_BY_EVENT.get(declaredEvent).toArray(String[]::new));
-        onlyOf(seen, declaredEvent, FIELD_DETAIL, Event.REPORT);
-        onlyOf(seen, declaredEvent, FIELD_DEVICE_ID, Event.READ);
+        onlyOf(seen, declaredEvent, FIELD_DETAIL);
+        onlyOf(seen, declaredEvent, FIELD_DEVICE_ID);
         return builder.build();
     }
 
     /**
-     * Refuses a member whose value is {@code null} but whose event does not own it: the two members the schema requires
-     * while allowing a {@code null} are present exactly on their own event.
+     * Refuses a member whose value is {@code null} on an event that does not require it: the two members the schema
+     * requires while allowing a {@code null} are present exactly on the events that require them.
      */
-    private static void onlyOf(Set<String> seen, Event event, String member, Event owner) {
-        if (event != owner && seen.contains(member)) {
+    private static void onlyOf(Set<String> seen, Event event, String member) {
+        if (seen.contains(member) && !REQUIRED_BY_EVENT.get(event).contains(member)) {
             throw unreadable("'%s' does not belong to a %s event".formatted(member, event.wireName()));
         }
     }

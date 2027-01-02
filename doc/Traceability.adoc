@@ -1174,15 +1174,19 @@ link:../pm-core/doc/developer/core-config.adoc#_the_github_code_scanning_integra
 link:../pm-core/doc/adr/core-config/015-the-github-code-scanning-key-is-an-integration.adoc[ADR core-config/015]
 
 Implementation (the composite wait's short-circuit matrix and closed per-bot state
-table as one pure evaluator, with the fixed remediation order CI, analysis, review findings and the watch-restart
-budget on the typed `watch_restarts` member):
+table as one pure evaluator, with the fixed remediation order CI, analysis, review findings, the watch-restart
+budget on the typed `watch_restarts` member, and the CI start window counted from the recorded push of the head; the
+composite job that hands the instants in is owed to the assembly):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/CompositeWaitEvaluator.java[CompositeWaitEvaluator],
 link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatus.java[WorkflowStatus],
-link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatusCodec.java[WorkflowStatusCodec]
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatusCodec.java[WorkflowStatusCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/BranchPush.java[BranchPush]
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/CompositeWaitEvaluatorTest.java[CompositeWaitEvaluatorTest],
-link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusCodecTest.java[WorkflowStatusCodecTest]
+link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusCodecTest.java[WorkflowStatusCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusBaseTest.java[WorkflowStatusBaseTest]
 Documentation: link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_composite_wait_evaluator[Finalize Pipeline Developer Guide § The Composite Wait Evaluator],
-link:../pm-workflow/doc/adr/workflow-finalize/011-the-composite-wait-matrix-is-total.adoc[ADR workflow-finalize/011]
+link:../pm-workflow/doc/adr/workflow-finalize/011-the-composite-wait-matrix-is-total.adoc[ADR workflow-finalize/011],
+link:../pm-workflow/doc/adr/workflow-finalize/028-an-empty-read-within-the-ci-start-window-keeps-waiting.adoc[ADR workflow-finalize/028]
 
 Implementation (the finalize wait region's one-at-a-time order of CI, analysis and review
 findings, `RemediationCallSites.nextWaitRegionClass`): link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/RemediationCallSites.java[RemediationCallSites]
@@ -3526,11 +3530,11 @@ link:../pm-workflow/doc/adr/workflow-epic/009-the-decomposition-commit-is-resuma
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-21[PM-WF-21]
 
-Implementation (the reports' record, their catalogue and their store: the three events of the report journal with the
+Implementation (the reports' record, their catalogue and their store: the four events of the report journal with the
 strict codec of the shipped schema file, the fifteen kinds with their wire names, the subject and body keys they derive,
 the closed kind of detail each carries and the transition that owns it, the journal with its own leaf lock, its fold, its
-identity above the highest id ever allocated — the `last_report_id` of a `deleted` event included — and the read acts that
-mark reports read for every device of the machine; the writer seam a transition calls after its own transaction
+identity above the highest id ever allocated — the `last_report_id` of a `deleted` event included — the read acts that
+mark reports read for every device of the machine, and the act that takes a reading back; the writer seam a transition calls after its own transaction
 committed, with the durable intent that carries an owed report across a stop between the intent write and the journal
 append (the window between the committed transition and the sink call is owed outside to `plan-marshall-mcp`, the
 caller-side durable record and start hook, link:plans/owed-outside.adoc[`owed-outside`]); a caller retrying after a
@@ -3559,7 +3563,7 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/ReportKindTest.java[Rep
 link:../pm-core/src/test/java/de/planmarshall/core/store/ReportJournalTest.java[ReportJournalTest] (the fold and its
 reload, the id after a `deleted` event, two concurrent appends, a torn tail, the owed report written once at the next
 append, the window before the sink call that leaves no owed report, the retry that writes two reports, the read acts,
-the unknown report's own refusal),
+the reading taken back, the unknown report's own refusal),
 link:../pm-core/src/test/java/de/planmarshall/core/store/ReportJournalRewriteTest.java[ReportJournalRewriteTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/HoldReleasedReportTest.java[HoldReleasedReportTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/CleanupCheckTest.java[CleanupCheckTest]
@@ -3567,12 +3571,13 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/CleanupCheckTest.
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_report_journal[Scope Stores Developer Guide § The Report
 Journal], link:../pm-runtime/doc/developer/runtime-start.adoc#_the_released_holds_report[Runtime Start Developer Guide § The
 Released Hold's Report], link:../pm-core/doc/adr/core-store/110-the-report-journal-is-one-leaf-locked-journal.adoc[ADR core-store/110],
-link:../pm-core/doc/adr/core-store/166-the-report-journal-is-rewritten-through-a-journaled-swap.adoc[ADR core-store/166]
+link:../pm-core/doc/adr/core-store/166-the-report-journal-is-rewritten-through-a-journaled-swap.adoc[ADR core-store/166],
+link:../pm-core/doc/adr/core-store/188-a-reading-is-taken-back-by-an-event-of-its-own.adoc[ADR core-store/188]
 
 Implementation (the read side of the journal and the completion report: the unread list newest first and
 grouped by project, epic and plan with its count, the paged list of every state by cursor, marking one report, the ids
-named and all shown through the journal's one act, the opening of a detail that marks it read, the payloads of the
-`report.sent` and `report.read` events, the representation of a report with the addresses of its project, epic and plan
+named and all shown through the journal's one act, the marking unread again, the opening of a detail that marks it read,
+the payloads of the `report.sent`, `report.read` and `report.unread` events, the representation of a report with the addresses of its project, epic and plan
 and its `detail` link, and a report whose subject the cleanup deleted resolving to its tombstone's date; and the
 completion report of an ended plan — the eight outcomes with the reason the history states, the six port-read sections,
 the duration, where the time went with the pause as one of its groups, the same report for an archived plan, the
@@ -7307,7 +7312,7 @@ link:../pm-core/doc/adr/core-config/022-scan-toolchains-is-a-machine-onboarding-
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-TECH-2[PM-TECH-2]
 
-Implementation (the outbound HTTPS client of the provider adapters over `cui-http`: the origin-pinned client with pagination, conditional requests and rate-limit outcomes, its endpoint, the closed outcomes of one request and of an operation, its token seam, the JSON tree of a provider body, and the response-with-headers read the CI identity needs; the LSP client and the McpAssured test libraries are traced with the other requirements, not here): module link:../pm-providers/pm-provider-http/pom.xml[pm-provider-http] with
+Implementation (the outbound HTTPS client of the provider adapters over `cui-http`: the origin-pinned client with pagination, conditional requests and rate-limit outcomes, also for a limit its text alone names, its endpoint, the closed outcomes of one request and of an operation, its token seam, the JSON tree of a provider body, and the response-with-headers read the CI identity needs; the LSP client and the McpAssured test libraries are traced with the other requirements, not here): module link:../pm-providers/pm-provider-http/pom.xml[pm-provider-http] with
 link:../pm-providers/pm-provider-http/src/main/java/de/planmarshall/provider/http/HttpClient.java[HttpClient],
 link:../pm-providers/pm-provider-http/src/main/java/de/planmarshall/provider/http/Endpoint.java[Endpoint],
 link:../pm-providers/pm-provider-http/src/main/java/de/planmarshall/provider/http/Response.java[Response],
@@ -10103,6 +10108,32 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/ActivityEventMap
 Documentation (the turn's usage figures):
 link:../pm-runtime/doc/developer/runtime-worker.adoc[Worker Supervision Developer Guide],
 link:../pm-runtime/doc/adr/runtime-worker/013-the-turn-keeps-tool-uses-and-cost-raw.adoc[ADR runtime-worker/013]
+
+Implementation (the hold of a role at the usage limit of its harness, PLAN-CL-121):
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/UsageLimitHold.java[UsageLimitHold],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/UsageLimitLine.java[UsageLimitLine],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/HeadlessBlock.java[HeadlessBlock],
+link:../pm-core/src/main/java/de/planmarshall/core/profile/ProfileValidator.java[ProfileValidator],
+link:../pm-core/src/main/java/de/planmarshall/core/queue/QueueTaskRecord.java[QueueTaskRecord],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/task/TaskProtocol.java[TaskProtocol],
+link:../pm-core/src/main/java/de/planmarshall/core/service/AuditEvent.java[AuditEvent]
+
+Verified by (the hold of a role at the usage limit of its harness, PLAN-CL-121):
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/UsageLimitHoldTest.java[UsageLimitHoldTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/UsageLimitLineTest.java[UsageLimitLineTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/SupervisionPassUsageLimitTest.java[SupervisionPassUsageLimitTest] (the three kinds of worker, the probe at the reset, and the ends that hold nothing),
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/StartFailureGuardTest.java[StartFailureGuardTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/launch/HeadlessBlockTest.java[HeadlessBlockTest],
+link:../pm-core/src/test/java/de/planmarshall/core/profile/ProfileValidatorTest.java[ProfileValidatorTest],
+link:../pm-core/src/test/java/de/planmarshall/core/queue/QueueTaskRecordCodecTest.java[QueueTaskRecordCodecTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/TaskProtocolSubmitTest.java[TaskProtocolSubmitTest],
+link:../pm-core/src/test/java/de/planmarshall/core/service/AuditEventTest.java[AuditEventTest]
+
+Documentation (the hold of a role at the usage limit of its harness, PLAN-CL-121):
+link:../pm-runtime/doc/developer/runtime-worker.adoc#_the_usage_limit_hold[Worker Supervision Developer Guide § The Usage-Limit Hold],
+link:../pm-runtime/doc/adr/runtime-worker/047-a-role-at-the-usage-limit-is-held-beside-the-start-failure-guard.adoc[ADR runtime-worker/047],
+link:../pm-core/doc/adr/core-profile/032-the-profile-names-the-line-of-a-usage-limit.adoc[ADR core-profile/032],
+link:../pm-core/doc/adr/core-queue/017-an-attempt-that-ended-at-the-usage-limit-has-an-end-of-its-own.adoc[ADR core-queue/017]
 
 Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/SupervisorScenarioTest.java[SupervisorScenarioTest] (the scenarios over the fixture harness and the virtual clock, with the mechanism tests named below),
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerSupervisorStartTest.java[WorkerSupervisorStartTest],

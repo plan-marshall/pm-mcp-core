@@ -1,0 +1,47 @@
+= ADR 017: An Attempt That Ended at the Usage Limit Has an End of Its Own
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2027-01-02
+
+== Context
+
+A worker that ends because its harness's account is at the usage limit leaves its task without a result. The ends the
+queue task record knew for it (`worker_lost`, `exited_without_submit`) spend a re-offer, so a limit of some hours would
+use up the budget of a task that has no defect. `start_failure`, `restart` and `drain` spend none, and say something
+untrue.
+
+== Decision
+
+`queue-task.schema.json` gains the value `usage_limit` in `attempts[].end`, in place, and `QueueTaskRecord.AttemptEnd`
+the constant `USAGE_LIMIT`, which does not count as a re-offer.
+
+* `TaskProtocol.report` of `pm-workflow` takes it like the other ends of a worker: the lease is released and the task is
+  `queued` again, with any budget, zero included.
+* The task is not closed for the hold. What bounds it otherwise still does. A vote that no worker holds when its vote
+  wait passes is closed by `TaskProtocol.expire` with `lost` and `deadline_expired`; the end `deadline_expired` of
+  `report` needs the worker that holds the task, and during a hold there is none.
+* The format version stays 1. The digest of the schema is
+  `85cb44b0bae90ab562b0a4b396d0ec69cfb2dca0ba53676c1820918aaf3536f5`, and its pin in `ConfigFileKindPinTest` names this
+  ADR, as an in-place change of a version 1 schema requires.
+
+== Alternatives Considered
+
+* *Reuse `restart`.* Rejected: the record is the evidence of why a task took six hours, and it would name the wrong
+  cause.
+* *No end of the attempt until the probe has run.* Rejected: an attempt without an end is one a worker still holds, and
+  the one-writer rule would keep the plan's other tasks back.
+* *Format version 2.* Rejected: a record written so far stays valid, and the product is before its first release.
+
+== Consequences
+
+* A consumer that maps the closed list (a client's label, a metric) meets one more value.
+
+== Source
+
+Plan `PLAN-CL-121` deliverable 3; model-work/02-task-protocol.adoc § Re-Offer; store-schemas/16-task-queue.adoc.

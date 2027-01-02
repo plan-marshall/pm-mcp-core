@@ -49,6 +49,11 @@ the later `sent_at`, and the reader can tell a late report from a late event.
 the channel, the device and the instant, and only for the reports still unread. The state is the journal's, not a
 client's, so a report marked read on one device is read on every device, and a second mark appends nothing.
 
+== Amendment (PLAN-CL-121, 2027-01-02)
+
+The journal has a fourth event, `unread`, which takes a reading back. The three events named in this record are those of
+its date (link:188-a-reading-is-taken-back-by-an-event-of-its-own.adoc[ADR core-store/188]).
+
 == Alternatives Considered
 
 1. *Guarding the journal with a project lock.*
