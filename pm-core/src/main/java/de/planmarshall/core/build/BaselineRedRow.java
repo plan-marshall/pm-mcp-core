@@ -20,6 +20,7 @@ import java.util.Optional;
 import java.util.TreeSet;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.ChangeLedgerRecord;
 import de.planmarshall.core.store.ChangeLedgerRecord.Baseline;
@@ -66,6 +67,7 @@ public class BaselineRedRow {
      * @param gateKind    the red gate notation
      * @param worktreeSha the gate's {@code worktree_sha}
      * @param modules     the module scope of the run
+     * @param buildSystem the build system that ran the gate; {@code null} for a {@code ci_check} gate
      * @param mergeBase   the 40-hex merge base
      * @param baseCommit  the 40-hex base commit the proof rests on: the commit whose result proved the failures, or
      *                    for a debt-only row the commit the coverage comparison was taken against
@@ -74,8 +76,8 @@ public class BaselineRedRow {
      * @since 0.1
      */
     @Builder
-    public record RowSpec(String gateKind, String worktreeSha, List<String> modules, String mergeBase,
-    String baseCommit, ProofSource proofSource, Instant recordedAt) {
+    public record RowSpec(String gateKind, String worktreeSha, List<String> modules, @Nullable String buildSystem,
+    String mergeBase, String baseCommit, ProofSource proofSource, Instant recordedAt) {
 
         /**
          * Validates the members and freezes the module list.
@@ -154,7 +156,7 @@ public class BaselineRedRow {
                 diagnosticsDigest(acceptedFingerprints), acceptedFingerprints);
         return ChangeLedgerRecord.builder().kind(Kind.BASELINE_RED).worktreeSha(spec.worktreeSha())
                 .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).gateKind(spec.gateKind())
-                .modules(spec.modules()).outcome(Outcome.FAILED).expect(Expect.RED)
+                .buildSystem(spec.buildSystem()).modules(spec.modules()).outcome(Outcome.FAILED).expect(Expect.RED)
                 .expectResult(ExpectResult.EXPECTED_RED).baseline(baseline).recordedAt(spec.recordedAt()).build();
     }
 
@@ -238,8 +240,8 @@ public class BaselineRedRow {
         if (explainedByBaselineError(verdict)) {
             return Optional.of(row(spec, verdict.baseline(), verdict.baselineDebt()));
         }
-        var debtSpec = new RowSpec(spec.gateKind(), spec.worktreeSha(), spec.modules(), spec.mergeBase(),
-                spec.baseCommit(), ProofSource.BASELINE_DEBT_ONLY, spec.recordedAt());
+        var debtSpec = new RowSpec(spec.gateKind(), spec.worktreeSha(), spec.modules(), spec.buildSystem(),
+                spec.mergeBase(), spec.baseCommit(), ProofSource.BASELINE_DEBT_ONLY, spec.recordedAt());
         return Optional.of(row(debtSpec, List.of(), verdict.baselineDebt()));
     }
 }

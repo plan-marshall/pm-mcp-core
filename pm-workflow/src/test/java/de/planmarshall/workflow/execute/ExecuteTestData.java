@@ -72,7 +72,7 @@ class ExecuteTestData {
     static ChangeLedgerRecord baselineRow(String gate, String worktreeSha, Instant at) {
         var digest = worktreeSha();
         return ChangeLedgerRecord.builder().kind(ChangeLedgerRecord.Kind.BASELINE_RED).worktreeSha(worktreeSha)
-                .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).gateKind(gate)
+                .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).gateKind(gate).buildSystem("maven")
                 .baseline(Baseline.builder().gateKind(gate).mergeBase(commit()).baseCommit(commit())
                         .proofSource(Baseline.ProofSource.LOCAL_MERGE_BASE_BUILD).diagnosticsDigest(digest)
                         .fingerprints(List.of(digest)).build())

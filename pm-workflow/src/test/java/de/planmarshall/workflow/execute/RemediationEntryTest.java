@@ -140,7 +140,8 @@ class RemediationEntryTest {
         var tree = ExecuteTestData.worktreeSha();
         // module-tests is a gate kind of the build notation
         var rerun = DeliverableBuildFate.Input.builder().deliverableId("D1").jobOutcome(Outcome.FAILED)
-                .jobId(ExecuteTestData.buildJobId()).gateKind("module-tests").worktreeSha(tree).at(AT).build();
+                .jobId(ExecuteTestData.buildJobId()).gateKind("module-tests").buildSystem("maven")
+                .worktreeSha(tree).at(AT).build();
         var proof = ExecuteTestData.baselineRow("module-tests", tree, AT);
         plan.committed(transaction -> {
             new ChangeLedger(plan.scope()).append(transaction, proof);

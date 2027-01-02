@@ -24,6 +24,7 @@ import java.util.function.BooleanSupplier;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.JobId;
+import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecord.Confinement;
 import de.planmarshall.core.store.JobRecord.Egress;
 import de.planmarshall.core.store.JobRecord.Seccomp;
@@ -38,12 +39,13 @@ import de.planmarshall.core.store.StrictJson;
  * {@link Outcome#NOT_REFUSING} and downgrades the member it governs, a check whose positive control failed is
  * {@link Outcome#CONTROL_FAILED} and refuses the start of every worker, and a platform that offers the mechanism not at
  * all reports {@link Outcome#NOT_APPLICABLE}. The runtime applies the result through {@link #confinement(Confinement)},
- * {@link #egress(Egress)} and {@link #seccomp(Seccomp)}, and refuses a job whose profile needs a mechanism the check
- * could not establish through {@link #refusal(Set)}.
+ * {@link #egress(Egress)}, {@link #seccomp(Seccomp)} and {@link #gitMetadata(JobRecord.GitMetadata)}, and refuses a job
+ * whose profile needs a mechanism the check could not establish through {@link #refusal(Set)}.
  * <p>
  * The line the launcher writes is
  * {@code {"pm_exec":"self_check","checks":{"filesystem":"enforced","egress":"enforced","resolver":"enforced",
- * "seccomp":"enforced","signal":"not_applicable"}}}; the mode itself is owed in {@code pm-exec}
+ * "seccomp":"enforced","signal":"not_applicable","git_metadata":"enforced","withheld":"enforced"}}}; the mode itself is
+ * owed in {@code pm-exec}
  * ({@code exec-hardening} of {@code pm-mcp-clients}).
  *
  * @param checks the result of every check; every {@link Check} is present exactly once
@@ -87,7 +89,13 @@ public record SelfCheckResult(Map<Check, Outcome> checks) {
         SECCOMP("seccomp"),
 
         /** A signal to the runtime is refused. */
-        SIGNAL("signal");
+        SIGNAL("signal"),
+
+        /** A write to the git metadata of a fixture repository and its linked worktree is refused. */
+        GIT_METADATA("git_metadata"),
+
+        /** A read of a withheld fixture file is refused while the file beside it is read. */
+        WITHHELD("withheld");
 
         private final String wireName;
 
@@ -240,6 +248,11 @@ public record SelfCheckResult(Map<Check, Outcome> checks) {
         return checks.get(Check.SECCOMP) == Outcome.ENFORCED;
     }
 
+    /** @return whether the git metadata and withheld-file checks both refused what they should */
+    public boolean gitMetadataEnforced() {
+        return checks.get(Check.GIT_METADATA) == Outcome.ENFORCED && checks.get(Check.WITHHELD) == Outcome.ENFORCED;
+    }
+
     /** @return whether every positive control succeeded, so the confinement breaks no admitted operation */
     public boolean positiveControlsHeld() {
         return checks.values().stream().noneMatch(outcome -> outcome == Outcome.CONTROL_FAILED);
@@ -269,6 +282,16 @@ public record SelfCheckResult(Map<Check, Outcome> checks) {
      */
     public Seccomp seccomp(@Nullable Seccomp stated) {
         return seccompEnforced() && stated != null ? stated : Seccomp.UNAVAILABLE;
+    }
+
+    /**
+     * @param stated the git-metadata value a launch report states
+     * @return the value the worker's record carries: {@code unenforced} when the git metadata or the withheld-file
+     *         check refused nothing
+     */
+    public JobRecord.GitMetadata gitMetadata(JobRecord.GitMetadata stated) {
+        Objects.requireNonNull(stated, "stated");
+        return gitMetadataEnforced() ? stated : JobRecord.GitMetadata.UNENFORCED;
     }
 
     /**

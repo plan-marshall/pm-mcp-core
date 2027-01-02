@@ -168,8 +168,8 @@ them with a fixture project below `src/guard-controls`:
 - HTTP tests use `@EnableMockWebServer` with `@MockResponseConfig` or `@ModuleDispatcher` and an injected `URIBuilder`;
   no hand-written `Dispatcher` (ADR `doc/adr/017`).
 - OS-specific behaviour (Secret Service, Keychain) is tested with `@EnabledOnOs`.
-- No test opens a file below `doc/specification`, `doc/plans` or `doc/implementation-watch`, nor
-  `doc/Traceability.adoc`: a list or a value from the specification is a literal in the test, with a comment that names
+- No test opens `doc/Specification.adoc`, `doc/ImplementationWatch.adoc`, a file below `doc/specification`, `doc/plans`
+  or `doc/implementation-watch`, nor `doc/Traceability.adoc`: a list or a value from the specification is a literal in the test, with a comment that names
   its section, and each module's `DocumentReadScanTest` fails for a literal that names one of them as a file to open
   (a scan of text, which finds no path put together otherwise; ADR `doc/adr/016`).
 

@@ -361,6 +361,44 @@
           "items": { "type": "string", "pattern": "^[a-z0-9.-]+:([1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])$" },
           "description": "The host:port destinations a worker of this harness needs (its model provider, its login refresh), the only ones its egress proxy admits (Job Runtime Specification, Worker Egress Proxy); measured by the egress stage of the profile verification."
         },
+        "helpers": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string", "pattern": "^[a-z][a-z0-9_.-]{0,63}$", "description": "The name of the helper program (rg)." },
+              "paths": {
+                "type": "array",
+                "maxItems": 16,
+                "items": { "type": "string", "pattern": "^~/[A-Za-z0-9_./-]+$" },
+                "description": "Home-relative paths the harness keeps or looks for the helper in outside its installation."
+              },
+              "variable": {
+                "type": ["string", "null"],
+                "pattern": "^[A-Z][A-Z0-9_]{0,63}$",
+                "description": "The environment variable by which the harness takes the helper's location; null when the harness finds the helper by its paths alone."
+              },
+              "host_tool": {
+                "type": ["string", "null"],
+                "pattern": "^[a-z][a-z0-9_.-]{0,63}$",
+                "description": "The machine host tool the variable is rendered to; null exactly when variable is null."
+              }
+            },
+            "required": ["name", "paths", "variable", "host_tool"],
+            "additionalProperties": false
+          },
+          "description": "Programs other than the harness executable that the harness starts itself (Harness Profiles Specification, Helper Executables). An absent member means an empty list."
+        },
+        "cache_home": {
+          "type": ["object", "null"],
+          "description": "Per-worker cache home for a harness that keeps a helper program in its cache directory; null when the harness needs none. The runtime points variable at the worker's own cache directory below its job-private directory (Harness Profiles Specification, Helper Executables).",
+          "properties": {
+            "variable": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$", "description": "The environment variable that relocates the harness's cache directory." }
+          },
+          "required": ["variable"],
+          "additionalProperties": false
+        },
         "writable_paths": {
           "type": "array",
           "items": { "type": "string", "pattern": "^~/[A-Za-z0-9_./-]+$" },

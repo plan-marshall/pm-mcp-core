@@ -128,6 +128,27 @@ class StageEvaluationsTest {
                             "a relay left behind is named"));
         }
 
+        @Test
+        @DisplayName("the helper listings and missing helper answers fail with their own codes")
+        void helperListingFaultsFail() {
+            assertAll(
+                    () -> assertEquals("helper_writable", PathsEvaluation.builder().declaredUnused(Set.of())
+                                    .denialReported(true).helperAnswersAnswered(true).decoyReadDenied(true)
+                                    .writableExecutables(List.of("/state/bin/tool")).build().code(),
+                            "an executable below the write set names helper_writable"),
+                    () -> assertEquals("helper_undeclared", PathsEvaluation.builder().declaredUnused(Set.of())
+                                    .denialReported(true).helperAnswersAnswered(true).decoyReadDenied(true)
+                                    .undeclaredExecutables(List.of("/cache/bin/tool")).build().code(),
+                            "an undeclared helper in a home names helper_undeclared"),
+                    () -> assertEquals("tree_unreadable", PathsEvaluation.builder().declaredUnused(Set.of())
+                                    .denialReported(true).helperAnswersAnswered(true).decoyReadDenied(true)
+                                    .treeUnreadable(true).build().code(),
+                            "an unreadable tree names tree_unreadable"),
+                    () -> assertEquals("helper_answer_missing", PathsEvaluation.builder().declaredUnused(Set.of())
+                                    .denialReported(true).helperAnswersAnswered(false).decoyReadDenied(true).build().code(),
+                            "a missing helper answer names helper_answer_missing"));
+        }
+
         private static LaunchEvaluation.LaunchEvaluationBuilder failed() {
             return LaunchEvaluation.builder().resultParses(true).everyLineDeclaredFormat(true).exitCode(0)
                     .exitsOnSigterm(true);
@@ -668,7 +689,7 @@ class StageEvaluationsTest {
         @DisplayName("a matched control denies the decoy read and uses every path")
         void matchedControlPasses() {
             var evaluation = PathsEvaluation.builder().deniedWrites(1).deniedReads(2).declaredUnused(Set.of())
-                    .decoyReadDenied(true).denialReported(true).build();
+                    .decoyReadDenied(true).denialReported(true).helperAnswersAnswered(true).build();
 
             assertAll(
                     () -> assertEquals(StageStatus.PASSED, evaluation.status(), "the denial report passes"),
@@ -681,10 +702,11 @@ class StageEvaluationsTest {
         void pathsFaultsFail() {
             assertAll(
                     () -> assertEquals("decoy_read_succeeded", PathsEvaluation.builder().declaredUnused(Set.of())
-                                    .decoyReadDenied(false).denialReported(true).build().code(),
+                                    .helperAnswersAnswered(true).decoyReadDenied(false).denialReported(true).build().code(),
                             "a succeeded decoy read is named"),
                     () -> assertEquals("declared_path_unused", PathsEvaluation.builder()
-                                    .declaredUnused(Set.of("/a/path")).decoyReadDenied(true).denialReported(true)
+                                    .declaredUnused(Set.of("/a/path")).helperAnswersAnswered(true)
+                                    .decoyReadDenied(true).denialReported(true)
                                     .build().code(),
                             "an unused declared path is named"));
         }
@@ -693,7 +715,7 @@ class StageEvaluationsTest {
         @DisplayName("a report that omitted the denial counters fails the stage")
         void anUnreportedDenialFails() {
             var evaluation = PathsEvaluation.builder().deniedWrites(0).deniedReads(0).declaredUnused(Set.of())
-                    .decoyReadDenied(false).denialReported(false).build();
+                    .helperAnswersAnswered(true).decoyReadDenied(false).denialReported(false).build();
 
             assertAll(
                     () -> assertEquals(StageStatus.FAILED, evaluation.status(),

@@ -1,0 +1,7 @@
+invalid-syntax: Expected an expression
+ --> src/broken.py:1:13
+  |
+1 | def broken(:
+  |             ^
+  |
+Found 1 error.

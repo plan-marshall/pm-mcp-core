@@ -211,8 +211,18 @@ public final class LaunchComposer {
      *         is a {@code writer} (Model Work § The Chat Worker)
      */
     private static RoleClass classOf(LaunchRequest request) {
-        var roleClass = request.role().roleClass();
-        return request.chat() != null && roleClass == RoleClass.WRITER ? RoleClass.READ_ONLY : roleClass;
+        return effectiveRoleClass(request.role(), request.chat() != null);
+    }
+
+    /**
+     * @param role the role whose worker is launched
+     * @param chat whether the worker is a chat's worker
+     * @return the class the worker runs with: the role's, and {@code read_only} for a chat's worker whose routed role is
+     *         a {@code writer} (Model Work § The Chat Worker)
+     */
+    public static RoleClass effectiveRoleClass(EffectiveRole role, boolean chat) {
+        var roleClass = role.roleClass();
+        return chat && roleClass == RoleClass.WRITER ? RoleClass.READ_ONLY : roleClass;
     }
 
     /**
@@ -453,6 +463,22 @@ public final class LaunchComposer {
             var data = jobPrivate.resolve("data");
             createDirectories(data);
             env.put(dataHome.variable(), data.toString());
+        }
+        var cacheHome = request.block().cacheHome();
+        if (cacheHome != null) {
+            var cache = jobPrivate.resolve("cache");
+            createDirectories(cache);
+            env.put(cacheHome.variable(), cache.toString());
+        }
+        for (var helper : request.block().helpers()) {
+            if (helper.variable() != null && helper.hostTool() != null) {
+                var tool = request.hostTools().get(helper.hostTool());
+                if (tool == null) {
+                    throw new CompositionException("the helper host tool '%s' is not enrolled"
+                            .formatted(helper.hostTool()), LaunchRefusal.HELPER_TOOL_MISSING);
+                }
+                env.put(helper.variable(), tool.toAbsolutePath().normalize().toString());
+            }
         }
         return env;
     }
