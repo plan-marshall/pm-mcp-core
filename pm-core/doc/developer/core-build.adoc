@@ -395,8 +395,11 @@ link:../../../pm-runtime/doc/adr/runtime-job/016-the-npm-passing-summary-is-the-
   line. The rows of ruff are read in its `concise` format (`path:line:column: CODE message`) and in its default full
   format, whose title line is followed by `--> path:line:column`; a title is read when it starts with a rule code such
   as `F401` or with a name and its colon, as `invalid-syntax: …` for a syntax error and the rule name ruff prints under
-  `preview = true` (`unused-import: [*] …`). A place is read in a `.py` file, a `.pyi` stub and `pyproject.toml`, in
-  both forms; a source-excerpt line (`12 | …`) is never a concise row; and a `-->` place whose title the parser does not
+  `preview = true` (`unused-import: [*] …`), which can be a single word. A severity word is no rule name (`error`,
+  `warning`, `note`, `info`, `hint`, `help`, `fatal`), so `src/app.py:3:5: warning: …` is no row of ruff. A place is read
+  in a `.py` file, a `.pyi` stub and `pyproject.toml`, in both forms. A line that quotes text is no row of ruff or mypy,
+  whatever it quotes: a source excerpt (`12 | …`), a changed line below ruff's `help:` (`1 + …`, `2 - …`, `  - …`) and a
+  line of the exception in a traceback of pytest (`E   …`). A `-->` place whose title the parser does not
   know takes the completeness evidence away (`everyFailureFiled` is `false`), because `ruff -q` prints no count that
   would show the gap. The two forms can differ in the message: `F811` names the second place in the concise form alone.
   The full-form place is parsed in linear time, so a hostile line of `-->` and blanks answers inside the bound

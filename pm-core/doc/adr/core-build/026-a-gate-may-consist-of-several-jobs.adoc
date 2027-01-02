@@ -54,7 +54,9 @@ freshness gate read the latest row of a notation alone, whatever build system wr
   their step and read the rows per required module.
 * The ruff parser change of deliverable 6 rides in this plan: rule-name titles (`invalid-syntax:`, a preview rule name
   such as `unused-import:`), `.pyi` and `pyproject.toml` places, no source-excerpt line as a concise row, and an unknown
-  full-form title drops the completeness evidence. The full-form place parser is linear, and its two polynomial
+  full-form title drops the completeness evidence. Since 2027-01-02 a severity word (`warning:`, `help:` and the like) is
+  no rule name, and a line of a pytest traceback or of a changed line below ruff's `help:` is no row of ruff or mypy,
+  whatever it quotes. The full-form place parser is linear, and its two polynomial
   patterns and their `java:S8786` suppressions are gone.
 
 == Alternatives Considered
@@ -101,7 +103,7 @@ without its gate, so a caller with two gates could not tell which job to start.
 == Source
 
 * PLAN-AR-38 deliverables 1 to 6
-* Amendment of 2027-01-02: PLAN-AR-42 deliverable 1
+* Amendment of 2027-01-02: PLAN-AR-42 deliverable 1; the ruff rows: PLAN-AR-42 deliverable 3
 * link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#_gate_honesty_verification[Job Runtime § Gate Honesty Verification, items 1 to 3]
 * link:../../../../doc/specification/phase-workflows/03-q-gate-and-execute.adoc#build-neutral-since-build[Phase Workflows § Worktree Freshness Gate]
 * link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#_change_ledger_record_change_ledger_jsonl[Store Schemas § Change Ledger Record, Build Rows]

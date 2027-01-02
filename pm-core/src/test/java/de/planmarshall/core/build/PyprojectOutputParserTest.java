@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -22,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * The ported tests of {@link PyprojectOutputParser} (PM-TEST-2): one case per plain-file fixture below
@@ -480,6 +482,58 @@ class PyprojectOutputParserTest extends ParsedBuildPortedTest {
                 () -> assertEquals(List.of("src/main.py:1:8"), places(build),
                         "Only the concise row files a diagnostic"),
                 () -> assertTrue(build.everyFailureFiled(), "The count agrees with the one concise row"));
+    }
+
+    // Contract: the severity words a linter prints in the place of a rule name; error: in this form is a row of mypy.
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"warning", "note", "info", "hint", "help", "fatal"})
+    @DisplayName("a severity word in the place of a rule name is no row of ruff in either form")
+    void severityWordIsNoRuleName(String word) {
+        ParsedBuild concise = PyprojectOutputParser.parse("src/app.py:3:5: " + word + ": deprecated call\n");
+        ParsedBuild full = PyprojectOutputParser.parse(word + ": deprecated call\n --> src/app.py:3:5\n");
+
+        assertAll(word,
+                () -> assertNothingRead(concise),
+                () -> assertNothingRead(full),
+                () -> assertFalse(full.everyFailureFiled(), "the unknown title takes the evidence away"));
+    }
+
+    @Test
+    @DisplayName("the severity word error is a row of mypy and never a title of ruff")
+    void errorIsNoRuleName() {
+        ParsedBuild concise = PyprojectOutputParser.parse("src/app.py:3:5: error: deprecated call\n");
+        ParsedBuild full = PyprojectOutputParser.parse("error: deprecated call\n --> src/app.py:3:5\n");
+
+        assertAll("the word error",
+                () -> assertEquals(List.of(Category.TYPE_ERROR),
+                        concise.diagnostics().stream().map(Diagnostic::category).toList(),
+                        "mypy alone files the concise line"),
+                () -> assertNothingRead(full));
+    }
+
+    // Contract: how pytest prints a line of an exception, and how ruff prints the changed lines below its help: line.
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "E       src/app.py:3:5: F401 `os` imported but unused",
+            "E   src/app.py:3:5: unused-import: `os` imported but unused",
+            "E       src/app.py:3:5: error: Incompatible types",
+            "E       pyproject.toml:3:5: RUF200 Failed to parse",
+            "1 + src/app.py:3:5: F401 `os` imported but unused",
+            "2 - src/app.py:3:5: F401 `os` imported but unused",
+            "  - src/app.py:3:5: F401 `os` imported but unused",
+            "  - src/app.py:3:5: error: Incompatible types",
+            "12 + # src/app.py:3:5: print: `print` found",
+            " 9 - pyproject.toml:3:5: RUF200 Failed to parse"})
+    @DisplayName("a line of a traceback or of a proposed change is no row, whatever it quotes")
+    void quotedRowIsNoRow(String line) {
+        assertNothingRead(PyprojectOutputParser.parse(line + "\n"));
+    }
+
+    private static void assertNothingRead(ParsedBuild build) {
+        assertAll("a log without a row",
+                () -> assertEquals(List.of(), build.diagnostics(), "the line files no diagnostic"),
+                () -> assertSame(ExaminedPopulation.Unknown.INSTANCE, build.examinedPopulation(),
+                        "the line names no examined module"));
     }
 
     @Test

@@ -101,8 +101,17 @@ public class PyprojectOutputParser {
 
     private static final Pattern RUFF_TITLE = Pattern.compile("^(" + RUFF_TITLE_TOKEN + ") (.+)$");
 
-    /** A line of the source excerpt ruff prints below a finding: {@code 12 | ...}. */
-    private static final Pattern SOURCE_EXCERPT = Pattern.compile("^\\s*\\d+\\s*\\|");
+    /** The severity words a tool prints where ruff prints the name of its rule. No rule of ruff has such a name. */
+    private static final Set<String> SEVERITY_WORDS =
+            Set.of("error", "warning", "note", "info", "hint", "help", "fatal");
+
+    /**
+     * A line that quotes text and is no row of a tool, whatever it quotes: the source excerpt ruff prints below a finding
+     * ({@code 12 | …}), a changed line below its {@code help:} ({@code 1 + …}, {@code 2 - …}, {@code   - …}), and a line
+     * of the exception in a traceback of pytest ({@code E   …}).
+     */
+    private static final Pattern QUOTED_LINE =
+            Pattern.compile("^(?:\\s*\\d+\\s*\\||\\s*(?:\\d+\\s+)?[+-]\\s|E[ \\t])");
 
     @SuppressWarnings("java:S8786") // ported pattern; the fixtures pin its behaviour, a rewrite risks a silent change
     private static final Pattern MYPY = Pattern.compile("^(.+\\.pyi?):(\\d+)(?::\\d+)?: error: (.+)$");
@@ -396,7 +405,7 @@ public class PyprojectOutputParser {
         var modules = new ArrayList<String>();
         for (String line : lines) {
             Matcher matcher = MYPY.matcher(line);
-            if (matcher.matches()) {
+            if (matcher.matches() && !isQuoted(line)) {
                 modules.add(SkippedTest.moduleOf(matcher.group(1)));
             }
         }
@@ -456,11 +465,11 @@ public class PyprojectOutputParser {
     }
 
     /**
-     * Reads a concise ruff row, or {@code null} for every other line. A source excerpt line ({@code 12 | ...}) is
+     * Reads a concise ruff row, or {@code null} for every other line. A line that quotes text ({@link #QUOTED_LINE}) is
      * never a concise row, and a place is a Python file, a stub file or {@code pyproject.toml}.
      */
     private static @Nullable RuffConcise conciseRuffFields(String line) {
-        if (SOURCE_EXCERPT.matcher(line).find()) {
+        if (isQuoted(line)) {
             return null;
         }
         var matcher = RUFF.matcher(line);
@@ -473,6 +482,10 @@ public class PyprojectOutputParser {
             return null;
         }
         return new RuffConcise(matcher.group(1), lineNumber, column, matcher.group(4) + " " + matcher.group(5));
+    }
+
+    private static boolean isQuoted(String line) {
+        return QUOTED_LINE.matcher(line).find();
     }
 
     /**
@@ -546,14 +559,15 @@ public class PyprojectOutputParser {
 
     /**
      * Whether the regex-matched title token is a rule name a ruff title carries: a rule code, or a lowercase rule name
-     * with its colon. {@code error:} and {@code note:} are the mypy diagnostic prefixes, not ruff titles.
+     * with its colon, which may be a single word. A severity word with a colon ({@link #SEVERITY_WORDS}) is what mypy
+     * and other tools print there, and no title of ruff.
      */
     private static boolean isRuffTitleToken(String token) {
         if (!token.endsWith(":")) {
             return true;
         }
         String name = token.substring(0, token.length() - 1);
-        if ("error".equals(name) || "note".equals(name) || name.isEmpty() || name.startsWith("-")
+        if (SEVERITY_WORDS.contains(name) || name.isEmpty() || name.startsWith("-")
                 || name.endsWith("-") || name.contains("--")) {
             return false;
         }
@@ -732,7 +746,7 @@ public class PyprojectOutputParser {
         var seen = new HashSet<String>();
         for (String line : lines) {
             Matcher matcher = MYPY.matcher(line);
-            Integer number = matcher.matches() ? integer(matcher.group(2)) : null;
+            Integer number = matcher.matches() && !isQuoted(line) ? integer(matcher.group(2)) : null;
             if (number != null) {
                 add(diagnostics, seen, Diagnostic.builder().file(matcher.group(1)).line(number)
                         .message(DiagnosticCollector.storedOrEmpty(matcher.group(3)).orElse(NO_VISIBLE_MESSAGE))
