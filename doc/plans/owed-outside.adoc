@@ -1897,7 +1897,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The usage-limit line of the shipped profile of `claude`
 |link:worktree-build-and-wait-gaps.adoc[`worktree-build-and-wait-gaps`]
-|`headless.usage_limit` of the shipped profile `claude` with the values of link:../specification/harness-profiles/01-profile-schema.adoc#usage-limit-line[Harness Profiles § A Usage Limit], and a recorded output of a limited account as its fixture. Without it no role is held.
+|`headless.usage_limit` of the shipped profile `claude` with the values of link:../specification/harness-profiles/01-profile-schema.adoc#usage-limit-line[Harness Profiles § A Usage Limit], and a recorded output of a limited account as its fixture. Without it a role is held only under a profile of the machine or the project that declares the member.
 |`pm-mcp-clients` (`pm-api`)
 |none
 

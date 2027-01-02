@@ -108,6 +108,21 @@ public final class UsageLimitHold {
     }
 
     /**
+     * Asks again for a start that was admitted and then waited for its harness's turn: another worker can have ended at
+     * the limit meanwhile, the one it waited for above all. The admitted probe itself is not held. The question
+     * admits no probe: a start it holds back gives way to the next one.
+     *
+     * @param role                the role
+     * @param harness             the harness id of the harness
+     * @param configurationDigest the digest of the configuration the worker would start with
+     * @return whether a hold began that this start is not the probe of
+     */
+    synchronized boolean heldMeanwhile(String role, String harness, String configurationDigest) {
+        var state = states.get(new Key(role, harness, configurationDigest));
+        return state != null && !state.awaitsItsProbe();
+    }
+
+    /**
      * Names the worker of the admitted probe. Told before the worker's first call can be recorded.
      *
      * @param generation the started worker
@@ -156,11 +171,11 @@ public final class UsageLimitHold {
 
     /**
      * Records the end of a worker and answers whether it ended at the usage limit. A reset time that lies ahead within
-     * {@link #LONGEST_HOLD} begins the hold of the role, and a later one than the hold's renews it; both are logged and
-     * appended to the audit log once. An earlier or equal one of a worker that ran beside the one that began the hold
+     * {@link #LONGEST_HOLD} begins the hold of the role, and a later one than the hold's renews it; the caller has both
+     * recorded ({@link #announce}). An earlier or equal one of a worker that ran beside the one that began the hold
      * leaves the hold as it is and is the limit's end too, and so does any reset of a worker beside a probe: the probe
-     * alone says how the account stands. For every other end the answer is {@code false}, and the hold the worker was
-     * the probe of is over.
+     * alone says how the account stands. Every other end is not the limit's, and the hold the worker was the probe of
+     * is over.
      * <p>
      * Whether a result of the worker was accepted is asked with the hold begun and no monitor held, because it can be
      * accepted while the output is read: {@link #submitted} either finds the hold or came before that question. A
@@ -172,23 +187,33 @@ public final class UsageLimitHold {
      *                       reported none, or when the worker did not end without a result
      * @param output         what the worker wrote, whose bounded and redacted tail is shown to the operator
      * @param resultAccepted whether a result of the worker was accepted since its end was found to be without one
-     * @return whether the worker ended at the usage limit, so its end counts nowhere
+     * @return whether the worker ended at the usage limit, so its end counts nowhere, and the hold its end began
      */
-    boolean ended(WorkerGeneration generation, @Nullable Instant resetsAt, String output,
+    Reported ended(WorkerGeneration generation, @Nullable Instant resetsAt, String output,
             BooleanSupplier resultAccepted) {
         var reported = reported(generation, resetsAt, output);
         if (reported.atTheLimit() && resultAccepted.getAsBoolean()) {
             submitted(generation.generationId());
-            return false;
+            return new Reported(false, null);
         }
+        return reported;
+    }
+
+    /**
+     * Logs a hold that began or was renewed and appends its audit record, with no monitor held. An end that began none
+     * records nothing. The caller has taken over what the end was before: a record the sink refuses costs neither the
+     * hold nor the cause of the worker's end.
+     *
+     * @param reported the answer to the worker's end
+     */
+    void announce(Reported reported) {
         var begun = reported.begun();
-        if (begun != null) {
-            LOGGER.warn(WARN.WORKER_STARTS_HELD, begun.role(), begun.harness(), begun.resetsAt(), begun.harnessError());
-            // last, with no monitor held: a record the sink refuses costs the hold nothing
-            audit.append(AuditEvent.workerStartsHeld(begun.role(), begun.harness(), begun.resetsAt(),
-                    begun.harnessError()));
+        if (begun == null) {
+            return;
         }
-        return reported.atTheLimit();
+        LOGGER.warn(WARN.WORKER_STARTS_HELD, begun.role(), begun.harness(), begun.resetsAt(), begun.harnessError());
+        audit.append(AuditEvent.workerStartsHeld(begun.role(), begun.harness(), begun.resetsAt(),
+                begun.harnessError()));
     }
 
     private synchronized Reported reported(WorkerGeneration generation, @Nullable Instant resetsAt, String output) {
@@ -286,8 +311,13 @@ public final class UsageLimitHold {
         }
     }
 
-    /** What an ended worker reported: whether it is the limit's end, and the hold it began or renewed. */
-    private record Reported(boolean atTheLimit, @Nullable Hold begun) {
+    /**
+     * What an ended worker reported.
+     *
+     * @param atTheLimit whether its end is the limit's
+     * @param begun      the hold it began or renewed; {@code null} when it did neither
+     */
+    record Reported(boolean atTheLimit, @Nullable Hold begun) {
     }
 
     /**

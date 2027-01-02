@@ -307,6 +307,8 @@ public final class SupervisionPass {
                 LOGGER.warn(failure, WARN.WORKER_ADVANCE_FAILED, generation.generationId(), failure.getMessage());
             } finally {
                 awaitingGuard.remove(generation.generationId());
+                // before the first of these ends completes: its successor would wait for the turn of one still to come
+                environment.spacing().ended(generation.harness(), generation.generationId());
             }
         }
     }
@@ -532,11 +534,14 @@ public final class SupervisionPass {
         var line = claim.withoutResult() ? HeadlessBlock.of(environment.profile()).usageLimit() : null;
         var output = line == null ? "" : outputOf(generation);
         var resetsAt = line == null ? null : UsageLimitLine.refusedUntil(output, line).orElse(null);
-        if (!environment.usageLimitHold().ended(generation, resetsAt, output,
-                () -> tasksServed(generation) > claim.tasksServed())) {
+        var end = environment.usageLimitHold().ended(generation, resetsAt, output,
+                () -> tasksServed(generation) > claim.tasksServed());
+        if (!end.atTheLimit()) {
             return claim;
         }
+        // named before the record: when the sink refuses that, the repeated end keeps the cause, past the reset as well
         ending.usageLimit(generation);
+        environment.usageLimitHold().announce(end);
         return claim.withCause(EndCause.USAGE_LIMIT);
     }
 

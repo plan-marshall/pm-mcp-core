@@ -104,7 +104,8 @@ public final class WorkerEnding {
 
     /**
      * Requests the instructed end of a generation and forces it when the worker does not exit within the termination
-     * grace.
+     * grace. The end releases the harness's start spacing at once, except for a start failure: its worker is gone and
+     * what its end says about the role is not read yet, so the turn is released once the hold and the guard were told.
      *
      * @param generation the generation to end
      * @param cause      why it ends
@@ -114,7 +115,9 @@ public final class WorkerEnding {
         Objects.requireNonNull(cause, "cause");
         // a generation that ends before its first call releases the harness's start spacing, which the next start waits;
         // only the generation that owns the turn releases it, so an unrelated end leaves a newer start's turn alone
-        environment.spacing().ended(generation.harness(), generation.generationId());
+        if (cause != EndCause.START_FAILURE) {
+            environment.spacing().ended(generation.harness(), generation.generationId());
+        }
         if (requests.containsKey(generation.generationId())) {
             return;
         }
@@ -189,6 +192,10 @@ public final class WorkerEnding {
      * reads the terminal state the settlement wrote, logs the end once and starts a successor at most once when work
      * remains.
      * <p>
+     * First of all it releases the harness's start spacing, where the generation still owns the turn. The caller has
+     * told the usage-limit hold and the start-failure guard of the end by then, so the start that waited for the turn
+     * finds a hold the end began.
+     * <p>
      * The settlement writes the terminal worker block with the fate, so this path never writes the worker state of a
      * settled record — the store refuses that write, and the refusal stays; a settled record whose block cannot be
      * decoded finishes the end without a terminal state. A retry after a failed end resumes at the first effect that did
@@ -219,6 +226,7 @@ public final class WorkerEnding {
     public WorkerGeneration exited(WorkerGeneration generation) {
         Objects.requireNonNull(generation, GENERATION_ARGUMENT);
         var generationId = generation.generationId();
+        environment.spacing().ended(generation.harness(), generationId);
         var at = environment.clock().instant();
         EndCause cause;
         WorkerState.EndReason reason;

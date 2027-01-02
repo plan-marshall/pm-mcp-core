@@ -571,8 +571,29 @@ public final class WorkerSupervisor implements GradingWorkers {
     }
 
     /**
+     * Asks again, under the registry monitor, what can have changed while a start waited for its harness's turn. The
+     * worker it waited for can have ended, and the turn is handed on only once a hold that end began is in force.
+     *
+     * @param role the role of the start
+     * @return why the start brings no worker any more; empty when it goes on
+     */
+    private Optional<WorkerStartRefusal> refusalAfterTheWait(EffectiveRole role) {
+        var roleName = role.artifact().name();
+        if (!admitting) {
+            return Optional.of(WorkerStartRefusal.STOPPED_ADMITTING);
+        }
+        if (environment.usageLimitHold().heldMeanwhile(roleName, role.harness(), role.configurationDigest())) {
+            return Optional.of(WorkerStartRefusal.USAGE_LIMIT_HELD);
+        }
+        if (environment.startGuard().heldMeanwhile(roleName, role.harness())) {
+            return Optional.of(WorkerStartRefusal.ROLE_GUARD_HELD);
+        }
+        return Optional.empty();
+    }
+
+    /**
      * Starts one request of an admitted batch: claims the model slot, verifies and composes outside the registry
-     * monitor, waits for the harness's turn, then spawns and registers.
+     * monitor, waits for the harness's turn, asks again whether the role may start, then spawns and registers.
      * <p>
      * `register()` must not throw in a working environment: it reads the environment's clock for the start instant and
      * the values the start already holds (the launch, the request, the job id and the lease), so a clock failure is the
@@ -651,11 +672,12 @@ public final class WorkerSupervisor implements GradingWorkers {
             var takenBack = new ArrayList<RefusedTask>();
             @Nullable WorkerEgressProxy proxy = null;
             try {
-                if (!admitting) {
-                    // the drain began while this start waited for its turn: nothing is started or registered
+                var refusal = refusalAfterTheWait(role);
+                if (refusal.isPresent()) {
+                    // nothing is started or registered
                     removeLaunchFiles(generationId);
                     environment.slots().release(lease);
-                    return new StartOutcome.Declined(WorkerStartRefusal.STOPPED_ADMITTING, null);
+                    return new StartOutcome.Declined(refusal.get(), null);
                 }
                 try {
                     proxy = startEgressProxy(block, generationId);

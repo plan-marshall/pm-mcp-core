@@ -173,6 +173,24 @@ class StartFailureGuardTest {
                         "the next hold is recorded again"));
     }
 
+    @Test
+    @DisplayName("the stop is recorded although the record of the third failure was refused")
+    void theStopIsRecordedWithoutTheFailure() {
+        var guard = new StartFailureGuard(project, List::of, protocol, event -> {
+            if ("worker_start_failed".equals(event.event())) {
+                throw new UncheckedIOException(new IOException(failure));
+            }
+            audits.add(event);
+        }, clock());
+
+        for (var count = 0; count < StartFailureGuard.HOLD_THRESHOLD; count++) {
+            assertThrows(UncheckedIOException.class, () -> guard.startFailed(role, harness, failure),
+                    "the audit sink's failure passes on");
+        }
+
+        assertEquals(List.of("worker_starts_stopped"), auditedEvents(), "the hold leaves its one record");
+    }
+
     private List<String> auditedEvents() {
         return audits.stream().map(AuditEvent::event).toList();
     }

@@ -299,6 +299,19 @@ Consumer<ActivityEntry.Egress> egressActivity, UsageLimitHold usageLimitHold) {
         boolean holds(String role, String harness);
 
         /**
+         * Asks again for a start {@link #holds} admitted and that waited for its harness's turn since. The question
+         * admits no probe, and the probe admitted before is not held unless another start of the role failed since. The
+         * open guard never holds.
+         *
+         * @param role    the role
+         * @param harness the harness id of the harness
+         * @return whether the guard began to hold meanwhile
+         */
+        default boolean heldMeanwhile(String role, String harness) {
+            return false;
+        }
+
+        /**
          * Clears the guard of one role on one harness, which the specification requires when the role's configuration
          * changes or the harness is enrolled again. The open guard holds nothing and has nothing to clear.
          *

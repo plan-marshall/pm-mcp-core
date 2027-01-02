@@ -10,6 +10,7 @@
 package de.planmarshall.runtime.worker;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -99,9 +100,11 @@ class UsageLimitHoldTest {
         return probe;
     }
 
-    /** Reports the end of a worker that left no result. */
+    /** Reports the end of a worker that left no result and has the hold it began recorded, as the pass does. */
     private boolean ended(WorkerGeneration worker, @Nullable Instant resetsAt, String text) {
-        return hold.ended(worker, resetsAt, text, () -> false);
+        var reported = hold.ended(worker, resetsAt, text, () -> false);
+        hold.announce(reported);
+        return reported.atTheLimit();
     }
 
     private boolean held() {
@@ -296,10 +299,11 @@ class UsageLimitHoldTest {
     void aResultAcceptedMeanwhile() {
         var worker = worker();
 
-        var limited = hold.ended(worker, RESET, output, () -> true);
+        var reported = hold.ended(worker, RESET, output, () -> true);
+        hold.announce(reported);
 
         assertAll(
-                () -> assertFalse(limited, "a worker with a result met no limit"),
+                () -> assertFalse(reported.atTheLimit(), "a worker with a result met no limit"),
                 () -> assertFalse(held(), "the role is not held for it"),
                 () -> assertEquals(List.of(), audits, "nothing is recorded as held"));
     }
@@ -382,12 +386,46 @@ class UsageLimitHoldTest {
         }, now::get);
         var worker = worker();
 
-        assertThrows(IllegalStateException.class, () -> refusing.ended(worker, RESET, output, () -> false),
+        var reported = refusing.ended(worker, RESET, output, () -> false);
+
+        assertThrows(IllegalStateException.class, () -> refusing.announce(reported),
                 "the failure of the sink is passed on");
+        var repeated = refusing.ended(worker, RESET, output, () -> false);
 
         assertAll(
                 () -> assertTrue(refusing.holds(role, harness, digest), "the role is held all the same"),
-                () -> assertTrue(refusing.ended(worker, RESET, output, () -> false),
-                        "the repeated end is the limit's"));
+                () -> assertTrue(repeated.atTheLimit(), "the repeated end is the limit's"),
+                () -> assertDoesNotThrow(() -> refusing.announce(repeated), "the repeated end begins no hold"));
+    }
+
+    @Test
+    @DisplayName("a start admitted before the hold is held when it asks again, and the question admits no probe")
+    void aStartAdmittedBeforeTheHold() {
+        var before = hold.heldMeanwhile(role, harness, digest);
+
+        ended(worker(), RESET, output);
+        now.set(RESET);
+
+        assertAll(
+                () -> assertFalse(before, "without a hold the start goes on"),
+                () -> assertTrue(hold.heldMeanwhile(role, harness, digest), "the hold begun meanwhile counts"),
+                () -> assertFalse(hold.heldMeanwhile(role, harness, digest + "-other"),
+                        "another configuration is not held"),
+                () -> assertFalse(hold.holds(role, harness, digest), "the probe is still to be admitted"));
+    }
+
+    @Test
+    @DisplayName("the admitted probe that asks again is not held, and a start beside the running probe is")
+    void theProbeAsksAgain() {
+        ended(worker(), RESET, output);
+        now.set(RESET);
+        hold.holds(role, harness, digest);
+        var admitted = hold.heldMeanwhile(role, harness, digest);
+
+        hold.started(worker());
+
+        assertAll(
+                () -> assertFalse(admitted, "the admitted probe itself goes on"),
+                () -> assertTrue(hold.heldMeanwhile(role, harness, digest), "a start beside the probe is held"));
     }
 }

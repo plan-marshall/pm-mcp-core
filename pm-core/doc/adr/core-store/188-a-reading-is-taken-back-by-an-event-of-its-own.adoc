@@ -46,8 +46,9 @@ was over. The journal is append-only, so the `read` event itself cannot go.
 
 == Consequences
 
-* `ReportEventCodec` and the schema file refuse an `unread` event without one of its three members, and its members on
-  every other event.
+* `ReportEventCodec` and the schema file refuse an `unread` event without one of its three members. The codec alone
+  refuses a member that belongs to another event, as for every event of the journal: the schema names the event of each
+  member in its description.
 * `ReportJournalTest` (nested `UnreadActs`), `ReportJournalRewriteTest`, `ReportEventCodecTest`, `CleanupCheckTest` and
   `CleanupEngineTest` hold the decision.
 * The route and the event of the stream belong to `plan-marshall-mcp` (`doc/plans/owed-outside.adoc`, _A report unread

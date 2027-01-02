@@ -43,7 +43,8 @@ ADR.
 
 == Consequences
 
-* The shipped profile of `claude` names its line in `pm-api`; until it does, no role is held
+* The shipped profile of `claude` names its line in `pm-api`; until it does, a role on that harness is held only under a
+  profile of the machine or the project that declares the member
   (link:../../../../doc/plans/owed-outside.adoc[`owed-outside`]).
 * No stage of the profile verification proves the member: proving it would spend the operator's allowance.
 

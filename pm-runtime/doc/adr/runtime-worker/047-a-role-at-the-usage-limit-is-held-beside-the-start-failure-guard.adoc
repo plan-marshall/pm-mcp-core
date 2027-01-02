@@ -30,7 +30,9 @@ of its own beside `StartFailureGuard`, and the two are asked one after the other
   `WorkerProtocol.endedAtUsageLimit` before the fence, so that the attempt ends `usage_limit` (ADR `core-queue/017`) and
   not as the fence would end it. The guard counts nothing and no task is closed.
 * *The start.* `WorkerSupervisor` asks the hold before the guard. A held role declines its starts with
-  `usage_limit_held`.
+  `usage_limit_held`. A start admitted before the hold can still wait for the turn of the worker whose end begins it, so
+  both the hold and the guard are asked once more before the spawn. A worker that died hands its turn on when both were
+  told of its end, unless the bound of the spacing passed before. That question admits no probe.
 * *The probe.* From the reset on one start passes. Its first call, or the accepted result of a `zero_tool` worker, ends
   the hold; a later reset than the last renews it; every other end ends it and is handled as it is, the same reset
   reported again included. While the probe runs, another worker's end changes nothing: the probe alone says how the
@@ -45,7 +47,8 @@ of its own beside `StartFailureGuard`, and the two are asked one after the other
   digest. The form is part of the digest, so a role has one in use for each form it can be started in. A new enrolment of the harness ends its holds, and a worker started before it reports nothing any more, since
   it speaks of the old account.
 * *Seen from outside.* The audit record `worker_starts_held` and the log record `WORKER_STARTS_HELD` are written when a
-  hold begins or is renewed. `inForce()` lists the holds with their reset time and the harness's own text, bounded and
+  hold begins or is renewed, after the end has its cause: a repeated end reads a reset that may have passed meanwhile.
+  `inForce()` lists the holds with their reset time and the harness's own text, bounded and
   redacted as the guard's. Nothing is stored: after a restart the next worker finds the limit again.
 
 The guard now writes `worker_starts_stopped` where its own hold begins. Store Schemas named that record, and nothing

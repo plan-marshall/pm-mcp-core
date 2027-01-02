@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -31,12 +32,17 @@ import java.time.InstantSource;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -115,6 +121,12 @@ class SupervisionPassUsageLimitTest {
     /** What happens at the next read of the hold's clock, which stands between the claim of an end and its hold. */
     private final AtomicReference<Runnable> meanwhile = new AtomicReference<>();
 
+    /** Whether the audit log refuses the next record of the hold. */
+    private final AtomicBoolean refusesOnce = new AtomicBoolean();
+
+    /** Counted down by each read of the spacing's clock, which a start that waits for its turn repeats. */
+    private volatile CountDownLatch spacingRead = new CountDownLatch(0);
+
     @BeforeEach
     void setUp() throws IOException {
         fixture = new SupervisorTestFixture(base);
@@ -150,7 +162,12 @@ class SupervisionPassUsageLimitTest {
 
     /** Composes the supervisor over a hold whose clock runs the step a test sets. */
     private void withAStepMeanwhile() {
-        fixture.usageLimitHold = new UsageLimitHold(fixture.eventSink, () -> {
+        fixture.usageLimitHold = new UsageLimitHold(event -> {
+            if (refusesOnce.getAndSet(false)) {
+                throw new UncheckedIOException(new IOException(event.event()));
+            }
+            fixture.eventSink.append(event);
+        }, () -> {
             var step = meanwhile.getAndSet(null);
             if (step != null) {
                 step.run();
@@ -208,6 +225,70 @@ class SupervisionPassUsageLimitTest {
         LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
                 WARN.WORKER_STARTS_HELD.resolveIdentifierString());
         LogAsserts.assertNoLogMessagePresent(TestLogLevel.WARN, WARN.WORKER_START_FAILED.resolveIdentifierString());
+    }
+
+    @ParameterizedTest
+    @EnumSource(Worker.class)
+    @DisplayName("an end repeated at the reset, since the audit log refused the hold's record, stays the limit's end")
+    void aRefusedRecordKeepsTheCause(Worker kind) {
+        withAStepMeanwhile();
+        var worker = running(kind);
+        refusesOnce.set(true);
+        exits(worker, refusal(RESET));
+        var ended = List.copyOf(fixture.endedAtUsageLimit);
+
+        fixture.advance(Duration.ofHours(2));
+        pass.run();
+
+        assertAll(
+                () -> assertEquals(List.of(), ended, "the refused record put the end off"),
+                () -> assertEquals(List.of(worker.generationId()), fixture.endedAtUsageLimit,
+                        "the attempt ends by the usage limit"),
+                () -> assertEquals(WorkerLifecycle.LOST, lifecycleOf(worker), "the worker is no failed start"),
+                () -> assertEquals(List.of(), audited(), "no start failure is counted or recorded"),
+                () -> assertInstanceOf(WorkerSupervisor.StartOutcome.Started.class, start().getFirst(),
+                        "the probe starts at the reset"));
+    }
+
+    @ParameterizedTest
+    // Contract: a reset two hours ahead holds the role, a past one is a start failure, and the third of these holds it
+    @CsvSource({"0, PT2H, USAGE_LIMIT_HELD", "2, PT-1H, ROLE_GUARD_HELD"})
+    @DisplayName("a start that waits for its turn gets it only after the hold the ended worker began, and is held")
+    void theWaitingStartFindsTheHold(int failuresBefore, Duration toReset, WorkerStartRefusal refusal)
+            throws Exception {
+        fixture.spacing = new HarnessStartSpacing(HarnessStartSpacing.SPACING_BOUND, () -> {
+            spacingRead.countDown();
+            return 0L;
+        });
+        withAStepMeanwhile();
+        var first = started();
+        for (var count = 0; count < failuresBefore; count++) {
+            environment.startGuard().startFailed(first.role(), first.harness(), RuntimeGenerators.words().next());
+        }
+        spacingRead = new CountDownLatch(1);
+        var second = CompletableFuture.supplyAsync(() -> start().getFirst(), Thread::startVirtualThread);
+        assertTrue(spacingRead.await(10, TimeUnit.SECONDS), "the second start waits for its turn");
+        var waits = new AtomicBoolean();
+        meanwhile.set(() -> waits.set(spacingIsReadAgain()));
+
+        exits(first, refusal(SupervisorTestFixture.NOW.plus(toReset)));
+
+        var declined = assertInstanceOf(WorkerSupervisor.StartOutcome.Declined.class, second.get(10, TimeUnit.SECONDS),
+                "the waiting start brings no worker");
+        assertAll(
+                () -> assertTrue(waits.get(), "the turn is not handed on before the hold"),
+                () -> assertEquals(refusal, declined.reason(), "the hold of the ended worker counts"),
+                () -> assertEquals(1, fixture.starts.size(), "the second worker never spawns"));
+    }
+
+    /** @return whether a start still waits for its turn; the repeated reads of the clock show it */
+    private boolean spacingIsReadAgain() {
+        spacingRead = new CountDownLatch(1);
+        try {
+            return spacingRead.await(10, TimeUnit.SECONDS);
+        } catch (InterruptedException interrupted) {
+            throw new IllegalStateException(interrupted);
+        }
     }
 
     @Test

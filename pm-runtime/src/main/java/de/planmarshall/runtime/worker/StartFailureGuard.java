@@ -177,6 +177,12 @@ public final class StartFailureGuard implements SupervisorEnvironment.StartGuard
         return false;
     }
 
+    @Override
+    public synchronized boolean heldMeanwhile(String role, String harness) {
+        var state = states.get(new StartFailureState.Key(role, harness));
+        return state != null && state.held() && !state.probeInFlight();
+    }
+
     /**
      * Records that the probe {@link #holds} admitted never started: the caller declined it before any worker made its
      * first call, so neither {@link #firstCall} nor {@link #startFailed} settles it. The backoff restarts from now, so
@@ -251,7 +257,8 @@ public final class StartFailureGuard implements SupervisorEnvironment.StartGuard
      * because the caller may count under the supervisor's monitor. The audit record is appended after the failure was
      * counted: a sink that refuses it ends this call with its failure, and the count, a hold it reached and the end of
      * the probe stay. A caller does not repeat the call. The failure a hold begins with is followed by one more record,
-     * {@code worker_starts_stopped}; a failed probe of a hold begins none and adds none.
+     * {@code worker_starts_stopped}, also when the sink refused the one before; a failed probe of a hold begins none
+     * and adds none.
      *
      * @param role    the role whose start failed
      * @param harness the harness id of the harness the start failed on
@@ -288,9 +295,13 @@ public final class StartFailureGuard implements SupervisorEnvironment.StartGuard
                     .build());
         }
         // last: a record the sink refuses costs neither the count nor the end of the probe
-        audit.append(AuditEvent.workerStartFailed(projectId, role, harness, report.detail()));
-        if (!previous.held() && counted >= HOLD_THRESHOLD) {
-            audit.append(AuditEvent.workerStartsStopped(role, harness, counted, report.detail()));
+        try {
+            audit.append(AuditEvent.workerStartFailed(projectId, role, harness, report.detail()));
+        } finally {
+            if (!previous.held() && counted >= HOLD_THRESHOLD) {
+                // no later failure writes it: each one finds the guard holding
+                audit.append(AuditEvent.workerStartsStopped(role, harness, counted, report.detail()));
+            }
         }
         return report;
     }
