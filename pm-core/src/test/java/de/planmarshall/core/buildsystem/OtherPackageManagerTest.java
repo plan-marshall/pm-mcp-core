@@ -19,7 +19,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -28,6 +32,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.buildsystem.OtherPackageManager.Inspection;
 import de.planmarshall.core.buildsystem.OtherPackageManager.Inspection.Npm;
@@ -801,6 +806,158 @@ class OtherPackageManagerTest {
 
         assertEquals(new Npm(), OtherPackageManager.inspectInWorkspace(outside, root),
                 "a directory outside the root names no manager");
+    }
+
+    // Contract: the two texts of the finding, each of which the reader casts wrongly.
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"!!map x", "packages: !!str [a]"})
+    @DisplayName("a pnpm workspace the YAML reader fails on with a class cast is unchecked")
+    void classCastOfReaderIsUnchecked(String yaml, @TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("pnpm-workspace.yaml"), yaml + "\n");
+        var child = Files.createDirectories(root.resolve("packages/child"));
+        Files.writeString(child.resolve("package.json"), "{}");
+
+        assertAll(
+                () -> assertInstanceOf(Unchecked.class, OtherPackageManager.inspect(root),
+                        "the workspace beside the package is unchecked"),
+                () -> assertInstanceOf(Unchecked.class, OtherPackageManager.inspectInWorkspace(child, root),
+                        "the workspace above a member is unchecked"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("standardTags")
+    @DisplayName("no standard tag on a scalar, a list or a mapping leaves the check as an exception")
+    void standardTagsNeverThrow(String tag, @TempDir Path root) throws Exception {
+        var child = Files.createDirectories(root.resolve("packages/child"));
+        Files.writeString(child.resolve("package.json"), "{}");
+        var failures = new ArrayList<String>();
+        var texts = new ArrayList<String>();
+        for (var value : List.of("x", "''", "_", "1", "-", "1:2", "[]", "[a]", "[[a]]", "[{a: b}]", "{}", "{a: b}",
+                "{a: [b]}")) {
+            var tagged = tag + " " + value;
+            texts.addAll(List.of(tagged, "packages: " + tagged, "packages: [" + tagged + "]", "other: " + tagged,
+                    "? " + tagged + "\n: y"));
+        }
+        for (var yaml : texts) {
+            Files.writeString(root.resolve("pnpm-workspace.yaml"), yaml + "\n");
+            try {
+                OtherPackageManager.inspectInWorkspace(child, root);
+                if (OtherPackageManager.inspect(root) instanceof Npm) {
+                    failures.add(yaml + " is taken for npm's");
+                }
+            } catch (RuntimeException e) {
+                failures.add(yaml + " throws " + e);
+            }
+        }
+
+        assertEquals(List.of(), failures, "every tagged text is answered, none as npm's");
+    }
+
+    // Contract: the tags of the YAML 1.1 tag repository.
+    private static Stream<String> standardTags() {
+        return Stream.of("!!map", "!!omap", "!!pairs", "!!set", "!!seq", "!!binary", "!!bool", "!!float", "!!int",
+                "!!merge", "!!null", "!!str", "!!timestamp", "!!value", "!!yaml");
+    }
+
+    // Contract: npm takes the name before the @ and reads a range as well as a version after it.
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"npm", "npm@^10.8.0", "npm@>=10 <12", "npm@~10.8", "npm@*", "npm@10 || 11", "npm@", "npm@!"})
+    @DisplayName("a packageManager field whose name is npm is npm's, whatever follows the name")
+    void npmWithAnyVersionIsNpm(String field, @TempDir Path packageRoot) throws Exception {
+        Files.writeString(packageRoot.resolve("package.json"), "{\"packageManager\":\"" + field + "\"}");
+
+        assertEquals(new Npm(), OtherPackageManager.inspect(packageRoot), "the name before the @ decides for npm");
+    }
+
+    @Test
+    @DisplayName("a packageManager field naming npm stays npm's beyond the length bound")
+    void npmWithLongVersionIsNpm(@TempDir Path packageRoot) throws Exception {
+        Files.writeString(packageRoot.resolve("package.json"),
+                "{\"packageManager\":\"npm@" + "1".repeat(1000) + "\"}");
+
+        assertEquals(new Npm(), OtherPackageManager.inspect(packageRoot), "a long version leaves the name npm");
+    }
+
+    // Contract: npm strips a leading / or ./ of a pattern, and only an odd number of ! excludes (@npmcli/map-workspaces).
+    @ParameterizedTest(name = "{0} gives {1}")
+    @CsvSource({"/packages/*,pnpm", "//packages/*,pnpm", ".//packages/*,pnpm", "!!packages/*,pnpm",
+            "!!/packages/*,pnpm", "!!!!./packages/*,pnpm", "/other/*,npm", "!packages/*,npm", "!!!packages/*,npm"})
+    @DisplayName("a pattern with a leading slash or leading exclamation marks is read as npm reads it")
+    void leadingSlashAndExclamationMarks(String pattern, String manager, @TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("package.json"), "{\"workspaces\":[\"" + pattern + "\"]}");
+        Files.writeString(root.resolve("pnpm-lock.yaml"), "");
+        var child = Files.createDirectories(root.resolve("packages/child"));
+        Files.writeString(child.resolve("package.json"), "{}");
+
+        assertEquals("npm".equals(manager) ? new Npm() : new Other(manager),
+                OtherPackageManager.inspectInWorkspace(child, root), "the pattern decides the owner as npm reads it");
+    }
+
+    @Test
+    @DisplayName("an exclusion with three exclamation marks takes a member out again")
+    void tripleExclamationMarkExcludes(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("package.json"), "{\"workspaces\":[\"packages/*\",\"!!!/packages/child\"]}");
+        Files.writeString(root.resolve("pnpm-lock.yaml"), "");
+        var child = Files.createDirectories(root.resolve("packages/child"));
+        Files.writeString(child.resolve("package.json"), "{}");
+
+        assertEquals(new Npm(), OtherPackageManager.inspectInWorkspace(child, root),
+                "an odd number of marks excludes the member");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("costlyPatternsOfNpmRoot")
+    @DisplayName("the number and the size of the patterns of an npm root decide nothing")
+    void costlyPatternsOfNpmRootChangeNothing(String scenario, String workspaces, @TempDir Path root)
+            throws Exception {
+        Files.writeString(root.resolve("package.json"), "{\"workspaces\":[" + workspaces + "]}");
+        var child = Files.createDirectories(root.resolve("packages/p1"));
+        Files.writeString(child.resolve("package.json"), "{}");
+
+        assertEquals(new Npm(), OtherPackageManager.inspectInWorkspace(child, root),
+                "the member of an npm root stays npm's");
+    }
+
+    private static Stream<Arguments> costlyPatternsOfNpmRoot() {
+        return Stream.of(
+                Arguments.of("65 workspaces written out", IntStream.range(0, 65)
+                        .mapToObj(index -> "\"packages/p" + index + "\"").collect(Collectors.joining(","))),
+                Arguments.of("a pattern longer than the bound", "\"" + "./".repeat(600) + "packages/p1\""),
+                Arguments.of("more brace groups than the bound", "\"packages/" + "{a,b}".repeat(30) + "\""),
+                Arguments.of("more expansions than the bound", "\"packages/" + "{a,b}".repeat(9) + "\""));
+    }
+
+    @Test
+    @DisplayName("65 workspaces of a root of another manager stay unchecked")
+    void manyPatternsOfOtherRootAreUnchecked(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("package.json"), "{\"workspaces\":[" + IntStream.range(0, 65)
+                .mapToObj(index -> "\"packages/p" + index + "\"").collect(Collectors.joining(",")) + "]}");
+        Files.writeString(root.resolve("yarn.lock"), "");
+        var child = Files.createDirectories(root.resolve("packages/p1"));
+        Files.writeString(child.resolve("package.json"), "{}");
+
+        assertEquals(new Unchecked("package.json workspace pattern is too complex to check"),
+                OtherPackageManager.inspectInWorkspace(child, root), "another manager's root stays fail closed");
+    }
+
+    // Contract: numbers that are JSON and that the bounded reader does not take.
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("largeNumbers")
+    @DisplayName("a number that is too large is not called invalid JSON")
+    void largeNumberIsNotInvalidJson(String scenario, String number, @TempDir Path packageRoot) throws Exception {
+        Files.writeString(packageRoot.resolve("package.json"), "{\"config\":{\"limit\":" + number + "}}");
+
+        assertEquals(new Unchecked("package.json has a number that is too large to read"),
+                OtherPackageManager.inspect(packageRoot), "the reason names the number, not the JSON");
+    }
+
+    private static Stream<Arguments> largeNumbers() {
+        return Stream.of(
+                Arguments.of("an integer beyond 64 bits", "123456789012345678901234567890"),
+                Arguments.of("a negative integer beyond 64 bits", "-123456789012345678901234567890"),
+                Arguments.of("an integer of 2000 digits", "1".repeat(2000)),
+                Arguments.of("a fraction of 2000 digits", "0." + "1".repeat(2000)),
+                Arguments.of("an exponent beyond the decimal type", "1e99999999999"));
     }
 
     private static String jsonEscaped(String text) {

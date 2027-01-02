@@ -24,7 +24,6 @@ import lombok.experimental.UtilityClass;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
-import org.yaml.snakeyaml.error.YAMLException;
 
 import de.planmarshall.core.discovery.DescriptorParseException;
 import de.planmarshall.core.discovery.PackageJsonParser;
@@ -32,9 +31,9 @@ import de.planmarshall.core.discovery.PackageJsonParser.PackageJsonDescriptor;
 
 /**
  * The one check for a package that is not npm's (Domain Extensions § Commands a Project Names Itself): a lockfile of
- * {@code pnpm}, {@code yarn} or {@code bun}, or a {@code package.json} whose {@code packageManager} field names another
- * tool than npm. Both the command-name lookup and an npm build job ask it; the job reads the working tree at the start
- * of the job, because a plan can change it.
+ * {@code pnpm}, {@code yarn} or {@code bun}, a {@code pnpm-workspace.yaml}, or a {@code package.json} whose
+ * {@code packageManager} field names another tool than npm. Both the command-name lookup and an npm build job ask it;
+ * the job reads the working tree at the start of the job, because a plan can change it.
  * <p>
  * The check distinguishes a package that is npm's from one whose descriptor cannot be checked: an unreadable,
  * oversized or unconfined descriptor is {@link Inspection.Unchecked}, never silently npm's; a missing descriptor names
@@ -155,6 +154,19 @@ public class OtherPackageManager {
         }
     }
 
+    private sealed interface PnpmWorkspaceRead permits PnpmWorkspaceRead.Blank, PnpmWorkspaceRead.Unchecked,
+            PnpmWorkspaceRead.Read {
+
+        record Blank() implements PnpmWorkspaceRead {
+        }
+
+        record Unchecked(String reason) implements PnpmWorkspaceRead {
+        }
+
+        record Read(List<String> packages) implements PnpmWorkspaceRead {
+        }
+    }
+
     private sealed interface Owner permits Owner.Found, Owner.Pnpm, Owner.Missing, Owner.Unchecked {
 
         record Found(Path directory) implements Owner {
@@ -199,9 +211,12 @@ public class OtherPackageManager {
         }
         var pnpmWorkspace = packageDirectory.resolve(PNPM_WORKSPACE);
         if (present(pnpmWorkspace)) {
-            var workspace = pnpmWorkspaceInspection(pnpmWorkspace, workspaceRoot);
-            if (workspace.isPresent()) {
-                return workspace.get();
+            var workspace = readPnpmWorkspace(pnpmWorkspace, workspaceRoot);
+            if (workspace instanceof PnpmWorkspaceRead.Unchecked(var reason)) {
+                return new Inspection.Unchecked(reason);
+            }
+            if (workspace instanceof PnpmWorkspaceRead.Read) {
+                return new Inspection.Other(PNPM);
             }
         }
         return switch (readPackageJson(packageDirectory, workspaceRoot)) {
@@ -211,39 +226,51 @@ public class OtherPackageManager {
         };
     }
 
-    private static Optional<Inspection> pnpmWorkspaceInspection(Path workspaceFile, Path boundary) {
+    private static PnpmWorkspaceRead readPnpmWorkspace(Path workspaceFile, Path boundary) {
         try {
             if (!Files.isRegularFile(workspaceFile)) {
-                return Optional.of(new Inspection.Unchecked("pnpm-workspace.yaml is not a regular file"));
+                return new PnpmWorkspaceRead.Unchecked("pnpm-workspace.yaml is not a regular file");
             }
             var real = workspaceFile.toRealPath();
             var root = boundary.toAbsolutePath().normalize().toRealPath();
             if (!real.startsWith(root)) {
-                return Optional.of(new Inspection.Unchecked("pnpm-workspace.yaml resolves outside the workspace"));
+                return new PnpmWorkspaceRead.Unchecked("pnpm-workspace.yaml resolves outside the workspace");
             }
             var bytes = readBounded(real);
             if (bytes.length > MAX_PACKAGE_JSON_BYTES) {
-                return Optional.of(new Inspection.Unchecked("pnpm-workspace.yaml is larger than 1 MiB"));
+                return new PnpmWorkspaceRead.Unchecked("pnpm-workspace.yaml is larger than 1 MiB");
             }
             var yaml = new String(bytes, StandardCharsets.UTF_8);
-            if (yaml.isBlank()) {
-                return Optional.empty();
-            }
-            var loaded = new Yaml(new SafeConstructor(yamlOptions())).load(yaml);
-            if (!(loaded instanceof Map<?, ?> mapping)) {
-                return Optional.of(new Inspection.Unchecked("pnpm-workspace.yaml is not a mapping"));
-            }
-            if (mapping.containsKey(PACKAGES)
-                    && (!(mapping.get(PACKAGES) instanceof List<?> packages)
-                    || !packages.stream().allMatch(String.class::isInstance))) {
-                return Optional.of(new Inspection.Unchecked("pnpm-workspace.yaml packages is not a list of strings"));
-            }
-            return Optional.of(new Inspection.Other(PNPM));
+            return yaml.isBlank() ? new PnpmWorkspaceRead.Blank() : parsePnpmWorkspace(yaml);
         } catch (IOException _) {
-            return Optional.of(new Inspection.Unchecked("pnpm-workspace.yaml cannot be read"));
-        } catch (YAMLException | IllegalArgumentException _) {
-            return Optional.of(new Inspection.Unchecked("pnpm-workspace.yaml is not valid YAML"));
+            return new PnpmWorkspaceRead.Unchecked("pnpm-workspace.yaml cannot be read");
         }
+    }
+
+    /**
+     * The reader casts and indexes what the file holds: {@code !!map x} ends in a class cast and {@code !!int ''} in an
+     * index error, and it names no closed set of them. None may leave the check, which every start of a tree asks.
+     */
+    @SuppressWarnings("java:S2221") // the library documents no closed set of failures (ADR doc/adr/035)
+    private static PnpmWorkspaceRead parsePnpmWorkspace(String yaml) {
+        Object loaded;
+        try {
+            loaded = new Yaml(new SafeConstructor(yamlOptions())).load(yaml);
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
+        } catch (RuntimeException _) {
+            return new PnpmWorkspaceRead.Unchecked("pnpm-workspace.yaml is not valid YAML");
+        }
+        if (!(loaded instanceof Map<?, ?> mapping)) {
+            return new PnpmWorkspaceRead.Unchecked("pnpm-workspace.yaml is not a mapping");
+        }
+        if (!mapping.containsKey(PACKAGES)) {
+            return new PnpmWorkspaceRead.Read(List.of());
+        }
+        if (!(mapping.get(PACKAGES) instanceof List<?> packages)
+                || !packages.stream().allMatch(String.class::isInstance)) {
+            return new PnpmWorkspaceRead.Unchecked("pnpm-workspace.yaml packages is not a list of strings");
+        }
+        return new PnpmWorkspaceRead.Read(packages.stream().map(String.class::cast).toList());
     }
 
     private static byte[] readBounded(Path file) throws IOException {
@@ -263,9 +290,10 @@ public class OtherPackageManager {
 
     /**
      * Resolves npm's effective package directory inside the workspace root: starting at the working directory, it walks
-     * up to the nearest directory holding a {@code package.json} or a lockfile, and never past the workspace root. A
-     * declared workspace member resolves to the ancestor workspace that owns it, while a subpackage with its own
-     * descriptor and no owning workspace keeps its own manager.
+     * up to the nearest directory holding a {@code package.json}, a {@code pnpm-workspace.yaml} that is not blank or a
+     * lockfile of another manager, and never past the workspace root. A declared workspace member resolves to the
+     * ancestor workspace that owns it, while a subpackage with its own descriptor and no owning workspace keeps its own
+     * manager.
      *
      * @param workingDirectory the directory the job runs in
      * @param workspaceRoot    the root the walk stops at
@@ -343,13 +371,19 @@ public class OtherPackageManager {
                     matchesWorkspace(member, owner, descriptor.workspaces())) {
                 case MATCHED -> new Owner.Found(owner);
                 case NOT_MATCHED -> new Owner.Missing();
-                case UNKNOWN_FORM -> switch (inspect(owner, boundary)) {
-                    case Inspection.Npm _ -> new Owner.Missing();
-                    case Inspection.Other _ -> new Owner.Unchecked("package.json workspace pattern cannot be checked");
-                    case Inspection.Unchecked(var reason) -> new Owner.Unchecked(reason);
-                };
-                case TOO_LARGE -> new Owner.Unchecked("package.json workspace pattern is too complex to check");
+                case UNKNOWN_FORM -> undecidedOwner(owner, boundary, "package.json workspace pattern cannot be checked");
+                case TOO_LARGE ->
+                    undecidedOwner(owner, boundary, "package.json workspace pattern is too complex to check");
             };
+        };
+    }
+
+    /** Whether the member is the owner's stays open: under an npm owner it is npm's either way. */
+    private static Owner undecidedOwner(Path owner, Path boundary, String undecided) {
+        return switch (inspect(owner, boundary)) {
+            case Inspection.Npm _ -> new Owner.Missing();
+            case Inspection.Other _ -> new Owner.Unchecked(undecided);
+            case Inspection.Unchecked(var reason) -> new Owner.Unchecked(reason);
         };
     }
 
@@ -358,48 +392,16 @@ public class OtherPackageManager {
         if (!present(workspaceFile)) {
             return new Owner.Missing();
         }
-        try {
-            if (!Files.isRegularFile(workspaceFile)) {
-                return new Owner.Unchecked("pnpm-workspace.yaml is not a regular file");
-            }
-            var real = workspaceFile.toRealPath();
-            var root = boundary.toAbsolutePath().normalize().toRealPath();
-            if (!real.startsWith(root)) {
-                return new Owner.Unchecked("pnpm-workspace.yaml resolves outside the workspace");
-            }
-            var bytes = readBounded(real);
-            if (bytes.length > MAX_PACKAGE_JSON_BYTES) {
-                return new Owner.Unchecked("pnpm-workspace.yaml is larger than 1 MiB");
-            }
-            var yaml = new String(bytes, StandardCharsets.UTF_8);
-            if (yaml.isBlank()) {
-                return new Owner.Missing();
-            }
-            var loaded = new Yaml(new SafeConstructor(yamlOptions())).load(yaml);
-            return pnpmOwner(loaded, member, owner);
-        } catch (IOException _) {
-            return new Owner.Unchecked("pnpm-workspace.yaml cannot be read");
-        } catch (YAMLException | IllegalArgumentException _) {
-            return new Owner.Unchecked("pnpm-workspace.yaml is not valid YAML");
-        }
-    }
-
-    private static Owner pnpmOwner(Object loaded, Path member, Path owner) {
-        if (!(loaded instanceof Map<?, ?> mapping)) {
-            return new Owner.Unchecked("pnpm-workspace.yaml is not a mapping");
-        }
-        if (!mapping.containsKey(PACKAGES)) {
-            return new Owner.Missing();
-        }
-        if (!(mapping.get(PACKAGES) instanceof List<?> list) || !list.stream().allMatch(String.class::isInstance)) {
-            return new Owner.Unchecked("pnpm-workspace.yaml packages is not a list of strings");
-        }
-        var packages = list.stream().map(String.class::cast).toList();
-        return switch (matchesWorkspace(member, owner, packages)) {
-            case MATCHED -> new Owner.Pnpm();
-            case NOT_MATCHED -> new Owner.Missing();
-            case UNKNOWN_FORM -> new Owner.Unchecked("pnpm-workspace.yaml workspace pattern cannot be checked");
-            case TOO_LARGE -> new Owner.Unchecked("pnpm-workspace.yaml workspace pattern is too complex to check");
+        return switch (readPnpmWorkspace(workspaceFile, boundary)) {
+            case PnpmWorkspaceRead.Blank _ -> new Owner.Missing();
+            case PnpmWorkspaceRead.Unchecked(var reason) -> new Owner.Unchecked(reason);
+            case PnpmWorkspaceRead.Read(var packages) -> switch (matchesWorkspace(member, owner, packages)) {
+                case MATCHED -> new Owner.Pnpm();
+                case NOT_MATCHED -> new Owner.Missing();
+                case UNKNOWN_FORM -> new Owner.Unchecked("pnpm-workspace.yaml workspace pattern cannot be checked");
+                case TOO_LARGE ->
+                    new Owner.Unchecked("pnpm-workspace.yaml workspace pattern is too complex to check");
+            };
         };
     }
 
@@ -444,8 +446,8 @@ public class OtherPackageManager {
             var name = detail.substring(duplicatePrefix.length(), detail.length() - duplicateSuffix.length());
             return "package.json: member '" + boundedText(name) + "' occurs twice";
         }
-        if (detail.startsWith("not JSON")) {
-            return NOT_VALID_JSON;
+        if (detail.startsWith("a number is too large")) {
+            return "package.json has a number that is too large to read";
         }
         if ("the document is not a JSON object".equals(detail)) {
             return "package.json is not a JSON object";
@@ -487,16 +489,17 @@ public class OtherPackageManager {
             return new Inspection.Npm();
         }
         var declared = field.trim();
-        if (declared.length() > MAX_MANAGER_FIELD_LENGTH) {
-            return new Inspection.Other(OTHER_MANAGER);
-        }
         var separator = declared.startsWith("@") ? declared.indexOf('@', 1) : declared.indexOf('@');
         var name = separator < 0 ? declared : declared.substring(0, separator);
+        if (NPM.equals(name)) {
+            return new Inspection.Npm();
+        }
         var version = separator < 0 ? null : declared.substring(separator + 1);
-        if (!validManagerName(name) || version != null && !validVersion(version)) {
+        if (declared.length() > MAX_MANAGER_FIELD_LENGTH || !validManagerName(name)
+                || version != null && !validVersion(version)) {
             return new Inspection.Other(OTHER_MANAGER);
         }
-        return NPM.equals(name) ? new Inspection.Npm() : new Inspection.Other(name);
+        return new Inspection.Other(name);
     }
 
     private static boolean validManagerName(String name) {
@@ -522,11 +525,9 @@ public class OtherPackageManager {
                 continue;
             }
             var pattern = raw.strip();
-            var excluded = pattern.startsWith("!");
-            if (excluded) {
-                pattern = pattern.substring(1);
-            }
-            var outcome = matchPattern(pattern, path, expansionBudget);
+            var marks = exclamationMarks(pattern);
+            var excluded = marks % 2 == 1;
+            var outcome = matchPattern(pattern.substring(marks), path, expansionBudget);
             if (outcome == WorkspaceMatch.UNKNOWN_FORM || outcome == WorkspaceMatch.TOO_LARGE) {
                 return outcome;
             }
@@ -535,6 +536,15 @@ public class OtherPackageManager {
             }
         }
         return matched ? WorkspaceMatch.MATCHED : WorkspaceMatch.NOT_MATCHED;
+    }
+
+    /** As npm reads them, an odd number of leading marks excludes and an even one does not. */
+    private static int exclamationMarks(String pattern) {
+        var count = 0;
+        while (count < pattern.length() && pattern.charAt(count) == '!') {
+            count++;
+        }
+        return count;
     }
 
     private static WorkspaceMatch matchPattern(String pattern, List<String> path, int[] expansionBudget) {
@@ -586,8 +596,8 @@ public class OtherPackageManager {
 
     private static String normalizeGlob(String raw) {
         var normalized = raw.replace('\\', '/');
-        while (normalized.startsWith("./")) {
-            normalized = normalized.substring(2);
+        while (normalized.startsWith("./") || normalized.startsWith("/")) {
+            normalized = normalized.substring(normalized.indexOf('/') + 1);
         }
         while (normalized.endsWith("/")) {
             normalized = normalized.substring(0, normalized.length() - 1);

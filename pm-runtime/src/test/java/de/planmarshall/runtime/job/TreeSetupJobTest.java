@@ -975,13 +975,13 @@ class TreeSetupJobTest {
         enrol(WorkerKind.TREE_SETUP);
     }
 
-    private void assertNpmStopsAlone(String packageJson, @Nullable String lockfile) throws IOException {
+    private void assertNpmStopsAlone(String packageJson, @Nullable String file, String content) throws IOException {
         npmInstalled();
         for (var directory : List.of(fixture.root, tree)) {
             Files.writeString(directory.resolve("pom.xml"), "<project/>");
             Files.writeString(directory.resolve("package.json"), packageJson);
-            if (lockfile != null) {
-                Files.writeString(directory.resolve(lockfile), "");
+            if (file != null) {
+                Files.writeString(directory.resolve(file), content);
             }
         }
 
@@ -1003,13 +1003,21 @@ class TreeSetupJobTest {
     @Test
     @DisplayName("a Yarn package at the root stops npm alone: script, Maven build and worker run, npm is refused")
     void yarnRootStopsNpmAlone() throws Exception {
-        assertNpmStopsAlone("{\"name\":\"app\"}", "yarn.lock");
+        assertNpmStopsAlone("{\"name\":\"app\"}", "yarn.lock", "");
     }
 
     @Test
     @DisplayName("an uncheckable package.json at the root stops npm alone: script, Maven build and worker run")
     void uncheckablePackageJsonStopsNpmAlone() throws Exception {
-        assertNpmStopsAlone("{\"packageManager\":", null);
+        assertNpmStopsAlone("{\"packageManager\":", null, "");
+    }
+
+    // Contract: the two YAML texts the reader fails on with a class cast.
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"!!map x", "packages: !!str [a]"})
+    @DisplayName("a pnpm workspace the YAML reader fails on stops npm alone: script, Maven build and worker run")
+    void unreadablePnpmWorkspaceStopsNpmAlone(String yaml) throws Exception {
+        assertNpmStopsAlone("{\"name\":\"app\"}", "pnpm-workspace.yaml", yaml + "\n");
     }
 
     // Contract: the canonical budget key grammar and the TAP lines of the npm parser.
