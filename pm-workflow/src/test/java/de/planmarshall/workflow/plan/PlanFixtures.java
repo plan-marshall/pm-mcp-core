@@ -18,17 +18,21 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 
 
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.workflow.ast.CallValue;
+import de.planmarshall.workflow.ast.LandingSteps;
 import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.dsl.ParseResult;
@@ -66,6 +70,13 @@ final class PlanFixtures {
 
     /** The classpath resource of the plan unit that reaches its phases through the router. */
     static final String ROUTED_PLAN_FILE = "unit-fixtures/routed/plan.pmwf";
+
+    /** The position of the routed plan test at the init state the router composes after the start. */
+    static final InstancePosition ROUTED_START = InstancePosition.of("phase-1-init", "p1.main");
+
+    /** The shipped composition rules the fixture composers use. */
+    private static final CompositionRules SHIPPED_RULES = ((CompositionRules.Loaded) CompositionRules.shipped())
+            .rules();
 
     /** The classpath resource of the plan unit that models the per-lane phase calls and their rework. */
     static final String PER_LANE_FILE = "plan/per-lane-rework.pmwf";
@@ -266,6 +277,78 @@ final class PlanFixtures {
                 List.of(new UnitReference("plan", ROUTED_PLAN_FILE, PlanFacts.sha256(text), UnitOrigin.PROJECT)),
                 subUnits, facts, PlanFacts.sha256("effective configuration"), null, List.of(), position, previous,
                 List.of(), List.of());
+    }
+
+    /**
+     * What the composition of the request settles, by unit id and state id, as the verifier of the shared core
+     * takes it. The request's plan unit is the only unit whose settled outcomes are recorded: composing a file
+     * drops them (PLAN-SE-12).
+     *
+     * @param request what the composition reads
+     * @return by unit id, by state id, the outcomes the prune records of the composition settle
+     */
+    static Map<String, Map<String, Set<String>>> settled(CompositionRequest request) {
+        var read = factsRead(request);
+        var facts = withDeclarations(landingImmuneFacts(request, read), request.subUnits());
+        var effects = withLandingStepPrune(CompositionRuleEvaluator.evaluate(SHIPPED_RULES, facts), facts, request);
+        var bound = Arrays.stream(PlanFacts.Axis.values()).map(facts::bound).toList();
+        PlanInstanceHeader.@Nullable Lane lane = request.event() == CompositionEvent.START ? null : facts.lane();
+        var settled = InstancePruner.prune(request.template(), effects, bound, request.waivers(),
+                request.verificationSteps(), request.finalizeSteps(), lane).settled();
+        return settled.isEmpty() ? Map.of() : Map.of(request.template().id(), settled);
+    }
+
+    private static PlanFacts factsRead(CompositionRequest request) {
+        var previous = request.previous();
+        var reads = request.event() == CompositionEvent.REALIZED
+                || CompositionRequest.CARRYING_EVENTS.contains(request.event()) && previous != null
+                && previous.header().inputs().realizedFootprintDigest() != null;
+        return reads ? request.facts() : request.facts().withoutRealizedFootprint();
+    }
+
+    private static PlanFacts landingImmuneFacts(CompositionRequest request, PlanFacts facts) {
+        if (!PlanInstanceComposer.LANDING_IMMUNE.contains(request.event())) {
+            return facts;
+        }
+        var previous = request.previous();
+        if (previous == null) {
+            return facts;
+        }
+        return PlanInstanceComposer.previousLandingVariant(previous, request.subUnits())
+                .map(variant -> facts.withBoundVariant(PlanFacts.Axis.LANDING, variant))
+                .orElse(facts);
+    }
+
+    private static PlanFacts withDeclarations(PlanFacts facts, List<CompositionRequest.SubUnit> subUnits) {
+        var read = facts;
+        for (var subUnit : subUnits) {
+            var definition = subUnit.definition();
+            if (PlanFacts.Axis.ofVariant(definition.id()).isPresent()) {
+                var declared = new LinkedHashMap<String, CallValue>();
+                definition.declarations().forEach((name, declaration) -> declared.put(name, declaration.value()));
+                read = read.withDeclarations(definition.id(), declared);
+            }
+        }
+        return read;
+    }
+
+    private static RuleEffects withLandingStepPrune(RuleEffects effects, PlanFacts facts, CompositionRequest request) {
+        var bound = facts.bound(PlanFacts.Axis.LANDING);
+        var landingFiles = "landing.files".equals(bound.variant());
+        var unboundStep = landingFiles ? LandingSteps.BRANCH_CLEANUP : LandingSteps.LAND_FILES;
+        var boundStep = landingFiles ? LandingSteps.LAND_FILES : LandingSteps.BRANCH_CLEANUP;
+        var ids = request.finalizeSteps().stream().map(CompositionRequest.Step::id).toList();
+        if (!ids.contains(unboundStep) || !ids.contains(boundStep)) {
+            return effects;
+        }
+        var prunes = new ArrayList<>(effects.prunes());
+        prunes.add(PrunedElement.builder()
+                .element(PrunedElement.Kind.STEP)
+                .id(unboundStep)
+                .reason(PruneReason.PLAN_DEFAULT)
+                .sourceFact(bound.sourceFact())
+                .build());
+        return new RuleEffects(prunes, effects.bindings());
     }
 
     private static String routedPhaseText(String id) {
@@ -621,6 +704,7 @@ final class PlanFixtures {
                         completed -> %2$s.fix
                         handed_back -> %2$s.loop
                         returned -> %2$s.returned
+                        reentry -> %2$s.returned
 
                 state %2$s.ready terminal ready success
 

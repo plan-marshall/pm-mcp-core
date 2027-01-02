@@ -12,22 +12,14 @@ package de.planmarshall.workflow.plan;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Function;
-import java.util.stream.Collectors;
 
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import de.planmarshall.workflow.ast.OutcomeTransition;
-import de.planmarshall.workflow.ast.StateBehavior;
-import de.planmarshall.workflow.ast.StateNode;
-import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.engine.CompositionEvent;
 import de.planmarshall.workflow.engine.InstancePosition;
 import de.planmarshall.workflow.verify.GoldenFindings;
@@ -54,10 +46,10 @@ class ComposedVersionsGoldenTest {
      * @param composer the composer
      * @param request  the start request for the facts of a composition
      */
-    private record Composition(String name, FixtureComposer composer, Function<PlanFacts, CompositionRequest> request) {
+    record Composition(String name, FixtureComposer composer, Function<PlanFacts, CompositionRequest> request) {
     }
 
-    private static final List<Composition> COMPOSITIONS = List.of(
+    static final List<Composition> COMPOSITIONS = List.of(
             new Composition("template", PlanFixtures.composer(), PlanFixtures::start),
             new Composition("merged", PlanFixtures.mergedComposer(),
                     facts -> PlanFixtures.mergedRequest(CompositionEvent.START, facts, null,
@@ -81,38 +73,6 @@ class ComposedVersionsGoldenTest {
                 new WorkflowValidator.Reads(context.configKeys(), context.factKinds()));
     }
 
-    /**
-     * @param template the unit the version was composed from
-     * @param instance the composed version
-     * @return by kept auto or job state, the outcomes whose transitions all led into a state the version pruned
-     */
-    private static Map<String, Set<String>> settled(WorkflowDefinition template, PlanInstance instance) {
-        var removed = instance.header().pruned().stream()
-                .filter(element -> element.element() == PrunedElement.Kind.STATE).map(PrunedElement::id)
-                .collect(Collectors.toSet());
-        var settled = new LinkedHashMap<String, Set<String>>();
-        for (var state : template.states().values()) {
-            var outcomes = removed.contains(state.id()) ? Set.<String>of() : settledOutcomes(state, removed);
-            if (!outcomes.isEmpty()) {
-                settled.put(state.id(), outcomes);
-            }
-        }
-        return settled;
-    }
-
-    private static Set<String> settledOutcomes(StateNode state, Set<String> removed) {
-        List<OutcomeTransition> transitions = switch (state.behavior()) {
-            case StateBehavior.AutoStep auto -> auto.transitions();
-            case StateBehavior.JobStep job -> job.transitions();
-            default -> List.of();
-        };
-        var kept = transitions.stream().filter(transition -> !removed.contains(transition.targetStateId()))
-                .map(OutcomeTransition::outcomeName).collect(Collectors.toSet());
-        return transitions.stream().filter(transition -> removed.contains(transition.targetStateId()))
-                .map(OutcomeTransition::outcomeName).filter(outcome -> !kept.contains(outcome))
-                .collect(Collectors.toCollection(LinkedHashSet::new));
-    }
-
     private static String findings(String name, CompositionRequest request, CompositionResult result,
             List<VerificationResult> settledResults) {
         return switch (result) {
@@ -120,11 +80,25 @@ class ComposedVersionsGoldenTest {
                 GoldenFindings.section(name + " refused " + refusal.wireName(), violations);
             case CompositionResult.Composed(var instance) -> {
                 var validator = validator(request);
-                var settled = validator.verify(instance.unit(), settled(request.template(), instance));
+                var settled = validator.verify(instance.unit(),
+                        PlanFixtures.settled(request).getOrDefault(instance.unit().id(), Map.of()));
                 settledResults.add(settled);
                 yield GoldenFindings.section(name + " unsettled", validator.verify(instance.unit())) + "\n"
                         + GoldenFindings.section(name + " settled", settled);
             }
+        };
+    }
+
+    /**
+     * @param composer the composer of the routed plan unit
+     * @param request  the start request
+     * @return the instance version 1 it composed
+     */
+    private static PlanInstance started(FixtureComposer composer, CompositionRequest request) {
+        return switch (composer.compose(request)) {
+            case CompositionResult.Composed(var instance) -> instance;
+            case CompositionResult.Refused(var refusal, var violations) ->
+                throw new AssertionError("the start version refused: " + refusal.wireName() + " " + violations);
         };
     }
 
@@ -142,6 +116,18 @@ class ComposedVersionsGoldenTest {
                             posture.wireName());
                     sections.add(findings(name, request, composition.composer().compose(request), settledResults));
                 }
+            }
+        }
+        var routed = PlanFixtures.routedComposer();
+        for (var lane : List.of(PlanInstanceHeader.Lane.LAND, PlanInstanceHeader.Lane.ADOPT)) {
+            for (var posture : PlanInstanceHeader.Posture.values()) {
+                var facts = PlanFixtures.facts().lane(lane).posture(posture).build();
+                var started = started(routed, PlanFixtures.routedRequest(CompositionEvent.START, facts, null,
+                        PlanFixtures.ROUTED_START));
+                var request = PlanFixtures.routedRequest(CompositionEvent.OUTLINE, facts, started,
+                        PlanFixtures.ROUTED_START);
+                var name = "routed lane=%s posture=%s".formatted(lane.wireName(), posture.wireName());
+                sections.add(findings(name, request, routed.compose(request), settledResults));
             }
         }
 

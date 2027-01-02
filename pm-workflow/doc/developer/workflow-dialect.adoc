@@ -505,16 +505,30 @@ every line of `Mutations` that both parsers read.
 == The Generic Rules over the Units of the Product
 
 `PlanUnitVerifier.verify` reads units with the dialect of the registries and holds them against the generic rules of
-the core. The verifier of the product stays the one that admits a unit; the findings show where the two differ. Over
-the default units of the test resources (`unit-fixtures/defaults`), which the verifier of the product admits, the
-generic rules find:
+the core. Its overload `verify(sources, context, settled)` takes by unit id and state id the outcomes the prune
+records of a composition settle (`Map<String, Map<String, Set<String>>>`, because no type of the core leaves the
+dialect) and hands them to `Verifier.verify(units, dialect, Baseline.none(), settled)` as `SettledOutcomes`; the
+shorter form and `Verifier.findings` take none. A state that waits for an actor is left out: the core would lift an
+outcome of an act too, and the verifier of the product settles none for a link (`OutcomeCoverageCheck` gives a link
+the empty set), so the two verdicts stay the same. For a call the core honours the settled outcomes too, keyed by the
+unit and the state that make the call. The verifier of the product stays the one that admits a unit; the findings
+show where the two differ. Over the default units of the test resources (`unit-fixtures/defaults`), which the
+verifier of the product admits, the generic rules find:
 
 * `verify.outcomes`: the outcomes `loop_back` and `request_waiver` of the `job llm` state of
   `remediation.merge-conflict` have no route.
 
-Over the version `PlanInstanceComposer` composes of them for each lane, no generic finding remains in the other
-lanes, and the land lane adds `verify.calls` on four phases: the call of `remediation.qgate-findings` writes a value
-for the input `actions` that is not of its type, after composition pruned the actions of that lane.
+`ComposedUnitsGenericRulesTest` verifies the five compositions of `ComposedVersionsGoldenTest`, each lane and
+posture, one with the merge left to the operator, and the version after `START` in the lanes `land` and `adopt` over
+the routed plan fixture with what its plan unit's prune records settle. The one finding left is `verify.calls` on the
+four phase units of the `merged` composition in the `land` lane (`phase-2-refine`, `phase-3-outline`,
+`phase-4-plan`, `phase-5-execute`), whose `actions` input the `land-lane` rule binds to `[retry]`. The version after
+`START` over the routed plan unit has no finding when its settled outcomes are handed over; without them the core
+reports the settled exits and outcomes.
+
+The settled outcomes of the fixture tests come from `InstancePruner.Pruned.settled()`, which lists every kind of
+state; `ComposedVersionsGoldenTest` no longer rebuilds them from an `auto` or `job` state alone, which missed the
+calls. The composed files get none yet (`PlanInstanceComposer.composeUnit` drops them; PLAN-SE-12 records them).
 
 == Tests
 

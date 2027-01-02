@@ -64,6 +64,71 @@ class PlanUnitVerifierTest {
                     done -> demo.done
             """;
 
+    // The outcome 'deep' of test.gate is not routed, so only the settled map can clear the finding.
+    private static final String SETTLED_ACTION = """
+            ---
+            name: settled-action
+            description: A unit whose auto state does not route the deep outcome of test.gate.
+            type: system
+            icon: workflow.default
+            modification_date: 2026-01-15
+            version: 0.1.0
+            author: plan-marshall
+            ---
+            workflow settled-action version 1 format 1
+            scope entity
+            start demo.entry
+
+            state demo.entry
+                auto test.gate
+                    pass -> demo.done
+
+            state demo.done terminal done success
+            """;
+
+    // The link act test.gate does not route the deep outcome; a wait state's outcome is never settled.
+    private static final String SETTLED_WAIT = """
+            ---
+            name: settled-wait
+            description: A unit whose link act does not route the deep outcome of test.gate.
+            type: system
+            icon: workflow.default
+            modification_date: 2026-01-15
+            version: 0.1.0
+            author: plan-marshall
+            ---
+            workflow settled-wait version 1 format 1
+            scope entity
+            start verify.entry
+
+            state verify.entry
+                link next proceed ()
+                    do test.gate
+                        pass -> verify.done
+
+            state verify.done terminal done success
+            """;
+
+    @Test
+    @DisplayName("hands the settled outcomes of actions to the core and leaves out a state that waits")
+    void settledOutcomesReachTheCoreExceptLinks() {
+        var context = PlanDialectTest.context();
+        var settledAction = PlanUnitVerifier.verify(Map.of("settled-action.pmwf", SETTLED_ACTION), context,
+                Map.of("settled-action", Map.of("demo.entry", Set.of("deep"))));
+        var unsettledAction = PlanUnitVerifier.verify(Map.of("settled-action.pmwf", SETTLED_ACTION), context);
+        var settledWait = PlanUnitVerifier.verify(Map.of("settled-wait.pmwf", SETTLED_WAIT), context,
+                Map.of("settled-wait", Map.of("verify.entry", Set.of("deep"))));
+
+        assertAll(
+                () -> assertEquals(List.of(), settledAction, "the settled action outcome counts as routed"),
+                () -> assertTrue(unsettledAction.stream().anyMatch(finding -> "verify.outcomes".equals(finding.rule())
+                                && finding.message().contains("outcome 'deep'")),
+                        "without the settled map the action's outcome is missing"),
+                () -> assertTrue(settledWait.stream().anyMatch(finding -> "verify.outcomes".equals(finding.rule())
+                                && finding.message().contains("outcome 'deep'")),
+                        "the settled map does not lift the outcome of a link act"));
+    }
+
     @Test
     @DisplayName("takes the abort terminals for states the engine enters and refuses another unreached state")
     void abortTerminalsAreEnteredByTheEngine() {

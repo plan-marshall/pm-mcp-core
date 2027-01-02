@@ -10256,3 +10256,37 @@ link:../pm-core/doc/developer/core-profile.adoc[Harness Profile Developer Guide]
 link:../pm-runtime/doc/developer/runtime-worker.adoc[Worker Supervision Developer Guide],
 link:../pm-core/doc/adr/core-profile/030-the-events-mapping-names-blocks-and-may-carry-several-kinds.adoc[ADR core-profile/030],
 link:../pm-core/doc/adr/core-queue/007-the-events-mapping-is-projected.adoc[ADR core-queue/007]
+
+Implementation (the action parameters of the plan dialect are optional, PLAN-SE-10 deliverable 3: `PrimitiveAction.parametersOf` declares every parameter optional, because cuioss/cui-workflow#70 admits an act that requires what its action leaves optional and an action has one declaration; the tests pin the flag and the core's acceptance of both parameter forms):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/dialect/PrimitiveAction.java[PrimitiveAction]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/PrimitiveActionTest.java[PrimitiveActionTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/dialect/PlanDialectTest.java[PlanDialectTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/dialect/PlanUnitVerifierTest.java[PlanUnitVerifierTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-dialect.adoc[Plan Dialect Developer Guide]
+
+Implementation (a settled outcome counts as routed at a call in the verifier of the product, PLAN-SE-10 deliverable 4: `CallContractCheck` reads `CheckContext.settledOutcomes` and counts an outcome the prune records settle for the exits of the called unit and for `stepped_out`, every other part of the rule unchanged; `InstancePruner` settles the outcomes of calls too; the routed plan fixture composes the version after `START` in the lanes `land` and `adopt`):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/CallContractCheck.java[CallContractCheck],
+link:../pm-workflow/src/test/resources/unit-fixtures/routed/plan.pmwf[routed plan fixture]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/AdditionalRulesTest.java[AdditionalRulesTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanInstanceComposerTest.java[PlanInstanceComposerTest]
+
+Documentation (settled outcomes at a call): link:specification/workflow-dsl/09-plan-instance.adoc#outcomes-settled-by-a-prune[Workflow DSL § Composition Rules] (Outcomes settled by a prune),
+link:../pm-workflow/doc/developer/workflow-plan.adoc#_outcomes_settled_by_a_prune[Plan Instance Developer Guide § Outcomes Settled by a Prune],
+link:../pm-workflow/doc/developer/workflow-verify.adoc#_outcomes_settled_by_a_prune[Workflow Verification Developer Guide § Outcomes Settled by a Prune],
+link:../pm-workflow/doc/adr/workflow-verify/059-a-settled-outcome-counts-as-routed-at-a-call.adoc[ADR workflow-verify/059]
+
+Implementation (the plan dialect hands a composition's settled outcomes to the shared core, PLAN-SE-10 deliverable 5: `PlanUnitVerifier.verify(sources, context, settled)` takes them by unit id and state id, leaves out a state that waits for an actor, and hands `SettledOutcomes` to `Verifier.verify(units, dialect, Baseline.none(), settled)`; the five compositions of the golden test, one with the merge left to the operator, and the routed version after `START` in the lanes `land` and `adopt` are verified with `InstancePruner.Pruned.settled()`; the routed versions are pinned in `composed.golden`):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/dialect/PlanUnitVerifier.java[PlanUnitVerifier],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/ComposedUnitsGenericRulesTest.java[ComposedUnitsGenericRulesTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/ComposedVersionsGoldenTest.java[ComposedVersionsGoldenTest],
+link:../pm-workflow/src/test/resources/verify/golden/composed.golden[composed.golden]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/dialect/PlanUnitVerifierTest.java[PlanUnitVerifierTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/ComposedUnitsGenericRulesTest.java[ComposedUnitsGenericRulesTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/ComposedVersionsGoldenTest.java[ComposedVersionsGoldenTest]
+
+Documentation (the generic rules with settled outcomes):
+link:../pm-workflow/doc/developer/workflow-dialect.adoc#_the_generic_rules_over_the_units_of_the_product[Plan Dialect Developer Guide § The Generic Rules over the Units of the Product]
