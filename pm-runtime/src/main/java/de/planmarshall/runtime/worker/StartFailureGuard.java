@@ -48,9 +48,8 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
  * runtime-worker/025}). A spawned worker that died or fell silent before its first call is counted by the supervision
  * pass, the only reader of the settled record, once per generation and before its end is registered. A worker the
  * runtime ended for a reason of its own before that call, as at a drain or with its plan, counts nothing; a probe ended
- * so is declined ({@link #probeDeclined}). An exit at the usage limit of the harness's account counts like any other:
- * the hold that tells it apart (Model Work § Usage-Limit Hold, {@code PM-WATCH-DISP-91}) belongs to the work package
- * {@code doc/plans/worktree-build-and-wait-gaps.adoc}.
+ * so is declined ({@link #probeDeclined}). So is one that ended at the usage limit of the harness's account, which
+ * {@link UsageLimitHold} holds the role for.
  * <p>
  * The guard owns four transitions of the specification:
  * <ul>
@@ -178,6 +177,12 @@ public final class StartFailureGuard implements SupervisorEnvironment.StartGuard
         return false;
     }
 
+    @Override
+    public synchronized boolean heldMeanwhile(String role, String harness) {
+        var state = states.get(new StartFailureState.Key(role, harness));
+        return state != null && state.held() && !state.probeInFlight();
+    }
+
     /**
      * Records that the probe {@link #holds} admitted never started: the caller declined it before any worker made its
      * first call, so neither {@link #firstCall} nor {@link #startFailed} settles it. The backoff restarts from now, so
@@ -251,7 +256,9 @@ public final class StartFailureGuard implements SupervisorEnvironment.StartGuard
      * failure of a holding guard is a failed probe and restarts the backoff the same way. No task is closed here,
      * because the caller may count under the supervisor's monitor. The audit record is appended after the failure was
      * counted: a sink that refuses it ends this call with its failure, and the count, a hold it reached and the end of
-     * the probe stay. A caller does not repeat the call.
+     * the probe stay. A caller does not repeat the call. The failure a hold begins with is followed by one more record,
+     * {@code worker_starts_stopped}, also when the sink refused the one before; a failed probe of a hold begins none
+     * and adds none.
      *
      * @param role    the role whose start failed
      * @param harness the harness id of the harness the start failed on
@@ -288,7 +295,14 @@ public final class StartFailureGuard implements SupervisorEnvironment.StartGuard
                     .build());
         }
         // last: a record the sink refuses costs neither the count nor the end of the probe
-        audit.append(AuditEvent.workerStartFailed(projectId, role, harness, report.detail()));
+        try {
+            audit.append(AuditEvent.workerStartFailed(projectId, role, harness, report.detail()));
+        } finally {
+            if (!previous.held() && counted >= HOLD_THRESHOLD) {
+                // no later failure writes it: each one finds the guard holding
+                audit.append(AuditEvent.workerStartsStopped(role, harness, counted, report.detail()));
+            }
+        }
         return report;
     }
 

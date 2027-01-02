@@ -36,6 +36,9 @@ outcome with its reason. Its nested types are the closed vocabularies of the sch
 `FallbackReason` holds `plan_revised` for a task that waited for an answer, holding its envelope or suspended with its
 session, and that a revision of its plan from a chat withdrew
 (link:../adr/core-queue/016-a-held-task-withdrawn-by-a-revision-falls-back-with-plan-revised.adoc[ADR 016]).
+`AttemptEnd` holds `usage_limit` for an attempt whose worker ended at the usage limit of its harness's account; it
+spends no re-offer
+(link:../adr/core-queue/017-an-attempt-that-ended-at-the-usage-limit-has-an-end-of-its-own.adoc[ADR 017]).
 `SignalName` is the closed set `repeating`, `no_progress`, `failing_again`, `edit_churn` and `agent_started`
 (link:../adr/core-queue/012-the-signal-set-is-repeating-no-progress-failing-again-edit-churn-and-agent-started.adoc[ADR
 012]).

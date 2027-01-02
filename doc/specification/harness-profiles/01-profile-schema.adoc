@@ -366,6 +366,8 @@ A harness that reports a usage limit of its account in a line of its output lets
 * *`claude`*: the line whose `/type` is `rate_limit_event`; `status` `/rate_limit_info/status` with `refused` `rejected`; `resets_at` `/rate_limit_info/resetsAt` _(provisional until a recorded output of a limited account is its fixture)_. `opencode`, `antigravity`, and `codex` declare `null` until such an output of theirs is recorded.
 * *No stage provokes it*: a profile verification would have to spend the operator's allowance, so the declaration rests on a recorded output of the harness version.
 
+The member is described in the link:../../../pm-core/doc/developer/core-profile.adoc[Harness Profiles Developer Guide] (link:../../../pm-core/doc/adr/core-profile/032-the-profile-names-the-line-of-a-usage-limit.adoc[ADR core-profile/032]).
+
 [#profile-sets]
 === Profile Sets
 

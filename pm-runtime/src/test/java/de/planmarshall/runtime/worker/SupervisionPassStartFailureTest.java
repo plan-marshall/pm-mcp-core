@@ -40,6 +40,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -151,6 +152,31 @@ class SupervisionPassStartFailureTest {
                                 "a held role starts no worker").reason(), "the guard declines the next start"),
                 () -> assertEquals(List.of(error, error, error), reportedDetails(),
                         "each failure is reported with its output"));
+    }
+
+    @Test
+    @DisplayName("the successor of a dead worker does not wait for the turn of another that died in the same pass")
+    void aSuccessorWaitsForNoDeadWorker() {
+        var reads = new AtomicInteger();
+        // each read moves the clock by a third of the bound, so the second worker starts past it and owns the turn
+        fixture.spacing = new HarnessStartSpacing(HarnessStartSpacing.SPACING_BOUND,
+                () -> reads.getAndIncrement() * HarnessStartSpacing.SPACING_BOUND.toNanos() / 3);
+        compose(guard, RoleClass.WRITER);
+        role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 3);
+        var request = fixture.freshRequest(role);
+        supervisor.start(List.of(request, request)).stream()
+                .map(WorkerSupervisor.StartOutcome.Started.class::cast)
+                .map(WorkerSupervisor.StartOutcome.Started::generation).forEach(worker -> settle(worker, null));
+        queued.set(true);
+        fixture.startHook = _ -> queued.set(false);
+        reads.set(0);
+
+        pass.run();
+
+        assertAll(
+                () -> assertEquals(2, countedFailures(), "both workers died before a first call"),
+                () -> assertEquals(1, successors.size(), "one successor starts for the queued task"),
+                () -> assertEquals(1, reads.get(), "the successor takes the turn at once"));
     }
 
     @Test
@@ -329,6 +355,7 @@ class SupervisionPassStartFailureTest {
         var failure = RuntimeGenerators.words().next();
         SupervisorEnvironment.StartGuard failing = createMock(SupervisorEnvironment.StartGuard.class);
         expect(failing.holds(anyString(), anyString())).andReturn(false).anyTimes();
+        expect(failing.heldMeanwhile(anyString(), anyString())).andReturn(false).anyTimes();
         failing.closeHeld(anyString(), anyString());
         expectLastCall().anyTimes();
         expect(failing.startFailed(anyString(), anyString(), anyString())).andThrow(new IllegalStateException(failure))
@@ -446,6 +473,7 @@ class SupervisionPassStartFailureTest {
     private static SupervisorEnvironment.StartGuard failingGuard(RuntimeException failure, List<String> closed) {
         SupervisorEnvironment.StartGuard failing = createMock(SupervisorEnvironment.StartGuard.class);
         expect(failing.holds(anyString(), anyString())).andReturn(false).anyTimes();
+        expect(failing.heldMeanwhile(anyString(), anyString())).andReturn(false).anyTimes();
         expect(failing.startFailed(anyString(), anyString(), anyString())).andThrow(failure).once();
         failing.closeHeld(anyString(), anyString());
         expectLastCall().andAnswer(() -> {

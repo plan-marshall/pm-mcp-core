@@ -84,7 +84,11 @@ A new provider adapter depends on this module and `pm-core` alone among the modu
 * *A rate limit is an outcome, not a failure*: `429`, and `403` with an exhausted `x-ratelimit-remaining`
   or a `Retry-After`, are `RATE_LIMITED` with the instant from `Retry-After`, `x-ratelimit-reset` or
   `ratelimit-reset`; a limit that names no instant, or one that cannot be read, has none (`resetAt` is
-  `null`), and the wait goes on at its own cadence.
+  `null`), and the wait goes on at its own cadence. GitHub's secondary limit can come as a `403` that no
+  header tells as a limit: where the first `ERROR_MESSAGE_LIMIT` (500) characters of the JSON `message` name a
+  `rate limit` or the `abuse detection mechanism`, in any case of the letters, the answer is `RATE_LIMITED` with an
+  instant 60 s after it. A reset header beside such a text speaks of the primary limit, which still has requests left,
+  and is not used. The text is read for nothing else; every other `403` stays `HTTP_ERROR`.
 * *An incomplete read is never the full set*: `PagedResult.complete()` is `true` only when the last
   page carried no `rel="next"`; a page cap, a failed page or a next link outside the origin leaves it
   `false`.
@@ -116,7 +120,8 @@ link:{test}/HttpClientTest.java[`HttpClientTest`]:: Sends the bearer token and t
 the origin, posts a JSON body from memory, sends no `Authorization` without a token, refuses a target
 outside the origin without sending anything, reports an error status and a transport failure, drops the
 token on a cross-origin redirect, refuses a redirect to a host that is not allowlisted, follows
-pagination with completeness, sends `If-None-Match`, reports a rate limit with its reset instant or without one, and
+pagination with completeness, sends `If-None-Match`, reports a rate limit with its reset instant or without one, tells a limit by its text alone and a missing permission
+from it, and
 pins the rule that every HTTP call goes through `cui-http` (`sendsThroughCuiHttp`, a redirect loop
 refused with the reason `cui-http` names).
 link:{test}/EndpointTest.java[`EndpointTest`]:: Normalizes the base path, compares scheme, host and

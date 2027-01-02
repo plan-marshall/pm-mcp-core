@@ -239,6 +239,8 @@ public final class SupervisorCalls implements WorkerCalls {
     @Override
     public synchronized void taskClosed(String generationId, String queueTaskId) {
         Objects.requireNonNull(queueTaskId, QUEUE_TASK_ARGUMENT);
+        // before the lookup: the result of a zero_tool worker is judged from its output, also after its end
+        supervisor.environment().usageLimitHold().submitted(generationId);
         var generation = known(generationId).orElse(null);
         if (generation == null) {
             return;
@@ -347,6 +349,7 @@ public final class SupervisorCalls implements WorkerCalls {
     @Override
     public synchronized void harnessEnrolled(String harnessId) {
         Objects.requireNonNull(harnessId, "harnessId");
+        supervisor.environment().usageLimitHold().harnessEnrolled(harnessId);
         var guard = supervisor.environment().startGuard();
         for (var role : rolesOf(harnessId)) {
             guard.clear(role, harnessId);
@@ -448,6 +451,7 @@ public final class SupervisorCalls implements WorkerCalls {
     private void firstCall(WorkerGeneration generation, LossDetection detection, Instant at) {
         detection.firstCall(at);
         supervisor.environment().startGuard().firstCall(generation.role(), generation.harness());
+        supervisor.environment().usageLimitHold().firstCall(generation.generationId());
         supervisor.environment().spacing().firstCall(generation.harness(), generation.generationId());
         if (generation.form() != RoleForm.FRESH) {
             detection.acknowledged(at);

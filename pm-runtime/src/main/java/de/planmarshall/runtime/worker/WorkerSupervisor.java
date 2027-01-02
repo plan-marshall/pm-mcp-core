@@ -197,13 +197,14 @@ public final class WorkerSupervisor implements GradingWorkers {
      * Starts the workers these requests ask for, as far as the role's form, its {@code count}, the guard, the gate and
      * the model slots admit them.
      *
-     * @param requests the starts one caller asks for, all of one role
+     * @param requests the starts one caller asks for, all of one role with one configuration, since a plan can
+     *                 override that of a role and the usage limit holds each configuration on its own
      * @return one outcome per request the role's bounds and the guard admitted, in request order; the requests beyond
      *         the role's count, and the requests left after the guard began to hold mid-batch, are not attempted and
      *         have no outcome; a request the gate no longer admits mid-batch is declined {@code harness_ineligible}.
      *         A call that begins after the drain, and a call with no request, return an empty list.
      * @throws NullPointerException     if the list or an element is {@code null}
-     * @throws IllegalArgumentException if the requests name different roles
+     * @throws IllegalArgumentException if the requests name different roles or configurations
      * @throws RuntimeException         whatever a start raises — the eligibility gate, the verification, the
      *                                  composition, the refusal write or the spawn; the probe the guard admitted is
      *                                  settled before it propagates, so a throwing start never leaves the guard held
@@ -233,7 +234,7 @@ public final class WorkerSupervisor implements GradingWorkers {
      * the model slots admit them. A generation the caller already asked to end holds no place of the role's
      * {@code count}: its replacement starts in the same call, instead of after the ended generation left the registry.
      *
-     * @param requests            the starts one caller asks for, all of one role
+     * @param requests            the starts one caller asks for, all of one role with one configuration
      * @param endedGenerationIds  the generations the caller already asked to end
      * @return one outcome per request the role's bounds and the guard admitted, in request order
      */
@@ -346,11 +347,15 @@ public final class WorkerSupervisor implements GradingWorkers {
             var roleName = role.artifact().name();
             var harness = role.harness();
             var outcomes = new ArrayList<StartOutcome>();
+            var usageLimit = environment.usageLimitHold();
             var probeAdmitted = false;
             try {
                 synchronized (this) {
                     if (!admitting) {
                         return List.of();
+                    }
+                    if (usageLimit.holds(roleName, harness, role.configurationDigest())) {
+                        return declineAll(requests, WorkerStartRefusal.USAGE_LIMIT_HELD);
                     }
                     if (environment.startGuard().holds(roleName, harness)) {
                         return declineAll(requests, WorkerStartRefusal.ROLE_GUARD_HELD);
@@ -365,13 +370,17 @@ public final class WorkerSupervisor implements GradingWorkers {
                 for (var request : startable(role, requests, endedGenerationIds)) {
                     // the gate is asked at each start: an acceptance withdrawn mid-batch declines the later requests
                     outcomes.add(startOne(request, !outcomes.isEmpty()));
-                    if (environment.startGuard().holds(roleName, harness)) {
-                        // the guard filled mid-batch: the remaining requests are not attempted and count nothing
+                    if (usageLimit.holds(roleName, harness, role.configurationDigest())
+                            || environment.startGuard().holds(roleName, harness)) {
+                        // the guard filled mid-batch, or the one probe of a usage limit is out: the remaining requests
+                        // are not attempted and count nothing
                         break;
                     }
                 }
                 return List.copyOf(outcomes);
             } finally {
+                // without effect on a probe whose worker started; the hold keeps every other start back meanwhile
+                usageLimit.probeDeclined(roleName, harness, role.configurationDigest());
                 if (probeAdmitted) {
                     settleProbeUnlessStarted(role, outcomes);
                 }
@@ -562,8 +571,29 @@ public final class WorkerSupervisor implements GradingWorkers {
     }
 
     /**
+     * Asks again, under the registry monitor, what can have changed while a start waited for its harness's turn. The
+     * worker it waited for can have ended, and the turn is handed on only once a hold that end began is in force.
+     *
+     * @param role the role of the start
+     * @return why the start brings no worker any more; empty when it goes on
+     */
+    private Optional<WorkerStartRefusal> refusalAfterTheWait(EffectiveRole role) {
+        var roleName = role.artifact().name();
+        if (!admitting) {
+            return Optional.of(WorkerStartRefusal.STOPPED_ADMITTING);
+        }
+        if (environment.usageLimitHold().heldMeanwhile(roleName, role.harness(), role.configurationDigest())) {
+            return Optional.of(WorkerStartRefusal.USAGE_LIMIT_HELD);
+        }
+        if (environment.startGuard().heldMeanwhile(roleName, role.harness())) {
+            return Optional.of(WorkerStartRefusal.ROLE_GUARD_HELD);
+        }
+        return Optional.empty();
+    }
+
+    /**
      * Starts one request of an admitted batch: claims the model slot, verifies and composes outside the registry
-     * monitor, waits for the harness's turn, then spawns and registers.
+     * monitor, waits for the harness's turn, asks again whether the role may start, then spawns and registers.
      * <p>
      * `register()` must not throw in a working environment: it reads the environment's clock for the start instant and
      * the values the start already holds (the launch, the request, the job id and the lease), so a clock failure is the
@@ -642,11 +672,12 @@ public final class WorkerSupervisor implements GradingWorkers {
             var takenBack = new ArrayList<RefusedTask>();
             @Nullable WorkerEgressProxy proxy = null;
             try {
-                if (!admitting) {
-                    // the drain began while this start waited for its turn: nothing is started or registered
+                var refusal = refusalAfterTheWait(role);
+                if (refusal.isPresent()) {
+                    // nothing is started or registered
                     removeLaunchFiles(generationId);
                     environment.slots().release(lease);
-                    return new StartOutcome.Declined(WorkerStartRefusal.STOPPED_ADMITTING, null);
+                    return new StartOutcome.Declined(refusal.get(), null);
                 }
                 try {
                     proxy = startEgressProxy(block, generationId);
@@ -917,6 +948,8 @@ public final class WorkerSupervisor implements GradingWorkers {
                 .chat(request.chat() == null ? null : request.chat().chat().chatId())
                 .build();
         generations.put(generation.generationId(), generation);
+        // under this monitor, which the worker's first call waits for: the probe is known before that call can end it
+        environment.usageLimitHold().started(generation);
         return generation;
     }
 
@@ -1145,6 +1178,10 @@ public final class WorkerSupervisor implements GradingWorkers {
         if (!expected.artifact().name().equals(actual.artifact().name())) {
             throw new IllegalArgumentException("One start asks for one role, not '%s' and '%s'"
                     .formatted(expected.artifact().name(), actual.artifact().name()));
+        }
+        if (!expected.configurationDigest().equals(actual.configurationDigest())) {
+            throw new IllegalArgumentException("One start asks for one configuration of the role '%s', not for two"
+                    .formatted(expected.artifact().name()));
         }
     }
 

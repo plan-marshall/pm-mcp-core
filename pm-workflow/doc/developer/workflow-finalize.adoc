@@ -387,16 +387,20 @@ the core `AnalysisStatus`, `BotStatus` and per-bot `BotState` enumerations, an `
 evaluated top to bottom and the first match wins; a `watch_interrupted` decision carries the interrupted constituent
 and its fate; an interruption or a deliberate cancel restarts the watch within the
 compiled `WATCH_RESTART_BUDGET` (2) of `watch_restarts` and a spent budget enters `finalize.hand-back`; a CI failure
-carries its class (`failed`, `not_triggered`, `no_checks`, `cancelled`) and cancels the other waits; a failed analysis
+carries its class (`failed`, `not_triggered`, `no_checks`, `cancelled`) and cancels the other waits; a read without a run
+(`not_triggered`) keeps waiting while `readAt` lies before the end of `CI_START_WINDOW` (900 s) after `headPushedAt`,
+which the caller takes from `WorkflowStatus.pushedAt(head)` and leaves out once a run of that head was seen; a failed analysis
 cancels the review-bot wait and routes to analysis remediation; the bot rows route to the window wait, review
 remediation, evidence missing or the full-trigger state as the matrix states; a failing class is remediated in the
 fixed `REMEDIATION_ORDER` CI, analysis, review findings. The closed per-bot table is an `EnumMap` literal and
 `singleBotStatus`/`aggregateBotStatus` map one observation and the required roster through it (the precedence
 `refused_structural`, `refused_hard`, `running`, `pending`, `unproven`, `no_unreviewed_commit`, `refused_awaitable`,
-`completed`; an empty roster answers `not_configured` or `unestablished`). `CompositeWaitEvaluatorTest` covers every
+`completed`; an empty roster answers `not_configured` or `unestablished`). With `completed` and with `not_configured` an
+open finding of a bot decides between `all_green` and `findings_open`. `CompositeWaitEvaluatorTest` covers every
 row, an interrupted constituent, a spent restart budget, the mapping table, each refusal mode and every cross-product
 combination against the matrix row's expected outcome and target state
-(link:../adr/workflow-finalize/011-the-composite-wait-matrix-is-total.adoc[ADR 011]).
+(link:../adr/workflow-finalize/011-the-composite-wait-matrix-is-total.adoc[ADR 011]), and the two sides of the start
+window (link:../adr/workflow-finalize/028-an-empty-read-within-the-ci-start-window-keeps-waiting.adoc[ADR 028]).
 
 == The Landing Message
 

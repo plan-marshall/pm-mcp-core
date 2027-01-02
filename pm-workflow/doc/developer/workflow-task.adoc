@@ -106,7 +106,10 @@ the acts that clear it are the hold's, both `PLAN-CL-17`'s (link:../adr/workflow
 * `report`: ends the attempt without a result, releases the lease and re-queues the task. An end that counts spends a
   re-offer; when the budget is spent the task closes `lost` with `attempts_spent`
   (link:../adr/workflow-task/002-the-re-offer-budget-is-spent-by-counted-attempt-ends.adoc[ADR 002]). `withdrawn` and
-  `deadline_expired` close the task `lost` with that reason.
+  `deadline_expired` close the task `lost` with that reason. `usage_limit` spends none
+  (link:../../../pm-core/doc/adr/core-queue/017-an-attempt-that-ended-at-the-usage-limit-has-an-end-of-its-own.adoc[ADR core-queue/017]).
+* `expire`: closes one queued task that no worker holds `lost` with `deadline_expired`, for a vote whose wait passed
+  while its role started no worker. The caller names the task and decides that the deadline passed.
 * `suspend`: `end: suspended` and no lease; the task waits for the answer to its question with its `continuation`
   stored.
 * `offTrack`: records the signal at most once per attempt, then applies the action. `restart` ends the attempt

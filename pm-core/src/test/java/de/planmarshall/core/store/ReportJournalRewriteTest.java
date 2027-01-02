@@ -87,6 +87,13 @@ class ReportJournalRewriteTest {
         }
     }
 
+    private void markUnread(ReportId... ids) {
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(journal.lockKey());
+            journal.markUnread(transaction, auditSink, List.of(ids), ReportChannel.CLI, null);
+        }
+    }
+
     private ReportJournal.Removed removeRead(CleanupJobId job, ReportId... ids) {
         try (var transaction = locks.openTransaction()) {
             transaction.acquire(journal.lockKey());
@@ -147,6 +154,33 @@ class ReportJournalRewriteTest {
                     assertTrue(events.stream().anyMatch(event -> event.event() == Event.DELETED
                             && ReportId.of(3).equals(event.lastReportId())), "the deleted event names the highest id");
                 });
+    }
+
+    @Test
+    @DisplayName("a report taken back is kept as never read, and its unread event loses the ids of removed reports")
+    void takenBackIsKept() {
+        var first = append();
+        var second = append();
+        var third = append();
+        markRead(first.reportId(), second.reportId(), third.reportId());
+        markUnread(first.reportId(), second.reportId());
+        markUnread(third.reportId());
+        markRead(first.reportId(), third.reportId());
+
+        var removed = removeRead(CleanupJobId.of(1), first.reportId(), second.reportId(), third.reportId());
+
+        var fold = journal.fold();
+        var unread = readEvents().stream().filter(event -> event.event() == Event.UNREAD)
+                .map(ReportEvent::reportIds).toList();
+        assertAll("the rewrite over a report taken back",
+                () -> assertEquals(List.of(first.reportId(), third.reportId()), removed.reportIds(),
+                        "only the reports read again are removed"),
+                () -> assertEquals(List.of(second.reportId()),
+                        fold.reports().stream().map(ReportJournal.Report::reportId).toList(),
+                        "the report taken back stays"),
+                () -> assertTrue(fold.reports().getFirst().unread(), "the report taken back stays unread"),
+                () -> assertEquals(List.of(List.of(second.reportId())), unread,
+                        "the unread events name the surviving report alone"));
     }
 
     @Test

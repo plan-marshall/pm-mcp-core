@@ -163,7 +163,7 @@ public final class CleanupEngine {
                     case UNENROLLED_PROJECT -> deleteUnenrolled(transaction, currentJob, item, at);
                     case PLAN -> apply(transaction, currentJob, item, plans.delete(transaction, currentJob, item, at));
                     case EPIC -> apply(transaction, currentJob, item, epics.delete(transaction, currentJob, item, at));
-                    case REPORT -> deleteReport(transaction, currentJob, item);
+                    case REPORT -> deleteReport(transaction, currentJob, item, at);
                 }
             } catch (StoreRefusal | UncheckedIOException failure) {
                 recordFailed(transaction, currentJob, item, reasonOf(failure));
@@ -266,7 +266,7 @@ public final class CleanupEngine {
         appendDeleted(transaction, job, item, null);
     }
 
-    private void deleteReport(LockTransaction transaction, CleanupJournal.Job job, Item item) {
+    private void deleteReport(LockTransaction transaction, CleanupJournal.Job job, Item item, Instant at) {
         ReportId id;
         try {
             id = new ReportId(item.ref().id());
@@ -280,9 +280,10 @@ public final class CleanupEngine {
             inner.acquire(reports.lockKey());
             reports.recoverRewrite(inner);
             var readableRead = reports.fold(inner).report(id).filter(report -> !report.unread());
-            // the store of the end came back into question since the check: its report stays the proof of the end
-            if (readableRead.filter(report -> EndReportProof.stands(base, report.kind(), report.from()))
-                    .isEmpty()) {
+            // since the check, the reading was taken back and repeated, which keeps the report for its full time, or the
+            // store of the end came back into question: its report stays the proof of the end
+            if (readableRead.filter(report -> !isDue(report, item, at)
+                    || EndReportProof.stands(base, report.kind(), report.from())).isEmpty()) {
                 if (readableRead.isPresent()) {
                     auditDeleted(job, item, item.sizeBytes());
                 }
@@ -303,6 +304,11 @@ public final class CleanupEngine {
         } else {
             appendDeleted(transaction, job, item, null);
         }
+    }
+
+    private static boolean isDue(ReportJournal.Report report, Item item, Instant at) {
+        var readAt = report.readAt();
+        return readAt != null && readAt.plus(item.durationDays(), ChronoUnit.DAYS).isBefore(at);
     }
 
     private void deleteUnenrolled(LockTransaction transaction, CleanupJournal.Job job, Item item, Instant at) {

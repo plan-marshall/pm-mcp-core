@@ -116,6 +116,11 @@ public class ProfileValidator {
     private static final String NAME_DATA_HOME = "data_home";
     private static final String NAME_CACHE_HOME = "cache_home";
     private static final String NAME_HELPERS = "helpers";
+    private static final String NAME_USAGE_LIMIT = "usage_limit";
+    private static final String NAME_MATCH_POINTER = "match_pointer";
+    private static final String NAME_STATUS = "status";
+    private static final String NAME_REFUSED = "refused";
+    private static final String NAME_RESETS_AT = "resets_at";
     private static final String NAME_HELPER_NAME = "name";
     private static final String NAME_HELPER_PATHS = "paths";
     private static final String NAME_HOST_TOOL = "host_tool";
@@ -259,7 +264,7 @@ public class ProfileValidator {
 
     /** The optional members of the headless block; package-private so the schema parity test compares against it. */
     static final Set<String> HEADLESS_OPTIONAL = Set.of(NAME_MODEL_EFFORTS, NAME_CONTEXT_BUDGET_TOKENS,
-            NAME_LONG_CONTEXT_THRESHOLDS, NAME_HELPERS, NAME_CACHE_HOME);
+            NAME_LONG_CONTEXT_THRESHOLDS, NAME_HELPERS, NAME_CACHE_HOME, NAME_USAGE_LIMIT);
 
     /**
      * The member the schema file requires and the validator accepts but does not require: the five shipped documents of
@@ -695,6 +700,7 @@ public class ProfileValidator {
             output(required(headless, pointer, NAME_OUTPUT), pointer + "/output");
             usage(required(headless, pointer, NAME_USAGE), pointer + "/usage");
             events(required(headless, pointer, NAME_EVENTS), pointer + "/events");
+            usageLimit(optional(headless, NAME_USAGE_LIMIT).orElse(null), pointer + "/" + NAME_USAGE_LIMIT);
             endpoints(required(headless, pointer, NAME_ENDPOINTS), pointer + "/endpoints");
             writablePaths(required(headless, pointer, NAME_WRITABLE_PATHS), pointer + "/writable_paths");
             optional(headless, NAME_READABLE_PATHS)
@@ -1164,6 +1170,25 @@ public class ProfileValidator {
 
         private static boolean isNullOptionalField(String field, JsonNode fieldValue) {
             return ("is_error".equals(field) || "stop_reason".equals(field)) && fieldValue.isNull();
+        }
+
+        /**
+         * The line in which the harness reports a usage limit of its account (Harness Profiles Specification, A Usage
+         * Limit): null or the pointers and values that read it; an absent member is read as null.
+         */
+        private void usageLimit(@Nullable JsonNode limit, String pointer) {
+            if (limit == null || limit.isNull()) {
+                return;
+            }
+            var members = Set.of(NAME_MATCH_POINTER, NAME_MATCH, NAME_STATUS, NAME_REFUSED, NAME_RESETS_AT);
+            object(limit, pointer, NAME_USAGE_LIMIT, members, members);
+            for (var member : List.of(NAME_MATCH_POINTER, NAME_STATUS, NAME_RESETS_AT)) {
+                requirePointer(text(required(limit, pointer, member), pointer + "/" + member, member, 256),
+                        pointer + "/" + member);
+            }
+            for (var member : List.of(NAME_MATCH, NAME_REFUSED)) {
+                stringArray(required(limit, pointer, member), pointer + "/" + member, member, 1, 64, false);
+            }
         }
 
         private void endpoints(JsonNode endpoints, String pointer) {

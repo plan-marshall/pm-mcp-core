@@ -1,0 +1,62 @@
+= ADR 028: An Empty Read Within the CI Start Window Keeps Waiting
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2027-01-02
+
+== Context
+
+A provider creates the CI runs of a push seconds to minutes after it. `CompositeWaitEvaluator` read an empty list of runs
+as `not_triggered` and settled `ci_failed` at once, which started a remediation of a defect that does not exist and
+cancelled the review-bot wait beside it. The specification gives the runs a window of 900 seconds from the push of the
+head (link:../../../../doc/specification/timeouts/01-job-budgets-and-waits.adoc#ci-start-window[Timeouts & Budgets § CI
+Start Window]).
+
+In the same matrix, an answered empty set of required bots was `all_green` whatever an optional bot had filed, while the
+specification sends an open finding to `findings_open` there as well.
+
+== Decision
+
+* `CompositeWaitEvaluator.Input` carries two instants, `headPushedAt` and `readAt`. `NOT_TRIGGERED` with a read before
+  `headPushedAt` plus `CI_START_WINDOW` keeps waiting. At the end of the window and after it, the read is `ci_failed` with
+  the class it had before.
+* The evaluator stays pure: it reads no clock. An input with the instant of a push and none of a read is refused.
+* No `headPushedAt` opens no window. The caller passes the push of the head under watch and of no other commit, and none
+  once it has seen a run of that head, because the first run ends the window.
+* The instant comes from the plan's status: `WorkflowStatus.pushedAt(head)` reads the last recorded push,
+  `branch_pushed_at`, and answers for the commit that was pushed alone. A restart of the runtime therefore moves no
+  window, and a second push opens its own.
+* `branch_pushed_at` stays a retained member, written back as it was read. A member that holds no push that can be read
+  answers empty.
+* `NOT_CONFIGURED` takes the same row as `COMPLETED`: `all_green` without an open finding, `findings_open` with one.
+
+== Alternatives Considered
+
+1. *Map an empty read to `RUNNING` in the caller.* _Rejected_: every caller would repeat the window, and the matrix, whose
+   test covers each combination, would not show it.
+2. *Count the window from the first empty read, or from the start of the wait.* _Rejected_: a restart of the runtime, or
+   of the watch, would open it again, and a head that never gets a run could be waited for without an end.
+3. *Hand a `Clock` to the evaluator.* _Rejected_: the instant that counts is the one of the read, which can lie before
+   the evaluation.
+4. *Type `branch_pushed_at` in `WorkflowStatus` and refuse one that is torn.* _Rejected_: the plan's whole status would
+   become unreadable over a member that only shortens a wait.
+
+== Consequences
+
+* `CompositeWaitEvaluatorTest` (nested `CiStartWindow`) holds both sides of the window, the second push and the restart;
+  `WorkflowStatusBaseTest` holds the reading of the push.
+* A head whose push is not recorded behaves as before.
+* The composite job that fills `Input` is the assembly's (`doc/plans/owed-outside.adoc`, _The instants of the CI start
+  window_).
+
+== Source
+
+* Staged spec `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-121-waits-that-know-their-limit.md`, deliverable 1
+* link:011-the-composite-wait-matrix-is-total.adoc[ADR workflow-finalize/011]
+* link:../../../../doc/specification/hypermedia-format/03-composite-wait-and-encoder.adoc#short-circuit-matrix[Hypermedia
+  Format § Deterministic Evaluation & Immediate Short-Circuit Matrix]

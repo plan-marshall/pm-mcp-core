@@ -130,12 +130,12 @@ link:../../../pm-core/doc/developer/core-store.adoc#_the_usage_aggregate[§ The 
 |link:../harness-profiles/03-endpoint-harness.adoc#weights-identity[Harness Profiles, Weights Identity]
 
 |[[provider-rate-limit-reset]]Provider rate-limit reset instant
-|`resets_at` only from the forge's answer: the time of the answer plus its `Retry-After` seconds, else its reset instant (`x-ratelimit-reset` or `ratelimit-reset`, epoch seconds). An answer that names neither leaves `resets_at` absent, with one exception: a `403` that is a rate limit by its text alone (the forge's secondary limit) gives the time of the answer plus `60` seconds, the shortest wait GitHub asks for there.
+|`resets_at` only from the forge's answer: the time of the answer plus its `Retry-After` seconds, else its reset instant (`x-ratelimit-reset` or `ratelimit-reset`, epoch seconds). An answer that names neither leaves `resets_at` absent, with one exception: a `403` that is a rate limit by its text alone (the forge's secondary limit) gives the time of the answer plus `60` seconds, the shortest wait GitHub asks for there, also beside a reset instant: with requests left, that instant belongs to the primary limit.
 |fixed
 |—
 |every answer of a forge to the native HTTP client that is a rate limit (`429`; `403` with an exhausted limit or a `Retry-After`; `403` whose error message names a rate limit or the abuse detection mechanism, compared without case over the bounded message and used for nothing else). Every other `403` stays a missing permission
 |The operation fails with the cause `rate_limited` and is not retried by itself; a wait defers its next observation to `resets_at` where it is present and otherwise keeps its re-poll cadence (xref:01-job-budgets-and-waits.adoc#ci-repoll-cadence[Provider re-poll cadence]).
-|link:../credentials-and-enrolment/01-provider-credentials.adoc#cross-repository-reads[Credentials & Enrolment, Cross-Repository Reads & Issues]
+|link:../credentials-and-enrolment/01-provider-credentials.adoc#cross-repository-reads[Credentials & Enrolment, Cross-Repository Reads & Issues]; `HttpClient`, link:../../../pm-providers/pm-provider-http/doc/developer/provider-http.adoc#_invariants_and_failure_modes[Shared HTTP Base Developer Guide, Invariants and Failure Modes]
 
 |[[secret-service-bus-timeout]]Secret Service exchange bound
 |`2` per exchange with the Secret Service over the user's session bus.

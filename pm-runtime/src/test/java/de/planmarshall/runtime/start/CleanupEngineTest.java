@@ -86,6 +86,9 @@ class CleanupEngineTest {
 
     private static final Instant NOW = Instant.parse("2026-12-19T12:00:00Z");
 
+    /** When the reports of the fixtures were read: longer ago than the 30 days their items are kept. */
+    private static final Instant READ_AT = NOW.minusSeconds(31L * 86_400);
+
     @TempDir
     Path base;
 
@@ -184,7 +187,7 @@ class CleanupEngineTest {
     }
 
     private ReportId writeReport(boolean read) {
-        var reports = new ReportJournal(base, clock);
+        var reports = new ReportJournal(base, Clock.fixed(READ_AT, ZoneOffset.UTC));
         try (var transaction = locks.openTransaction()) {
             transaction.acquire(reports.lockKey());
             var written = reports.append(transaction, audit::add, ReportKind.PLAN_STARTED,
@@ -331,8 +334,33 @@ class CleanupEngineTest {
                         "the unread report is skipped as no_longer_due"));
     }
 
-    private ReportId writeReadEnd(ReportKind kind, ReportFrom from) {
+    @Test
+    @DisplayName("a report taken back since the check is skipped as no_longer_due, also when it was read again")
+    void reportTakenBackSinceTheCheckIsSkipped() {
+        var takenBack = writeReport(true);
+        var readAgain = writeReport(true);
+        var job = formAndDelete(List.of(item(Kind.REPORT, takenBack.value(), null, 30, READ_AT),
+                item(Kind.REPORT, readAgain.value(), null, 30, READ_AT)));
         var reports = new ReportJournal(base, clock);
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(reports.lockKey());
+            reports.markUnread(transaction, audit::add, List.of(takenBack, readAgain), ReportChannel.CLI, null);
+            reports.markRead(transaction, audit::add, List.of(readAgain), ReportChannel.CLI, null);
+        }
+
+        engine().run(NOW);
+
+        var stored = new ReportJournal(base, clock).fold();
+        assertAll("the reports taken back",
+                () -> assertTrue(stored.report(takenBack).isPresent(), "the report taken back stays"),
+                () -> assertTrue(stored.report(readAgain).isPresent(), "the report read again just now stays"),
+                () -> assertEquals(List.of("no_longer_due", "no_longer_due"), jobEvents(job).stream()
+                                .filter(event -> event.event() == Event.DELETED).map(CleanupEvent::reason).toList(),
+                        "both items are skipped as no_longer_due"));
+    }
+
+    private ReportId writeReadEnd(ReportKind kind, ReportFrom from) {
+        var reports = new ReportJournal(base, Clock.fixed(READ_AT, ZoneOffset.UTC));
         try (var transaction = locks.openTransaction()) {
             transaction.acquire(reports.lockKey());
             var written = reports.append(transaction, audit::add, kind, from, Map.of(), Map.of(), null);
