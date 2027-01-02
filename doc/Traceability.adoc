@@ -2248,10 +2248,11 @@ link:../pm-core/doc/adr/core-store/048-token-split-derived-on-read-and-the-cover
 link:../pm-workflow/doc/adr/workflow-plan/018-plan-and-epic-token-facts-per-population.adoc[ADR workflow-plan/018]
 
 Implementation (where the time of a plan and of an epic went: the groups of the wait reasons, the split of the span with
-its unmeasured part, the open waits of a running plan with their subjects, the mark of a wait nobody recorded, the entry of a row of running work that carries the state's
-instant and its first wait, the rows of a pause, a hold and a stall that the end of a plan closes, the instant of a
-decision's delivery in what needs the operator, and the epic's union of the operator's time; the wire form, the
-event `plan.wait_changed` and the writers of six reasons and of the composite builds are owed to the assembly):
+its unmeasured part, the open waits of a running plan with their subjects, the mark of a wait nobody recorded, the entry
+of a row of running work that carries the state's instant and its first wait, the rows of a pause, a hold and a stall
+that the end of a plan closes, the instant of a decision's delivery in what needs the operator, and the epic's union of
+the operator's time; the wire form, the event `plan.wait_changed` and the writers of six reasons and of the composite
+builds are owed to the assembly):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/TimeGroup.java[TimeGroup],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanTime.java[PlanTime],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/StateWaits.java[StateWaits],

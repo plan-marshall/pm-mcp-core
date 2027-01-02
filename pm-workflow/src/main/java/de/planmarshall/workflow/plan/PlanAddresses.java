@@ -12,8 +12,9 @@ package de.planmarshall.workflow.plan;
 import lombok.experimental.UtilityClass;
 
 /**
- * The paths of a plan's resources in the local API, which the summary of what needs the operator and the open waits
- * both name.
+ * The paths of a plan's resources in the local API, as the open waits of a plan name them. The summary of what needs
+ * the operator takes the paths of a plan and of a waiver request from here as well; the runtime writes the path of a
+ * hold by itself, because it does not depend on this module.
  *
  * @since 0.1
  */

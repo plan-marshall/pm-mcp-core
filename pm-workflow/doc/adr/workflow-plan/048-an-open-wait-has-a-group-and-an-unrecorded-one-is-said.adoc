@@ -21,14 +21,18 @@ Model, Where the Time Went) settled all of this.
 
 * *The waits.* `Now.waits` holds the waits of the plan and nothing else. Each has the group of its reason. They stand in
   the order of the groups and then of their beginning, over the whole list, so the first is the one whose group counts
-  the present second. An `overdue` hold stands in `needs_operator` alone. A condition the server remedies is the
-  runtime's work.
+  the present second. An `overdue` hold stands in `needs_operator` alone. A condition the server remedies adds no
+  wait, and its time keeps the group of what lies under it.
 * *The subject.* `Subject.Kind` is the closed list of the contract. `address` is a path of the local API or a link, and
   the record refuses anything else; it is absent where neither applies. `label` is a name to show.
   ** A hold and a waiver request have the paths `needs_operator` gives them, a task that of its activity. `PlanAddresses`
-     holds these paths once.
+     holds them for this module. The id of an integrity hold is told by the breach; that of a condition hold and of a
+     stall comes with the open holds handed in, and without it the subject has no address.
+  ** A wait for a decision that is no waiver request has the state as its subject: the status does not name the open
+     question, which the question log holds. `needs_operator` links it.
   ** A job and a state have no resource, so they have no address.
-  ** The record of a prerequisite holds the number of a pull request and no link, so the number is the label.
+  ** The record of a prerequisite holds the number of a pull request and no link, so the number is the label. A
+     follow-up is labelled with its title.
   ** A pause has the plan itself as its subject.
 * *The reviewers.* A wait of the reason `review_bot_window` is one open wait per name in `Inputs.awaitedReviewers`. The
   status of a plan does not name them, so the caller hands them in, and with none it stays one wait. The time and the
@@ -50,7 +54,7 @@ Model, Where the Time Went) settled all of this.
 == Consequences
 
 * The split, the sums, the reasons and the rows of a plan's time are what they were.
-* The assembly hands in the awaited reviewers
+* The assembly hands in the awaited reviewers, the open condition hold and the open stall
   (link:../../../../doc/plans/owed-outside.adoc[`owed-outside`]).
 
 == Source

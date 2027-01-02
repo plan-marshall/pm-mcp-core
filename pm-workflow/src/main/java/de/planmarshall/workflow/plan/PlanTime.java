@@ -159,7 +159,7 @@ List<TimeSpan> operator) {
      * @param enteredAt  the instant the state was entered; {@code null} when the history does not name it
      * @param unmeasured whether the state waits for something no writer recorded, while no wait is open above it: the
      *                   present second counts as unmeasured, and the plan does not work
-     * @param waits      the open waits in the order of their groups and then of their beginning, so that the first is the
+     * @param waits      the open waits in the order of their groups and then of their beginning, so the first is the
      *                   one whose group counts the present second; a hold that stops nothing ({@code overdue}) and a
      *                   condition the server remedies are not among them
      * @since 0.1

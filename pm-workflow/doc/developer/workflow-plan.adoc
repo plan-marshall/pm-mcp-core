@@ -660,15 +660,17 @@ however short it is. That includes a wait of less than a millisecond, for which 
   closes their rows (`PlanEndActs`), and a breach raised after the end is no wait;
 * a waiting state the plan left without a row is a wait nobody recorded. Its reason is named, or its node where the state
   does not tell the reason;
-* a condition the server remedies and an `overdue` hold are no waits: the first is the runtime's work, the second stands
-  in what needs the operator.
+* a condition the server remedies and an `overdue` hold are no waits: the time of both keeps the group of what lies under
+  them, and the second stands in what needs the operator.
 
 === What an Open Wait Names
 
 An `OpenWait` has the group of its reason. The list is ordered by the groups and then by the beginning, so the first wait
 is the one whose group counts now. Its `Subject` has a kind of the closed list `Subject.Kind`, an address and a label.
 The address is a path of the local API, which `PlanAddresses` holds for a plan, a waiver request, a hold and a task, or a
-link at a provider. The record refuses an identifier alone; where neither applies there is no address. A wait for
+link at a provider. The record refuses an identifier alone; where neither applies there is no address. The address of an
+integrity hold comes from the breach in the status, that of a condition hold and of a stall from `Inputs.holds`, so one
+that is not handed in has no address. A wait for
 review bots is one wait per name of `Inputs.awaitedReviewers`, which the caller hands in, and one wait without them.
 
 `Now.unmeasured` says that the state waits for something no writer recorded while no wait is open above it, for example a

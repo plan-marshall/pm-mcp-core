@@ -28,6 +28,7 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.spi.HoldIntervals.HoldInterval;
 import de.planmarshall.core.store.CiWaitRecord;
+import de.planmarshall.core.store.FollowUpRecord;
 import de.planmarshall.core.store.HoldWaitRows;
 import de.planmarshall.core.store.MetricsRow;
 import de.planmarshall.core.store.PauseSlices;
@@ -65,8 +66,8 @@ import de.planmarshall.workflow.plan.TimePieces.Unrecorded;
  * runs in it, and the time before that job is unmeasured; so does a state that tells its reason by its running job.
  * <p>
  * A breach raised after the end of the plan lies behind its span and gives no wait. A hold that stops nothing and a
- * condition the server remedies by itself are no waits either: what needs the operator shows the first, and the second
- * is the runtime's work.
+ * condition the server remedies by itself are no waits either: what needs the operator shows the first, and the time of
+ * the second keeps the group of what lies under it.
  *
  * @since 0.1
  */
@@ -220,11 +221,11 @@ final class PlanTimeReading {
         status.condition().filter(condition -> INTEGRITY_BREACH.equals(condition.kind()))
                 .filter(condition -> !ended || condition.raisedAt().isBefore(end))
                 .ifPresent(condition -> waits.add(new Standing(WaitReason.INTEGRITY_HOLD, condition.raisedAt(),
-                        holdOf(condition, WaitReason.INTEGRITY_HOLD))));
+                        integrityHold(condition))));
         status.condition().filter(PendingCondition::awaitsOperator)
                 .filter(condition -> !ended || condition.raisedAt().isBefore(end))
                 .ifPresent(condition -> waits.add(new Standing(WaitReason.CONDITION_HOLD, condition.raisedAt(),
-                        holdOf(condition, WaitReason.CONDITION_HOLD))));
+                        conditionHold(condition))));
         openStall().ifPresent(stall -> waits.add(new Standing(WaitReason.STALLED,
                 HoldWaitRows.stalledSince(inputs.waitRows(), stall.openedAt()),
                 Subject.at(Kind.HOLD, PlanAddresses.hold(planPath(), stall.id())))));
@@ -235,18 +236,31 @@ final class PlanTimeReading {
         return PlanAddresses.plan(Objects.requireNonNull(status.scopeId(), "scopeId"));
     }
 
+    /** @return the integrity hold of the plan; the breach tells its id, as the operator's acts on the hold read it */
+    private Subject integrityHold(PendingCondition breach) {
+        return Subject.at(Kind.HOLD, PlanAddresses.hold(planPath(), "integrity_hold:" + status.scopeType().wireName()
+                + ":" + status.scopeId() + ":" + breach.raisedAt().toEpochMilli()));
+    }
+
     /**
-     * @return the hold a condition of the operator is, with its address where an open interval of the plan names the
-     *         hold, by its reason or by the kind of the condition
+     * @return the hold a condition of the operator is, with its address where an open interval of the plan names it
      */
-    private Subject holdOf(PendingCondition condition, WaitReason reason) {
+    private Subject conditionHold(PendingCondition condition) {
         return inputs.holds().stream()
-                .filter(interval -> interval.closedAt() == null)
-                .filter(interval -> reason.wireName().equals(interval.reason())
-                        || CONDITION.equals(interval.kind()) && condition.kind().equals(interval.reason()))
+                .filter(interval -> interval.closedAt() == null && names(interval, condition))
                 .findFirst()
                 .map(interval -> Subject.at(Kind.HOLD, PlanAddresses.hold(planPath(), interval.id())))
                 .orElseGet(() -> Subject.of(Kind.HOLD));
+    }
+
+    /**
+     * @return whether the interval is the hold of the condition: it gives the condition as the reason of a hold, or it
+     *         is the condition's own interval, whose reason is the kind of the condition or not recorded
+     */
+    private static boolean names(HoldInterval interval, PendingCondition condition) {
+        var reason = interval.reason();
+        return WaitReason.CONDITION_HOLD.wireName().equals(reason) || CONDITION.equals(reason)
+                || CONDITION.equals(interval.kind()) && (reason == null || reason.equals(condition.kind()));
     }
 
     /**
@@ -318,7 +332,7 @@ final class PlanTimeReading {
                     .map(request -> Subject.at(Kind.DECISION,
                             PlanAddresses.waiverRequest(planPath(), request.requestId())))
                     .findFirst();
-            case PREREQUISITE -> prerequisite().map(PlanTimeReading::prerequisiteSubject);
+            case PREREQUISITE -> prerequisite().map(this::prerequisiteSubject);
             case MERGE_MUTEX -> Optional.of(Subject.of(Kind.LEASE));
             default -> Optional.<Subject>empty();
         };
@@ -326,11 +340,14 @@ final class PlanTimeReading {
     }
 
     /** The record of a prerequisite holds the number of a pull request and no link to it. */
-    private static Subject prerequisiteSubject(ReplanRecord.Prerequisite wanted) {
+    private Subject prerequisiteSubject(ReplanRecord.Prerequisite wanted) {
         return switch (wanted.kind()) {
             case PULL_REQUEST -> Subject.named(Kind.PR, wanted.ref());
             case PLAN -> Subject.at(Kind.PLAN, PlanAddresses.plan(wanted.ref()));
-            case FOLLOW_UP -> Subject.named(Kind.PLAN, wanted.ref());
+            case FOLLOW_UP -> Subject.named(Kind.PLAN, status.followUps().stream()
+                    .filter(followUp -> followUp.followUpId().equals(wanted.ref()))
+                    .map(FollowUpRecord::title)
+                    .findFirst().orElse(wanted.ref()));
         };
     }
 
