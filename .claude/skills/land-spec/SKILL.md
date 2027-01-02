@@ -228,6 +228,9 @@ other modules, and how links and documents are checked in a worktree. Evidence i
      compare it with the first failed run. One such build stopped every branch within two minutes and held a finished
      pull request for about an hour. A local gate that was green shortly before proves nothing here, because it can have
      run with the build before: run the tests of the failing module again.
+   - The runner image is shared too: a new one can change the order of the test classes, and a class that then runs
+     first meets a cold service. Before you look for the cause in the code, compare failed and passed runs by the
+     `Version:` of the runner image, at the start of the job log, and by the order of the test classes in it.
    - A broken `main` stops every session, so several may repair it at once. Before you write a fix, look through the
      open pull requests and ask the running sessions (`ListAgents`, `SendMessage`) whether one of them has it, and say
      that you take it when none does. Look again before each further step: one run made a pull request of its own and
