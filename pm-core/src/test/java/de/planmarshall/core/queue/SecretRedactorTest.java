@@ -888,6 +888,34 @@ class SecretRedactorTest {
     }
 
     @Test
+    @DisplayName("growing parts keep the text behind a split end marker")
+    void growingPartsKeepTextBehindSplitEndMarker() {
+        var body = Generators.letterStrings(12, 20).next();
+        var after = Generators.letterStrings(4, 10).next();
+        var parts = List.of("before -----BEGIN PRIVATE KEY----- " + body + " -----END PRIVATE ",
+                "KEY----- " + after + " ");
+
+        var growing = SecretRedactor.redactGrowingParts(parts);
+
+        assertAll("the growing display behind a split end marker",
+                () -> assertFalse(growing.contains(body), "the key body is masked"),
+                () -> assertTrue(growing.contains(after), "the text behind the split end marker stays"));
+    }
+
+    @Test
+    @DisplayName("growing parts mask a split token even when the next part is held back")
+    void growingPartsMaskSplitTokenBeforeHeldBackLabel() {
+        var prefix = Generators.letterStrings(11, 20).next().substring(0, 11);
+        var parts = List.of("ghp_" + prefix, "secret ");
+
+        var growing = SecretRedactor.redactGrowingParts(parts);
+
+        assertAll("the stable prefix of a split token",
+                () -> assertFalse(growing.contains("ghp_" + prefix), "the token prefix is masked"),
+                () -> assertTrue(growing.contains(SecretRedactor.REDACTED), "the stable prefix carries a mask"));
+    }
+
+    @Test
     @DisplayName("the key-block and credential spans of several parts are read joined (the secrets: contract)")
     void redactTextPartsMaskAcrossParts() {
         var secret = Generators.letterStrings(12, 20).next();

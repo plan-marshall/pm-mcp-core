@@ -238,29 +238,31 @@ public record EpicLedgerResolver(Path worktreeRoot) implements EpicLedgerResolve
         }
         ArchivedDirectory.Indeterminate indeterminate = null;
         for (var directory : directories) {
-            try {
-                var relative = LedgerPaths.ARCHIVED_DIRECTORY + "/" + directory.getFileName() + "/"
-                        + EpicHeaderStore.FILE_NAME;
-                var headerFile = confine(relative);
-                var content = StoreSnapshot.read(headerFile).content();
-                if (content.isEmpty()) {
-                    if (indeterminate == null) {
-                        indeterminate = new ArchivedDirectory.Indeterminate(directory.getFileName().toString(),
-                                "the archived directory holds no header");
-                    }
-                    continue;
-                }
-                if (EpicHeaderCodec.read(headerFile, content.get()).epicId().equals(id)) {
-                    return new ArchivedDirectory.Found(directory);
-                }
-            } catch (StoreRefusal | IllegalArgumentException | UncheckedIOException e) {
-                if (indeterminate == null) {
-                    indeterminate = new ArchivedDirectory.Indeterminate(directory.getFileName().toString(),
-                            e.getMessage());
-                }
+            var answer = lookupArchivedDirectory(directory, id);
+            if (answer instanceof ArchivedDirectory.Found) {
+                return answer;
+            }
+            if (indeterminate == null && answer instanceof ArchivedDirectory.Indeterminate bad) {
+                indeterminate = bad;
             }
         }
         return indeterminate != null ? indeterminate : new ArchivedDirectory.Absent();
+    }
+
+    private ArchivedDirectory lookupArchivedDirectory(Path directory, String id) {
+        var name = directory.getFileName().toString();
+        try {
+            var relative = LedgerPaths.ARCHIVED_DIRECTORY + "/" + name + "/" + EpicHeaderStore.FILE_NAME;
+            var headerFile = confine(relative);
+            var content = StoreSnapshot.read(headerFile).content();
+            if (content.isEmpty()) {
+                return new ArchivedDirectory.Indeterminate(name, "the archived directory holds no header");
+            }
+            return EpicHeaderCodec.read(headerFile, content.get()).epicId().equals(id)
+                    ? new ArchivedDirectory.Found(directory) : new ArchivedDirectory.Absent();
+        } catch (StoreRefusal | IllegalArgumentException | UncheckedIOException e) {
+            return new ArchivedDirectory.Indeterminate(name, e.getMessage());
+        }
     }
 
     /**

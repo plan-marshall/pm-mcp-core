@@ -63,6 +63,7 @@ public final class PlanLocation {
     private static final String STATUS = "mcp/status.json";
     private static final String TOMBSTONE = "deleted.json";
     private static final String DIRECTORY = "directory";
+    private static final String ARCHIVED_LEDGER_UNREADABLE = "the archived epic ledger is unreadable: ";
 
     private final ProjectStore store;
 
@@ -252,11 +253,11 @@ public final class PlanLocation {
                     epicUnreadable(directory, "the epic is readable in both the active and archived ledger roots");
                 case EpicLedgerResolver.ArchivedDirectory.Indeterminate(var directory, var reason) ->
                     epicUnreadable(archivedRoot.resolve(directory),
-                            "the archived epic ledger is unreadable: " + reason);
+                            ARCHIVED_LEDGER_UNREADABLE + reason);
                 case EpicLedgerResolver.ArchivedDirectory.Absent _ -> activeAnswer;
             };
         } catch (IllegalArgumentException e) {
-            return epicUnreadable(archivedRoot, "the archived epic ledger is unreadable: " + e.getMessage(), e);
+            return epicUnreadable(archivedRoot, ARCHIVED_LEDGER_UNREADABLE + e.getMessage(), e);
         } catch (UncheckedIOException e) {
             return epicUnreadable(archivedRoot, "the archived epic ledger cannot be listed", e);
         }
@@ -271,10 +272,10 @@ public final class PlanLocation {
                 case EpicLedgerResolver.ArchivedDirectory.Absent _ -> fallbackEpic(machineDirectory, machine);
                 case EpicLedgerResolver.ArchivedDirectory.Indeterminate(var directory, var reason) ->
                     epicUnreadable(archivedRoot.resolve(directory),
-                            "the archived epic ledger is unreadable: " + reason);
+                            ARCHIVED_LEDGER_UNREADABLE + reason);
             };
         } catch (IllegalArgumentException e) {
-            return epicUnreadable(archivedRoot, "the archived epic ledger is unreadable: " + e.getMessage(), e);
+            return epicUnreadable(archivedRoot, ARCHIVED_LEDGER_UNREADABLE + e.getMessage(), e);
         } catch (UncheckedIOException e) {
             return epicUnreadable(archivedRoot, "the archived epic ledger cannot be listed", e);
         }

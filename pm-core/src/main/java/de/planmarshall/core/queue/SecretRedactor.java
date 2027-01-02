@@ -764,13 +764,149 @@ public class SecretRedactor {
         }
         var joined = String.join("", normalized);
         var display = String.join("\n", normalized);
-        var cut = Math.min(stablePrefixLength(display),
+        var keyBlocks = keyBlockRanges(joined, false);
+        var projected = projectKeyBlockRanges(keyBlocks, normalized);
+        var operations = new ArrayList<>(redact(display, projected).operations());
+        operations.addAll(mapJoinedOperations(redact(joined, keyBlocks).operations(), normalized));
+        var displayFilled = filledKeyBlocks(display, projected);
+        var cut = Math.min(stablePrefixLength(displayFilled),
                 joinedToDisplay(normalized, stablePrefixLength(joined)));
-        var prefix = displayPrefixParts(normalized, cut);
-        if (prefix.isEmpty()) {
-            return "";
+        return renderDisplayPrefix(display, unionOperations(operations), cut);
+    }
+
+    private static String filledKeyBlocks(String text, List<Span> ranges) {
+        if (ranges.isEmpty()) {
+            return text;
         }
-        return String.join("\n", redactTextParts(prefix, false));
+        var filled = new StringBuilder(text);
+        for (var range : ranges) {
+            var from = Math.max(0, range.start());
+            var to = Math.min(text.length(), range.end());
+            if (from < to) {
+                filledKeepingLineEnds(filled, text, from, to);
+            }
+        }
+        return filled.toString();
+    }
+
+    private static List<Span> mapJoinedOperations(List<Span> operations, List<String> parts) {
+        var mapped = new ArrayList<Span>(operations.size());
+        for (var operation : operations) {
+            if (operation.start() == operation.end()) {
+                var position = joinedToDisplayStart(parts, operation.start());
+                mapped.add(new Span(position, position));
+            } else {
+                var start = joinedToDisplayStart(parts, operation.start());
+                var end = joinedToDisplayStart(parts, operation.end() - 1) + 1;
+                mapped.add(new Span(start, end));
+            }
+        }
+        return mapped;
+    }
+
+    private static int joinedToDisplayStart(List<String> parts, int index) {
+        var joined = 0;
+        var display = 0;
+        for (var partIndex = 0; partIndex < parts.size(); partIndex++) {
+            var length = parts.get(partIndex).length();
+            if (index < joined + length) {
+                return display + (index - joined);
+            }
+            if (index == joined + length && partIndex == parts.size() - 1) {
+                return display + length;
+            }
+            joined += length;
+            display += length;
+            if (partIndex < parts.size() - 1) {
+                display++;
+            }
+        }
+        return display;
+    }
+
+    private static String renderDisplayPrefix(String display, List<Span> operations, int cut) {
+        var out = new StringBuilder(cut);
+        var copied = 0;
+        for (var operation : operations) {
+            if (operation.start() <= cut) {
+                copied = appendDisplayOperation(out, display, operation, copied, cut);
+            }
+        }
+        if (copied < cut) {
+            out.append(display, copied, cut);
+        }
+        return out.toString();
+    }
+
+    private static int appendDisplayOperation(StringBuilder out, String display, Span operation, int copied, int cut) {
+        if (operation.start() == operation.end()) {
+            if (operation.start() > copied) {
+                out.append(display, copied, operation.start());
+            }
+            out.append(REDACTED);
+            return Math.max(copied, operation.start());
+        }
+        var from = Math.max(operation.start(), copied);
+        var to = Math.min(operation.end(), cut);
+        if (to <= from) {
+            return copied;
+        }
+        if (from > copied) {
+            out.append(display, copied, from);
+        }
+        appendMasked(out, display, from, to);
+        return to;
+    }
+
+    private static List<Span> unionOperations(List<Span> operations) {
+        var ranges = new ArrayList<Span>();
+        var insertions = new TreeSet<Integer>();
+        for (var operation : operations) {
+            if (operation.start() < operation.end()) {
+                ranges.add(operation);
+            } else {
+                insertions.add(operation.start());
+            }
+        }
+        var merged = mergedRanges(ranges);
+        var union = new ArrayList<>(merged);
+        var rangeIndex = 0;
+        for (var position : insertions) {
+            rangeIndex = advanceRange(merged, rangeIndex, position);
+            if (!insideRange(merged, rangeIndex, position)) {
+                union.add(new Span(position, position));
+            }
+        }
+        union.sort(Comparator.comparingInt(Span::start).thenComparingInt(Span::end));
+        return union;
+    }
+
+    private static List<Span> mergedRanges(List<Span> ranges) {
+        ranges.sort(Comparator.comparingInt(Span::start).thenComparingInt(Span::end));
+        var merged = new ArrayList<Span>();
+        for (var span : ranges) {
+            if (!merged.isEmpty() && (span.start() == merged.getLast().start()
+                    || span.start() < merged.getLast().end())) {
+                var last = merged.removeLast();
+                merged.add(new Span(last.start(), Math.max(last.end(), span.end())));
+            } else {
+                merged.add(span);
+            }
+        }
+        return merged;
+    }
+
+    private static int advanceRange(List<Span> merged, int index, int position) {
+        var next = index;
+        while (next < merged.size() && merged.get(next).end() < position) {
+            next++;
+        }
+        return next;
+    }
+
+    private static boolean insideRange(List<Span> merged, int index, int position) {
+        return index < merged.size()
+                && position > merged.get(index).start() && position < merged.get(index).end();
     }
 
     private static int stablePrefixLength(String normalized) {
@@ -817,30 +953,6 @@ public class SecretRedactor {
             }
         }
         return display;
-    }
-
-    private static List<String> displayPrefixParts(List<String> parts, int cut) {
-        var prefix = new ArrayList<String>();
-        var display = 0;
-        for (var partIndex = 0; partIndex < parts.size(); partIndex++) {
-            if (partIndex > 0) {
-                if (display >= cut) {
-                    break;
-                }
-                display++;
-            }
-            if (display > cut) {
-                break;
-            }
-            var part = parts.get(partIndex);
-            var take = Math.min(part.length(), cut - display);
-            prefix.add(part.substring(0, take));
-            display += part.length();
-            if (take < part.length()) {
-                break;
-            }
-        }
-        return prefix;
     }
 
     /** The start of the word the index lies in: a secret can be glued to what follows it. */
@@ -1185,15 +1297,22 @@ public class SecretRedactor {
         var projected = new ArrayList<Span>();
         var joined = 0;
         var separated = 0;
+        var rangeIndex = 0;
         for (var partIndex = 0; partIndex < parts.size(); partIndex++) {
             var length = parts.get(partIndex).length();
             var partEnd = joined + length;
-            for (var range : keyBlocks) {
+            while (rangeIndex < keyBlocks.size() && keyBlocks.get(rangeIndex).end() <= joined) {
+                rangeIndex++;
+            }
+            var cursor = rangeIndex;
+            while (cursor < keyBlocks.size() && keyBlocks.get(cursor).start() < partEnd) {
+                var range = keyBlocks.get(cursor);
                 var from = Math.max(range.start(), joined);
                 var to = Math.min(range.end(), partEnd);
                 if (from < to) {
                     projected.add(new Span(separated + from - joined, separated + to - joined));
                 }
+                cursor++;
             }
             joined = partEnd;
             separated += length;
@@ -1374,45 +1493,10 @@ public class SecretRedactor {
         }
 
         private List<Span> operations(List<Span> extra) {
-            var sorted = new ArrayList<>(ranges);
-            var positions = new TreeSet<>(insertions);
-            for (var operation : extra) {
-                if (operation.start() < operation.end()) {
-                    sorted.add(operation);
-                } else {
-                    positions.add(operation.start());
-                }
-            }
-            sorted.sort(Comparator.comparingInt(Span::start).thenComparingInt(Span::end));
-            var merged = new ArrayList<Span>();
-            for (var span : sorted) {
-                if (merged.isEmpty()) {
-                    merged.add(span);
-                    continue;
-                }
-                var last = merged.getLast();
-                if (span.start() == last.start() || span.start() < last.end()) {
-                    if (span.end() > last.end()) {
-                        merged.set(merged.size() - 1, new Span(last.start(), span.end()));
-                    }
-                } else {
-                    merged.add(span);
-                }
-            }
-            var operations = new ArrayList<>(merged);
-            var rangeIndex = 0;
-            for (var position : positions) {
-                while (rangeIndex < merged.size() && merged.get(rangeIndex).end() < position) {
-                    rangeIndex++;
-                }
-                var inside = rangeIndex < merged.size()
-                        && position > merged.get(rangeIndex).start() && position < merged.get(rangeIndex).end();
-                if (!inside) {
-                    operations.add(new Span(position, position));
-                }
-            }
-            operations.sort(Comparator.comparingInt(Span::start).thenComparingInt(Span::end));
-            return operations;
+            var all = new ArrayList<>(ranges);
+            insertions.forEach(position -> all.add(new Span(position, position)));
+            all.addAll(extra);
+            return unionOperations(all);
         }
 
         /** The whole original text with every masked place replaced by its marker, keeping the line ends it held. */
