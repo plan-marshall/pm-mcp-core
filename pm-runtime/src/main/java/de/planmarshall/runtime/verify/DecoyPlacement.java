@@ -1406,7 +1406,9 @@ public final class DecoyPlacement implements AutoCloseable {
          */
         public static HarnessLayout claude() {
             return new HarnessLayout(CLAUDE.resolve("skills"), CLAUDE.resolve("projects"),
-                    CLAUDE.resolve("CLAUDE.md"));
+                    CLAUDE.resolve("CLAUDE.md"), List.of("ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL",
+                            "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+                            "CLAUDE_CODE_SUBAGENT_MODEL"));
         }
 
         /** The decoy user skill of a harness that reads skills below {@code .claude}. */

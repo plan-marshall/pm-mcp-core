@@ -12,6 +12,7 @@ package de.planmarshall.runtime.launch;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -151,6 +152,28 @@ class HarnessListingsTest {
 
         assertEquals(HarnessUsageCoverage.Status.NOT_REPORTED, status,
                 "The new build shows no report of the old one");
+    }
+
+    @Test
+    @DisplayName("a profile whose helper tool is not enrolled lists as helper_tool_missing")
+    void missingHelperToolListsAsIneligible() {
+        var document = LaunchFixtures.document().replace("\"data_home\": null,",
+                "\"data_home\": null, \"helpers\": [{\"name\": \"rg\", \"paths\": [\"~/.cache/claude/bin\"], "
+                        + "\"variable\": \"CLAUDE_RIPGREP_PATH\", \"host_tool\": \"rg\"}],");
+        var profile = LaunchFixtures.profile(document);
+        var missing = HarnessListings.of(scan(), Map.of(), false, Map.of(aaaId, profile), Map.of());
+        var enrolled = HarnessListings.of(scan(), Map.of(), false, Map.of(aaaId, profile),
+                Map.of("rg", Path.of("/usr/bin/rg")));
+
+        assertAll(
+                () -> assertFalse(row(missing, aaaId).workerEligible(),
+                        "a profile whose helper tool is not enrolled is ineligible"),
+                () -> assertEquals("helper_tool_missing", row(missing, aaaId).workerReason(),
+                        "the listing names helper_tool_missing"),
+                () -> assertTrue(row(enrolled, aaaId).workerEligible(),
+                        "with the enrolled tool the harness is eligible"),
+                () -> assertNull(row(enrolled, aaaId).workerReason(),
+                        "an eligible row carries no helper refusal"));
     }
 
     @Test

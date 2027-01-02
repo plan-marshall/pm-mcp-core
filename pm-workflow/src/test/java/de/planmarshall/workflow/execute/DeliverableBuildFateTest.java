@@ -75,7 +75,8 @@ class DeliverableBuildFateTest {
     private Input.InputBuilder input(Outcome outcome) {
         module = ExecuteTestData.text();
         return Input.builder().deliverableId("D1").jobOutcome(outcome).jobId(ExecuteTestData.buildJobId())
-                .gateKind(GATE).modules(List.of(module)).worktreeSha(ExecuteTestData.worktreeSha()).at(AT);
+                .gateKind(GATE).buildSystem("maven").modules(List.of(module))
+                .worktreeSha(ExecuteTestData.worktreeSha()).at(AT);
     }
 
     private Fate settle(Input input) {
@@ -89,8 +90,8 @@ class DeliverableBuildFateTest {
 
     private static ChangeLedgerRecord.ChangeLedgerRecordBuilder row(String worktreeSha, Outcome outcome) {
         return ChangeLedgerRecord.builder().kind(Kind.BUILD).worktreeSha(worktreeSha)
-                .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).gateKind(GATE).outcome(outcome)
-                .recordedAt(AT);
+                .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).gateKind(GATE).buildSystem("maven")
+                .outcome(outcome).recordedAt(AT);
     }
 
     private void append(ChangeLedgerRecord written) {
@@ -208,6 +209,20 @@ class DeliverableBuildFateTest {
         settle(given);
 
         assertEquals(1, buildRows().size(), "No second row is written");
+    }
+
+    @Test
+    @DisplayName("a fallback row is owed when one required module's latest row carries another outcome")
+    void fallbackRowOwedForMixedLatestOutcomes() {
+        var first = ExecuteTestData.text();
+        var second = ExecuteTestData.text();
+        var given = input(Outcome.FAILED).modules(List.of(first, second)).build();
+        append(row(given.worktreeSha(), Outcome.FAILED).modules(List.of(first)).build());
+        append(row(given.worktreeSha(), Outcome.SUCCEEDED).modules(List.of(second)).build());
+
+        settle(given);
+
+        assertEquals(3, buildRows().size(), "the failed job owes its own row");
     }
 
     @ParameterizedTest(name = "a scope that ends {0} without a build is {1}")

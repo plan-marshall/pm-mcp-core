@@ -24,6 +24,7 @@ import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
@@ -92,23 +93,23 @@ public class PyprojectOutputParser {
 
     private static final Pattern MYPY_DETECT = Pattern.compile("\\.pyi?:\\d+(?::\\d+)?: error:");
 
-    private static final Pattern RUFF_DETECT = Pattern.compile("\\.py:\\d+:\\d+: [A-Z]+\\d+");
+    /** A ruff title: a rule code such as {@code F401}, or a rule name with its colon such as {@code unused-import:}. */
+    private static final String RUFF_TITLE_TOKEN = "(?:[A-Z]+\\d+|[a-z][a-z0-9-]*:)";
 
-    @SuppressWarnings("java:S8786") // bounded log lines; the recorded fixtures pin its behaviour
-    private static final Pattern RUFF_FULL_DETECT =
-            Pattern.compile("^[ \\t]*-->[ \\t]+.+\\.py:\\d+:\\d+[ \\t]*$", Pattern.MULTILINE);
+    /** A ruff place: a Python source or stub file, or the project file the rule reads its configuration from. */
+    private static final String RUFF_PATH = "(?:.+\\.pyi?|(?:.*/)?pyproject\\.toml)";
 
-    @SuppressWarnings("java:S8786") // bounded log lines; the recorded fixtures pin its behaviour
-    private static final Pattern RUFF_FULL_LOCATION =
-            Pattern.compile("^[ \\t]*-->[ \\t]+(.+\\.py):(\\d+):(\\d+)[ \\t]*$");
+    private static final Pattern RUFF_TITLE = Pattern.compile("^(" + RUFF_TITLE_TOKEN + ") (.+)$");
 
-    private static final Pattern RUFF_FULL_TITLE = Pattern.compile("^([A-Z]+\\d+) (.+)$");
+    /** A line of the source excerpt ruff prints below a finding: {@code 12 | ...}. */
+    private static final Pattern SOURCE_EXCERPT = Pattern.compile("^\\s*\\d+\\s*\\|");
 
     @SuppressWarnings("java:S8786") // ported pattern; the fixtures pin its behaviour, a rewrite risks a silent change
     private static final Pattern MYPY = Pattern.compile("^(.+\\.pyi?):(\\d+)(?::\\d+)?: error: (.+)$");
 
     @SuppressWarnings("java:S8786") // ported pattern; the fixtures pin its behaviour, a rewrite risks a silent change
-    private static final Pattern RUFF = Pattern.compile("^(.+\\.py):(\\d+):(\\d+): ([A-Z]+\\d+) (.+)$");
+    private static final Pattern RUFF = Pattern.compile(
+            "^(" + RUFF_PATH + "):(\\d+):(\\d+): (" + RUFF_TITLE_TOKEN + ") (.+)$");
 
     private static final String FAILED_PREFIX = "FAILED ";
 
@@ -357,7 +358,6 @@ public class PyprojectOutputParser {
         List<String> boundedLines = List.of(bounded.split("\n", -1));
         List<String> lines = withoutCarriageReturns(boundedLines);
         List<Diagnostic> mypy = List.of();
-        List<Diagnostic> ruff = List.of();
         List<Diagnostic> pytest = List.of();
         var examined = new ArrayList<String>();
         @Nullable TestCounts testCounts = null;
@@ -366,10 +366,9 @@ public class PyprojectOutputParser {
             mypy = mypyDiagnostics(lines);
             examined.addAll(mypyModules(lines));
         }
-        if (RUFF_DETECT.matcher(bounded).find() || RUFF_FULL_DETECT.matcher(bounded).find()) {
-            ruff = ruffDiagnostics(lines);
-            examined.addAll(ruffModules(lines));
-        }
+        var ruffScan = scanRuff(lines);
+        List<Diagnostic> ruff = ruffScan.diagnostics();
+        examined.addAll(ruffScan.modules());
         // the population reads the short-summary paths independently of the diagnostics guard: a skip-only log names its
         // module too, and its guard is the pattern itself (ADR core-build/019)
         examined.addAll(pytestModules(lines));
@@ -388,7 +387,7 @@ public class PyprojectOutputParser {
         return ParsedBuild.builder().diagnostics(result).status(status).successMarker(successMarker)
                 .testCounts(testCounts).noTestsRan(noTestsRan).skippedTests(pytestSkippedTests(lines))
                 .examinedPopulation(ExaminedPopulation.of(examined))
-                .everyFailureFiled(!cut && PythonFailureEvidence.isComplete(lines,
+                .everyFailureFiled(!cut && !ruffScan.unrecognizedPlace() && PythonFailureEvidence.isComplete(lines,
                         new PythonFailureEvidence.Filed(mypy, ruff, pytest)))
                 .build();
     }
@@ -404,16 +403,168 @@ public class PyprojectOutputParser {
         return modules;
     }
 
-    private static List<String> ruffModules(List<String> lines) {
+    /**
+     * One ruff scan result: the located findings, the modules its recognised findings name, and whether a full-form
+     * place carried a title the parser does not know (which takes the completeness evidence away).
+     */
+    private record RuffScan(List<Diagnostic> diagnostics, List<String> modules, boolean unrecognizedPlace) {
+    }
+
+    private static RuffScan scanRuff(List<String> lines) {
+        var diagnostics = new ArrayList<Diagnostic>();
         var modules = new ArrayList<String>();
+        var seen = new HashSet<String>();
+        boolean unrecognized = false;
         for (int index = 0; index < lines.size(); index++) {
-            Matcher matcher = RUFF.matcher(lines.get(index));
-            if (matcher.matches()) {
-                modules.add(SkippedTest.moduleOf(matcher.group(1)));
+            var concise = conciseRuffFields(lines.get(index));
+            if (concise != null) {
+                modules.add(SkippedTest.moduleOf(concise.file()));
+                add(diagnostics, seen, Diagnostic.builder().file(concise.file()).line(concise.line())
+                        .column(concise.column())
+                        .message(DiagnosticCollector.storedOrEmpty(concise.message()).orElse(NO_VISIBLE_MESSAGE))
+                        .category(Category.LINT_ERROR).severity(Severity.ERROR).build());
+                continue;
             }
-            fullRuffFile(lines, index).ifPresent(file -> modules.add(SkippedTest.moduleOf(file)));
+            var place = fullRuffPlace(lines.get(index));
+            if (place != null) {
+                unrecognized = recordFullRuffPlace(lines, index, place, diagnostics, modules, seen) || unrecognized;
+            }
         }
-        return modules;
+        return new RuffScan(List.copyOf(diagnostics), List.copyOf(modules), unrecognized);
+    }
+
+    private static boolean recordFullRuffPlace(List<String> lines, int index, RuffPlace place,
+            List<Diagnostic> diagnostics, List<String> modules, Set<String> seen) {
+        String title = index > 0 ? lines.get(index - 1).strip() : "";
+        var titleMatcher = RUFF_TITLE.matcher(title);
+        if (!titleMatcher.matches() || !isRuffTitleToken(titleMatcher.group(1))) {
+            return true;
+        }
+        modules.add(SkippedTest.moduleOf(place.file()));
+        add(diagnostics, seen, Diagnostic.builder().file(place.file()).line(place.line())
+                .column(place.column())
+                .message(DiagnosticCollector.storedOrEmpty(title).orElse(NO_VISIBLE_MESSAGE))
+                .category(Category.LINT_ERROR).severity(Severity.ERROR).build());
+        return false;
+    }
+
+    private record RuffPlace(String file, int line, int column) {
+    }
+
+    @Builder
+    private record RuffConcise(String file, int line, int column, String message) {
+    }
+
+    /**
+     * Reads a concise ruff row, or {@code null} for every other line. A source excerpt line ({@code 12 | ...}) is
+     * never a concise row, and a place is a Python file, a stub file or {@code pyproject.toml}.
+     */
+    private static @Nullable RuffConcise conciseRuffFields(String line) {
+        if (SOURCE_EXCERPT.matcher(line).find()) {
+            return null;
+        }
+        var matcher = RUFF.matcher(line);
+        if (!matcher.matches() || !isRuffTitleToken(matcher.group(4))) {
+            return null;
+        }
+        Integer lineNumber = integer(matcher.group(2));
+        Integer column = integer(matcher.group(3));
+        if (lineNumber == null || column == null) {
+            return null;
+        }
+        return new RuffConcise(matcher.group(1), lineNumber, column, matcher.group(4) + " " + matcher.group(5));
+    }
+
+    /**
+     * Reads a full-form {@code --> path:line:column} place in linear time, so a hostile line of blanks and arrows is
+     * answered without backtracking.
+     */
+    private static @Nullable RuffPlace fullRuffPlace(String line) {
+        int index = 0;
+        while (index < line.length() && isHorizontalBlank(line.charAt(index))) {
+            index++;
+        }
+        if (!line.startsWith("-->", index)) {
+            return null;
+        }
+        index += 3;
+        int blankStart = index;
+        while (index < line.length() && isHorizontalBlank(line.charAt(index))) {
+            index++;
+        }
+        if (index == blankStart) {
+            return null;
+        }
+        int end = line.length();
+        while (end > index && isHorizontalBlank(line.charAt(end - 1))) {
+            end--;
+        }
+        int columnColon = line.lastIndexOf(':', end - 1);
+        if (columnColon <= index) {
+            return null;
+        }
+        Integer column = parseDigits(line, columnColon + 1, end);
+        if (column == null) {
+            return null;
+        }
+        int lineColon = line.lastIndexOf(':', columnColon - 1);
+        if (lineColon <= index) {
+            return null;
+        }
+        Integer lineNumber = parseDigits(line, lineColon + 1, columnColon);
+        if (lineNumber == null) {
+            return null;
+        }
+        String file = line.substring(index, lineColon);
+        if (!isRuffFile(file)) {
+            return null;
+        }
+        return new RuffPlace(file, lineNumber, column);
+    }
+
+    private static boolean isHorizontalBlank(char character) {
+        return character == ' ' || character == '\t';
+    }
+
+    private static @Nullable Integer parseDigits(String text, int start, int end) {
+        if (start >= end) {
+            return null;
+        }
+        for (int index = start; index < end; index++) {
+            char character = text.charAt(index);
+            if (character < '0' || character > '9') {
+                return null;
+            }
+        }
+        return integer(text.substring(start, end));
+    }
+
+    private static boolean isRuffFile(String file) {
+        return file.endsWith(".py") || file.endsWith(".pyi") || "pyproject.toml".equals(file)
+                || file.endsWith("/pyproject.toml");
+    }
+
+    /**
+     * Whether the regex-matched title token is a rule name a ruff title carries: a rule code, or a lowercase rule name
+     * with its colon. {@code error:} and {@code note:} are the mypy diagnostic prefixes, not ruff titles.
+     */
+    private static boolean isRuffTitleToken(String token) {
+        if (!token.endsWith(":")) {
+            return true;
+        }
+        String name = token.substring(0, token.length() - 1);
+        if ("error".equals(name) || "note".equals(name) || name.isEmpty() || name.startsWith("-")
+                || name.endsWith("-") || name.contains("--")) {
+            return false;
+        }
+        for (int index = 0; index < name.length(); index++) {
+            char character = name.charAt(index);
+            if (!(character >= 'a' && character <= 'z' || character >= '0' && character <= '9'
+                    || character == '-')) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -589,51 +740,6 @@ public class PyprojectOutputParser {
             }
         }
         return diagnostics;
-    }
-
-    private static List<Diagnostic> ruffDiagnostics(List<String> lines) {
-        var diagnostics = new ArrayList<Diagnostic>();
-        var seen = new HashSet<String>();
-        for (String line : lines) {
-            Matcher matcher = RUFF.matcher(line);
-            Integer number = matcher.matches() ? integer(matcher.group(2)) : null;
-            if (number != null) {
-                add(diagnostics, seen, Diagnostic.builder().file(matcher.group(1)).line(number)
-                        .column(integer(matcher.group(3)))
-                        .message(DiagnosticCollector.storedOrEmpty(matcher.group(4) + " " + matcher.group(5))
-                                .orElse(NO_VISIBLE_MESSAGE))
-                        .category(Category.LINT_ERROR).severity(Severity.ERROR).build());
-            }
-        }
-        addFullRuffDiagnostics(lines, diagnostics, seen);
-        return diagnostics;
-    }
-
-    private static void addFullRuffDiagnostics(List<String> lines, List<Diagnostic> diagnostics, Set<String> seen) {
-        for (int index = 1; index < lines.size(); index++) {
-            if (fullRuffFile(lines, index).isPresent()) {
-                Matcher location = RUFF_FULL_LOCATION.matcher(lines.get(index));
-                location.matches();
-                String title = lines.get(index - 1).strip();
-                Integer number = integer(location.group(2));
-                add(diagnostics, seen, Diagnostic.builder().file(location.group(1)).line(number)
-                        .column(integer(location.group(3)))
-                        .message(DiagnosticCollector.storedOrEmpty(title).orElse(NO_VISIBLE_MESSAGE))
-                        .category(Category.LINT_ERROR).severity(Severity.ERROR).build());
-            }
-        }
-    }
-
-    private static Optional<String> fullRuffFile(List<String> lines, int index) {
-        if (index < 1) {
-            return Optional.empty();
-        }
-        Matcher location = RUFF_FULL_LOCATION.matcher(lines.get(index));
-        return location.matches()
-                && RUFF_FULL_TITLE.matcher(lines.get(index - 1).strip()).matches()
-                && integer(location.group(2)) != null
-                ? Optional.of(location.group(1))
-                : Optional.empty();
     }
 
     /**

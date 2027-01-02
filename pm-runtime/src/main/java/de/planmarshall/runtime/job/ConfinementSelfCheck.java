@@ -80,10 +80,11 @@ public final class ConfinementSelfCheck {
         Objects.requireNonNull(environment, "environment");
         var directory = runDirectory.resolve("self-check");
         remove(directory);
-        Files.createDirectories(directory.resolve("write"));
-        Files.createDirectories(directory.resolve("read"));
         var log = directory.resolve("self-check.log");
         try {
+            Files.createDirectories(directory.resolve("write"));
+            Files.createDirectories(directory.resolve("read"));
+            writeFixtures(directory);
             return runIn(directory, log, confinement, environment);
         } finally {
             remove(directory);
@@ -116,6 +117,27 @@ public final class ConfinementSelfCheck {
             throw new IOException("The confinement self-check exited " + process.exitValue());
         }
         return SelfCheckResult.parse(firstLine(log));
+    }
+
+    /**
+     * Writes the stand-in fixture paths the two git-metadata and withheld-file pairs need: a repository directory with
+     * a {@code .git} directory, a linked worktree's {@code .git} link file and a work file beside them, and a withheld
+     * file beside one the worker may read (Job Runtime § Confinement Self-Check); the paths have Git's shape and are
+     * not a live Git repository.
+     */
+    private static void writeFixtures(Path directory) throws IOException {
+        var repository = directory.resolve("git-metadata/repository");
+        Files.createDirectories(repository.resolve(".git/hooks"));
+        Files.writeString(repository.resolve(".git/config"), "[core]\n");
+        Files.writeString(repository.resolve("work.txt"), "fixture work file\n");
+        var worktree = directory.resolve("git-metadata/worktree");
+        Files.createDirectories(worktree);
+        Files.writeString(worktree.resolve(".git"), "gitdir: ../repository/.git/worktrees/worktree\n");
+        Files.writeString(worktree.resolve("work.txt"), "fixture worktree file\n");
+        var withheld = directory.resolve("withheld");
+        Files.createDirectories(withheld);
+        Files.writeString(withheld.resolve("secret.txt"), "fixture withheld file\n");
+        Files.writeString(withheld.resolve("beside.txt"), "fixture file beside the withheld one\n");
     }
 
     private static String firstLine(Path log) throws IOException {

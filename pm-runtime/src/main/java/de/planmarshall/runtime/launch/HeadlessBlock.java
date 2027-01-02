@@ -66,6 +66,8 @@ import de.planmarshall.core.role.RoleClass;
  *                           an event stream
  * @param inlineSettings     the harness-native settings merged into the inline configuration document; {@code null}
  *                           for a harness without such a document
+ * @param helpers            the programs other than the harness executable that the harness starts itself
+ * @param cacheHome          the per-worker cache home; {@code null} when the harness needs none
  * @since 0.1
  */
 @Builder
@@ -76,7 +78,7 @@ Map<String, String> modelTiers, Map<String, List<String>> modelEfforts, List<Str
 UpdateEvidence updateEvidence, SupportedVersions supportedVersions, List<String> versionProbeArgv,
 @Nullable String versionPattern, List<String> endpoints, List<String> writablePaths, List<String> readablePaths,
 Map<String, String> usagePointers, @Nullable ActivityEventMapping events,
-@Nullable JsonNode inlineSettings) {
+@Nullable JsonNode inlineSettings, List<Helper> helpers, @Nullable CacheHome cacheHome) {
 
     /** Copies the collections. */
     public HeadlessBlock {
@@ -105,6 +107,7 @@ Map<String, String> usagePointers, @Nullable ActivityEventMapping events,
         readablePaths = List.copyOf(Objects.requireNonNull(readablePaths, "readablePaths"));
         usagePointers = Collections.unmodifiableMap(new LinkedHashMap<>(Objects.requireNonNull(usagePointers,
                 "usagePointers")));
+        helpers = helpers == null ? List.of() : List.copyOf(helpers);
     }
 
     /**
@@ -144,7 +147,41 @@ Map<String, String> usagePointers, @Nullable ActivityEventMapping events,
                 strings(headless.member("readable_paths").orElse(JsonNode.nullValue())),
                 usagePointers(headless.member("usage").orElse(JsonNode.nullValue())),
                 ActivityEventMapping.of(headless.member("events").orElse(JsonNode.nullValue())).orElse(null),
-                inlineSettings(headless.member("inline_settings").orElse(JsonNode.nullValue())));
+                inlineSettings(headless.member("inline_settings").orElse(JsonNode.nullValue())),
+                helpers(headless.member("helpers").orElse(JsonNode.nullValue())),
+                cacheHome(headless.member("cache_home").orElse(JsonNode.nullValue())));
+    }
+
+    /**
+     * @param home the user home the profile's {@code ~} stands for
+     * @return the declared helper paths as absolute paths
+     */
+    public List<Path> helperPaths(Path home) {
+        return helpers.stream().flatMap(helper -> helper.paths().stream())
+                .map(path -> path.startsWith("~")
+                        ? home.resolve(path.substring(1).replaceFirst("^/", "")).toAbsolutePath().normalize()
+                        : Path.of(path).toAbsolutePath().normalize())
+                .toList();
+    }
+
+    private static final String MEMBER_VARIABLE = "variable";
+
+    private static List<Helper> helpers(JsonNode array) {
+        var values = new ArrayList<Helper>();
+        for (var element : array.elements()) {
+            values.add(new Helper(text(element, "name").orElseThrow(),
+                    strings(element.member("paths").orElse(JsonNode.nullValue())),
+                    text(element, MEMBER_VARIABLE).orElse(null), text(element, "host_tool").orElse(null)));
+        }
+        return values;
+    }
+
+    private static @Nullable CacheHome cacheHome(JsonNode home) {
+        if (home.isNull()) {
+            return null;
+        }
+        var variable = text(home, MEMBER_VARIABLE).orElseThrow();
+        return new CacheHome(variable);
     }
 
     /**
@@ -296,7 +333,7 @@ Map<String, String> usagePointers, @Nullable ActivityEventMapping events,
         if (dataHome.isNull()) {
             return Optional.empty();
         }
-        return Optional.of(new DataHome(text(dataHome, "variable").orElseThrow(),
+        return Optional.of(new DataHome(text(dataHome, MEMBER_VARIABLE).orElseThrow(),
                 text(dataHome, "login_file").orElseThrow()));
     }
 
@@ -477,6 +514,39 @@ Map<String, String> usagePointers, @Nullable ActivityEventMapping events,
      * @since 0.1
      */
     public record DataHome(String variable, String loginFile) {
+    }
+
+    /**
+     * A program other than the harness executable that the harness starts itself.
+     *
+     * @param name      the helper's name
+     * @param paths     the home-relative paths the harness keeps or looks for it in
+     * @param variable  the environment variable the harness reads its location from; {@code null} when none
+     * @param hostTool  the machine host tool the variable is rendered to; {@code null} when none
+     * @since 0.1
+     */
+    @Builder
+    public record Helper(String name, List<String> paths, @Nullable String variable, @Nullable String hostTool) {
+
+        /** Copies the paths. */
+        public Helper {
+            Objects.requireNonNull(name, "name");
+            paths = List.copyOf(Objects.requireNonNull(paths, "paths"));
+        }
+    }
+
+    /**
+     * The per-worker cache home of a harness whose cache keeps a helper program.
+     *
+     * @param variable the environment variable that names the cache directory
+     * @since 0.1
+     */
+    public record CacheHome(String variable) {
+
+        /** @throws NullPointerException if the variable is {@code null} */
+        public CacheHome {
+            Objects.requireNonNull(variable, MEMBER_VARIABLE);
+        }
     }
 
     /**

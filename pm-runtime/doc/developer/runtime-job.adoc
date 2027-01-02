@@ -653,7 +653,7 @@ _Requirements:_ link:{req}/08-security.adoc#PM-SEC-5[PM-SEC-5]
 
 A job record that states `confined`, `seatbelt` or `egress: enforced` claims what the launcher applied, not what holds. The runtime provides the self-check port that runs the launcher's check and applies its result to the recorded level and to a profile's needs (link:../adr/runtime-job/025-the-self-check-is-a-port-with-a-closed-result-line.adoc[ADR 025], link:{spec}/job-runtime/02-confinement-and-environment.adoc#confinement-self-check[Job Runtime § Confinement Self-Check]); wiring it into the runtime start and its status and audit records remains owed with the `pm-exec` mode.
 
-`ConfinementSelfCheck.run(runDirectory, confinement, environment)` starts the launcher's `--self-check` mode under the composed confinement, with the fixture sets the caller's confinement names below `<run>/self-check/`, which it creates and removes again. Its fixed budget is drawn under the probe key `probe:self-check` (`ProbeBudget.selfCheck()`). The launcher answers one JSON line, read by `SelfCheckResult.parse`: one outcome per check (`filesystem`, `egress`, `resolver`, `seccomp`, `signal`), each `enforced`, `not_refusing`, `control_failed` or `not_applicable`. A launcher that writes no line, exits non-zero or outlives the probe budget fails the run, and the caller treats every mechanism as absent.
+`ConfinementSelfCheck.run(runDirectory, confinement, environment)` starts the launcher's `--self-check` mode under the composed confinement, with the fixture sets the caller's confinement names below `<run>/self-check/`, which it creates and removes again. Its fixed budget is drawn under the probe key `probe:self-check` (`ProbeBudget.selfCheck()`). The launcher answers one JSON line, read by `SelfCheckResult.parse`: one outcome per check (`filesystem`, `egress`, `resolver`, `seccomp`, `signal`, `git_metadata` and `withheld`), each `enforced`, `not_refusing`, `control_failed` or `not_applicable`. The fixture directory holds the fixture repository with its git directory and linked worktree's `.git` link file and work files, and a withheld file beside one the worker may read. A launcher that writes no line, exits non-zero or outlives the probe budget fails the run, and the caller treats every mechanism as absent.
 
 `SelfCheckResult.refusal(needs, unenforcedEgressAccepted)` and
 `SelfCheckResult.buildEgressRefusal(kind, openNetwork, unenforcedEgressAccepted)` are the refusal on a machine whose
@@ -668,7 +668,7 @@ consent, and an admitted job records `unenforced` through `egress(stated)`. The 
 core-config/019]); link:{test}/../config/UnenforcedEgressConsentTest.java[`UnenforcedEgressConsentTest`] runs the
 three starts against a real consent store. Calling the two methods at the start paths is the assembly's.
 
-The result never raises a claim of its own: `confinement(applied)` answers `unavailable` when the filesystem check refused nothing, `egress(stated)` answers `unenforced` when the egress or the resolver check refused nothing, and `seccomp(stated)` answers `unavailable` when the filter check refused nothing. A profile that needs a mechanism the check could not establish is refused through `refusal(needs)` with the reason `confinement_unavailable`, `egress_unenforced` or `seccomp_unavailable`; a failed positive control refuses every worker with `self_check_positive_control_failed`, because the confinement would break the harness. The mode itself is owed in `pm-exec` (`exec-hardening` of `pm-mcp-clients`), and the on-host run is owed with it.
+The result never raises a claim of its own: `confinement(applied)` answers `unavailable` when the filesystem check refused nothing, `egress(stated)` answers `unenforced` when the egress or the resolver check refused nothing, `seccomp(stated)` answers `unavailable` when the filter check refused nothing, and `gitMetadata(stated)` answers `unenforced` when either the `git_metadata` or the `withheld` check refused nothing while the confinement stays as the filesystem check left it. A profile that needs a mechanism the check could not establish is refused through `refusal(needs)` with the reason `confinement_unavailable`, `egress_unenforced` or `seccomp_unavailable`; a failed positive control of any check refuses every worker with `self_check_positive_control_failed`, because the confinement would break the harness. The mode itself is owed in `pm-exec` (`exec-hardening` of `pm-mcp-clients`), and the on-host run is owed with it.
 
 [[git-metadata]]
 === Git Metadata
@@ -958,17 +958,18 @@ its row names that module and no other: the row states the scope and `FreshnessG
 state is a divergence. A whole-tree run without filter or skip property is stamped as before. `test` is no canonical
 verb: `module-tests` is the gate that carries a module's tests, and the ledger's closed `gate_kind` set holds no `test`
 (ADR `core-build/015`, amended 2026-12-24).
-The step applies the examined-population check (`FootprintLabels`/`PopulationCheck`). For a gate that claims tests the
-log has to name every module of the footprint. For a gate that claims none, as `quality-gate`, the scope of the command
-decides in place of the log, on one condition: the build system of the job, the first part of its budget key
-(`BuildOutputParser.buildSystem`), is the one the footprint modules belong to, `npm` for modules that are all of the npm
-family and `pyproject` for modules that are all of the Python family. A command that names no module then covers the
-whole footprint, and one scoped to a module covers that module, and only where the row states that scope. For every
-other build system the log is asked as well, and one that names no module of the footprint withholds the row: a passing
-`maven:quality-gate` over npm modules alone gets no fresh row, and a red one whose failures all stand on the base gets a
-failed `build` row and no `baseline_red` one, because no tool looked at a module of the footprint (ADR
+The step applies the examined-population check (`FootprintLabels`/`PopulationCheck`) to the footprint modules of the
+run's own build system, and the test-scope divergence to those modules as well. For a gate that claims tests the log
+has to name every one of those modules. For a gate that claims none, as `quality-gate`, the scope of the command decides
+in place of the log where the build system of the job, the first part of its budget key (`BuildOutputParser.buildSystem`),
+is the one of those modules, `npm` for modules that are all of the npm family and `pyproject` for modules that are all of
+the Python family: a command that names no module covers them all, and one scoped to a module covers that module, and
+only where the row states that scope. A run whose build system has no module in the footprint gets its row where its log
+names an examined module, or for a gate without tests of npm or Python by the scope of its command (ADR
 link:../../../pm-core/doc/adr/core-build/019-the-examined-population-and-the-artifact-pattern-table.adoc[`core-build/019`],
-amendments of 2026-12-27 and 2026-12-28).
+amendments of 2026-12-27, 2026-12-28 and 2027-01-01). The step writes the build system of the job in the row of a
+canonical gate and matches an already present row on it, so two jobs of one gate at one tree each keep their row (ADR
+link:../../../pm-core/doc/adr/core-build/026-a-gate-may-consist-of-several-jobs.adoc[`core-build/026`]).
 The step then applies the side-state filter, the
 uncovered-changes join with the report-staleness flag derived from the coverage report's modification time against the
 job's start, and `BaselineVerdictEngine`; it counts the diagnostics whose path lies outside the worktree root into
@@ -1011,9 +1012,9 @@ gate is a `baseline_red` row of the same `worktree_sha` that covers the modules 
 would accept (the fingerprints of the row `BaselineRedRow.fromVerdict` builds, not a second computation): the same
 failures and a subset of them write nothing, while a second red of the same tree with another base failure, and a
 debt-only red after a diagnostic red, append their own row in the same lock transaction, because the merge barrier
-reads the union of the rows. `FreshnessGate` reads the latest row alone, so a module-scoped row appended after a
-whole-tree row leaves a whole-tree requirement stale until the gate runs again, which fails closed (ADR
-`runtime-job/033`, amended 2026-12-23). `UNKNOWN` or `PARTIAL` gate coverage cannot stamp a fresh row. Failing tests that the
+reads the union of the rows. `FreshnessGate` reads, for each required module, the latest row of its gate and build
+system that covers it, so a module-scoped row of another module or build system changes nothing for it and a later red
+row that covers it wins (ADR `runtime-job/033`, amended 2026-12-23; ADR `core-build/026`). `UNKNOWN` or `PARTIAL` gate coverage cannot stamp a fresh row. Failing tests that the
 baseline does not prove withhold baseline attribution and record the failed build row. The failing tests of the run are
 the measured count, or, where the parser measured none, the failing tests the summaries of the run state, added up: such a log is cut or ambiguous, the scope of a summary is not in its line, and a class summary beside the summary of a whole run is then not taken for the same tests, so the step asks for more proof rather than for less; a summary the parser dropped as a duplicate of another, equal to it in the first 100 characters of its message, is not among them (`TestCountSummaries.statedFailing`);
 the report names which of the two it read. The baseline proves them by test and not by line

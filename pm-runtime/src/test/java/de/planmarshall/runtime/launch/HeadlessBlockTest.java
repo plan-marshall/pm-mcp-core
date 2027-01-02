@@ -12,6 +12,7 @@ package de.planmarshall.runtime.launch;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -129,5 +130,33 @@ class HeadlessBlockTest {
         var home = Path.of("/home", Generators.letterStrings(2, 12).next());
         assertEquals(List.of(home.resolve(".claude.json"), home.resolve(".claude/sessions")),
                 block.writablePaths(home), "the writable paths resolve against the home");
+    }
+
+    @Test
+    @DisplayName("an absent helpers and cache_home are read as an empty list and null")
+    void absentHelpersAndCacheHomeReadAsEmpty() {
+        assertAll(
+                () -> assertEquals(List.of(), block.helpers(), "an absent helpers list reads as empty"),
+                () -> assertNull(block.cacheHome(), "an absent cache_home reads as null"));
+    }
+
+    @Test
+    @DisplayName("a profile with helpers projects them and resolves their paths against the home")
+    void helpersAndCacheHomeAreProjected() {
+        var document = LaunchFixtures.document().replace("\"data_home\": null,", """
+                "data_home": null,
+                "helpers": [{"name": "rg", "paths": ["~/.cache/claude/bin"], "variable": "CLAUDE_RG_PATH", \
+                "host_tool": "rg"}],
+                "cache_home": {"variable": "XDG_CACHE_HOME"},""");
+        var home = Path.of("/home", Generators.letterStrings(2, 12).next());
+        var projected = HeadlessBlock.of(LaunchFixtures.profile(document));
+
+        assertAll(
+                () -> assertEquals(List.of(new HeadlessBlock.Helper("rg", List.of("~/.cache/claude/bin"),
+                        "CLAUDE_RG_PATH", "rg")), projected.helpers(), "the helper is projected"),
+                () -> assertEquals(new HeadlessBlock.CacheHome("XDG_CACHE_HOME"), projected.cacheHome(),
+                        "the cache home is projected"),
+                () -> assertEquals(List.of(home.resolve(".cache/claude/bin")), projected.helperPaths(home),
+                        "the helper path resolves against the home"));
     }
 }

@@ -6147,8 +6147,9 @@ times, and the red of ESLint, TypeScript and ruff under the quality gate with th
 module test with a `todo` test and a passing Python quality gate with their fresh row; an npm error no failing run
 stands for, a new finding beside an old one, a command scoped to another module, a scope the row does not state, the
 same log under `verify` and a footprint of two families as failed `build` rows; per tool the logs of a run that broke
-off, the blocks of both generations of npm and their controls; the recorded concise ruff log and its arguments;
-the clean lines of ruff and mypy under a verb without and with tests, and beside a count or ruff's warning; a file the
+off, the blocks of both generations of npm and their controls; the recorded concise ruff log and its arguments and the
+recorded syntax-error and preview ruff logs, the latter with the full ruff log beside the concise one; the clean lines
+of ruff and mypy under a verb without and with tests, and beside a count or ruff's warning; a file the
 read cut through `parse(Path)` of the six parsers that take the cut):
 link:../pm-core/src/test/java/de/planmarshall/core/build/PythonFailureEvidenceTest.java[PythonFailureEvidenceTest],
 link:../pm-core/src/test/java/de/planmarshall/core/build/JestFailureEvidenceTest.java[JestFailureEvidenceTest],
@@ -7010,6 +7011,42 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/EnrolmentCodecTest.java
 
 Documentation (the confinement and the environment): link:../pm-runtime/doc/developer/runtime-job.adoc#_confinement_and_environment[Developer Guide § Confinement and Job Environment (`runtime.job`)], link:../pm-runtime/doc/developer/runtime-job.adoc#worker-write-set[Developer Guide § The Write Set of a Worker (`runtime.job`)], link:../pm-runtime/doc/developer/runtime-job.adoc#worker-read-set[Developer Guide § The Read Set and the Socket List of a Worker (`runtime.job`)], link:../pm-core/doc/developer/core-profile.adoc#credential-locations[Harness Profiles Developer Guide § Readable Paths and the Credential-Location Rule (`core.profile`)], link:../pm-runtime/doc/adr/runtime-job/014-confinement-and-environment-composed-outside-the-launcher.adoc[ADR runtime-job/014], link:../pm-runtime/doc/adr/runtime-job/020-the-worker-write-set-follows-the-role-class.adoc[ADR runtime-job/020], link:../pm-runtime/doc/adr/runtime-job/021-the-worker-reads-only-its-listed-set.adoc[ADR runtime-job/021], link:../pm-runtime/doc/adr/runtime-job/022-the-socket-list-bounds-connect.adoc[ADR runtime-job/022], link:../pm-runtime/doc/adr/runtime-job/039-the-withheld-files-are-listed-and-logged-until-the-launcher-parses-them.adoc[ADR runtime-job/039], link:../pm-providers/pm-provider-git/doc/adr/provider-git/025-the-withheld-files-come-from-a-walk-of-names.adoc[ADR provider-git/025], link:../pm-runtime/doc/adr/runtime-job/031-the-build-egress-proxy-is-the-worker-proxy-over-the-enrolment-hosts.adoc[ADR runtime-job/031], link:../pm-runtime/doc/adr/runtime-job/032-egress-activity-entries-are-shaped-and-deduplicated.adoc[ADR runtime-job/032], link:../pm-core/doc/adr/core-profile/021-the-credential-locations-are-a-closed-list.adoc[ADR core-profile/021], link:../pm-runtime/doc/developer/runtime-job.adoc#build-egress[Developer Guide § Build Egress and the Build Read Set]
 
+Implementation (the helper executables and the two further self-check checks, PLAN-CL-123): the profile members
+`headless.helpers` and `headless.cache_home` and their validation (`ProfileValidator`), the start refusal
+`helper_writable` and the per-worker cache home (`WorkerSupervisor`, `LaunchComposer`, `JobConfinementComposer`), the
+helper host tool path (`MachineHostTools`, `HarnessListings`, `ProfileWorkerEligibility`), and the two checks
+`git_metadata` and `withheld` of the closed self-check line and its fixture directory (`SelfCheckResult`,
+`ConfinementSelfCheck`):
+link:../pm-core/src/main/java/de/planmarshall/core/profile/ProfileValidator.java[ProfileValidator],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/MachineHostTools.java[MachineHostTools],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/HarnessListings.java[HarnessListings],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/ProfileWorkerEligibility.java[ProfileWorkerEligibility],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/WorkerSupervisor.java[WorkerSupervisor],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/LaunchComposer.java[LaunchComposer],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/JobConfinementComposer.java[JobConfinementComposer],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/SelfCheckResult.java[SelfCheckResult],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/ConfinementSelfCheck.java[ConfinementSelfCheck]
+
+Verified by (the helper executables and the two further self-check checks, PLAN-CL-123):
+link:../pm-core/src/test/java/de/planmarshall/core/profile/ProfileValidatorTest.java[ProfileValidatorTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerSupervisorLaunchTest.java[WorkerSupervisorLaunchTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/launch/LaunchComposerTest.java[LaunchComposerTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/launch/HarnessListingsTest.java[HarnessListingsTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/ProfileWorkerEligibilityTest.java[ProfileWorkerEligibilityTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/PathsStageTest.java[PathsStageTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/IsolationStageTest.java[IsolationStageTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/SelfCheckResultTest.java[SelfCheckResultTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/ConfinementSelfCheckTest.java[ConfinementSelfCheckTest]
+
+Documentation (the helper executables and the two further self-check checks, PLAN-CL-123):
+link:../pm-core/doc/developer/core-profile.adoc[Harness Profiles Developer Guide § Helper Executables and the Cache Home],
+link:../pm-runtime/doc/developer/runtime-launch.adoc[Worker Launch Developer Guide § Helper Executables, the Cache Home and the Composed Write Set],
+link:../pm-runtime/doc/developer/runtime-worker.adoc[Runtime Worker Developer Guide § Helper Programs and Helper Tools],
+link:../pm-runtime/doc/developer/runtime-job.adoc[Job Runtime Developer Guide § The Confinement Self-Check's Two Further Checks],
+link:../pm-core/doc/adr/core-profile/031-the-profile-names-its-helper-executables-and-cache-home.adoc[ADR core-profile/031],
+link:../pm-runtime/doc/adr/runtime-launch/019-the-launch-refuses-a-helper-in-the-write-set.adoc[ADR runtime-launch/019],
+link:../pm-runtime/doc/adr/runtime-job/025-the-self-check-is-a-port-with-a-closed-result-line.adoc[ADR runtime-job/025]
+
 Implementation (the record of the worker egress: the job record's `egress` for a worker (`enforced` or `unenforced`) and for a `build` or `project_script` job (`enforced`, `open` or `unenforced`), `egress_hosts` for a build job, the worker block's `endpoints`, `profile_source` and `profile_digest`, and the `egress` activity entry of a refused destination produced by `WorkerEgressActivity` and masked like a link target; the worker's proxy in production with its stop when the generation ends; the operator's acceptance of unenforced egress as the consent `accept_unenforced_egress`, read from the consent store at each call by `UnenforcedEgressAcceptance`, which counts an unreadable store as not accepted and which `ProfileWorkerEligibility` and the refusal methods of `SelfCheckResult` ask, as a supplier their caller passes, before a worker, a `build` or a `project_script` job is refused `egress_unenforced`; the wiring of the reader into the start paths is the assembly's and owed (link:plans/owed-outside.adoc[Owed Outside]); the enforcement itself and the launch-report member remain `pm-exec`'s and outside this repository): link:../pm-core/src/main/java/de/planmarshall/core/store/JobRecord.java[JobRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/config/UnenforcedEgressAcceptance.java[UnenforcedEgressAcceptance],
 link:../pm-core/src/main/java/de/planmarshall/core/config/ConsentKind.java[ConsentKind],
@@ -7546,6 +7583,17 @@ link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/HarnessEnrolment
 Implementation (the load directive's one slot: `skill_loading.load_directive_template` carries the literal
 `{{uri}}` exactly once, so the directive rendered for `{{skill_load:<uri>}}` always names the skill it loads):
 link:../pm-core/src/main/java/de/planmarshall/core/profile/ProfileValidator.java[ProfileValidator]
+
+Implementation (the profile's helper executables `headless.helpers` and per-worker cache home `headless.cache_home`, the
+launch's cache home and helper variable rendering and the stage `paths` listing of executable files, PLAN-CL-123;
+details and the verified-by list sit under <<PM-SEC-5>>).
+
+Verified by (the helper executables and cache home): link:../pm-core/src/test/java/de/planmarshall/core/profile/ProfileValidatorTest.java[ProfileValidatorTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/launch/HeadlessBlockTest.java[HeadlessBlockTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/launch/LaunchComposerTest.java[LaunchComposerTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/PathsStageTest.java[PathsStageTest]
+
+Documentation (the helper executables and cache home): link:../pm-core/doc/developer/core-profile.adoc[Harness Profiles Developer Guide § Helper Executables and the Cache Home], link:../pm-core/doc/adr/core-profile/031-the-profile-names-its-helper-executables-and-cache-home.adoc[ADR core-profile/031]
 
 Implementation (the placeholder rendering of a canonical template: the seven tool placeholders and
 `{{skill_load:<uri>}}` resolved from a validated profile, the `{{#technique:<id>}}` guarded section and its marker, the

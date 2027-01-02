@@ -31,12 +31,22 @@ import org.jspecify.annotations.Nullable;
  * @param workerEligible whether the profile may serve workers
  * @param defaultHarness whether the row is the default harness of the machine
  * @param usage          what the harness reports of its token usage for the row's version
+ * @param workerReason   why the profile may not serve workers ({@code helper_tool_missing}); {@code null} when no such
+ *                       reason is known
  * @since 0.1
  */
 @Builder
 public record HarnessListEntry(String harnessId, String displayName, String version,
 @Nullable String executablePath, String installHint, boolean supported, boolean workerEligible,
-boolean defaultHarness, HarnessUsageCoverage usage) {
+boolean defaultHarness, HarnessUsageCoverage usage, @Nullable String workerReason) {
+
+    /** A row without an ineligibility reason. */
+    public HarnessListEntry(String harnessId, String displayName, String version, @Nullable String executablePath,
+            String installHint, boolean supported, boolean workerEligible, boolean defaultHarness,
+            HarnessUsageCoverage usage) {
+        this(harnessId, displayName, version, executablePath, installHint, supported, workerEligible, defaultHarness,
+                usage, null);
+    }
 
     /**
      * @throws NullPointerException     if a component that is never {@code null} is {@code null}

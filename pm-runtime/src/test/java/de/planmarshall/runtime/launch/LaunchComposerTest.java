@@ -91,6 +91,32 @@ class LaunchComposerTest {
     }
 
     @Test
+    @DisplayName("the launch sets the cache home below the job-private directory and renders a helper to its tool")
+    void cacheHomeAndHelperVariablesAreComposed() throws Exception {
+        var tool = root.resolve("tools/rg");
+        Files.createDirectories(tool.getParent());
+        Files.writeString(tool, "#!/bin/sh\n");
+        var document = LaunchFixtures.document()
+                .replace("\"data_home\": null,",
+                        "\"data_home\": null, \"cache_home\": {\"variable\": \"XDG_CACHE_HOME\"}, "
+                                + "\"helpers\": [{\"name\": \"rg\", \"paths\": [\"~/.cache/claude/bin\"], "
+                                + "\"variable\": \"CLAUDE_RIPGREP_PATH\", \"host_tool\": \"rg\"}],");
+        var block = HeadlessBlock.of(LaunchFixtures.profile(document));
+        var request = requestWithBlock(block, LaunchFixtures.writer(skills)).toBuilder()
+                .hostTools(Map.of("rg", tool.toAbsolutePath())).build();
+
+        var launch = new LaunchComposer().compose(request);
+
+        assertAll(
+                () -> assertEquals(launch.jobPrivateDirectory().resolve("cache").toString(),
+                        launch.env().get("XDG_CACHE_HOME"), "the cache home is below the job-private directory"),
+                () -> assertTrue(Files.isDirectory(launch.jobPrivateDirectory().resolve("cache")),
+                        "the cache directory is created at the start"),
+                () -> assertEquals(tool.toAbsolutePath().toString(), launch.env().get("CLAUDE_RIPGREP_PATH"),
+                        "the helper variable names the enrolled tool path"));
+    }
+
+    @Test
     @DisplayName("the launch merges the resolved inline settings beside the server's agent and MCP parts")
     void inlineSettingsMergedIntoInlineConfiguration() {
         var block = HeadlessBlock.of(LaunchFixtures.profile(LaunchFixtures.documentWithInlineSettings("""

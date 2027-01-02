@@ -22,7 +22,8 @@ ruff say by count whether they filed every failure, and the goal lines of two Ma
 none where their failures have lines of their own. The section _Amendment of 2026-12-25_ says why.
 
 Amended in place on 2026-12-30 (PLAN-AR-39 deliverable 3): the `post…` scripts of npm join the `pre…` scripts among what
-the chain rule does not see.
+the chain rule does not see. Corrected on 2027-01-01 (PLAN-AR-38 deliverable 5(d)): a `post…` script that runs prints its
+command line; unseen is one that never ran because the script before it failed.
 
 == Date
 
@@ -297,8 +298,9 @@ rule that skipped quotes would excuse a red whose chain stopped.
 Not taken: to read the exit code or the time of each link, which npm does not print, and to read the `package.json` of
 the tree, because the parser is a reader of the log and the file can have changed since the run. What npm does not print
 stays unseen: `npm --silent`, npm 12 with a log level below `notice`, a chain in the command of a Python project, and a
-script that stops without a chain (`pretest`, `posttest`, `prelint`, `postlint`, the `post…` scripts running like the
-`pre…` scripts around the called script, `run-s`, `jest || exit 1; tsc`). An earlier link that runs the tool under
+script that stops without a chain (`pretest`, `prelint` that failed, `run-s`, `jest || exit 1; tsc`; a `posttest` or
+`postlint` script that runs prints its command line like any script, and unseen is one that never ran because the script
+before it failed). An earlier link that runs the tool under
 another name (`react-scripts test && jest -c e2e.js`), or through a runner that prints its command lines in another form
 or not at all (`yarn`, `concurrently`, `node --run`), stays unseen as well.
 

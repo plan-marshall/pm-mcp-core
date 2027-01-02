@@ -67,6 +67,7 @@ public class ChangeLedgerCodec {
     private static final String FIELD_WORKTREE_SHA_VERSION = "worktree_sha_version";
     private static final String FIELD_WORKTREE_SHA_FAILURE = "worktree_sha_failure";
     private static final String FIELD_GATE_KIND = "gate_kind";
+    private static final String FIELD_BUILD_SYSTEM = "build_system";
     private static final String FIELD_OUTCOME = "outcome";
     private static final String FIELD_DURATION_MS = "duration_ms";
     private static final String FIELD_JOB_ID = "job_id";
@@ -120,6 +121,7 @@ public class ChangeLedgerCodec {
             generator.writeNumberField(FIELD_WORKTREE_SHA_VERSION, row.worktreeShaVersion());
             writeWorktreeShaFailure(generator, row.worktreeShaFailure());
             writeNullableString(generator, FIELD_GATE_KIND, row.gateKind());
+            writeNullableString(generator, FIELD_BUILD_SYSTEM, row.buildSystem());
             writeNullableString(generator, FIELD_OUTCOME, row.outcome() == null ? null
                     : row.outcome().wireName());
             writeNullableLong(generator, FIELD_DURATION_MS, row.durationMs());
@@ -269,6 +271,7 @@ public class ChangeLedgerCodec {
         @Nullable Integer worktreeShaVersion = null;
         @Nullable WorktreeShaFailure failure = null;
         @Nullable String gateKind = null;
+        @Nullable String buildSystem = null;
         @Nullable Outcome outcome = null;
         @Nullable Long durationMs = null;
         @Nullable String jobId = null;
@@ -297,6 +300,7 @@ public class ChangeLedgerCodec {
                 case FIELD_WORKTREE_SHA_VERSION -> worktreeShaVersion = intValue(parser, field);
                 case FIELD_WORKTREE_SHA_FAILURE -> failure = nullableWorktreeShaFailure(parser, field).orElse(null);
                 case FIELD_GATE_KIND -> gateKind = nullableString(parser, field).orElse(null);
+                case FIELD_BUILD_SYSTEM -> buildSystem = nullableString(parser, field).orElse(null);
                 case FIELD_OUTCOME -> outcome = nullableEnum(parser, field, Outcome::fromWireName).orElse(null);
                 case FIELD_DURATION_MS -> durationMs = nullableLong(parser, field).orElse(null);
                 case FIELD_JOB_ID -> jobId = nullableString(parser, field).orElse(null);
@@ -325,7 +329,8 @@ public class ChangeLedgerCodec {
         try {
             return ChangeLedgerRecord.builder().kind(kind).worktreeSha(worktreeSha)
                     .worktreeShaVersion(worktreeShaVersion).worktreeShaFailure(failure).gateKind(gateKind)
-                    .outcome(outcome).durationMs(durationMs).jobId(jobId).commitSha(commitSha)
+                    .buildSystem(buildSystem).outcome(outcome).durationMs(durationMs).jobId(jobId)
+                    .commitSha(commitSha)
                     .changedPaths(changedPaths).changeOrigin(changeOrigin).remediation(remediation)
                     .expect(expect).expectResult(expectResult).head(head).dirtyPaths(dirtyPaths).testFiles(testFiles).failedTests(failedTests)
                     .modules(modules).baseline(baseline).deliverableId(deliverableId).taskId(taskId)

@@ -1461,3 +1461,18 @@ line reading; `WorkerActivityPumpTest` covers the order of the two entries and a
 
 link:../adr/runtime-worker/023-the-served-model-is-watched-per-attempt.adoc[ADR 023]: the model is read per line, watched
 per attempt and recorded once per change.
+
+== Helper Programs and Helper Tools
+
+A harness profile may declare `headless.helpers`, programs the harness starts itself, and `headless.cache_home`. The
+supervisor's eligibility gate refuses a harness whose helper names a machine host tool that is not enrolled with
+`helper_tool_missing` (`EligibilityRefusal.Reason.HELPER_TOOL_MISSING`); the gate takes the enrolled host tools as a
+parameter (`ProfileWorkerEligibility.of(profile, platform, hostTools)`), and the harness listing marks the row not
+worker-eligible with that reason (`HarnessListEntry.workerReason`). With the tool enrolled, the launch sets the helper's
+variable to the tool's absolute path and the path joins the read set. The stage `paths` lists executable files below
+the write set and the two per-worker homes: one below the write set fails `helper_writable`, one in a home whose name no
+declared helper carries fails `helper_undeclared`, and a tree that cannot be listed whole fails `tree_unreadable`.
+The writable roots and the harness executable are resolved through their existing ancestors before listing, while links
+below a root are not followed; the listed paths are kept as bounded printable evidence tokens. The planted text of the
+search task is independent of the decoy canary, and `prepare` removes any worker-left entry at `planted.txt` as the link
+before writing the file afresh.

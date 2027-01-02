@@ -151,11 +151,12 @@ its XML report under the job's own directory. npm, pyproject and Gradle ship nei
 their mutation call has a name only the project knows, so a project enrols one (ADR `core-buildsystem/005`). The ruff
 parser reads the concise form (`src/main.py:1:8: F401 … `) and the default full form, as recorded with ruff
 0.17.8, which prints the place of a finding on a line of its own below the rule (`F401 … ` and then
-` --> src/main.py:1:8`) (link:core-build.adoc[The Build Output Parsers]); an option on the command line wins over
-`output-format` in the project's `pyproject.toml` (run with ruff 0.17.8 on 2026-12-27).
-`PyprojectOutputParserTest.conciseRuffArgumentsLeaveLocatedFindings` parses the concise log those arguments produced and
-a recorded default-format log, and `PyprojectOutputParserTest.recordedRuffFullFormatYieldsLocatedFindings` parses the
-recorded full and concise logs beside the tests.
+` --> src/main.py:1:8`) (link:core-build.adoc[The Build Output Parsers]); the `--output-format` option on the command line
+wins over `output-format` in the project's `pyproject.toml` (run with `ruff check . --output-format=concise` and ruff
+0.17.8 on 2026-12-27). `PyprojectOutputParserTest.conciseRuffArgumentsLeaveLocatedFindings` parses the concise log that
+command produced and a recorded default-format log, and
+`PyprojectOutputParserTest.recordedRuffFullFormatYieldsLocatedFindings` parses the recorded full and concise logs beside
+the tests.
 
 The consumers read the records: `ModuleDiscovery` takes its descriptor names from `classify_globs` (skipping a
 disabled record) and its parser from the record's `discovery` id; `DiscoveryTemplates` takes the record's

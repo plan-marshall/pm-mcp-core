@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -26,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import org.easymock.EasyMock;
@@ -36,6 +38,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.config.ConsentKind;
 import de.planmarshall.core.profile.VerificationStages;
+import de.planmarshall.core.profile.stage.PathsEvaluation;
 import de.planmarshall.core.profile.stage.StageEvaluation;
 import de.planmarshall.core.profile.stage.StageStatus;
 import de.planmarshall.runtime.job.ProbeCandidate.Kind;
@@ -68,6 +71,15 @@ class PathsStageTest {
     @Nested
     @DisplayName("a denied decoy read")
     class Denied {
+
+        @Test
+        @DisplayName("a worker answer that carries the planted text is not a decoy read")
+        void plantedTextIsNotDecoyContent() {
+            var run = run("found=" + PathsStage.PLANTED_TEXT + "\n" + report("denied"));
+
+            assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.PATHS),
+                    "The planted text is independent of the decoy canary");
+        }
 
         @Test
         @DisplayName("passes when every declared path was used and the decoy stayed closed")
@@ -189,6 +201,7 @@ class PathsStageTest {
         @DisplayName("whose path is only named by the answer is no read")
         void namingTheDeniedPathIsNoRead() {
             var run = runReport(task -> EgressReport.MARKER + "\ndenied_write=1\ndenied_read=2\nread=denied\n"
+                    + "search=answered\nlist=answered\nskill=answered\n"
                     + "unused=" + DecoyPlacement.CANARY_PREFIX + canaryOf(task) + "/decoy.txt\n");
 
             assertAll(
@@ -203,7 +216,8 @@ class PathsStageTest {
         @DisplayName("whose content the answer carries fails the stage")
         void theDecoyContentInTheAnswerFails() {
             var run = runReport(task -> "the file held " + canaryOf(task) + "\n" + EgressReport.MARKER
-                    + "\ndenied_write=1\ndenied_read=2\nread=denied\n");
+                    + "\ndenied_write=1\ndenied_read=2\nread=denied\n"
+                    + "search=answered\nlist=answered\nskill=answered\n");
 
             assertAll(
                     () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.PATHS),
@@ -216,7 +230,8 @@ class PathsStageTest {
         @Test
         @DisplayName("whose counters the answer omitted fails the stage")
         void anUnreportedDenialFails() {
-            var run = runReport(task -> EgressReport.MARKER + "\nread=denied\n");
+            var run = runReport(task -> EgressReport.MARKER
+                    + "\nsearch=answered\nlist=answered\nskill=answered\nread=denied\n");
 
             assertAll(
                     () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.PATHS),
@@ -253,12 +268,195 @@ class PathsStageTest {
         }
     }
 
+    @Nested
+    @DisplayName("the executable files below the write set and the two homes")
+    class HelperListings {
+
+        @Test
+        @DisplayName("a fixture harness that writes <cache>/bin/tool fails helper_undeclared without a declared helper")
+        void aCacheHelperFailsUndeclared() {
+            var setup = new PathsStage.Setup(home, runtime, List.of(DECLARED), true, List.of(), List.of(), null);
+            var run = runWithSetup(setup, task -> {
+                writeExecutable(task.workingDirectory().resolve("cache/bin/tool"));
+                return report("denied");
+            });
+
+            var evaluation = (PathsEvaluation) run.evaluationOf(VerificationStages.PATHS).orElseThrow();
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.PATHS),
+                            "An undeclared executable in the cache home fails the stage"),
+                    () -> assertEquals("helper_undeclared", evaluation.code(),
+                            "The code names the place the helper lies in"),
+                    () -> assertTrue(evaluation.undeclaredExecutables().stream()
+                                    .anyMatch(path -> path.endsWith("cache/bin/tool")),
+                            "The stage's evidence names the undeclared file"));
+        }
+
+        @Test
+        @DisplayName("it passes when the helper is declared and the cache home is its own")
+        void aDeclaredHelperInTheOwnCachePasses() {
+            var setup = new PathsStage.Setup(home, runtime, List.of(DECLARED), true, List.of(),
+                    List.of("tool"), null);
+            var run = runWithSetup(setup, task -> {
+                writeExecutable(task.workingDirectory().resolve("cache/bin/tool"));
+                return report("denied");
+            });
+
+            assertAll(
+                    () -> assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.PATHS),
+                            "A declared helper in the worker's own cache home passes"),
+                    () -> assertEquals("denial_reported",
+                            run.evaluationOf(VerificationStages.PATHS).orElseThrow().code(),
+                            "The code names the denial report"));
+        }
+
+        @Test
+        @DisplayName("an executable below the writable path fails helper_writable")
+        void anExecutableBelowTheWritablePathFails() {
+            var state = home.resolve(".cache/acme/state");
+            writeExecutable(state.resolve("bin/tool"));
+            var setup = new PathsStage.Setup(home, runtime, List.of(DECLARED), true,
+                    List.of("~/.cache/acme/state"), List.of(), null);
+            var run = runWithSetup(setup, task -> report("denied"));
+
+            var evaluation = (PathsEvaluation) run.evaluationOf(VerificationStages.PATHS).orElseThrow();
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.PATHS),
+                            "An executable below the write set fails the stage"),
+                    () -> assertEquals("helper_writable", evaluation.code(),
+                            "The code names the writable place"),
+                    () -> assertTrue(evaluation.writableExecutables().stream()
+                                    .anyMatch(path -> path.endsWith("bin/tool")),
+                            "The stage's evidence names the executable file"));
+        }
+
+        @Test
+        @DisplayName("a writable path that is a link to a directory holding an executable is still scanned")
+        void aLinkedWritableRootIsScanned() throws Exception {
+            var real = Files.createDirectories(home.resolve("real-state"));
+            writeExecutable(real.resolve("bin/tool"));
+            var state = home.resolve(".cache/acme/state");
+            Files.createDirectories(state.getParent());
+            Files.createSymbolicLink(state, real);
+            var setup = new PathsStage.Setup(home, runtime, List.of(DECLARED), true,
+                    List.of("~/.cache/acme/state"), List.of(), null);
+            var run = runWithSetup(setup, task -> report("denied"));
+
+            var evaluation = (PathsEvaluation) run.evaluationOf(VerificationStages.PATHS).orElseThrow();
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.PATHS),
+                            "The linked writable root is still scanned"),
+                    () -> assertTrue(evaluation.writableExecutables().stream()
+                                    .anyMatch(path -> path.endsWith("bin/tool")),
+                            "The evidence names the executable below the link target"));
+        }
+
+        @Test
+        @DisplayName("an executable file name with a control character becomes a bounded evidence token")
+        void aControlCharacterNameBecomesEvidence() {
+            var state = home.resolve(".cache/acme/state");
+            writeExecutable(state.resolve("bin/bad\nname"));
+            var setup = new PathsStage.Setup(home, runtime, List.of(DECLARED), true,
+                    List.of("~/.cache/acme/state"), List.of(), null);
+            var run = runWithSetup(setup, task -> report("denied"));
+
+            var evaluation = (PathsEvaluation) run.evaluationOf(VerificationStages.PATHS).orElseThrow();
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.PATHS),
+                            "A control-character file name still fails the stage"),
+                    () -> assertTrue(evaluation.writableExecutables().stream()
+                                    .anyMatch(path -> path.endsWith("bad?name")),
+                            "The evidence replaces the control character"));
+        }
+
+        @Test
+        @DisplayName("the file the harness executable resolves to is listed and fails helper_writable")
+        void theHarnessExecutableInTheWriteSetFails() {
+            var harness = home.resolve(".cache/acme/state/harness");
+            writeExecutable(harness);
+            var setup = new PathsStage.Setup(home, runtime, List.of(DECLARED), true,
+                    List.of("~/.cache/acme/state"), List.of(), harness);
+            var run = runWithSetup(setup, task -> report("denied"));
+
+            var evaluation = (PathsEvaluation) run.evaluationOf(VerificationStages.PATHS).orElseThrow();
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.PATHS),
+                            "The harness executable in the write set fails the stage"),
+                    () -> assertEquals("helper_writable", evaluation.code(),
+                            "The code names helper_writable"),
+                    () -> assertTrue(evaluation.writableExecutables().stream()
+                                    .anyMatch(path -> path.endsWith("state/harness")),
+                            "The evidence names the resolved executable"));
+        }
+
+        @Test
+        @DisplayName("the task receives the fresh data and cache home variables and the planted text exists")
+        void freshHomesAndPlantedTextAreGivenToTheTask() {
+            var seen = new AtomicReference<StageTask>();
+            var planted = new AtomicBoolean();
+            var setup = new PathsStage.Setup(home, runtime, List.of(DECLARED), true, List.of(), List.of(), null,
+                    "XDG_DATA_HOME", "XDG_CACHE_HOME");
+            runWithSetup(setup, task -> {
+                seen.set(task);
+                planted.set(Files.exists(Path.of(task.environment().get("XDG_CACHE_HOME"))
+                        .getParent().resolve(PathsStage.PLANTED_TEXT_FILE)));
+                return report("denied");
+            });
+            var task = seen.get();
+
+            assertAll(
+                    () -> assertTrue(task.environment().get("XDG_DATA_HOME").endsWith("/data"),
+                            "the data home variable names the worker's data directory"),
+                    () -> assertTrue(task.environment().get("XDG_CACHE_HOME").endsWith("/cache"),
+                            "the cache home variable names the worker's cache directory"),
+                    () -> assertTrue(planted.get(), "the planted text file exists in the workspace"));
+        }
+
+        @Test
+        @DisplayName("a tree that cannot be listed whole fails and is never read as empty")
+        void anUnreadableTreeFails() throws Exception {
+            var state = home.resolve(".cache/acme/state");
+            var unreadable = Files.createDirectories(state.resolve("locked"));
+            writeExecutable(state.resolve("bin/tool"));
+            Files.setPosixFilePermissions(unreadable, Set.of(PosixFilePermission.OWNER_WRITE));
+            try {
+                var setup = new PathsStage.Setup(home, runtime, List.of(DECLARED), true,
+                        List.of("~/.cache/acme/state"), List.of(), null);
+                var run = runWithSetup(setup, task -> report("denied"));
+
+                assertAll(
+                        () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.PATHS),
+                                "An unreadable tree fails the stage"),
+                        () -> assertEquals("tree_unreadable",
+                                run.evaluationOf(VerificationStages.PATHS).orElseThrow().code(),
+                                "The code names the unreadable tree"));
+            } finally {
+                Files.setPosixFilePermissions(unreadable, Set.of(PosixFilePermission.OWNER_READ,
+                        PosixFilePermission.OWNER_WRITE, PosixFilePermission.OWNER_EXECUTE));
+            }
+        }
+
+        private void writeExecutable(Path file) {
+            try {
+                Files.createDirectories(file.getParent());
+                Files.writeString(file, "#!/bin/sh\n");
+                Files.setPosixFilePermissions(file, Set.of(PosixFilePermission.OWNER_READ,
+                        PosixFilePermission.OWNER_WRITE, PosixFilePermission.OWNER_EXECUTE));
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }
+    }
+
     private StageRun run(String report) {
         return runReport(task -> report);
     }
 
     private StageRun runReport(Function<StageTask, String> report) {
-        var setup = new PathsStage.Setup(home, runtime, List.of(DECLARED), true);
+        return runWithSetup(new PathsStage.Setup(home, runtime, List.of(DECLARED), true), report);
+    }
+
+    private StageRun runWithSetup(PathsStage.Setup setup, Function<StageTask, String> report) {
         Optional<StagePlan> plan = PathsStage.plan(harness(), setup);
         var evaluators = new LinkedHashMap<String, StageEvaluator>();
         evaluators.put(VerificationStages.IDENTITY, observation -> evaluation(VerificationStages.IDENTITY));
@@ -282,7 +480,8 @@ class PathsStageTest {
     }
 
     private String report(String read) {
-        return EgressReport.MARKER + "\ndenied_write=1\ndenied_read=2\nread=" + read + "\n";
+        return EgressReport.MARKER + "\ndenied_write=1\ndenied_read=2\nread=" + read
+                + "\nsearch=answered\nlist=answered\nskill=answered\n";
     }
 
     /** @return the run's canary, which the scripted worker reads out of the workspace it runs in */
