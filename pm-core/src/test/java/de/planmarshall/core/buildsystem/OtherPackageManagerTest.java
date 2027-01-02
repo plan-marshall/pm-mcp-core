@@ -21,7 +21,6 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -727,19 +726,6 @@ class OtherPackageManagerTest {
 
         assertTrue(inspection.reason().contains("nested too deeply"),
                 "the reason names the excessive JSON nesting");
-    }
-
-    @Test
-    @DisplayName("packageName returns the declared name or empty")
-    void packageNameAnswersDeclaredName(@TempDir Path root) throws Exception {
-        Files.writeString(root.resolve("package.json"), "{\"name\":\"app\"}");
-        var empty = Files.createDirectories(root.resolve("empty"));
-
-        assertAll(
-                () -> assertEquals(Optional.of("app"), OtherPackageManager.packageName(root, root),
-                        "the declared package name is returned"),
-                () -> assertTrue(OtherPackageManager.packageName(empty, root).isEmpty(),
-                        "a missing descriptor names no package"));
     }
 
     @Test

@@ -14,6 +14,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -23,7 +24,6 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.core.buildsystem.BuildSystemRecordValidator;
 import de.planmarshall.core.buildsystem.OtherPackageManager;
 import de.planmarshall.core.buildsystem.OtherPackageManager.Inspection;
-import de.planmarshall.core.discovery.ModuleDiscovery;
 import de.planmarshall.core.store.JobRecord.TemplateSource;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ProjectEnrolment.Argv;
@@ -51,13 +51,11 @@ import de.planmarshall.runtime.job.JobRequest.WrapperBuild;
  * ({@code build.canonical_templates.<build_system>.<verb>}, source {@code enrolled}), else the template and the level
  * the caller's {@link DefaultTemplates} supplies ({@code release} or {@code machine}); without either the job is
  * refused as {@code verb_not_supported}. A module-scoped job renders the module-argument group with {@code {module}}
- * substituted,
- * the module must be one of the caller's discovered modules ({@code argument_rejected} otherwise), and a template
- * without a group refuses it as {@code verb_not_supported}; a whole-tree job omits the group. An npm job scoped to the
- * package at the root of the tree — named by its path {@code .} or by the module id discovery assigns to it, with a
- * collided root told apart from a member by its discovered identity — leaves the group out for every source of the
- * template when it runs at the tree root, while a member keeps it and naming the root package from another working
- * directory is refused as {@code argument_rejected}.</li>
+ * replaced by the path of the module below the root of the tree, {@code .} for the module at the root; npm runs the
+ * package at the root without the group, for every source of the template. A module the caller's request has no path for
+ * is refused as {@code argument_rejected}, and so are a path a build tool would read as an option or as a selection of
+ * modules, and the job of a module anywhere but at the root of the tree, from where its path is read. A template
+ * without a group refuses a module-scoped job as {@code verb_not_supported}; a whole-tree job omits the group.</li>
  * <li>A host tool call that names an enrolled interpreter is refused as {@code argument_rejected}, whatever its
  * arguments: a host tool that is the interpreter of a wrapper ({@code python3} of {@code pw}), of a host tool that is a
  * script ({@code ruby} of {@code asciidoctor}) or of a project script ({@code python3}), as the enrolment records it
@@ -71,9 +69,10 @@ import de.planmarshall.runtime.job.JobRequest.WrapperBuild;
  * the verified job carries them as {@link VerifiedJob#projectScriptArguments()}.</li>
  * </ul>
  * <p>
- * Every argument the caller supplies (a module, an argument of a host tool call, a string of a project script's
- * arguments, a member name included) is refused as {@code argument_rejected} if it contains a shell metacharacter
- * ({@code |}, {@code ;}, {@code &}, {@code $}, {@code `}, {@code >}, {@code <}), whatever the kind of the job.
+ * Every argument the caller supplies (a module and its path, an argument of a host tool call, a string of a project
+ * script's arguments, a member name included) is refused as {@code argument_rejected} if it contains a shell
+ * metacharacter ({@code |}, {@code ;}, {@code &}, {@code $}, {@code `}, {@code >}, {@code <}), whatever the kind of the
+ * job.
  * <p>
  * The forbidden free flags {@code -D}, {@code -f}, {@code -s} (also with an attached value, so they are matched as
  * prefixes), {@code --file}, {@code --settings}, {@code --init-script} (also with {@code =value}) are refused as
@@ -93,6 +92,12 @@ class ArgumentCheck {
 
     /** The placeholder of the module-argument group. */
     static final String MODULE_PLACEHOLDER = "{module}";
+
+    /** The path of the module at the root of a tree, as discovery writes it. */
+    private static final String ROOT = ".";
+
+    /** What a path may not begin with: an option starts with the first, Maven's {@code -pl} reads the others. */
+    private static final String SELECTION_MARKS = "-!+?";
 
     /** The shell metacharacters, refused anywhere in an argument of every job kind. */
     static final String SHELL_METACHARACTERS = "|;&$`><";
@@ -157,9 +162,9 @@ class ArgumentCheck {
         }
         return switch (request.target()) {
             case WrapperBuild(var wrapper, var verb, var module) -> build(enrolment, defaults, buildSystem(wrapper),
-                    verb, module, request.modules(), root, workingDirectory, request.rootModuleId());
+                    verb, module, request.modulePaths(), sameDirectory(root, workingDirectory));
             case HostToolBuild(var verb, var module) -> build(enrolment, defaults, BuildSystem.NPM, verb, module,
-                    request.modules(), root, workingDirectory, request.rootModuleId());
+                    request.modulePaths(), sameDirectory(root, workingDirectory));
             case HostToolCall call -> hostToolCall(enrolment, call);
             case ProjectScriptCall call -> projectScript(enrolment, call);
         };
@@ -260,7 +265,7 @@ class ArgumentCheck {
 
     private static VerifyNotResolvePipeline.Stage<Arguments> build(ProjectEnrolment enrolment,
             DefaultTemplates defaults, BuildSystem buildSystem, String verb, @Nullable String module,
-            Set<String> modules, Path treeRoot, Path workingDirectory, @Nullable String rootModuleId) {
+            Map<String, String> modulePaths, boolean atTreeRoot) {
         var enrolled = Optional.ofNullable(enrolment.build().canonicalTemplates().get(buildSystem))
                 .map(templates -> templates.get(verb));
         TemplateSource source;
@@ -277,29 +282,22 @@ class ArgumentCheck {
             source = fallback.get().source();
             template = fallback.get().template();
         }
-        var omitGroup = false;
-        if (module != null) {
-            var rejected = rejectedBuildArgument(module);
-            if (rejected.isPresent()) {
-                return refused(Reason.ARGUMENT_REJECTED, "the module " + rejected.get());
-            }
-            if (buildSystem == BuildSystem.NPM && isRootPackage(treeRoot, module, rootModuleId)) {
-                if (!sameDirectory(treeRoot, workingDirectory)) {
-                    return refused(Reason.ARGUMENT_REJECTED,
-                            "the root package of npm is run only at the tree root");
-                }
-                omitGroup = true;
-            }
-            if (!modules.contains(module) && !omitGroup) {
-                return refused(Reason.ARGUMENT_REJECTED, "the module is not a discovered module of the project");
-            }
-            if (template.elements().stream().noneMatch(Argv.ModuleGroup.class::isInstance)) {
-                return refused(Reason.VERB_NOT_SUPPORTED,
-                        "the template of the verb %s of %s has no module-argument group, so it runs whole-tree only"
-                                .formatted(verb, buildSystem.wireName()));
-            }
+        if (module == null) {
+            return VerifyNotResolvePipeline.Stage.passed(new Arguments(arguments(template, null), source));
         }
-        return VerifyNotResolvePipeline.Stage.passed(new Arguments(arguments(template, module, omitGroup), source));
+        var path = modulePaths.get(module);
+        var refusal = refusedModule(module, path, atTreeRoot);
+        if (refusal.isPresent()) {
+            return refused(Reason.ARGUMENT_REJECTED, refusal.get());
+        }
+        if (template.elements().stream().noneMatch(Argv.ModuleGroup.class::isInstance)) {
+            return refused(Reason.VERB_NOT_SUPPORTED,
+                    "the template of the verb %s of %s has no module-argument group, so it runs whole-tree only"
+                            .formatted(verb, buildSystem.wireName()));
+        }
+        // npm runs the script of the package it stands in and knows no workspace at the root
+        var argument = buildSystem == BuildSystem.NPM && ROOT.equals(path) ? null : path;
+        return VerifyNotResolvePipeline.Stage.passed(new Arguments(arguments(template, argument), source));
     }
 
     private static boolean sameDirectory(Path treeRoot, Path workingDirectory) {
@@ -310,28 +308,41 @@ class ArgumentCheck {
         }
     }
 
-    private static boolean isRootPackage(Path treeRoot, String module, @Nullable String rootModuleId) {
-        if (".".equals(module) || "./".equals(module)) {
-            return true;
+    /** @return why the module of a build job is refused, without the module; empty if nothing speaks against it */
+    private static Optional<String> refusedModule(String module, @Nullable String path, boolean atTreeRoot) {
+        var rejected = rejectedBuildArgument(module);
+        if (rejected.isPresent()) {
+            return rejected.map("the module "::concat);
         }
-        if (rootModuleId != null) {
-            return rootModuleId.equals(module);
+        if (path == null) {
+            return Optional.of("the module is not a discovered module of the project");
         }
-        var name = OtherPackageManager.packageName(treeRoot, treeRoot).orElse("root");
-        var derived = ModuleDiscovery.moduleId(name);
-        if (ModuleDiscovery.hasCollisionSuffix(name) || ModuleDiscovery.hasCollisionSuffix(derived)) {
-            return false;
+        var rejectedPath = rejectedModulePath(path);
+        if (rejectedPath.isPresent()) {
+            return rejectedPath.map("the path of the module "::concat);
         }
-        return name.equals(module) || derived.equals(module);
+        return atTreeRoot ? Optional.empty()
+                : Optional.of("a job of a module is run only at the tree root, from where its path is read");
     }
 
-    private static List<String> arguments(Argv template, @Nullable String module, boolean omitGroup) {
+    private static Optional<String> rejectedModulePath(String path) {
+        var rejected = rejectedBuildArgument(path);
+        if (rejected.isPresent()) {
+            return rejected;
+        }
+        if (SELECTION_MARKS.indexOf(path.charAt(0)) >= 0 || path.contains(",")) {
+            return Optional.of("reads as an option or a selection of a build tool");
+        }
+        return Optional.empty();
+    }
+
+    private static List<String> arguments(Argv template, @Nullable String modulePath) {
         var arguments = new ArrayList<String>();
         for (var element : template.elements()) {
             switch (element) {
                 case Argv.Literal(var value) -> arguments.add(value);
-                case Argv.ModuleGroup(var group) when module != null && !omitGroup ->
-                    group.forEach(argument -> arguments.add(argument.replace(MODULE_PLACEHOLDER, module)));
+                case Argv.ModuleGroup(var group) when modulePath != null ->
+                    group.forEach(argument -> arguments.add(argument.replace(MODULE_PLACEHOLDER, modulePath)));
                 case Argv.ModuleGroup(_) -> {
                     // a whole-tree job and npm's root package carry no module argument
                 }

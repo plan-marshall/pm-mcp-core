@@ -28,6 +28,8 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -163,7 +165,9 @@ class ArgumentCheckTest {
     private VerifyNotResolvePipeline.Stage<ArgumentCheck.Arguments> checkWithModules(JobRequest.Target target,
             String... modules) {
         return ArgumentCheck.check(enrolment, DEFAULTS, new JobRequest(fixture.project,
-                fixture.root.toString(), Set.of(fixture.worktree), Set.of(modules), target));
+                fixture.root.toString(), Set.of(fixture.worktree),
+                Arrays.stream(modules).collect(Collectors.toMap(module -> module, _ -> fixture.modulePath)), target,
+                false));
     }
 
     @Nested
@@ -248,8 +252,8 @@ class ArgumentCheckTest {
             var stage = checkWithModules(maven("verify", "--filesystem"), "--filesystem");
 
             if (stage instanceof VerifyNotResolvePipeline.Stage.Passed<ArgumentCheck.Arguments> passed) {
-                assertEquals(List.of("verify", "-pl", "--filesystem"), passed.value().arguments(),
-                        "the look-alike module enters the module group");
+                assertEquals(List.of("verify", "-pl", fixture.modulePath), passed.value().arguments(),
+                        "the path of the look-alike module is passed");
             } else {
                 fail("the look-alike module should pass the check");
             }
@@ -443,7 +447,7 @@ class ArgumentCheckTest {
             var arguments = passed(maven("verify", module));
 
             assertAll(
-                    () -> assertEquals(List.of("verify", "-pl", module), arguments.arguments(),
+                    () -> assertEquals(List.of("verify", "-pl", fixture.modulePath), arguments.arguments(),
                             "the enrolled template fills the module group"),
                     () -> assertEquals(TemplateSource.ENROLLED, arguments.source(),
                             "the template source is recorded as enrolled"));
@@ -455,7 +459,7 @@ class ArgumentCheckTest {
             var arguments = passed(maven("test", module));
 
             assertAll(
-                    () -> assertEquals(List.of("test", "-pl", module, "-am"), arguments.arguments(),
+                    () -> assertEquals(List.of("test", "-pl", fixture.modulePath, "-am"), arguments.arguments(),
                             "the default template fills the module group"),
                     () -> assertEquals(TemplateSource.RELEASE, arguments.source(),
                             "the template source is release"));
@@ -600,222 +604,193 @@ class ArgumentCheckTest {
         }
     }
 
+    // Contract: the shipped templates, the module ids and paths of this repository and of a scoped npm package, and the
+    // path "." discovery gives the module at the root.
     @Nested
-    @DisplayName("the npm package at the root")
-    class NpmRootPackage {
+    @DisplayName("the path of the module")
+    class ModulePaths {
 
-        private static final Argv RUN_TEST = new Argv(List.of(new Argv.Literal("run"), new Argv.Literal("test"),
-                new Argv.ModuleGroup(List.of("--workspace", "{module}"))));
+        private ProjectEnrolment unconfigured;
 
-        private ArgumentCheck.Arguments checkNpm(ProjectEnrolment checked, DefaultTemplates defaults, String module) {
-            var request = new JobRequest(fixture.project, fixture.root.toString(), Set.of(fixture.worktree),
-                    Set.of(module), new HostToolBuild("module-tests", module));
-            var stage = ArgumentCheck.check(checked, defaults, request);
-            if (stage instanceof VerifyNotResolvePipeline.Stage.Passed<ArgumentCheck.Arguments> passed) {
-                return passed.value();
-            }
-            return fail("the npm module-tests job should pass the check");
+        @BeforeEach
+        void withoutTemplates() {
+            unconfigured = JobEnrolmentFixture.withBuild(enrolment, Build.defaults());
+        }
+
+        private static WrapperBuild gradle(String verb, String module) {
+            return new WrapperBuild(WrapperName.GRADLEW, verb, module);
+        }
+
+        private JobRequest request(Path directory, Map<String, String> modulePaths, JobRequest.Target target) {
+            return new JobRequest(fixture.project, directory.toString(), Set.of(fixture.worktree), modulePaths, target,
+                    false);
+        }
+
+        private VerifyNotResolvePipeline.Stage<ArgumentCheck.Arguments> checkShipped(Map<String, String> modulePaths,
+                JobRequest.Target target) {
+            return ArgumentCheck.check(unconfigured, new RecordDefaultTemplates(),
+                    request(fixture.root, modulePaths, target));
+        }
+
+        private List<String> shipped(Map<String, String> modulePaths, JobRequest.Target target) {
+            return arguments(checkShipped(modulePaths, target));
         }
 
         private ProjectEnrolment withNpmTemplate() {
-            var templates = new TreeMap<>(Map.of("module-tests", RUN_TEST));
+            var template = new Argv(List.of(new Argv.Literal("run"), new Argv.Literal("test"),
+                    new Argv.ModuleGroup(List.of("--workspace", "{module}"))));
             return JobEnrolmentFixture.withBuild(enrolment,
-                    new Build(Map.of(BuildSystem.NPM, templates), Map.of()));
+                    new Build(Map.of(BuildSystem.NPM, new TreeMap<>(Map.of("module-tests", template))), Map.of()));
         }
 
-        private JobRefusal refusedNpm(JobRequest request) {
-            if (ArgumentCheck.check(withNpmTemplate(), JobEnrolmentFixture.NO_DEFAULTS, request)
-                    instanceof VerifyNotResolvePipeline.Stage.Failed<ArgumentCheck.Arguments> failed) {
+        private List<String> npm(Map<String, String> modulePaths, String module) {
+            return arguments(ArgumentCheck.check(withNpmTemplate(), JobEnrolmentFixture.NO_DEFAULTS,
+                    request(fixture.root, modulePaths, new HostToolBuild("module-tests", module))));
+        }
+
+        private static List<String> arguments(VerifyNotResolvePipeline.Stage<ArgumentCheck.Arguments> stage) {
+            if (stage instanceof VerifyNotResolvePipeline.Stage.Passed<ArgumentCheck.Arguments> passed) {
+                return passed.value().arguments();
+            }
+            return fail("the job of a known module should pass the check");
+        }
+
+        private static JobRefusal refusal(VerifyNotResolvePipeline.Stage<ArgumentCheck.Arguments> stage) {
+            if (stage instanceof VerifyNotResolvePipeline.Stage.Failed<ArgumentCheck.Arguments> failed) {
                 return failed.refusal();
             }
-            return fail("the npm job should be refused by the check");
+            return fail("the job should be refused by the check");
         }
 
-        private ArgumentCheck.Arguments passedNpm(JobRequest request) {
-            if (ArgumentCheck.check(withNpmTemplate(), JobEnrolmentFixture.NO_DEFAULTS, request)
-                    instanceof VerifyNotResolvePipeline.Stage.Passed<ArgumentCheck.Arguments> passed) {
-                return passed.value();
-            }
-            return fail("the npm job should pass the check");
-        }
-
-        @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {".", "./", "app"})
-        @DisplayName("the root package is refused from a member working directory")
-        void rootPackageFromMemberDirectoryIsRefused(String module) throws Exception {
-            Files.writeString(fixture.root.resolve("package.json"), "{\"name\":\"app\"}");
-            var member = Files.createDirectories(fixture.root.resolve("packages/child"));
-            var request = new JobRequest(fixture.project, member.toString(), Set.of(fixture.worktree),
-                    Set.of("app"), new HostToolBuild("module-tests", module));
-
-            var refusal = refusedNpm(request);
+        @Test
+        @DisplayName("the shipped Maven and Gradle templates take the path of a module in a subfolder, not its id")
+        void shippedTemplatesTakePath() {
+            var modulePaths = Map.of("pm-provider-ci", "pm-providers/pm-provider-ci");
 
             assertAll(
-                    () -> assertEquals(Reason.ARGUMENT_REJECTED, refusal.reason(),
-                            "the root package mismatch is argument_rejected"),
-                    () -> assertTrue(refusal.detail().contains("tree root"),
-                            "the refusal detail names the tree root"));
+                    () -> assertEquals(List.of("test", "-pl", "pm-providers/pm-provider-ci"),
+                            shipped(modulePaths, maven("module-tests", "pm-provider-ci")),
+                            "Maven gets the path of the module"),
+                    () -> assertEquals(List.of("test", "-p", "pm-providers/pm-provider-ci"),
+                            shipped(modulePaths, gradle("module-tests", "pm-provider-ci")),
+                            "Gradle gets the path of the module"));
         }
 
         @Test
-        @DisplayName("a project of one package runs module-tests at the root without --workspace")
-        void singlePackageRootOmitsGroup() throws Exception {
-            Files.writeString(fixture.root.resolve("package.json"), "{\"name\":\"app\"}");
-            var enrolled = withNpmTemplate();
-
-            var path = checkNpm(enrolled, JobEnrolmentFixture.NO_DEFAULTS, ".");
-            var name = checkNpm(enrolled, JobEnrolmentFixture.NO_DEFAULTS, "app");
+        @DisplayName("the module at the root is the path . for Maven and Gradle, and no group at all for npm")
+        void moduleAtRoot() {
+            var modulePaths = Map.of("acme", ".", "acme-web", "packages/web");
 
             assertAll(
-                    () -> assertEquals(List.of("run", "test"), path.arguments(),
-                            "the path form omits the workspace group"),
-                    () -> assertEquals(List.of("run", "test"), name.arguments(),
-                            "the name form omits the workspace group"),
-                    () -> assertEquals(TemplateSource.ENROLLED, name.source(),
-                            "the enrolled template is recorded"));
+                    () -> assertEquals(List.of("test", "-pl", "."),
+                            shipped(modulePaths, maven("module-tests", "acme")), "Maven gets the root as its path"),
+                    () -> assertEquals(List.of("test", "-p", "."),
+                            shipped(modulePaths, gradle("module-tests", "acme")), "Gradle gets the root as its path"),
+                    () -> assertEquals(List.of("run", "test"), npm(modulePaths, "acme"),
+                            "npm gets no workspace at the root"));
         }
 
         @Test
-        @DisplayName("a project with workspaces runs module-tests at the root without --workspace")
-        void workspaceProjectRootOmitsGroup() throws Exception {
-            Files.writeString(fixture.root.resolve("package.json"),
-                    "{\"name\":\"app\",\"workspaces\":[\"packages/*\"]}");
-            var enrolled = withNpmTemplate();
+        @DisplayName("the root package of npm leaves the group out for a default template too")
+        void rootPackageOfDefaultTemplate() {
+            var modulePaths = Map.of("acme", ".");
+            var target = new HostToolBuild("module-tests", "acme");
 
-            var arguments = checkNpm(enrolled, JobEnrolmentFixture.NO_DEFAULTS, "app");
+            var stage = ArgumentCheck.check(unconfigured, DEFAULTS, request(fixture.root, modulePaths, target));
 
-            assertEquals(List.of("run", "test"), arguments.arguments(),
-                    "the workspace root omits the workspace group");
+            assertEquals(List.of("run", "test"), arguments(stage), "the release default omits the group");
         }
 
+        // The ids are those discovery gives: a scoped name, and names that collide, one of them with its own suffix.
         @Test
-        @DisplayName("a root-package job omits the group for a default template source too")
-        void rootOmitsGroupForDefaults() throws Exception {
-            Files.writeString(fixture.root.resolve("package.json"), "{\"name\":\"app\"}");
-            var withoutNpm = JobEnrolmentFixture.withBuild(enrolment, Build.defaults());
-
-            var release = checkNpm(withoutNpm, DEFAULTS, "app");
-
-            assertAll(
-                    () -> assertEquals(List.of("run", "test"), release.arguments(),
-                            "the release default omits the group"),
-                    () -> assertEquals(TemplateSource.RELEASE, release.source(),
-                            "the release default keeps its source"));
-        }
-
-        @Test
-        @DisplayName("the root path alias is accepted beside discovered module ids")
-        void rootPathAliasAcceptedWithoutBeingInModules() throws Exception {
-            Files.writeString(fixture.root.resolve("package.json"), "{\"name\":\"app\"}");
-            var request = new JobRequest(fixture.project, fixture.root.toString(), Set.of(fixture.worktree),
-                    Set.of("app"), new HostToolBuild("module-tests", "."));
-
-            var stage = ArgumentCheck.check(withNpmTemplate(), JobEnrolmentFixture.NO_DEFAULTS, request);
-
-            var passed = assertInstanceOf(VerifyNotResolvePipeline.Stage.Passed.class, stage,
-                    "the path alias passes the check");
-            assertEquals(List.of("run", "test"), ((ArgumentCheck.Arguments) passed.value()).arguments(),
-                    "the path alias omits the group");
-        }
-
-        @Test
-        @DisplayName("the root package is recognised by the module id discovery derives from its name")
-        void rootPackageSanitizedModuleIds() throws Exception {
-            assertRootModuleId("@scope/app", "scope-app");
-            assertRootModuleId("", "module-");
-            var longName = "a".repeat(60);
-            assertRootModuleId(longName, longName.substring(0, 57));
-            Files.writeString(fixture.root.resolve("package.json"), "{}");
-            var unnamed = checkNpm(withNpmTemplate(), JobEnrolmentFixture.NO_DEFAULTS, "root");
-            assertEquals(List.of("run", "test"), unnamed.arguments(),
-                    "a root without a package name uses its root id");
-        }
-
-        private void assertRootModuleId(String name, String module) throws Exception {
-            Files.writeString(fixture.root.resolve("package.json"), "{\"name\":\"" + name + "\"}");
-            var enrolled = withNpmTemplate();
-
-            var arguments = checkNpm(enrolled, JobEnrolmentFixture.NO_DEFAULTS, module);
-
-            assertEquals(List.of("run", "test"), arguments.arguments(),
-                    "the derived root module id omits the group");
-        }
-
-        @Test
-        @DisplayName("a collided root identity is told apart from a member")
-        void collidedRootIdentitiesAreToldApart() throws Exception {
-            assertCollidedRootToldApart("dup-x-078d078d", "dup-x-078d078d", "dup-x-078d078d-6c86edd0",
-                    Set.of("dup-x", "dup-x-078d078d", "dup-x-078d078d-6c86edd0"));
-            assertCollidedRootToldApart("app", "app-6c86edd0", "app", Set.of("app", "app-6c86edd0"));
-            assertCollidedRootToldApart("app-00000000", "app-00000000-6c86edd0", "app-00000000",
-                    Set.of("app-00000000", "app-00000000-6c86edd0"));
-        }
-
-        @Test
-        @DisplayName("discovery's root module id handoff decides the npm root and member")
-        void discoveryRootIdHandoffDecidesRootAndMember() throws Exception {
+        @DisplayName("discovery's ids and paths decide the npm root and its members, whatever their names look like")
+        void discoveredModules() throws Exception {
             Files.writeString(fixture.root.resolve("package.json"),
                     "{\"name\":\"app-00000000\",\"workspaces\":[\"packages/*\"]}");
-            var memberDir = Files.createDirectories(fixture.root.resolve("packages/x"));
-            Files.writeString(memberDir.resolve("package.json"), "{\"name\":\"app-00000000-6c86edd0\"}");
+            for (var member : Map.of("web", "@acme/web", "x", "app-00000000-6c86edd0", "y", "app-00000000").entrySet()) {
+                var directory = Files.createDirectories(fixture.root.resolve("packages").resolve(member.getKey()));
+                Files.writeString(directory.resolve("package.json"), "{\"name\":\"" + member.getValue() + "\"}");
+            }
             IgnoredPathSource ignored = createMock(IgnoredPathSource.class);
             expect(ignored.ignoredPaths()).andReturn(List.of());
             replay(ignored);
             var outcome = ModuleDiscovery.discover(new WorkspaceRoots(fixture.root, Set.of(fixture.worktree)),
                     fixture.root, ignored);
-            var snapshot = assertInstanceOf(DiscoveryOutcome.Discovered.class, outcome,
-                    "the handoff fixture project is discovered").snapshot();
-            var rootId = ModuleDiscovery.rootModuleId(snapshot).orElseThrow();
-            var modules = snapshot.modules().stream().map(DiscoveredModuleFacts::moduleId)
-                    .collect(Collectors.toSet());
-            var rootRequest = new JobRequest(fixture.project, fixture.root.toString(), Set.of(fixture.worktree),
-                    modules, new HostToolBuild("module-tests", rootId), rootId);
-            var memberRequest = new JobRequest(fixture.project, fixture.root.toString(), Set.of(fixture.worktree),
-                    modules, new HostToolBuild("module-tests", "app-00000000-6c86edd0"), rootId);
+            var modulePaths = assertInstanceOf(DiscoveryOutcome.Discovered.class, outcome,
+                    "the npm project of the test is discovered").snapshot().modules().stream()
+                    .collect(Collectors.toMap(DiscoveredModuleFacts::moduleId, DiscoveredModuleFacts::path));
 
-            var root = passedNpm(rootRequest);
-            var member = passedNpm(memberRequest);
-
-            assertAll(
-                    () -> assertEquals(List.of("run", "test"), root.arguments(),
-                            "the discovered root omits the workspace group"),
-                    () -> assertEquals(List.of("run", "test", "--workspace", "app-00000000-6c86edd0"),
-                            member.arguments(), "the discovered member keeps its group"));
+            assertEquals(Set.of(".", "packages/web", "packages/x", "packages/y"), Set.copyOf(modulePaths.values()),
+                    "discovery finds the root and its three members");
+            assertEquals("packages/web", modulePaths.get("acme-web"), "the scoped package has its id");
+            assertAll(modulePaths.entrySet().stream().map(module -> () -> assertEquals(
+                    ".".equals(module.getValue()) ? List.of("run", "test")
+                            : List.of("run", "test", "--workspace", module.getValue()),
+                    npm(modulePaths, module.getKey()), "each module is named by its own path")));
         }
 
-        private void assertCollidedRootToldApart(String rootName, String memberId, String rootId,
-                Set<String> modules) throws Exception {
-            Files.writeString(fixture.root.resolve("package.json"), "{\"name\":\"" + rootName + "\"}");
-            var rootRequest = new JobRequest(fixture.project, fixture.root.toString(), Set.of(fixture.worktree),
-                    modules, new HostToolBuild("module-tests", rootId), rootId);
-            var memberRequest = new JobRequest(fixture.project, fixture.root.toString(), Set.of(fixture.worktree),
-                    modules, new HostToolBuild("module-tests", memberId), rootId);
+        // The path "." and the directory name are no ids: only what the request maps is a module.
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {".", "./", "packages/web", "web", "@acme/web"})
+        @DisplayName("what the request has no path for is refused as argument_rejected, a path and a name included")
+        void unknownModule(String module) {
+            var modulePaths = Map.of("acme", ".", "acme-web", "packages/web");
 
-            var root = passedNpm(rootRequest);
-            var member = passedNpm(memberRequest);
+            var wrapper = refusal(checkShipped(modulePaths, maven("module-tests", module)));
+            var npm = refusal(ArgumentCheck.check(withNpmTemplate(), JobEnrolmentFixture.NO_DEFAULTS,
+                    request(fixture.root, modulePaths, new HostToolBuild("module-tests", module))));
 
             assertAll(
-                    () -> assertEquals(List.of("run", "test"), root.arguments(),
-                            "the collided root omits the workspace group"),
-                    () -> assertEquals(List.of("run", "test", "--workspace", memberId),
-                            member.arguments(), "the member with the same name keeps its group"));
+                    () -> assertEquals(JobRefusal.of(Reason.ARGUMENT_REJECTED,
+                            "the module is not a discovered module of the project"), wrapper,
+                            "the wrapper job of an unknown module fails"),
+                    () -> assertEquals(wrapper, npm, "the npm job is refused the same way"));
+        }
+
+        // An option of any tool, the forbidden flags and metacharacters, and the selections Maven's -pl reads.
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"-am", "--offline", "-Dexec=sh", "--file=x", "a;b", "$HOME", "!core", "+core", "?core",
+                "core,web", "!-x"})
+        @DisplayName("a path a build tool would read as an option or a selection is refused as argument_rejected")
+        void pathReadOtherwise(String path) {
+            var refusal = refusal(checkShipped(Map.of("core", path), maven("module-tests", "core")));
+
+            assertAll(
+                    () -> assertEquals(Reason.ARGUMENT_REJECTED, refusal.reason(), "the path is argument_rejected"),
+                    () -> assertTrue(refusal.detail().startsWith("the path of the module "),
+                            "the detail says it is the path"),
+                    () -> assertFalse(refusal.detail().contains(path), "the detail does not repeat the path"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {".", "packages/web"})
+        @DisplayName("a job of a module is refused away from the tree root, from where its path is read")
+        void awayFromTreeRoot(String path) throws Exception {
+            var directory = Files.createDirectories(fixture.root.resolve("packages/child"));
+            var modulePaths = Map.of("acme", path);
+
+            var wrapper = refusal(ArgumentCheck.check(unconfigured, new RecordDefaultTemplates(),
+                    request(directory, modulePaths, maven("module-tests", "acme"))));
+            var npm = refusal(ArgumentCheck.check(withNpmTemplate(), JobEnrolmentFixture.NO_DEFAULTS,
+                    request(directory, modulePaths, new HostToolBuild("module-tests", "acme"))));
+            var wholeTree = ArgumentCheck.check(unconfigured, new RecordDefaultTemplates(),
+                    request(directory, modulePaths, maven("compile", null)));
+
+            assertAll(
+                    () -> assertEquals(Reason.ARGUMENT_REJECTED, wrapper.reason(), "the wrapper job is refused"),
+                    () -> assertTrue(wrapper.detail().contains("tree root"), "the detail names the tree root"),
+                    () -> assertEquals(wrapper, npm, "the npm job is refused the same way"),
+                    () -> assertEquals(List.of("compile"), arguments(wholeTree), "a job without a module still runs"));
         }
 
         @Test
-        @DisplayName("a member job keeps the module-argument group")
-        void memberKeepsGroup() throws Exception {
-            Files.writeString(fixture.root.resolve("package.json"),
-                    "{\"name\":\"app\",\"workspaces\":[\"packages/*\"]}");
-            var enrolled = withNpmTemplate();
+        @DisplayName("a module in a linked worktree is run at the root of that worktree")
+        void atRootOfLinkedWorktree() {
+            var stage = ArgumentCheck.check(unconfigured, new RecordDefaultTemplates(),
+                    request(fixture.worktree, Map.of("core", "modules/core"), maven("module-tests", "core")));
 
-            var path = checkNpm(enrolled, JobEnrolmentFixture.NO_DEFAULTS, "packages/child");
-            var name = checkNpm(enrolled, JobEnrolmentFixture.NO_DEFAULTS, "child");
-
-            assertAll(
-                    () -> assertEquals(List.of("run", "test", "--workspace", "packages/child"), path.arguments(),
-                            "the member path keeps the workspace group"),
-                    () -> assertEquals(List.of("run", "test", "--workspace", "child"), name.arguments(),
-                            "the member name keeps the workspace group"));
+            assertEquals(List.of("test", "-pl", "modules/core"), arguments(stage),
+                    "the worktree is a tree of its own");
         }
     }
 

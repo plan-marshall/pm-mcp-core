@@ -141,6 +141,8 @@ class. The directories have the form `/tmp/<prefix>-<8 hex>`.
    report bounded apart from the budget.
 ** link:doc/adr/runtime-job/020-the-worker-write-set-follows-the-role-class.adoc[ADR 020] the write set of a worker
    follows its role class.
+** link:doc/adr/runtime-job/049-a-build-job-passes-the-path-of-its-module.adoc[ADR 049] a build job passes the path of
+   its module.
 * link:doc/adr/runtime-entry/[`doc/adr/runtime-entry/`]: the lock-free entry reader, the check and the move of documents,
   the loopback-only acts and an entry id two projects hold.
 * link:doc/adr/runtime-guard/[`doc/adr/runtime-guard/`]: the outbound-call guard:

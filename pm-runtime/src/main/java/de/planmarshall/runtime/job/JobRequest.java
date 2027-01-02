@@ -31,82 +31,39 @@ import de.planmarshall.core.store.ProjectEnrolment.WrapperName;
  * verifies it or refuses it.
  * <p>
  * The request carries what the caller has determined and this package does not: the live linked worktrees of the
- * project, which the caller has verified (this package has no git interface), and the module set of the project
- * discovered for the {@code {module}} placeholder. A worker job of kind {@code llm} has no target here.
+ * project, which the caller has verified (this package has no git interface), and where the discovered modules of the
+ * project lie, for the {@code {module}} placeholder. A worker job of kind {@code llm} has no target here.
  *
  * @param projectId        the project; a malformed id is refused by the enrolment store as an
  *                         {@link IllegalArgumentException}
  * @param workingDirectory the working directory as the caller gave it, absolute or relative to the enrolled root;
  *                         never trusted as text, the verified job runs in its canonical form
  * @param liveWorktrees    the roots of the live linked worktrees of the project the caller verified; may be empty
- * @param modules          the module set of the project for the {@code {module}} placeholder; may be empty
+ * @param modulePaths      the path of each module of the project by its id, as discovery knows both: the directory of
+ *                         the module below the root of the tree, {@code "."} for the module at the root; a build job
+ *                         names its module by the id and hands this path to the build tool; may be empty
  * @param target           what the job runs
  * @param runRepositoryHooks whether a {@code git} job runs the repository's hooks, which the caller determines; a
  *                         {@code git} job that does gets the project's daemon store, as a build job does
- * @param rootModuleId     the module id discovery assigns to the project root's path {@code "."}, or {@code null} when
- *                         the caller did not supply it
  * @since 0.1
  */
 @Builder
-public record JobRequest(String projectId, String workingDirectory, Set<Path> liveWorktrees, Set<String> modules,
-Target target, boolean runRepositoryHooks, @Nullable String rootModuleId) {
-
-    /**
-     * A request whose job runs no repository hook.
-     *
-     * @param projectId        the project
-     * @param workingDirectory the working directory as the caller gave it
-     * @param liveWorktrees    the roots of the live linked worktrees
-     * @param modules          the module set of the project
-     * @param target           what the job runs
-     */
-    public JobRequest(String projectId, String workingDirectory, Set<Path> liveWorktrees, Set<String> modules,
-            Target target) {
-        this(projectId, workingDirectory, liveWorktrees, modules, target, false, null);
-    }
-
-    /**
-     * A request whose job runs no repository hook and carries the discovered root module id.
-     *
-     * @param projectId        the project
-     * @param workingDirectory the working directory as the caller gave it
-     * @param liveWorktrees    the roots of the live linked worktrees
-     * @param modules          the module set of the project
-     * @param target           what the job runs
-     * @param rootModuleId     the module id discovery assigns to path {@code "."}
-     */
-    public JobRequest(String projectId, String workingDirectory, Set<Path> liveWorktrees, Set<String> modules,
-            Target target, @Nullable String rootModuleId) {
-        this(projectId, workingDirectory, liveWorktrees, modules, target, false, rootModuleId);
-    }
-
-    /**
-     * A request with the repository-hook flag and no discovered root module id.
-     *
-     * @param projectId          the project
-     * @param workingDirectory   the working directory as the caller gave it
-     * @param liveWorktrees      the roots of the live linked worktrees
-     * @param modules            the module set of the project
-     * @param target             what the job runs
-     * @param runRepositoryHooks whether a {@code git} job runs the repository's hooks
-     */
-    public JobRequest(String projectId, String workingDirectory, Set<Path> liveWorktrees, Set<String> modules,
-            Target target, boolean runRepositoryHooks) {
-        this(projectId, workingDirectory, liveWorktrees, modules, target, runRepositoryHooks, null);
-    }
+public record JobRequest(String projectId, String workingDirectory, Set<Path> liveWorktrees,
+Map<String, String> modulePaths, Target target, boolean runRepositoryHooks) {
 
     /** The name a {@code null} value of a JSON string, a JSON number or an object member is reported under. */
     private static final String VALUE = "value";
 
     /**
      * @throws NullPointerException     if a component or an element is {@code null}
-     * @throws IllegalArgumentException if the project id is empty
+     * @throws IllegalArgumentException if the project id or the path of a module is empty
      */
     public JobRequest {
         nonEmpty(projectId, "projectId");
         Objects.requireNonNull(workingDirectory, "workingDirectory");
         liveWorktrees = Set.copyOf(Objects.requireNonNull(liveWorktrees, "liveWorktrees"));
-        modules = Set.copyOf(Objects.requireNonNull(modules, "modules"));
+        modulePaths = Map.copyOf(Objects.requireNonNull(modulePaths, "modulePaths"));
+        modulePaths.values().forEach(path -> nonEmpty(path, "the path of a module"));
         Objects.requireNonNull(target, "target");
     }
 

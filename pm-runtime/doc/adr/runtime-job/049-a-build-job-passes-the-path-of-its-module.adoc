@@ -1,0 +1,59 @@
+= ADR runtime-job/049: A build job passes the path of its module
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2027-01-02
+
+== Context
+
+A build job names its module by the id discovery gives it. `ArgumentCheck` put that id into the template's
+module-argument group, so a job of the module `pm-provider-ci`, which lies in `pm-providers/pm-provider-ci`, ran
+`./mvnw test -pl pm-provider-ci`, and Maven found no such project: `-pl` takes a path below the root or a coordinate.
+Gradle's `-p` takes a directory, and npm's `--workspace` a path or the package's own name, of which the id `acme-web` is
+neither for `@acme/web`. The id is made from a declared name by replacing characters, cutting its length and adding a
+suffix where two collide. It names a module and does not say where the module is.
+
+To run npm's package at the root without `--workspace`, the check also guessed which id is the root's, from the name in
+`package.json` and from the form of the id, unless the request named the root's id in a member of its own.
+
+== Decision
+
+* `JobRequest` carries `modulePaths`, the path of each module by its id, as discovery knows both. It takes the place of
+  the bare set of ids and of the separate id of the root. `{module}` is replaced by the path, for every build system. A module
+  without an entry is refused `argument_rejected`.
+* The module at the root is the one whose path is `.`. Maven and Gradle get `.`; npm gets no group, because it runs the
+  script of the package it stands in and knows no workspace at the root. Nothing is guessed from a name or an id.
+* The path passes the check of every build argument. A path that begins with `-`, `!`, `+` or `?` or holds a comma is
+  refused as well: the first is an option to every tool, and Maven's `-pl` reads the others as a selection, so a
+  directory `core,web` would build two other modules and the green result be recorded for the one the job names.
+* A module-scoped job runs only at the root of its tree, for every build system. The path is read from the working
+  directory: from a subdirectory it names nothing, or another module that lies there under the same path.
+* The request, the record of the job, its budget key and its ledger row keep naming the module by its id.
+* `JobRequest` has its canonical constructor and its builder alone. The constructors that left a member out are gone.
+
+== Alternatives Considered
+
+The coordinate (`-pl groupId:artifactId`, `:artifactId`):: Not taken. It exists for Maven only; the path is the one form
+all three tools take.
+
+Giving discovery's id the form of a path:: Not taken. Budget keys, ledger rows and derived facts are keyed by the id.
+
+Resolving the path against the working directory of the job:: Not taken. Maven looks a path up in the reactor of the
+directory it starts in, so the job of a module would depend on which descriptor lies there.
+
+== Consequences
+
+* The caller, the assembly in `plan-marshall-mcp`, fills `modulePaths` from its discovery snapshot
+  (link:../../../../doc/plans/owed-outside.adoc[`owed-outside`]).
+* A new rendering of a template in this package takes the path, never the module of the target.
+
+== Source
+
+* PLAN-AR-43 deliverable 1 of the epic `pm-mcp-core-architecture`
+* link:../../../../doc/specification/domain-extensions/06-configuration.adoc#module-path[Domain Extensions § Typed Placeholder Validation]
+* link:../../../../doc/specification/domain-extensions/08-catalogue-records.adoc#project-command-names[Domain Extensions § Commands a Project Names Itself]

@@ -318,22 +318,6 @@ public class OtherPackageManager {
         }
     }
 
-    /**
-     * Answers the package name the descriptor of a package directory declares.
-     *
-     * @param packageDirectory the directory of the package
-     * @param workspaceRoot    the root the descriptor's real path must lie in
-     * @return the declared name, possibly blank; empty where the descriptor is missing, unreadable or declares none
-     */
-    public static Optional<String> packageName(Path packageDirectory, Path workspaceRoot) {
-        Objects.requireNonNull(packageDirectory, "packageDirectory");
-        Objects.requireNonNull(workspaceRoot, WORKSPACE_ROOT);
-        return switch (readPackageJson(packageDirectory, workspaceRoot)) {
-            case DescriptorRead.Read(var descriptor) -> Optional.ofNullable(descriptor.name());
-            default -> Optional.empty();
-        };
-    }
-
     private static Inspection inspectPackage(Path directory, Path boundary) {
         var member = inspect(directory, boundary);
         if (member instanceof Inspection.Npm && present(directory.resolve(PACKAGE_JSON))) {

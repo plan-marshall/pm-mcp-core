@@ -165,7 +165,7 @@ class TreePreparationIT {
         var started = assertInstanceOf(JobRunner.StartResult.Started.class,
                 runner.start(new JobRunner.StartRequest<>(kind, WORKSPACE, budgetKey, 60,
                         new BudgetDerivation(BudgetDerivation.Kind.FLOOR_DEFAULT, null),
-                        new JobRequest(fixture.project, directory.toString(), Set.of(), Set.of(), target), null)),
+                        new JobRequest(fixture.project, directory.toString(), Set.of(), Map.of(), target, false), null)),
                 "the start answers a job");
         return runner.awaitSettled(started.jobId(), SETTLE_TIMEOUT).orElseThrow();
     }

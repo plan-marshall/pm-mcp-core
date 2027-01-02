@@ -181,8 +181,8 @@ class VerifyNotResolvePipelineTest {
         @DisplayName("a missing enrolment is refused as not_enrolled and logged with PM_RUNTIME-122")
         void missing() {
             var other = CoreGenerators.projectEnrolments().next().projectId();
-            var request = new JobRequest(other, fixture.beside.toString(), Set.of(), Set.of(),
-                    new JobRequest.HostToolCall(ProjectEnrolment.HostToolName.GIT, List.of()));
+            var request = new JobRequest(other, fixture.beside.toString(), Set.of(), Map.of(),
+                    new JobRequest.HostToolCall(ProjectEnrolment.HostToolName.GIT, List.of()), false);
 
             var refusal = refused(request);
 
@@ -309,8 +309,8 @@ class VerifyNotResolvePipelineTest {
         @Test
         @DisplayName("a linked worktree the caller did not name as live is refused")
         void worktreeNotLive() {
-            var request = new JobRequest(fixture.project, fixture.worktree.toString(), Set.of(), Set.of(),
-                    new JobRequest.HostToolCall(ProjectEnrolment.HostToolName.GIT, List.of()));
+            var request = new JobRequest(fixture.project, fixture.worktree.toString(), Set.of(), Map.of(),
+                    new JobRequest.HostToolCall(ProjectEnrolment.HostToolName.GIT, List.of()), false);
 
             var refusal = refused(request);
 

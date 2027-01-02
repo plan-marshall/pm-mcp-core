@@ -1913,6 +1913,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (`project-onboarding-unit`)
 |none
 
+|The path of each module in a job request
+|PLAN-AR-43 deliverable 1 (`PM-WATCH-EXT-51`)
+|The assembly fills `JobRequest.modulePaths` from its module discovery snapshot, `DiscoveredModuleFacts.moduleId()` to `DiscoveredModuleFacts.path()` for each of `ModuleDiscoverySnapshot.modules()`, and runs a module-scoped job at the root of the tree. The member takes the place of the set of ids and of the separate id of the root. The rule is link:../specification/domain-extensions/06-configuration.adoc#module-path[Domain Extensions § Typed Placeholder Validation].
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
 |The display of `helper_tool_missing` and the call of the changed self-check result
 |PLAN-CL-123 deliverable 5(d)
 |Both clients show `helper_tool_missing` on the harness list row of a harness whose helper needs an unenrolled host tool, and the assembly constructs `SelfCheckResult` and calls `gitMetadata(stated)` with the worker's job record.

@@ -38,7 +38,6 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Predicate;
-import java.util.regex.Pattern;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
@@ -87,8 +86,6 @@ public final class ModuleDiscovery {
     static final String MAIN_JAVA = "src/main/java";
     static final String TEST_JAVA = "src/test/java";
     private static final String ROOT = ".";
-
-    private static final Pattern SUFFIXED_ID = Pattern.compile(".+-[0-9a-f]{8}");
 
     private static final DiscoveryParsers COMPILED_PARSERS = DiscoveryParsers.compiled();
 
@@ -203,37 +200,6 @@ public final class ModuleDiscovery {
         Objects.requireNonNull(ignoredPaths, IGNORED_PATHS);
         Objects.requireNonNull(vocabulary, "vocabulary");
         return discover(roots, projectRoot, ignoredPaths, COMPILED_CATALOG, vocabulary);
-    }
-
-    /**
-     * Derives the module id discovery assigns to a declared name: every character outside
-     * {@code [A-Za-z0-9_.-]} becomes {@code -}, leading {@code -} are dropped, an id that is empty or does not start
-     * with an ASCII letter or digit is prefixed with {@code module-}, and an id longer than 57 characters is truncated.
-     *
-     * @param name the declared name, such as an npm package's name
-     * @return the module id
-     */
-    public static String moduleId(String name) {
-        return sanitize(name);
-    }
-
-    /**
-     * @param moduleId the module id
-     * @return whether the id has the suffixed form discovery assigns to a colliding module
-     */
-    public static boolean hasCollisionSuffix(String moduleId) {
-        Objects.requireNonNull(moduleId, "moduleId");
-        return SUFFIXED_ID.matcher(moduleId).matches();
-    }
-
-    /**
-     * @param snapshot the discovered snapshot
-     * @return the module id of the module at path {@code "."}, or empty when the snapshot has no root module
-     */
-    public static Optional<String> rootModuleId(ModuleDiscoverySnapshot snapshot) {
-        Objects.requireNonNull(snapshot, "snapshot");
-        return snapshot.modules().stream().filter(module -> ROOT.equals(module.path()))
-                .map(DiscoveredModuleFacts::moduleId).findFirst();
     }
 
     static DiscoveryOutcome discover(WorkspaceRoots roots, Path projectRoot, IgnoredPathSource ignoredPaths,

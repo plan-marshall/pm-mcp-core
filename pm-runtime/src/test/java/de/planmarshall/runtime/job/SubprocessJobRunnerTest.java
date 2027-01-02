@@ -258,7 +258,7 @@ class SubprocessJobRunnerTest {
     private JobRunner.StartRequest<JobRequest> gitWithHooks(long budgetSeconds, boolean hooks, String... arguments) {
         var base = fixture.request(fixture.root.toString(),
                 new JobRequest.HostToolCall(HostToolName.GIT, List.of(arguments)));
-        var request = new JobRequest(base.projectId(), base.workingDirectory(), base.liveWorktrees(), base.modules(),
+        var request = new JobRequest(base.projectId(), base.workingDirectory(), base.liveWorktrees(), base.modulePaths(),
                 base.target(), hooks);
         return new JobRunner.StartRequest<>(JobId.Kind.GIT, WORKSPACE, BUDGET_KEY, budgetSeconds, FLOOR, request,
                 null);

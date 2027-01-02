@@ -469,7 +469,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     /** For whom a tree is prepared: the job or the worker that waits, its project and its scope. */
     @Builder
     private record Asker(String waiting, JobRecord.Scope scope, JobRecordStore store, String projectId,
-    ProjectEnrolment enrolment, Set<Path> worktrees, Set<String> modules) {
+    ProjectEnrolment enrolment, Set<Path> worktrees, Map<String, String> modulePaths) {
     }
 
     /** What the examination of a start found, at the start itself and again when a held job is admitted. */
@@ -848,7 +848,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                     if (awaited.fresh()) {
                         startPreparation(Asker.builder().waiting(asked.budgetKey()).scope(asked.scope())
                                 .store(start.store()).projectId(enrolment.projectId()).enrolment(enrolment)
-                                .worktrees(asked.request().liveWorktrees()).modules(Set.of()).build(), awaited.run());
+                                .worktrees(asked.request().liveWorktrees()).modulePaths(Map.of()).build(), awaited.run());
                     }
                 });
             }
@@ -1090,7 +1090,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         var wait = preparation.beforeWorker(tree, site.needs().due(treeSetup));
         wait.filter(TreePreparation.Wait::fresh).ifPresent(fresh -> startPreparation(Asker.builder().waiting(jobId.value())
                 .scope(request.scope()).store(store).projectId(request.enrolment().projectId())
-                .enrolment(request.enrolment()).worktrees(Set.of(tree)).modules(Set.of()).build(), fresh.run()));
+                .enrolment(request.enrolment()).worktrees(Set.of(tree)).modulePaths(Map.of()).build(), fresh.run()));
         return wait.isPresent();
     }
 
@@ -2073,7 +2073,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             var asked = start.request();
             startPreparation(Asker.builder().waiting(entered.first().jobId().value()).scope(asked.scope()).store(start.store())
                     .projectId(asked.request().projectId()).enrolment(passed.job().enrolment())
-                    .worktrees(asked.request().liveWorktrees()).modules(asked.request().modules()).build(), run);
+                    .worktrees(asked.request().liveWorktrees()).modulePaths(asked.request().modulePaths()).build(), run);
         }
     }
 
@@ -2127,7 +2127,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             JobRequest.Target target) {
         var request = new JobRunner.StartRequest<>(kind, asked.scope(), budget.key(), budget.seconds(),
                 budget.derivation(), new JobRequest(asked.projectId(), run.need().tree().toString(),
-                        asked.worktrees(), asked.modules(), target), null);
+                        asked.worktrees(), asked.modulePaths(), target, false), null);
         var own = new QueuedJob.Start(request, budget, asked.store(), run);
         var attempt = attempt(own, null);
         if (attempt.examined() instanceof Examined.Passed passed) {

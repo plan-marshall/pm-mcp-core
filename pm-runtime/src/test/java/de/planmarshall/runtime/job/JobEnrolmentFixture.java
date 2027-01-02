@@ -137,6 +137,9 @@ public final class JobEnrolmentFixture implements AutoCloseable {
     /** The one discovered module of the project's jobs, a generated module name. */
     final String module = "module-" + Generators.longs(100, Long.MAX_VALUE).next();
 
+    /** Where that module lies below the root of the tree, which is not what it is called. */
+    final String modulePath = "modules/" + Generators.letterStrings(3, 12).next();
+
     public JobEnrolmentFixture() throws IOException {
         machine = Files.createDirectories(TestBases.create("pmjob")).toRealPath();
         base = Files.createDirectories(machine.resolve("runtime")).toRealPath();
@@ -274,7 +277,7 @@ public final class JobEnrolmentFixture implements AutoCloseable {
      * @return the request of the project with the live linked worktree and the one discovered module
      */
     JobRequest request(String workingDirectory, JobRequest.Target target) {
-        return new JobRequest(project, workingDirectory, Set.of(worktree), Set.of(module), target);
+        return new JobRequest(project, workingDirectory, Set.of(worktree), Map.of(module, modulePath), target, false);
     }
 
     /** @return a request of the project in its enrolled root that calls {@code git status} */

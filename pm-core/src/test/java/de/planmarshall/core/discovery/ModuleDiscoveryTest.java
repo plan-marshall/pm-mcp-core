@@ -65,19 +65,21 @@ class ModuleDiscoveryTest {
     }
 
     @Test
-    @DisplayName("derives a module id from a declared name")
-    void derivesModuleIdFromName() {
+    @DisplayName("discovery derives the id of a module from the name its descriptor declares")
+    void derivesModuleIdFromDeclaredName(@TempDir Path outer) throws Exception {
         assertAll(
-                () -> assertEquals("scope-app", ModuleDiscovery.moduleId("@scope/app"),
+                () -> assertEquals("scope-app", rootIdOf(outer.resolve("scoped"), "@scope/app"),
                         "the scope and slash become hyphens"),
-                () -> assertEquals("module-", ModuleDiscovery.moduleId(""),
+                () -> assertEquals("module-", rootIdOf(outer.resolve("empty"), ""),
                         "an empty name becomes the module id prefix"),
-                () -> assertEquals("a".repeat(57), ModuleDiscovery.moduleId("a".repeat(60)),
-                        "a long name is truncated to 57 characters"),
-                () -> assertTrue(ModuleDiscovery.hasCollisionSuffix("dup-x-078d078d"),
-                        "the suffixed collision id is recognised"),
-                () -> assertFalse(ModuleDiscovery.hasCollisionSuffix("app"),
-                        "the plain module id is not a collision suffix"));
+                () -> assertEquals("a".repeat(57), rootIdOf(outer.resolve("long"), "a".repeat(60)),
+                        "a long name is truncated to 57 characters"));
+    }
+
+    private static String rootIdOf(Path root, String name) throws IOException {
+        Files.createDirectories(root);
+        DiscoveryFixtures.file(root, "package.json", "{ \"name\": \"" + name + "\" }");
+        return moduleIdAtRoot(discover(root));
     }
 
     @Test

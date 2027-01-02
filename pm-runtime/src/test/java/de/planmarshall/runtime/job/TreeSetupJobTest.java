@@ -314,7 +314,7 @@ class TreeSetupJobTest {
     private JobRunner.StartResult start(JobId.Kind kind, String budgetKey, Path directory, JobRequest.Target target) {
         return runner.start(new JobRunner.StartRequest<>(kind, WORKSPACE, budgetKey, 60,
                 new BudgetDerivation(BudgetDerivation.Kind.FLOOR_DEFAULT, null),
-                new JobRequest(fixture.project, directory.toString(), live, Set.of(), target), null));
+                new JobRequest(fixture.project, directory.toString(), live, Map.of(), target, false), null));
     }
 
     private JobId build(Path directory) {
@@ -1045,14 +1045,16 @@ class TreeSetupJobTest {
                 new Build(Map.of(BuildSystem.NPM, new TreeMap<>(Map.of("module-tests", npmTemplate))), Map.of())));
         Files.writeString(tree.resolve("package.json"), "{\"name\":\"app\"}");
 
+        var modulePaths = Map.of("app", ".", "child", "packages/child");
+
         var root = settled(started(runner.start(new JobRunner.StartRequest<>(JobId.Kind.BUILD, WORKSPACE,
                 "npm:module-tests@app", 60, new BudgetDerivation(BudgetDerivation.Kind.FLOOR_DEFAULT, null),
-                new JobRequest(fixture.project, tree.toString(), live, Set.of("app", "child"),
-                        new JobRequest.HostToolBuild("module-tests", "app")), null))));
+                new JobRequest(fixture.project, tree.toString(), live, modulePaths,
+                        new JobRequest.HostToolBuild("module-tests", "app"), false), null))));
         var member = settled(started(runner.start(new JobRunner.StartRequest<>(JobId.Kind.BUILD, WORKSPACE,
                 "npm:module-tests@child", 60, new BudgetDerivation(BudgetDerivation.Kind.FLOOR_DEFAULT, null),
-                new JobRequest(fixture.project, tree.toString(), live, Set.of("app", "child"),
-                        new JobRequest.HostToolBuild("module-tests", "child")), null))));
+                new JobRequest(fixture.project, tree.toString(), live, modulePaths,
+                        new JobRequest.HostToolBuild("module-tests", "child"), false), null))));
         var calls = Files.readAllLines(fixture.beside.resolve("npm-args"));
 
         assertAll(
@@ -1066,9 +1068,9 @@ class TreeSetupJobTest {
                 () -> assertTrue(calls.stream().anyMatch(line -> ("run test".equals(line)
                                 || line.startsWith("run test ")) && !line.contains("--workspace")),
                         "the root job ran without the workspace flag"),
-                () -> assertTrue(calls.stream().anyMatch(line -> "run test --workspace child".equals(line)
-                                || line.startsWith("run test --workspace child ")),
-                        "the member job keeps the workspace flag"));
+                () -> assertTrue(calls.stream().anyMatch(line -> "run test --workspace packages/child".equals(line)
+                                || line.startsWith("run test --workspace packages/child ")),
+                        "the member job names the path of its module"));
     }
 
     @Test

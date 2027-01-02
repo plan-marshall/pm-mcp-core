@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -34,15 +35,15 @@ class JobRequestRecordsTest {
         var projectId = Generators.letterStrings(1, 20).next();
         var workingDirectory = Generators.letterStrings(1, 20).next();
         var liveWorktrees = Set.of(Path.of("/tmp", Generators.letterStrings(1, 20).next()));
-        var modules = Set.of(Generators.letterStrings(1, 20).next());
+        var modulePaths = Map.of(Generators.letterStrings(1, 20).next(), Generators.letterStrings(1, 20).next());
         var target = new JobRequest.HostToolBuild(Generators.letterStrings(1, 20).next(), null);
 
-        var constructed = new JobRequest(projectId, workingDirectory, liveWorktrees, modules, target);
+        var constructed = new JobRequest(projectId, workingDirectory, liveWorktrees, modulePaths, target, false);
         var built = JobRequest.builder()
                 .projectId(projectId)
                 .workingDirectory(workingDirectory)
                 .liveWorktrees(liveWorktrees)
-                .modules(modules)
+                .modulePaths(modulePaths)
                 .target(target)
                 .build();
 
@@ -57,12 +58,28 @@ class JobRequestRecordsTest {
         var builder = JobRequest.builder()
                 .workingDirectory(Generators.letterStrings(1, 20).next())
                 .liveWorktrees(Set.of(Path.of("/tmp", Generators.letterStrings(1, 20).next())))
-                .modules(Set.of(Generators.letterStrings(1, 20).next()))
+                .modulePaths(Map.of(Generators.letterStrings(1, 20).next(), Generators.letterStrings(1, 20).next()))
                 .target(target);
         var refusal = assertThrows(NullPointerException.class, builder::build,
                 "the builder names the missing project id");
 
         assertEquals("projectId", refusal.getMessage(), "the refusal names the project id");
+    }
+
+    @Test
+    @DisplayName("a module with an empty path is refused")
+    void emptyModulePathRefused() {
+        var builder = JobRequest.builder()
+                .projectId(Generators.letterStrings(1, 20).next())
+                .workingDirectory(Generators.letterStrings(1, 20).next())
+                .liveWorktrees(Set.of())
+                .modulePaths(Map.of(Generators.letterStrings(1, 20).next(), ""))
+                .target(new JobRequest.HostToolBuild(Generators.letterStrings(1, 20).next(), null));
+
+        var refusal = assertThrows(IllegalArgumentException.class, builder::build,
+                "a module without a path is refused");
+
+        assertEquals("the path of a module is not empty", refusal.getMessage(), "the refusal names the path");
     }
 
     @Test
