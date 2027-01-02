@@ -1879,13 +1879,13 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The onboarding's build-command lookup
 |PLAN-AR-37 deliverable 3 (`PM-WATCH-EXT-51`)
-|The project onboarding calls `CommandNameLookup` with the build-system record and the names `PackageJsonParser` and `PyprojectParser` read (with whether `pw` is enrolled), proposes the returned templates per verb to the operator, and records the chosen ones in the enrolment. The pure lookup and the parser names are in `pm-core`; no production caller here.
+|The project onboarding calls `CommandNameLookup.lookup(packageRoot, workspaceRoot, buildSystemRecord, names, pwEnrolled)`, using the build-system record and the names `PackageJsonParser` and `PyprojectParser` read (with whether `pw` is enrolled), proposes the returned templates per verb to the operator, and records the chosen ones in the enrolment. The pure lookup and the parser names are in `pm-core`; no production caller here.
 |`plan-marshall-mcp` (`project-onboarding-unit`)
 |none
 
 |The package manager the onboarding shows
 |PLAN-AR-37 deliverable 4 (`PM-WATCH-EXT-51`)
-|The onboarding calls `OtherPackageManager.check` through `CommandNameLookup.lookup`, shows which package manager it found where the package is not npm's, and proposes no templates for it. The check and the npm job's refusal are in `pm-core` and `pm-runtime`.
+|The onboarding shows the manager returned in `CommandNameLookup.Result.otherPackageManager`, which `lookup(packageRoot, workspaceRoot, buildSystemRecord, names, pwEnrolled)` fills from `OtherPackageManager.inspectInWorkspace(workingDirectory, workspaceRoot)`, where the package is not npm's, and proposes no templates for it. The check, its bounded field and pattern handling, and the npm job's refusal (`verb_not_supported`, carried by the job record while the manager's name stands in the log line) are in `pm-core` and `pm-runtime`.
 |`plan-marshall-mcp` (`project-onboarding-unit`)
 |none
 
