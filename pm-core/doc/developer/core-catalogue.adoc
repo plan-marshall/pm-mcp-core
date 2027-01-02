@@ -209,8 +209,9 @@ says which. The channel and the device of the record are the request's, so the a
   `value`; the validator refuses an entry at its pointer by the rules of `RuntimeVariables.fixedValueRefusal` and
   `CredentialShapes` and repeats neither name nor value (ADRs 010, 013; watch `PM-WATCH-TOOL-34`). The merged record is
   validated, so the pointer of a finding may name an entry of the lower level where a machine record changes `env` alone. `load`, `loadFrom` and
-  `descriptor` take the values of the redaction registry without a default; pass the same values to a change through
-  `CatalogueChange`, which validates with the descriptor (ADR 011). `licence` is required and may be `null` (ADR 012). The kit item reference `template_id@version` parses through
+  `descriptor` take the values of the redaction registry without a default. The descriptor keeps the values it was built
+  with, and `CatalogueChange` validates with it: read the registry again and build the descriptor anew for each
+  operator act, or a value registered since the load passes and the next load refuses the record (ADR 011). `licence` is required and may be `null` (ADR 012). The kit item reference `template_id@version` parses through
   `TemplateRef`, and `TemplateVerdict.evaluate` compares the effective record's version and record pin with the item's
   recorded pin, the bare hexadecimal value of `CatalogueLoader.digest`. When the effective catalogue holds no record for
   the id and the loader refused an entry that could be it, one that names its id or no id (`CatalogueFinding.key`), the

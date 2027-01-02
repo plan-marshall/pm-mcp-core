@@ -120,7 +120,8 @@ public final class ServerTemplateCatalogue {
      * The descriptor carries the values of the redaction registry into its validator, so that the load and an operator's
      * change, which validates with the same descriptor, refuse a record that holds one of them.
      *
-     * @param redactionValues the exact values of the redaction registry; an empty value refuses nothing
+     * @param redactionValues the exact values the redaction registry holds now, read anew for each act of an operator; an
+     *                        empty value refuses nothing
      * @return the descriptor of the server-template catalogue
      */
     public static CatalogueDescriptor descriptor(Collection<String> redactionValues) {

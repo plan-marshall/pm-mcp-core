@@ -89,7 +89,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The redaction registry at the load of the server templates
 |PLAN-KIT-22 (ADR `core-catalogue/011`)
-|The caller that loads the server-template catalogue hands the exact values of the redaction registry to `ServerTemplateCatalogue.load`, and the operator's act on that catalogue builds its descriptor with them (`ServerTemplateCatalogue.descriptor`), so that no fixed environment value holds one.
+|The caller that loads the server-template catalogue hands the exact values of the redaction registry to `ServerTemplateCatalogue.load`, and the operator's act on that catalogue builds its descriptor with the values the registry holds at that moment (`ServerTemplateCatalogue.descriptor`), so that no fixed environment value holds one.
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
 
