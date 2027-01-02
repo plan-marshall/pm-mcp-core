@@ -1,0 +1,150 @@
+---
+name: plan
+description: The plan unit of the fixture corpus, reaching its phases through the router phases.route.
+type: workflow
+icon: phase.plan
+modification_date: 2026-01-15
+version: 0.1.0
+author: plan-marshall
+---
+# The plan unit with the router of the state catalogue: the phases are reached through phases.ask and
+# phases.route, so a lane whose planning phases are pruned still reaches every kept call state.
+workflow plan version 1 format 1
+scope plan
+start phases.init
+
+state phases.init
+    call phase-1-init entry start
+        deep -> phases.refine
+        light -> phases.outline.light
+        land -> phases.ask
+        adopt -> phases.finalize.adopt
+        stepped_out -> plan.return
+
+state phases.ask
+    auto test.proceed
+        done -> phases.route
+
+state phases.route
+    auto test.deliver
+        completed -> outline.gate
+        handed_back -> phases.execute
+        returned -> phases.execute.land
+        reentry -> phases.route.gate
+
+state phases.route.gate
+    auto test.gate
+        pass -> phases.rework-gate
+        deep -> phases.finalize
+
+state outline.gate
+    auto test.gate
+        pass -> phases.plan
+        deep -> finalize.hand-back
+
+state phases.refine
+    call phase-2-refine entry start
+        done -> phases.outline
+        returned -> plan.return
+        stepped_out -> plan.return
+
+state phases.outline
+    call phase-3-outline entry start
+        done -> phases.ask
+        returned -> plan.return
+        escalate_to_deep -> plan.return
+        stepped_out -> plan.return
+
+state phases.outline.light
+    call phase-3-outline entry light
+        done -> phases.ask
+        returned -> plan.return
+        escalate_to_deep -> phases.refine
+        stepped_out -> plan.return
+
+state phases.outline.rework
+    call phase-3-outline entry rework
+        done -> phases.ask
+        returned -> plan.return
+        escalate_to_deep -> plan.return
+        stepped_out -> plan.return
+
+state phases.plan
+    call phase-4-plan entry start
+        execute -> phases.execute
+        rework -> phases.rework-gate
+        returned -> plan.return
+        stepped_out -> plan.return
+
+state phases.rework-gate
+    auto test.capped
+        retry -> phases.outline.rework
+        exhausted -> finalize.hand-back
+
+state phases.execute
+    call phase-5-execute entry start
+        done -> phases.sanity-check
+        rework -> phases.rework-gate
+        returned -> plan.return
+        stepped_out -> plan.return
+
+state phases.execute.land
+    call phase-5-execute entry land
+        done -> phases.sanity-check
+        rework -> phases.rework-gate
+        returned -> plan.return
+        stepped_out -> plan.return
+
+state phases.execute.reentry
+    call phase-5-execute entry reentry
+        done -> phases.sanity-check
+        rework -> phases.rework-gate
+        returned -> plan.return
+        stepped_out -> plan.return
+
+state phases.sanity-check
+    call phase-sanity-check entry start
+        passed -> phases.finalize
+        hand_back -> finalize.hand-back
+        stepped_out -> plan.return
+
+state phases.finalize
+    call phase-6-finalize entry start
+        completed -> end.completed
+        handed_back -> end.handed-back
+        returned -> end.returned
+        reentry -> phases.reentry-gate
+        stepped_out -> plan.return
+
+state phases.finalize.adopt
+    call phase-6-finalize entry adopt
+        completed -> end.completed
+        handed_back -> end.handed-back
+        returned -> end.returned
+        reentry -> end.handed-back
+        stepped_out -> plan.return
+
+state phases.reentry-gate
+    auto test.capped
+        retry -> phases.execute.reentry
+        exhausted -> finalize.hand-back
+
+state finalize.hand-back
+    call phase-6-finalize entry hand_back
+        completed -> end.completed
+        handed_back -> end.handed-back
+        returned -> end.returned
+        reentry -> end.handed-back
+        stepped_out -> plan.return
+
+state plan.return
+    job test.build
+        succeeded -> finalize.hand-back
+        failed -> finalize.hand-back
+        cancelled -> finalize.hand-back
+
+state end.completed terminal completed success
+
+state end.handed-back terminal handed_back failure
+
+state end.returned terminal returned failure

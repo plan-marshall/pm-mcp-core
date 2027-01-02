@@ -2137,4 +2137,36 @@ class PlanInstanceComposerTest {
                             "the refusal names the missing state and its unit"));
         }
     }
+
+    @Nested
+    @DisplayName("Routed plan unit")
+    class RoutedPlanUnit {
+
+        private static final InstancePosition AT_INIT = InstancePosition.of("phase-1-init", "p1.main");
+
+        @ParameterizedTest
+        @EnumSource(value = Lane.class, names = {"LAND", "ADOPT"})
+        @DisplayName("composes the version after START in the land and adopt lanes over the routed plan unit")
+        void versionAfterStartComposes(Lane lane) {
+            var facts = facts().lane(lane).build();
+            var composer = PlanFixtures.routedComposer();
+            var startResult = composer.compose(PlanFixtures.routedRequest(CompositionEvent.START, facts, null,
+                    AT_INIT));
+            var started = switch (startResult) {
+                case CompositionResult.Composed composed -> composed.instance();
+                case CompositionResult.Refused refused -> throw new AssertionError("START refused: "
+                        + refused.refusal() + " " + refused.violations());
+            };
+
+            var after = composer.compose(PlanFixtures.routedRequest(CompositionEvent.OUTLINE, facts, started, AT_INIT));
+
+            switch (after) {
+                case CompositionResult.Composed _ -> {
+                    // the version after START composes
+                }
+                case CompositionResult.Refused refused -> throw new AssertionError("after START refused in "
+                        + lane.wireName() + ": " + refused.refusal() + " " + refused.violations());
+            }
+        }
+    }
 }

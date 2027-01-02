@@ -64,6 +64,9 @@ final class PlanFixtures {
     /** The classpath resource of the plan template. */
     static final String TEMPLATE_FILE = "plan/plan-template-fixture.pmwf";
 
+    /** The classpath resource of the plan unit that reaches its phases through the router. */
+    static final String ROUTED_PLAN_FILE = "unit-fixtures/routed/plan.pmwf";
+
     /** The classpath resource of the plan unit that models the per-lane phase calls and their rework. */
     static final String PER_LANE_FILE = "plan/per-lane-rework.pmwf";
 
@@ -136,6 +139,9 @@ final class PlanFixtures {
      */
     static WorkflowDefinition parse(String file, String source, UnitOrigin origin) {
         var result = WorkflowParser.parse(file, source, origin);
+        if (result instanceof ParseResult.Refused refused) {
+            throw new AssertionError("the unit text follows the grammar: " + refused.diagnostic());
+        }
         return assertInstanceOf(ParseResult.Parsed.class, result, "the unit text follows the grammar").definition();
     }
 
@@ -224,6 +230,110 @@ final class PlanFixtures {
 
                 state %2$s.done terminal continue success
                 """.formatted(id, prefix, waitAfter, outlineReview, selfMerge);
+    }
+
+    /** The phase files of the routed plan test, each a unit of its own with the interface the plan calls. */
+    private static final List<String> ROUTED_PHASE_FILES = List.of("phase-1-init", "phase-2-refine",
+            "phase-3-outline", "phase-4-plan", "phase-5-execute", "phase-sanity-check", "phase-6-finalize");
+
+    /**
+     * @return a composer whose default units are the routed plan unit and its seven phase units
+     */
+    static FixtureComposer routedComposer() {
+        var defaults = new ArrayList<WorkflowDefinition>();
+        defaults.add(parse(ROUTED_PLAN_FILE, read(ROUTED_PLAN_FILE), UnitOrigin.DEFAULT));
+        ROUTED_PHASE_FILES.forEach(id -> defaults.add(parse(id + ".pmwf", routedPhaseText(id),
+                UnitOrigin.DEFAULT)));
+        return new FixtureComposer(new PlanInstanceComposer(context(), defaults, List.of(),
+                ((CompositionRules.Loaded) CompositionRules.shipped()).rules(), CompositionChecks.NONE,
+                Clock.fixed(COMPOSED_AT, ZoneOffset.UTC)));
+    }
+
+    /**
+     * @param event    the composition event
+     * @param facts    the facts of the plan
+     * @param previous the version in force, {@code null} for the start event
+     * @param position the position of the plan
+     * @return the request over the routed plan unit and its seven phase units
+     */
+    static CompositionRequest routedRequest(CompositionEvent event, PlanFacts facts, @Nullable PlanInstance previous,
+            InstancePosition position) {
+        var text = read(ROUTED_PLAN_FILE);
+        var template = parse(ROUTED_PLAN_FILE, text, UnitOrigin.PROJECT);
+        var subUnits = ROUTED_PHASE_FILES.stream()
+                .map(id -> subUnit(id + ".pmwf", routedPhaseText(id))).toList();
+        return new CompositionRequest(PLAN_ID, event, template,
+                List.of(new UnitReference("plan", ROUTED_PLAN_FILE, PlanFacts.sha256(text), UnitOrigin.PROJECT)),
+                subUnits, facts, PlanFacts.sha256("effective configuration"), null, List.of(), position, previous,
+                List.of(), List.of());
+    }
+
+    private static String routedPhaseText(String id) {
+        return switch (id) {
+            case "phase-1-init" -> routedPhase(id, "p1", "p1.main", List.of("start"),
+                    List.of("deep", "light", "land", "adopt"), "test.lane",
+                    List.of("deep", "light", "land", "adopt"));
+            case "phase-2-refine" -> routedPhase(id, "p2", "p2.main", List.of("start"),
+                    List.of("done", "returned"), "test.gate", List.of("pass", "deep"));
+            case "phase-3-outline" -> routedPhase(id, "p3", "p3.main", List.of("start", "light", "rework"),
+                    List.of("done", "returned", "escalate_to_deep"), "test.gather",
+                    List.of("findings", "all_waived", "clean"));
+            case "phase-4-plan" -> routedPhase(id, "p4", "p4.main", List.of("start"),
+                    List.of("execute", "rework", "returned"), "test.gather",
+                    List.of("findings", "all_waived", "clean"));
+            case "phase-5-execute" -> routedPhase(id, "p5", "p5.main", List.of("start", "land", "reentry"),
+                    List.of("done", "rework", "returned"), "test.gather",
+                    List.of("findings", "all_waived", "clean"));
+            case "phase-sanity-check" -> routedPhase(id, "ps", "ps.main", List.of("start"),
+                    List.of("passed", "hand_back"), "test.gate", List.of("pass", "deep"));
+            case "phase-6-finalize" -> routedPhase(id, "p6", "p6.main", List.of("start", "adopt", "hand_back"),
+                    List.of("completed", "handed_back", "returned", "reentry"), "test.deliver",
+                    List.of("completed", "handed_back", "returned", "reentry"));
+            default -> throw new IllegalArgumentException("no routed phase unit " + id);
+        };
+    }
+
+    /**
+     * A phase unit written for the routed plan test: one auto state with the primitive's outcomes mapped to its
+     * declared exits, each entry bound to the one state.
+     */
+    private static String routedPhase(String id, String prefix, String startState, List<String> entries,
+            List<String> exits, String primitive, List<String> outcomes) {
+        var frontmatter = new StringBuilder();
+        frontmatter.append("entry: ").append(entries.getFirst()).append('\n');
+        entries.stream().skip(1).forEach(entry -> frontmatter.append("entry: ").append(entry).append('\n'));
+        exits.forEach(exit -> frontmatter.append("exit: ").append(exit).append('\n'));
+        var bindings = new StringBuilder();
+        entries.forEach(entry -> bindings.append("entry ").append(entry).append(" -> ").append(startState)
+                .append('\n'));
+        var transitions = new StringBuilder();
+        var terminals = new StringBuilder();
+        for (var index = 0; index < outcomes.size(); index++) {
+            var terminal = prefix + ".exit" + index;
+            transitions.append("        ").append(outcomes.get(index)).append(" -> ").append(terminal).append('\n');
+            terminals.append("\nstate ").append(terminal).append(" terminal ").append(exits.get(index))
+                    .append(" success\n");
+        }
+        return """
+                ---
+                name: %1$s
+                description: A phase sub-workflow written for the routed plan test.
+                type: subworkflow
+                icon: workflow.default
+                %2$s
+                modification_date: 2026-01-15
+                version: 0.1.0
+                author: plan-marshall
+                ---
+                workflow %1$s version 1 format 1
+                scope subworkflow
+                %3$s
+                state %4$s
+                    auto %5$s
+                %6$s
+                %7$s
+                """.formatted(id, frontmatter.toString().stripTrailing(), bindings, startState, primitive,
+                        transitions, terminals);
     }
 
     /**

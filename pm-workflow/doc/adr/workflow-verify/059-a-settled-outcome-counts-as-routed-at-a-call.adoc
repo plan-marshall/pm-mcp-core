@@ -1,0 +1,58 @@
+= ADR 059: A Settled Outcome Counts as Routed at a Call
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2027-01-01
+
+== Context
+
+A composition removes the states of a lane it does not take and every transition into them, and never re-routes the
+outcome that led there. `InstancePruner.Pruned.settled()` records the outcomes of every kept state whose every
+transition led into a state pruned with a prune record, and `WorkflowValidator` counts them as routed for Rule 2 at an
+`auto` or `job` state. `CallContractCheck` did not read them, so a kept call whose exit led into a pruned call state,
+such as the `deep` and `light` exits of `phases.init` in the `land` and `adopt` lanes, was refused with
+`invariant_failed` for an exit it cannot route. The default plan unit cannot show the gap, because its phases are
+called straight from one to the next and Rule 3 then refuses the version for an unreachable state whatever the call
+rule says; the specified plan unit reaches its phases through the router `phases.route`.
+
+== Decision
+
+* `CallContractCheck` reads `CheckContext.settledOutcomes(state.id())` and counts a settled outcome as routed for the
+  exits of the called unit and for `stepped_out`. Every other part of Rule 6 stays: the outcome must be in the exit
+  contract, the call must still route every other exit, the input bindings, slots, guards and the `stepped_out`
+  target keep their checks.
+* An outcome that is not in the exit contract stays refused even when the settled map names it, and a unit verified
+  without prune records is refused as before: `WorkflowValidator.verify(unit)` passes none.
+* The rule covers the outcome of a call state only; the outcomes of an `auto`, `job` or `composite_job` state keep
+  their Rule 2 settlement, and a link, a `job llm` state and a question state are never settled.
+
+== Alternatives Considered
+
+* *Route a pruned exit again in the pruner.* Not taken: a prune never adds a transition, and the outcome a call would
+  route into is the pruned one.
+* *Weaken Rule 6 for every caller.* Not taken: a unit loaded from a project and a default unit must still route every
+  exit of the unit they call.
+* *Let Rule 3 exempt the unreachable kept call states of the default fixture.* Not taken: Rule 3 still holds; the
+  test composes a plan unit of its own with the router.
+
+== Consequences
+
+* A version after `START` composes in the `land` and `adopt` lanes over the plan unit with the router; the kept calls
+  whose exits led into pruned planning-phase calls keep their exit contract.
+* `AdditionalRulesTest` holds the settled control and the refusal without a record and beside a record of another
+  state or outcome.
+* The specification (_Outcomes settled by a prune_) names Rule 2 and Rule 6; the guides of `plan` and `verify` state
+  the same.
+
+== Source
+
+* link:../../../../doc/specification/workflow-dsl/09-plan-instance.adoc#outcomes-settled-by-a-prune[Workflow DSL § Composition Rules] (Outcomes settled by a prune)
+* link:../../developer/workflow-plan.adoc#_outcomes_settled_by_a_prune[Plan Instance Developer Guide § Outcomes Settled by a Prune]
+* link:../../developer/workflow-verify.adoc#_outcomes_settled_by_a_prune[Workflow Verification Developer Guide § Outcomes Settled by a Prune]
+* link:../workflow-plan/016-pruned-merge-gate-settles-in-the-engine.adoc[ADR workflow-plan/016]
+* Pull request `feat(verify): count a settled outcome as routed at a call (D4)` (PLAN-SE-10)
