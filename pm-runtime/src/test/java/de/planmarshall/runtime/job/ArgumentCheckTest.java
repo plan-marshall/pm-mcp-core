@@ -774,7 +774,8 @@ class ArgumentCheckTest {
                     "-DtargetClasses=com.example.First,com.example.Second", "-DmutationThreshold=0",
                     "-DcoverageThreshold=0", "-DtestStrengthThreshold=0", "-DfailWhenNoMutations=false",
                     "-DwithHistory=false", "-DtimestampedReports=false", "-DoutputFormats=XML",
-                    "-DreportsDirectory=/tmp/job-9/pit-reports/${project.artifactId}", "-Dthreads=4");
+                    "-DreportsDirectory=/tmp/job-9/pit-reports/${project.groupId}.${project.artifactId}."
+                            + "${project.version}", "-Dthreads=4");
 
             assertAll("The shipped Maven mutation vector matches element by element",
                     () -> assertEquals(expected.size(), arguments.size(), "the vector has the expected length"),

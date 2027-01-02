@@ -176,7 +176,8 @@ class BuildSystemRecordsParityTest {
                         "Reports use the deterministic per-module report path"),
                 () -> assertTrue(arguments.contains("-DoutputFormats=XML"), "PIT writes its XML report"),
                 () -> assertTrue(arguments.contains(
-                                "-DreportsDirectory={job_dir}/pit-reports/${project.artifactId}"),
+                                "-DreportsDirectory={job_dir}/pit-reports/${project.groupId}."
+                                        + "${project.artifactId}.${project.version}"),
                         "Each module's report is written below its own job subdirectory"),
                 () -> assertTrue(arguments.contains("-Dthreads={workers}"), "Workers follow the job allowance"),
                 () -> assertNull(RECORDS.require("gradle").mutationParser(),
