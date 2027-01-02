@@ -22,6 +22,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
@@ -372,6 +373,44 @@ class MavenOutputParserTest extends ParsedBuildPortedTest {
         assertEquals(PopulationCheck.Verdict.PASS,
                 PopulationCheck.evaluate(build.examinedPopulation(), List.of("pm-core")).verdict(),
                 "reactor row covers module alone");
+    }
+
+    // Contract: the outcomes of a reactor row, and whether one of them says that Maven did not build the project.
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"SUCCESS [  1.2 s], false", "FAILURE [  1.2 s], false", "SKIPPED, true"})
+    @DisplayName("a reactor that lists a project as SKIPPED may have stopped early")
+    void skippedReactorRowIsAnEarlyEnd(String outcome, boolean stoppedEarly) {
+        var build = MavenOutputParser.parse("""
+                [INFO] Tests run: 2, Failures: 1, Errors: 0, Skipped: 0
+                [INFO] Reactor Summary:
+                [INFO] pm-core ............................................ FAILURE [  1.2 s]
+                [INFO] pm-runtime ......................................... %s
+                [INFO] BUILD FAILURE
+                """.formatted(outcome));
+
+        assertEquals(stoppedEarly, build.mayHaveStoppedEarly(), "only a skipped project is an early end");
+    }
+
+    // Contract: Maven fills a row with dots up to a fixed width, so a long project name leaves none.
+    @Test
+    @DisplayName("a skipped project is read without dots, and a line before the summary is no row of it")
+    void skippedProjectIsReadFromTheSummaryAlone() {
+        var longName = MavenOutputParser.parse("""
+                [INFO] Reactor Summary for Engine 1.0-SNAPSHOT:
+                [INFO] pm-core ............................................ FAILURE [  1.2 s]
+                [INFO] Plan Marshall Provider For Continuous Integration Systems SKIPPED
+                [INFO] BUILD FAILURE
+                """);
+        var plugin = MavenOutputParser.parse("""
+                [INFO] licence check ...................................... SKIPPED
+                [INFO] Reactor Summary for Engine 1.0-SNAPSHOT:
+                [INFO] pm-core ............................................ SUCCESS [  1.2 s]
+                [INFO] BUILD SUCCESS
+                """);
+
+        assertAll(
+                () -> assertTrue(longName.mayHaveStoppedEarly(), "the long name is a skipped project"),
+                () -> assertFalse(plugin.mayHaveStoppedEarly(), "a line of a plugin is no skipped project"));
     }
 
     static Stream<Arguments> noExecutionEvidenceCases() {

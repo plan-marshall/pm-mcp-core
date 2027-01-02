@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -22,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * The ported tests of {@link PyprojectOutputParser} (PM-TEST-2): one case per plain-file fixture below
@@ -480,6 +482,112 @@ class PyprojectOutputParserTest extends ParsedBuildPortedTest {
                 () -> assertEquals(List.of("src/main.py:1:8"), places(build),
                         "Only the concise row files a diagnostic"),
                 () -> assertTrue(build.everyFailureFiled(), "The count agrees with the one concise row"));
+    }
+
+    // Contract: the severity words a linter prints in the place of a rule name; error: in this form is a row of mypy.
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"warning", "note", "info", "hint", "help", "fatal"})
+    @DisplayName("a severity word in the place of a rule name is no row of ruff in either form")
+    void severityWordIsNoRuleName(String word) {
+        ParsedBuild concise = PyprojectOutputParser.parse("src/app.py:3:5: " + word + ": deprecated call\n");
+        ParsedBuild full = PyprojectOutputParser.parse(word + ": deprecated call\n --> src/app.py:3:5\n");
+
+        assertAll(word,
+                () -> assertNothingRead(concise),
+                () -> assertNothingRead(full),
+                () -> assertFalse(full.everyFailureFiled(), "the unknown title takes the evidence away"));
+    }
+
+    @Test
+    @DisplayName("the severity word error is a row of mypy and never a title of ruff")
+    void errorIsNoRuleName() {
+        ParsedBuild concise = PyprojectOutputParser.parse("src/app.py:3:5: error: deprecated call\n");
+        ParsedBuild full = PyprojectOutputParser.parse("error: deprecated call\n --> src/app.py:3:5\n");
+
+        assertAll("the word error",
+                () -> assertEquals(List.of(Category.TYPE_ERROR),
+                        concise.diagnostics().stream().map(Diagnostic::category).toList(),
+                        "mypy alone files the concise line"),
+                () -> assertNothingRead(full));
+    }
+
+    // Contract: how pytest prints a line of an exception, and how ruff prints the changed lines below its help: line.
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "E       src/app.py:3:5: F401 `os` imported but unused",
+            "E   src/app.py:3:5: unused-import: `os` imported but unused",
+            "E       src/app.py:3:5: error: Incompatible types",
+            "E       conf/pyproject.toml:3:5: RUF200 Failed to parse",
+            "  E   src/app.py:3:5: F401 `os` imported but unused",
+            ">       raise AssertionError('src/app.py:3:5: F401 `os` imported but unused')",
+            "    message = 'src/app.py:3:5: F401 `os` imported but unused'",
+            "/repo/tests/test_lint.py:5: AssertionError: src/app.py:3:5: F401 `os` imported but unused",
+            "/repo/tests/test_lint.py:5: AssertionError: src/app.py:3: error: Incompatible types",
+            "1 + src/app.py:3:5: F401 `os` imported but unused",
+            "2 - src/app.py:3:5: F401 `os` imported but unused",
+            "  - src/app.py:3:5: F401 `os` imported but unused",
+            "  - src/app.py:3:5: error: Incompatible types",
+            "12 + # src/app.py:3:5: print: `print` found",
+            " 9 - conf/pyproject.toml:3:5: RUF200 Failed to parse"})
+    @DisplayName("a line of a traceback or of a proposed change is no row, whatever it quotes")
+    void quotedRowIsNoRow(String line) {
+        assertNothingRead(PyprojectOutputParser.parse(line + "\n"));
+    }
+
+    // Contract: folders whose names start like the mark of a pytest traceback, which three blanks follow there.
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"E package/app.py", "> package/app.py"})
+    @DisplayName("a row of a path that starts like a mark of pytest is a row")
+    void pathThatStartsLikeAMarkIsARow(String path) {
+        ParsedBuild ruff = PyprojectOutputParser.parse(path + ":3:5: F401 `os` imported but unused\n");
+        ParsedBuild mypy = PyprojectOutputParser.parse(path + ":3: error: Incompatible types\n");
+
+        assertAll("the path of the row",
+                () -> assertEquals(List.of(path), ruff.diagnostics().stream().map(Diagnostic::file).toList(),
+                        "the row of ruff is filed under its path"),
+                () -> assertEquals(List.of(path), mypy.diagnostics().stream().map(Diagnostic::file).toList(),
+                        "the row of mypy is filed under its path"));
+    }
+
+    // Contract: the two lines of pytest's short summary, which repeat the start of the exception.
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "FAILED tests/test_lint.py::test_clean - AssertionError: src/app.py:3:5: F401 `os` imported",
+            "FAILED tests/test_lint.py::test_clean - AssertionError: src/app.py:3: error: Incompatible",
+            "ERROR tests/test_lint.py::test_clean - AssertionError: src/app.py:3:5: F401 `os` imported"})
+    @DisplayName("a summary line of pytest that quotes a row is the failure of its test alone")
+    void summaryLineThatQuotesARowIsNoRow(String line) {
+        ParsedBuild build = PyprojectOutputParser.parse(line + "\n1 failed in 0.12s\n");
+
+        assertAll("the quoted row",
+                () -> assertEquals(List.of("tests/test_lint.py"),
+                        build.diagnostics().stream().map(Diagnostic::file).toList(),
+                        "pytest's own failure is the one diagnostic"),
+                () -> assertEquals(ExaminedPopulation.of(List.of("tests")), build.examinedPopulation(),
+                        "the folder of the test is the one module"));
+    }
+
+    // Contract: the banners of pytest for a run that ended before its last test.
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!",
+            "!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!"})
+    @DisplayName("a pytest run that says it ended early stopped early, and one without that banner did not")
+    void pytestBannerOfAnEarlyEndIsRead(String banner) {
+        var summary = "ERROR test/test_api.py\n" + banner + "\n1 error in 0.12s\n";
+
+        assertAll("the early end",
+                () -> assertTrue(PyprojectOutputParser.parse(summary).mayHaveStoppedEarly(),
+                        "the banner says that tests did not run"),
+                () -> assertFalse(PyprojectOutputParser.parse(summary.replace(banner + "\n", ""))
+                        .mayHaveStoppedEarly(), "a run without the banner ran to its end"));
+    }
+
+    private static void assertNothingRead(ParsedBuild build) {
+        assertAll("a log without a row",
+                () -> assertEquals(List.of(), build.diagnostics(), "the line files no diagnostic"),
+                () -> assertSame(ExaminedPopulation.Unknown.INSTANCE, build.examinedPopulation(),
+                        "the line names no examined module"));
     }
 
     @Test

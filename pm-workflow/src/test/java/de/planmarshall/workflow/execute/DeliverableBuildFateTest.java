@@ -225,6 +225,36 @@ class DeliverableBuildFateTest {
         assertEquals(3, buildRows().size(), "the failed job owes its own row");
     }
 
+    @Test
+    @DisplayName("the red row of one module behind a green whole tree is not the row of a failed whole-tree job")
+    void redModuleIsNotTheRowOfAWholeTreeJob() {
+        var given = input(Outcome.FAILED).modules(List.of()).build();
+        append(row(given.worktreeSha(), Outcome.SUCCEEDED).build());
+        append(row(given.worktreeSha(), Outcome.FAILED).modules(List.of(module)).build());
+
+        settle(given);
+
+        assertAll("the row of the whole-tree job",
+                () -> assertEquals(3, buildRows().size(), "the failed job owes its own row"),
+                () -> assertEquals(given.jobId(), buildRows().getLast().jobId(), "the last row names the job"));
+    }
+
+    @Test
+    @DisplayName("a proof of one module is not the row of a failed job that ran another module too")
+    void proofIsNotTheRowOfAFailedJob() {
+        var first = ExecuteTestData.text();
+        var second = ExecuteTestData.text();
+        var given = input(Outcome.FAILED).modules(List.of(first, second)).build();
+        append(row(given.worktreeSha(), Outcome.FAILED).modules(List.of(second)).build());
+        // a proof the job runtime writes carries the outcome failed, as the row of a failed job does
+        append(ExecuteTestData.baselineRow(GATE, given.worktreeSha(), AT).toBuilder().outcome(Outcome.FAILED)
+                .modules(List.of(first)).build());
+
+        settle(given);
+
+        assertEquals(2, buildRows().size(), "the failed job owes its own row");
+    }
+
     @ParameterizedTest(name = "a scope that ends {0} without a build is {1}")
     // succeeded, indeterminate and refused are the end states the build scope decides without a job
     @CsvSource({"succeeded,GREEN", "indeterminate,INDETERMINATE", "refused,INDETERMINATE"})

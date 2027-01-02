@@ -181,7 +181,9 @@ ledger lacks. The job runtime writes the row of a build job (`ChangeLedgerRowSte
 a red that is the baseline's alone, and neither carries a job id. `Input.buildSystem` names the build system of the
 gate. So `settle` reads, for each required module, the latest row of that gate and build system that covers it (`GateRows`:
 a row of the whole tree covers every module of its build system; a module-scoped row covers the modules it names and
-never the whole tree), and holds it as the build's when it was recorded for the same measured tree:
+never the whole tree). A build of the whole tree reads the latest whole-tree row and the red runs of single modules after
+it. The rows are those of the freshness gate (`FreshnessGate.coveringRows`), picked before any tree is compared, and they
+count for the build only when every one of them was recorded for its measured tree:
 
 * A failed build with such a proof is `green`: the red is charged to nobody, no failed row is written behind the
   proof, and no remediation is entered. The proof turns nothing else green: an unclaimed path and a cancelled build
@@ -242,10 +244,12 @@ answers `exempt` for a footprint that requires no build
 A constituent that ended without a verdict is red and charged to the plan; it is never green and never an
 interaction. A constituent that failed with a verdict is charged to nobody when its failures are the baseline's. The
 proof enters through the port `BaselineRedSource` (`BASELINE_ONLY`, `PLAN_CAUSED`, `NOT_PROVEN`); without a source, and
-for `NOT_PROVEN`, the ledger decides: for each required module the latest row of the gate and build system
-(`Constituent.buildSystem`) must be a `baseline_red` row of the same measured `worktree_sha` that covers it
-(`Constituent.modules`, empty for the whole tree of that build system); a build row of the gate recorded after the proof
-ends it. The per-deliverable build reads its rows by the same rule (`GateRows`), and
+for `NOT_PROVEN`, the ledger decides: for each required module (`Constituent.modules`, empty for the whole tree of the
+build system) the latest row of the gate and build system (`Constituent.buildSystem`) that covers it must be a
+`baseline_red` row of the same measured `worktree_sha`. A build row recorded after the proof ends it,
+also one of another tree or of a tree that could not be hashed; behind a proof of the whole tree that is a row of the
+whole tree or a red row of any module, until that module has a later row that is green or a proof. The per-deliverable
+build reads its rows by the same rule (`GateRows`), and
 the fallback has the same limit: it cannot tell the proof of this run from an older one when the runtime recorded
 neither this run nor its proof. The caller holds a constituent by the same rule as a deliverable build. A baseline-red
 constituent is listed in `baselineRed`, the assurance verdict is `degraded` and `triageRequired` is set. `red` and
