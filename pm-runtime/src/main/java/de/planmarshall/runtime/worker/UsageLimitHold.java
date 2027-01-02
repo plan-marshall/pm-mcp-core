@@ -234,8 +234,8 @@ public final class UsageLimitHold {
     /**
      * The holds that keep a start back now, for the operator's clients and for the choice among roles. A hold whose
      * reset time has passed and whose probe is not under way is left out, because the next task of the role starts. A
-     * hold of a configuration that no role and no plan uses any more keeps nothing back; the reader leaves it out by its
-     * digest.
+     * hold of a configuration that is no longer in use keeps nothing back; the reader leaves it out by its digest. The
+     * form is part of the digest, so a role in use has one digest for each form it can be started in.
      *
      * @return the holds in force, by role, harness and reset time
      */

@@ -197,8 +197,8 @@ public final class WorkerSupervisor implements GradingWorkers {
      * Starts the workers these requests ask for, as far as the role's form, its {@code count}, the guard, the gate and
      * the model slots admit them.
      *
-     * @param requests the starts one caller asks for, all of one role with one configuration, since a plan can override the
-     *                 configuration of a role and the usage limit holds each configuration on its own
+     * @param requests the starts one caller asks for, all of one role with one configuration, since a plan can
+     *                 override that of a role and the usage limit holds each configuration on its own
      * @return one outcome per request the role's bounds and the guard admitted, in request order; the requests beyond
      *         the role's count, and the requests left after the guard began to hold mid-batch, are not attempted and
      *         have no outcome; a request the gate no longer admits mid-batch is declined {@code harness_ineligible}.

@@ -42,7 +42,7 @@ of its own beside `StartFailureGuard`, and the two are asked one after the other
   One call of `WorkerSupervisor.start` therefore carries one configuration, and a mixed one is refused.
 * *The early ends.* A role whose configuration changed, a move to another harness included, starts at once, because the
   new configuration has no hold. The old hold keeps nothing back, and a reader of `inForce()` leaves it out by its
-  digest. A new enrolment of the harness ends its holds, and a worker started before it reports nothing any more, since
+  digest. The form is part of the digest, so a role has one in use for each form it can be started in. A new enrolment of the harness ends its holds, and a worker started before it reports nothing any more, since
   it speaks of the old account.
 * *Seen from outside.* The audit record `worker_starts_held` and the log record `WORKER_STARTS_HELD` are written when a
   hold begins or is renewed. `inForce()` lists the holds with their reset time and the harness's own text, bounded and
