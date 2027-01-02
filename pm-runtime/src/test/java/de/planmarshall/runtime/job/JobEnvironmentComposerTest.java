@@ -495,7 +495,7 @@ class JobEnvironmentComposerTest {
                 () -> assertTrue(composed.keySet().containsAll(Set.of("LANG", "LC_ALL", category, "NO_PROXY")),
                         "the locale and proxy rows are composed"),
                 () -> assertEquals(List.of(), composed.keySet().stream()
-                        .filter(name -> !RuntimeVariables.isComposed(name)).toList(),
+                                .filter(name -> !RuntimeVariables.isComposed(name)).toList(),
                         "no composed name is missing from the list"),
                 () -> assertEquals(composed.keySet(), handed.keySet(), "a server is given no other variable"));
     }

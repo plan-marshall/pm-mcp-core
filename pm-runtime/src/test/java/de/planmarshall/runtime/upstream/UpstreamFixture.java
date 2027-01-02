@@ -366,7 +366,7 @@ final class UpstreamFixture {
         members.put("env_values", JsonNode.array(List.of(JsonNode.object(Map.of("name", JsonNode.string(fixed.name()),
                 "value", JsonNode.string(fixed.value()))))));
         return new Catalogue(valid.name(), valid.digest(), List.of(new EffectiveRecord(checked.key(), true, members,
-                checked.memberLevels(), checked.changedLevels(), checked.overridden())), valid.switchedOff(),
+                        checked.memberLevels(), checked.changedLevels(), checked.overridden())), valid.switchedOff(),
                 valid.levelFiles(), valid.refused());
     }
 
