@@ -49,7 +49,8 @@ Part of the `land-spec` runbook (`../SKILL.md`).
 - Pass `--no-parallel` to `maven run` for every native-image build: it then starts only when no other build runs, and no
   other build starts while it runs, over all repositories and both routes. Parallel heavy builds have exhausted the
   memory of the machine, and the kernel then killed one. While it waits it holds no slot, and the wait does not count
-  against `--timeout`; in process it waits at most 30 minutes and then reports `run_alone_wait_expired`. Its result
+  against `--timeout`; in process it waits at most 30 minutes and then reports `run_alone_wait_expired`: the build
+  never started, so submit it again, after a look at `queue`. Its result
   reads `no_parallel: true` when the flag applied. In process, run such a build as a background command of Bash, since
   its wait and its build pass the Bash timeout of 600000; a routed one returns within its bound.
 - A routed build does not take the environment of the call: a result with `env_not_applied` names the variables
