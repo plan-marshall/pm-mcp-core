@@ -120,7 +120,7 @@ public final class PlanNeedsOperator implements NeedsOperatorSource {
 
         @Override
         public String scopePath() {
-            return "/api/v1/plans/" + planIdOf(planScope);
+            return PlanAddresses.plan(planIdOf(planScope));
         }
 
         @Override
@@ -180,7 +180,7 @@ public final class PlanNeedsOperator implements NeedsOperatorSource {
         for (var request : waiverRequests) {
             if (request.outcome() == null) {
                 add(grouped, Kind.WAIVER_REQUEST,
-                        new Item(path + "/waiver-requests/" + request.requestId(), request.requestedAt()));
+                        new Item(PlanAddresses.waiverRequest(path, request.requestId()), request.requestedAt()));
             }
         }
         var entries = new ArrayList<Entry>();

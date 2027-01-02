@@ -18,6 +18,7 @@ import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -27,6 +28,7 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.spi.HoldIntervals.HoldInterval;
 import de.planmarshall.core.store.CiWaitRecord;
+import de.planmarshall.core.store.FollowUpRecord;
 import de.planmarshall.core.store.HoldWaitRows;
 import de.planmarshall.core.store.MetricsRow;
 import de.planmarshall.core.store.PauseSlices;
@@ -43,6 +45,7 @@ import de.planmarshall.workflow.plan.PlanTime.PhaseTime;
 import de.planmarshall.workflow.plan.PlanTime.ReasonTime;
 import de.planmarshall.workflow.plan.PlanTime.Span;
 import de.planmarshall.workflow.plan.PlanTime.Subject;
+import de.planmarshall.workflow.plan.PlanTime.Subject.Kind;
 import de.planmarshall.workflow.plan.TimePieces.Covered;
 import de.planmarshall.workflow.plan.TimePieces.Interval;
 import de.planmarshall.workflow.plan.TimePieces.Unrecorded;
@@ -62,7 +65,9 @@ import de.planmarshall.workflow.plan.TimePieces.Unrecorded;
  * job, and the rest of the state stays unmeasured. While such a state is open it counts from the start of the job that
  * runs in it, and the time before that job is unmeasured; so does a state that tells its reason by its running job.
  * <p>
- * A breach raised after the end of the plan lies behind its span and gives no wait.
+ * A breach raised after the end of the plan lies behind its span and gives no wait. A hold that stops nothing and a
+ * condition the server remedies by itself are no waits either: what needs the operator shows the first, and the time of
+ * the second keeps the group of what lies under it.
  *
  * @since 0.1
  */
@@ -70,7 +75,6 @@ final class PlanTimeReading {
 
     private static final String INTEGRITY_BREACH = "integrity_breach";
     private static final String CONDITION = "condition";
-    private static final String HOLD = "hold";
 
     /** The reasons the engine itself records, for the whole time between entering and leaving a state. */
     private static final Set<WaitReason> ENGINE_REASONS = Collections.unmodifiableSet(EnumSet.of(
@@ -116,9 +120,9 @@ final class PlanTimeReading {
      *
      * @param reason  the reason
      * @param since   the instant it began
-     * @param subject what the plan waits for; {@code null} when the reason says all of it
+     * @param subject what the plan waits for
      */
-    private record Standing(WaitReason reason, Instant since, @Nullable Subject subject) {
+    private record Standing(WaitReason reason, Instant since, Subject subject) {
     }
 
     PlanTime time() {
@@ -155,10 +159,23 @@ final class PlanTimeReading {
         standing().stream()
                 .sorted(Comparator.comparing((Standing wait) -> TimeGroup.of(wait.reason()))
                         .thenComparing(Standing::since))
-                .forEach(wait -> waits.add(openWait(wait)));
-        waits.addAll(holds(groupNow(waits).orElse(null)));
-        return Optional.of(new Now(PlanProcessTree.nodeId(callers, status.state()),
-                entered.map(PlanHistoryLine::at).orElse(null), waits));
+                .forEach(wait -> waits.addAll(openWaits(wait)));
+        return Optional.of(Now.builder()
+                .nodeId(PlanProcessTree.nodeId(callers, status.state()))
+                .enteredAt(entered.map(PlanHistoryLine::at).orElse(null))
+                .unmeasured(waits.isEmpty() && openRest().isPresent())
+                .waits(waits)
+                .build());
+    }
+
+    /** @return the open waits a standing wait is shown as: one, or one per awaited reviewer where they are known */
+    private List<OpenWait> openWaits(Standing wait) {
+        if (wait.reason() != WaitReason.REVIEW_BOT_WINDOW || inputs.awaitedReviewers().isEmpty()) {
+            return List.of(openWait(wait, wait.subject()));
+        }
+        return inputs.awaitedReviewers().stream()
+                .map(name -> openWait(wait, Subject.named(Kind.REVIEWER, name)))
+                .toList();
     }
 
     /** @return the last line that entered the state the status names */
@@ -197,21 +214,53 @@ final class PlanTimeReading {
     private List<Standing> standing() {
         var waits = new ArrayList<Standing>();
         openRest().ifPresent(rest -> reasonOf(rest).ifPresent(reason -> sinceOf(rest)
-                .ifPresent(since -> waits.add(new Standing(reason, since, subjectOf(reason, rest))))));
+                .ifPresent(since -> waits.add(new Standing(reason, since, subjectOf(reason))))));
         status.pauseRecord().map(PlanPauseRecord::reachedAt)
-                .ifPresent(reached -> waits.add(new Standing(WaitReason.PAUSED, reached, null)));
+                .ifPresent(reached -> waits.add(new Standing(WaitReason.PAUSED, reached,
+                        Subject.at(Kind.PLAN, planPath()))));
         status.condition().filter(condition -> INTEGRITY_BREACH.equals(condition.kind()))
                 .filter(condition -> !ended || condition.raisedAt().isBefore(end))
                 .ifPresent(condition -> waits.add(new Standing(WaitReason.INTEGRITY_HOLD, condition.raisedAt(),
-                        new Subject(CONDITION, condition.kind()))));
+                        integrityHold(condition))));
         status.condition().filter(PendingCondition::awaitsOperator)
                 .filter(condition -> !ended || condition.raisedAt().isBefore(end))
                 .ifPresent(condition -> waits.add(new Standing(WaitReason.CONDITION_HOLD, condition.raisedAt(),
-                        new Subject(CONDITION, condition.kind()))));
+                        conditionHold(condition))));
         openStall().ifPresent(stall -> waits.add(new Standing(WaitReason.STALLED,
                 HoldWaitRows.stalledSince(inputs.waitRows(), stall.openedAt()),
-                new Subject(HOLD, stall.id()))));
+                Subject.at(Kind.HOLD, PlanAddresses.hold(planPath(), stall.id())))));
         return List.copyOf(waits);
+    }
+
+    private String planPath() {
+        return PlanAddresses.plan(Objects.requireNonNull(status.scopeId(), "scopeId"));
+    }
+
+    /** @return the integrity hold of the plan; the breach tells its id, as the operator's acts on the hold read it */
+    private Subject integrityHold(PendingCondition breach) {
+        return Subject.at(Kind.HOLD, PlanAddresses.hold(planPath(), "integrity_hold:" + status.scopeType().wireName()
+                + ":" + status.scopeId() + ":" + breach.raisedAt().toEpochMilli()));
+    }
+
+    /**
+     * @return the hold a condition of the operator is, with its address where an open interval of the plan names it
+     */
+    private Subject conditionHold(PendingCondition condition) {
+        return inputs.holds().stream()
+                .filter(interval -> interval.closedAt() == null && names(interval, condition))
+                .findFirst()
+                .map(interval -> Subject.at(Kind.HOLD, PlanAddresses.hold(planPath(), interval.id())))
+                .orElseGet(() -> Subject.of(Kind.HOLD));
+    }
+
+    /**
+     * @return whether the interval is the hold of the condition: it gives the condition as the reason of a hold, or it
+     *         is the condition's own interval, whose reason is the kind of the condition or not recorded
+     */
+    private static boolean names(HoldInterval interval, PendingCondition condition) {
+        var reason = interval.reason();
+        return WaitReason.CONDITION_HOLD.wireName().equals(reason) || CONDITION.equals(reason)
+                || CONDITION.equals(interval.kind()) && (reason == null || reason.equals(condition.kind()));
     }
 
     /**
@@ -269,24 +318,37 @@ final class PlanTimeReading {
     }
 
     /** The binding of a composite job state names the state itself and no job, so its running job is asked for. */
-    private Subject subjectOf(WaitReason reason, Rest rest) {
+    private Subject subjectOf(WaitReason reason) {
         var known = switch (reason) {
             case BUILD, GIT, CI -> status.activeJobBinding().filter(job -> !job.jobId().equals(job.stateId()))
-                    .map(job -> new Subject("job", job.jobId()))
-                    .or(() -> runningJob().map(job -> new Subject("job", job.jobId())));
+                    .map(_ -> Subject.of(Kind.JOB))
+                    .or(() -> runningJob().map(_ -> Subject.of(Kind.JOB)));
             case MODEL_JOB -> status.activeTasks().values().stream()
                     .filter(task -> !"ended".equals(task.state()))
-                    .map(task -> new Subject("task", task.queueTaskId()))
+                    .map(task -> Subject.at(Kind.TASK, PlanAddresses.task(planPath(), task.queueTaskId())))
                     .findFirst();
             case OPERATOR_WAIT -> status.waiverRequests().stream()
                     .filter(request -> request.outcome() == null)
-                    .map(request -> new Subject("waiver_request", request.requestId()))
+                    .map(request -> Subject.at(Kind.DECISION,
+                            PlanAddresses.waiverRequest(planPath(), request.requestId())))
                     .findFirst();
-            case PREREQUISITE -> prerequisite()
-                    .map(wanted -> new Subject(wanted.kind().wireName(), wanted.ref()));
+            case PREREQUISITE -> prerequisite().map(this::prerequisiteSubject);
+            case MERGE_MUTEX -> Optional.of(Subject.of(Kind.LEASE));
             default -> Optional.<Subject>empty();
         };
-        return known.orElseGet(() -> new Subject("node", rest.nodeId()));
+        return known.orElseGet(() -> Subject.of(Kind.STATE));
+    }
+
+    /** The record of a prerequisite holds the number of a pull request and no link to it. */
+    private Subject prerequisiteSubject(ReplanRecord.Prerequisite wanted) {
+        return switch (wanted.kind()) {
+            case PULL_REQUEST -> Subject.named(Kind.PR, wanted.ref());
+            case PLAN -> Subject.at(Kind.PLAN, PlanAddresses.plan(wanted.ref()));
+            case FOLLOW_UP -> Subject.named(Kind.PLAN, status.followUps().stream()
+                    .filter(followUp -> followUp.followUpId().equals(wanted.ref()))
+                    .map(FollowUpRecord::title)
+                    .findFirst().orElse(wanted.ref()));
+        };
     }
 
     private Optional<ReplanRecord.Prerequisite> prerequisite() {
@@ -294,7 +356,7 @@ final class PlanTimeReading {
                 : Optional.ofNullable(status.replans().getLast().prerequisite());
     }
 
-    private OpenWait openWait(Standing wait) {
+    private OpenWait openWait(Standing wait, Subject subject) {
         var watched = status.ciWait(status.state()).filter(_ -> isWatched(wait.reason()));
         Duration expected = watched.map(CiWaitRecord::expectedDuration).orElse(null);
         if (wait.reason() == WaitReason.PREREQUISITE) {
@@ -307,56 +369,12 @@ final class PlanTimeReading {
                 .since(wait.since())
                 .expected(expected)
                 .lastChange(watched.map(CiWaitRecord::lastObservedChange).orElse(null))
-                .subject(wait.subject())
+                .subject(subject)
                 .build();
     }
 
     private static boolean isWatched(WaitReason reason) {
         return TimeGroup.of(reason) == TimeGroup.EXTERNAL;
-    }
-
-    /** @return the group the time counts in under a condition or a hold; empty when it is unmeasured */
-    private Optional<TimeGroup> groupNow(List<OpenWait> waits) {
-        if (!waits.isEmpty()) {
-            return Optional.ofNullable(waits.getFirst().group());
-        }
-        return history.isEmpty() || openRest().isPresent() ? Optional.empty() : Optional.of(TimeGroup.RUNTIME);
-    }
-
-    /**
-     * @return the open conditions and holds that are no wait of their own; a hold of the operator is one of
-     *         {@link #standing} and is not repeated
-     */
-    private List<OpenWait> holds(@Nullable TimeGroup group) {
-        var open = new ArrayList<OpenWait>();
-        var named = new HashSet<String>();
-        status.condition().ifPresent(condition -> {
-            named.add(condition.kind());
-            if (INTEGRITY_BREACH.equals(condition.kind())) {
-                named.add(WaitReason.INTEGRITY_HOLD.wireName());
-            } else if (condition.awaitsOperator()) {
-                named.add(WaitReason.CONDITION_HOLD.wireName());
-                named.add(CONDITION);
-            } else {
-                open.add(hold(group, condition.kind(), condition.raisedAt(), new Subject(CONDITION, condition.kind())));
-            }
-        });
-        inputs.holds().stream()
-                .filter(interval -> interval.closedAt() == null && !isStall(interval))
-                .filter(interval -> !named.contains(reasonOf(interval)))
-                .sorted(Comparator.comparing(HoldInterval::openedAt))
-                .forEach(interval -> open.add(hold(group, reasonOf(interval), interval.openedAt(),
-                        new Subject(CONDITION.equals(interval.kind()) ? CONDITION : HOLD, interval.id()))));
-        return open;
-    }
-
-    private static String reasonOf(HoldInterval interval) {
-        var reason = interval.reason();
-        return reason == null ? interval.kind() : reason;
-    }
-
-    private static OpenWait hold(@Nullable TimeGroup group, String reason, Instant since, Subject subject) {
-        return OpenWait.builder().group(group).reason(reason).since(since).subject(subject).build();
     }
 
     private List<Unrecorded> unrecorded() {

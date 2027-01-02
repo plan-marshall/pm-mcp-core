@@ -3,7 +3,8 @@
 
 == Status
 
-Accepted.
+Accepted. Amended by link:048-an-open-wait-has-a-group-and-an-unrecorded-one-is-said.adoc[ADR 048]: what an open wait
+names, and the mark of a wait nobody recorded.
 
 == Date
 

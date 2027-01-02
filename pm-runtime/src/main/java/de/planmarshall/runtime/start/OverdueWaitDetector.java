@@ -51,9 +51,9 @@ import de.planmarshall.core.store.WorkflowStatus;
  * {@link #HOLD_RELEASED}. A paused or pausing plan, a scope in an operator wait and a scope under an integrity hold
  * are never overdue. The route of the wait is unchanged.
  * <p>
- * The three rules where the specification is silent: the value exactly at a threshold is overdue (the stalled
- * threshold's rule); when both conditions hold, the cause is {@code long_running}; a change of cause continues the
- * same episode and appends no second {@code plan_overdue} record.
+ * Three rules of the Runtime Lifecycle Specification, Overdue Waits (_Cause_): the value exactly at a threshold is
+ * overdue, as with the stalled threshold; when both conditions hold, the cause is {@code long_running}; a change of
+ * cause continues the same episode and appends no second {@code plan_overdue} record.
  *
  * @since 0.1
  */

@@ -630,8 +630,8 @@ is a pure function over handed-in values and is stored nowhere:
   measured;
 * `reasons`: the time and the count per `WaitReason`; these may overlap and are never added;
 * `phases`: for every phase how often it ran, its time and its split;
-* `now`: for a running plan its state, the instant it was entered and its open waits. `PlanTime.nowOf` reads this part
-  alone; a row of running work takes it;
+* `now`: for a running plan its state, the instant it was entered, its open waits and whether it waits `unmeasured`.
+  `PlanTime.nowOf` reads this part alone; a row of running work takes it;
 * `operator`: the intervals behind the group `OPERATOR`, which an epic unites.
 
 === How an Instant Finds Its Group
@@ -660,8 +660,23 @@ however short it is. That includes a wait of less than a millisecond, for which 
   closes their rows (`PlanEndActs`), and a breach raised after the end is no wait;
 * a waiting state the plan left without a row is a wait nobody recorded. Its reason is named, or its node where the state
   does not tell the reason;
-* every other open condition and hold, a condition the server remedies and an `overdue` hold, stands behind the waits of
-  `now` and is no group: it names the group the time counts in under it.
+* a condition the server remedies and an `overdue` hold are no waits: the time of both keeps the group of what lies under
+  them, and the second stands in what needs the operator.
+
+=== What an Open Wait Names
+
+An `OpenWait` has the group of its reason. The list is ordered by the groups and then by the beginning, so the first wait
+is the one whose group counts now. Its `Subject` has a kind of the closed list `Subject.Kind`, an address and a label.
+The address is a path of the local API, which `PlanAddresses` holds for a plan, a waiver request, a hold and a task, or a
+link at a provider. The record refuses an identifier alone; where neither applies there is no address. The address of an
+integrity hold comes from the breach in the status, that of a condition hold from `Inputs.holds`, and without its
+interval there it has no address. A stall is known from `Inputs.holds` alone: one that is not handed in is no wait. A
+wait for review bots is one wait per name of `Inputs.awaitedReviewers`, which the caller hands in, and one wait without
+them.
+
+`Now.unmeasured` says that the state waits for something no writer recorded while no wait is open above it, for example a
+composite state between two of its jobs. Without it such a plan would look like one that works
+(link:../adr/workflow-plan/048-an-open-wait-has-a-group-and-an-unrecorded-one-is-said.adoc[ADR 048]).
 
 `StateWaits` tells what a state waits for. `StateWaits.over(units, awaited)` reads the composed unit the history line names
 and decides by the behaviour of the state, as the engine does when it leaves it: links and questions wait for the
@@ -685,12 +700,15 @@ waits for an unknown reason and never for none.
   queue time is not measured, and the time of `models` is not affected. Every moment without an attempt counts, the gap of
   a suspended task included.
 * A model wait of several tasks of which one queue record is gone counts the queue time of the others.
-* An open wait whose reason nobody can tell is not among the open waits of `now`; its time is unmeasured.
+* An open wait whose reason nobody can tell is not among the open waits of `now`, which is then `unmeasured` unless a
+  pause or a hold is open above it.
+* A plan without a history is not marked `unmeasured`, because nobody can tell whether its state waits; its time is.
 * A condition or a hold that ended leaves no interval in the answer.
 
 `PlanTimeTest` covers the cases above and proves the sum over generated intervals; `CatalogueWaitsTest` covers the lookup
 and pins the ids of the named states as a literal. The decision is
-link:../adr/workflow-plan/047-where-the-time-of-a-plan-went-is-one-computed-answer.adoc[ADR 047].
+link:../adr/workflow-plan/047-where-the-time-of-a-plan-went-is-one-computed-answer.adoc[ADR 047], amended by
+link:../adr/workflow-plan/048-an-open-wait-has-a-group-and-an-unrecorded-one-is-said.adoc[ADR 048].
 
 == The Composed Set of Files
 _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-implementation.adoc#PM-IMPL-5[PM-IMPL-5], link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-25[PM-WF-25]_
@@ -1016,7 +1034,7 @@ does not hold leaves the instant of its entry open.
 
 `RunningWork.list(facts, port)` derives the projects with running work from the facts read for each enrolled project:
 running plans (not in a terminal phase, with phase, state, a non-null activity, `needs_operator`, tokens, `created_at`,
-`phase_entered_at`, and from `PlanTime.nowOf` the instant the state was entered and the first open wait), running epics, and the in-flight short landings of the three kinds (`git.land-removal`,
+`phase_entered_at`, and from `PlanTime.nowOf` the instant the state was entered, the first open wait and whether the plan waits `unmeasured`), running epics, and the in-flight short landings of the three kinds (`git.land-removal`,
 `git.land-unit`, `git.land-setup`) read through the `InFlightLandingStatePort` of `core.spi`; a port read failure is
 the named refusal `in_flight_landing_unreadable`, and a landing kind outside `KINDS` is refused. A project whose plans,
 epics and landings are all absent is absent even when a workspace `needs_operator` entry exists: that entry is carried

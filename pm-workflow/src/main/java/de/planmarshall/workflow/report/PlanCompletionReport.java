@@ -128,6 +128,7 @@ public sealed interface PlanCompletionReport
                 .sleepSpans(sources.sleepSpans())
                 .holds(List.of())
                 .stateWaits(sources.stateWaits().apply(planDirectory))
+                .awaitedReviewers(List.of())
                 .asOf(ended.phaseEnteredAt())
                 .build());
         var wallTime = time.span().total();

@@ -218,14 +218,15 @@ class RunningWorkTest {
     @DisplayName("a running plan's row names since when its state stands and its first open wait")
     void rowNamesItsStateAndFirstWait() {
         var enteredAt = T0.plusSeconds(90);
+        var subject = new PlanTime.Subject(PlanTime.Subject.Kind.STATE, null, null);
         var wait = PlanTime.OpenWait.builder().group(TimeGroup.EXTERNAL).reason(WaitReason.CI.wireName())
-                .since(enteredAt).build();
+                .since(enteredAt).subject(subject).build();
         var second = PlanTime.OpenWait.builder().group(TimeGroup.BUILD).reason(WaitReason.BUILD.wireName())
-                .since(enteredAt).build();
+                .since(enteredAt).subject(subject).build();
         var waiting = withNow(plan("plan-a", "phase-6-finalize", T0, EMPTY),
-                new PlanTime.Now("finalize.concurrent-wait", enteredAt, List.of(wait, second)));
+                new PlanTime.Now("finalize.concurrent-wait", enteredAt, false, List.of(wait, second)));
         var stepping = withNow(plan("plan-b", "phase-5-execute", T0, EMPTY),
-                new PlanTime.Now("execute.next", null, List.of()));
+                new PlanTime.Now("execute.next", null, false, List.of()));
         var facts = project("project-a", List.of(waiting, stepping), List.of(), EMPTY);
 
         var plans = RunningWork.list(List.of(facts), port(List.of())).getFirst().runningPlans();
@@ -238,6 +239,22 @@ class RunningWorkTest {
                 () -> assertNull(plans.getLast().firstWait(), "a plan that waits for nothing has no wait"),
                 () -> assertEquals(plans, ProjectDetail.of(facts, "project.completed").plans(),
                         "the project's page has the same rows"));
+    }
+
+    @Test
+    @DisplayName("a plan that waits for something nobody recorded is told apart from one that works")
+    void rowTellsAnUnrecordedWaitFromWork() {
+        var waiting = withNow(plan("plan-a", "phase-5-execute", T0.plusSeconds(1), EMPTY),
+                new PlanTime.Now("execute.verify-sweep", T0, true, List.of()));
+        var working = withNow(plan("plan-b", "phase-5-execute", T0, EMPTY),
+                new PlanTime.Now("execute.next", T0, false, List.of()));
+        var unread = plan("plan-c", "phase-5-execute", T0.minusSeconds(1), EMPTY);
+
+        var plans = RunningWork.list(List.of(project("project-a", List.of(waiting, working, unread), List.of(), EMPTY)),
+                port(List.of())).getFirst().runningPlans();
+
+        assertEquals(List.of(true, false, false), plans.stream().map(RunningWork.PlanEntry::unmeasured).toList(),
+                "the waiting plan alone is marked");
     }
 
     private static RunningWork.PlanFacts withNow(RunningWork.PlanFacts plan, PlanTime.Now now) {

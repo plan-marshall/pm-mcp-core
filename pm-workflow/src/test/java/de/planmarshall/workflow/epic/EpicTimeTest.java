@@ -67,7 +67,7 @@ class EpicTimeTest {
                 .deliberate(true).durationMs(Duration.ofSeconds(to - from).toMillis()).startedAt(at(from)).build();
         return PlanTime.of(PlanTime.Inputs.builder().status(status).history(List.of()).waitRows(List.of(wait))
                 .queueTasks(List.of()).sleepSpans(List.of()).holds(List.of()).stateWaits(_ -> StateWait.NONE)
-                .asOf(at(200)).build());
+                .awaitedReviewers(List.of()).asOf(at(200)).build());
     }
 
     private static WorkflowStatus epicStatus(String phase, Instant phaseEnteredAt) {
