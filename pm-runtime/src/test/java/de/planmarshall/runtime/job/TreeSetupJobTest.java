@@ -9,7 +9,9 @@
  */
 package de.planmarshall.runtime.job;
 
+import static org.easymock.EasyMock.anyLong;
 import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.anyString;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.expectLastCall;
@@ -664,6 +666,151 @@ class TreeSetupJobTest {
     }
 
     @Test
+    @DisplayName("what was installed for the old commit is installed again for the new one, before its script runs")
+    void installedForTheNewCommit() throws Exception {
+        withNpm();
+        var commit = new AtomicReference<>("old");
+        runner = runner(git(commit), renewing());
+        var enrolled = Files.readString(tree.resolve(JobEnrolmentFixture.SCRIPT_PATH));
+        Files.writeString(tree.resolve(JobEnrolmentFixture.SCRIPT_PATH), "exit 0\n");
+        settled(build(tree));
+        var before = runs();
+        Files.writeString(tree.resolve(JobEnrolmentFixture.SCRIPT_PATH), enrolled);
+        Files.writeString(tree.resolve("package-lock.json"), "{\"lockfileVersion\":3,\"packages\":{}}");
+        commit.set("new");
+
+        var build = settled(build(tree));
+
+        assertAll(
+                () -> assertEquals(List.of("install"), before, "the script of the old commit was refused"),
+                () -> assertEquals(Fate.SUCCEEDED, build.fate(), "the build of the new commit ran"),
+                () -> assertEquals(List.of("install", "install", "run", "build"), runs(),
+                        "the script ran after the new installation"));
+    }
+
+    @Test
+    @DisplayName("a commit that moves right before the script starts has its dependencies installed first")
+    void movedRightBeforeTheScript() throws Exception {
+        withNpm();
+        var commit = new AtomicReference<>("old");
+        TreeStatusPort moving = createMock(TreeStatusPort.class);
+        makeThreadSafe(moving, false);
+        expect(moving.read(anyObject())).andAnswer(() -> {
+            // the thread of a preparation reads the tree for the first time right before it starts the script
+            if (Thread.currentThread().getName().startsWith("prepare-")) {
+                commit.set("new");
+            }
+            return new TreeStatus(commit.get(), List.of(), List.of(), List.of());
+        }).anyTimes();
+        replay(moving);
+        runner = runner(moving, renewing());
+
+        var build = settled(build(tree));
+
+        assertAll(
+                () -> assertEquals(Fate.SUCCEEDED, build.fate(), "the build of the new commit ran"),
+                () -> assertEquals(List.of("install", "install", "run", "build"), runs(),
+                        "the script ran after the new installation"));
+    }
+
+    @Test
+    @DisplayName("a renewal asks no file system whether a surviving process still lives in its tree")
+    void renewalBesideASurvivor() throws Exception {
+        mode("broken");
+        settled(build(tree));
+        mode("ok");
+        var survives = new AtomicBoolean();
+        var renewing = new CountDownLatch(1);
+        var given = new CountDownLatch(1);
+        var passed = new CountDownLatch(1);
+        runner = runnerBuilder(git(), renewing()).termination(outliving(survives))
+                .supervision(holding(renewing, given, passed)).build();
+        Files.createFile(fixture.beside.resolve("hold-git"));
+        var git = started(start(JobId.Kind.GIT, "git:status", tree,
+                new JobRequest.HostToolCall(HostToolName.GIT, List.of("status"))));
+        var build = build(tree);
+        survives.set(true);
+        runner.cancel(git, JobRunner.CancelCause.ENGINE_CANCEL);
+        settled(git);
+        // the end of the git job asks for a pass over the held jobs, which looks for the tree at its path
+        assertTrue(passed.await(SETTLE_TIMEOUT.toSeconds(), TimeUnit.SECONDS), "the pass after the git job ended");
+        // a look at the file system would now lead to another path, on which nobody is known to live
+        var worktrees = tree.getParent();
+        var elsewhere = fixture.beside.resolve("elsewhere");
+        Files.move(worktrees, elsewhere);
+        Files.createSymbolicLink(worktrees, elsewhere);
+
+        renewing.countDown();
+        assertTrue(given.await(SETTLE_TIMEOUT.toSeconds(), TimeUnit.SECONDS), "the renewal was asked for");
+        var beside = renewals.get();
+        Files.delete(worktrees);
+        Files.move(elsewhere, worktrees);
+        survives.set(false);
+        Files.delete(fixture.beside.resolve("hold-git"));
+        await(() -> !runner.occupied(tree));
+        runner.admitHeld();
+
+        var ended = settled(build);
+        assertAll(
+                () -> assertEquals(0, beside, "the tree of the surviving process was not created anew"),
+                () -> assertEquals(Fate.SUCCEEDED, ended.fate(), "the build ran once the process was gone"),
+                () -> assertEquals(1, renewals.get(), "the tree was created anew before it"));
+    }
+
+    /** A protocol whose signals reach no process while the switch is on; its grace period passes on a clock of its own. */
+    private static TerminationProtocol outliving(AtomicBoolean survives) {
+        var system = ProcessGroupSignals.system();
+        ProcessGroupSignals signals = createMock(ProcessGroupSignals.class);
+        makeThreadSafe(signals, false);
+        expect(signals.signalGroup(anyLong(), anyObject(ProcessGroupSignals.Signal.class))).andAnswer(
+                () -> survives.get() ? new ProcessGroupSignals.Delivered()
+                        : system.signalGroup(getCurrentArgument(0), getCurrentArgument(1))).anyTimes();
+        replay(signals);
+        var now = new AtomicReference<>(Instant.now());
+        return new TerminationProtocol(signals, now::get, pause -> now.updateAndGet(instant -> instant.plus(pause)),
+                Duration.ofMillis(300));
+    }
+
+    /**
+     * Holds each preparation until the first latch opens, opens the second when one has ended and the third when a pass
+     * over the held jobs has.
+     */
+    private static SubprocessJobRunner.Supervision holding(CountDownLatch until, CountDownLatch ended,
+            CountDownLatch passed) {
+        SubprocessJobRunner.Supervision supervision = createMock(SubprocessJobRunner.Supervision.class);
+        makeThreadSafe(supervision, false);
+        supervision.start(anyString(), anyObject(), anyObject());
+        expectLastCall().andAnswer(() -> {
+            String name = getCurrentArgument(0);
+            Runnable task = getCurrentArgument(2);
+            SubprocessJobRunner.Supervision.VIRTUAL_THREADS.start(name, getCurrentArgument(1), () -> {
+                var prepares = name.startsWith("prepare-");
+                if (prepares) {
+                    awaitOpen(until);
+                }
+                task.run();
+                if (prepares) {
+                    ended.countDown();
+                } else if ("admit-held".equals(name)) {
+                    passed.countDown();
+                }
+            });
+            return null;
+        }).anyTimes();
+        replay(supervision);
+        return supervision;
+    }
+
+    private static void awaitOpen(CountDownLatch latch) {
+        try {
+            assertTrue(latch.await(SETTLE_TIMEOUT.toSeconds(), TimeUnit.SECONDS), "the test lets the preparation go");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(e);
+        }
+    }
+
+    @Test
     @DisplayName("a tree that moved to a commit without the script has none to run, and a WARN says why")
     void movedToCommitWithoutScript() throws Exception {
         var commit = new AtomicReference<>("old");
@@ -677,7 +824,7 @@ class TreeSetupJobTest {
 
         assertAll(
                 () -> assertEquals(Fate.SUCCEEDED, build.fate(), "the tree is used as it is"),
-                () -> assertEquals(List.of("build"), runs(), "no script ran"),
+                () -> assertEquals(List.of("build"), runs(), "no script ran before the build"),
                 () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
                         "its commit has no file at the enrolled path"));
     }

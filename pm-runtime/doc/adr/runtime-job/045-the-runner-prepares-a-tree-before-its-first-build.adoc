@@ -106,6 +106,9 @@ The costs:
   one the lockfile names further up. The installation removes it.
 * Each npm build in a tree of the operator reads the descriptor of every installed package.
 * A build that compared the folder while an installation was ending may ask for one more.
+* What cannot be compared as a whole, as with a lockfile without places or a scope that cannot be read, is one difference
+  for everything. Such a tree is installed once after each start of the runtime, and a package that goes missing later is
+  not noticed.
 
 Not taken: a switch in the enrolment that turns the preparation of the checkout off. The operator would have to know of
 it before the first loss.

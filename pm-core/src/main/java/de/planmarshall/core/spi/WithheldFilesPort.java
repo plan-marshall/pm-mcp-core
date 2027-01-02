@@ -42,6 +42,10 @@ public interface WithheldFilesPort {
      * ignores as a whole is not searched, one that is deleted while the listing runs holds no file, a tracked file is
      * never listed, and a symbolic link is listed together with the untracked file it names where that file lies in one
      * of the checkouts read. A root without git has no ignored file.
+     * <p>
+     * One place is listed by name alone: a worktree of the product that waits below {@code .marshall/local/renewals/} on
+     * its way to another file system is none of git any more, so each file there with the name of a secret is listed, a
+     * tracked one and one in a directory git ignored included.
      *
      * @param projectRoots the absolute project roots a worker reads
      * @return the absolute paths of the files, sorted, each once

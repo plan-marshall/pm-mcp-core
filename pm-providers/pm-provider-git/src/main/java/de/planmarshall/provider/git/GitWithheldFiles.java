@@ -149,10 +149,11 @@ public final class GitWithheldFiles implements WithheldFilesPort {
 
     /** Adds the files with the name of a secret below a directory; a part that is deleted meanwhile holds none. */
     private static void addWaiting(Path renewals, SortedSet<Path> secrets) throws IOException {
-        if (!Files.isDirectory(renewals, LinkOption.NOFOLLOW_LINKS)) {
+        var place = realPath(renewals).filter(Files::isDirectory);
+        if (place.isEmpty()) {
             return;
         }
-        Files.walkFileTree(renewals, new SimpleFileVisitor<>() {
+        Files.walkFileTree(place.get(), new SimpleFileVisitor<>() {
 
             @Override
             public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
@@ -164,7 +165,7 @@ public final class GitWithheldFiles implements WithheldFilesPort {
 
             @Override
             public FileVisitResult visitFileFailed(Path file, IOException failure) throws IOException {
-                requireGone(file, failure);
+                requireGone(file, unlisted(file, failure));
                 return FileVisitResult.CONTINUE;
             }
 
@@ -172,11 +173,15 @@ public final class GitWithheldFiles implements WithheldFilesPort {
             public FileVisitResult postVisitDirectory(Path directory, @Nullable IOException failure)
                     throws IOException {
                 if (failure != null) {
-                    requireGone(directory, failure);
+                    requireGone(directory, unlisted(directory, failure));
                 }
                 return FileVisitResult.CONTINUE;
             }
         });
+    }
+
+    private static IOException unlisted(Path file, IOException failure) {
+        return new IOException("The files of '%s' cannot be listed: %s".formatted(file, failure), failure);
     }
 
     private static void readAll(List<Path> checkouts, Listing listing) throws IOException {

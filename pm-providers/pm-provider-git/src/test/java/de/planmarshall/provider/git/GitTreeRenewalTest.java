@@ -417,9 +417,41 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
     }
 
     @Test
+    @DisplayName("a tree that was set aside and made a worktree of its own again keeps its link, and a closed one its rights")
+    void takenOverByTheOperator() throws Exception {
+        add(planned);
+        var kept = Files.createDirectories(asideIn.resolve(tree.getFileName() + "-1798884000000"));
+        var entry = Files.createDirectories(repo.resolve(".git/worktrees").resolve(kept.getFileName()));
+        Files.writeString(entry.resolve("HEAD"), commitId() + "\n");
+        Files.writeString(entry.resolve("commondir"), "../..\n");
+        Files.writeString(entry.resolve("gitdir"), kept.resolve(".git") + "\n");
+        Files.writeString(kept.resolve(".git"), "gitdir: " + entry + "\n");
+        // a repository of its own whose directory lies elsewhere, as git init --separate-git-dir leaves one
+        var separate = Files.createDirectories(asideIn.resolve(tree.getFileName() + "-1798884000002"));
+        Files.writeString(separate.resolve(".git"), "gitdir: " + temp.resolve("separate") + "\n");
+        var closed = Files.createDirectories(asideIn.resolve(tree.getFileName() + "-1798884000001"));
+        Files.copy(tree.resolve(".git"), closed.resolve(".git"));
+        Files.setPosixFilePermissions(closed, Set.of());
+        try {
+            renewal.renew(repo, tree, asideIn, writtenUntil(Instant.now()), aside::add);
+
+            assertAll(
+                    () -> assertEquals(planned, listed().branch(), "the tree is on its branch again"),
+                    () -> assertTrue(Files.exists(kept.resolve(".git")), "the worktree of the operator has its link"),
+                    () -> assertTrue(Files.exists(separate.resolve(".git")), "so has the repository of the operator"),
+                    () -> assertEquals("---------", rights(closed), "the closed copy is left as it is"));
+        } finally {
+            Files.setPosixFilePermissions(closed, PosixFilePermissions.fromString("rwx------"));
+        }
+    }
+
+    @Test
     @DisplayName("a tree that was copied whole and cannot be deleted is renewed, and the next renewal deletes the rest")
     void notDeleted() throws Exception {
         asideIn = onAnotherDisk();
+        var probe = Files.createDirectory(temp.resolve("probe"));
+        protect(probe, "r-x------");
+        assumeFalse(Files.isWritable(probe), "the user of the test is bound by permissions");
         add(planned);
         var content = text();
         Files.writeString(tree.resolve("note.txt"), content);
@@ -437,7 +469,8 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
 
         assertAll(
                 () -> assertEquals(planned, listed().branch(), "the tree is on its branch again"),
-                () -> assertEquals(Set.of(asideIn.resolve(left.getFileName())), Set.copyOf(aside), "one copy was made"),
+                () -> assertEquals(Set.of(asideIn.resolve(left.getFileName()), left), Set.copyOf(aside),
+                        "both places are named, the copy and the rest"),
                 () -> assertTrue(kept, "the deletion failed the first time"),
                 () -> assertFalse(Files.exists(left), "the next renewal deleted what was left"),
                 () -> assertEquals(content, Files.readString(aside.getFirst().resolve("note.txt")),

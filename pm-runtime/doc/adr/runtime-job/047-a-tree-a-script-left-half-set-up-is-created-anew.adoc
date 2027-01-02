@@ -125,10 +125,14 @@ it, and the jobs there are refused until the worktree is created again.
   the next one deletes the rest.
 * *On its way it is closed by name.* Git takes the moved tree for a worktree that is gone, also while it has its link, and
   names none of its files. `GitWithheldFiles` therefore lists every file below `.marshall/local/renewals/` whose name is
-  a secret's, tracked or not. A worker that runs already keeps the read set it was started with, and a file is on its way
+  a secret's, tracked or not, and they are withheld as far as every other listed file is
+  (link:039-the-withheld-files-are-listed-and-logged-until-the-launcher-parses-them.adoc[ADR 039]). A worker that runs already keeps the read set it was started with, and a file is on its way
   for the time of the copy, or until the next renewal after a stop.
-* *No copy keeps the link.* The link file goes before the tree has its name in the base, and the next renewal takes one
-  that a stop left there. Two trees would name one entry of git otherwise.
+* *No kept tree keeps the link.* A copy loses the link file before it gets its name, a tree that is moved in one step right
+  after the move, and the next renewal takes a link that a stop left. Two trees would name one entry of git otherwise. A
+  kept tree that somebody made a worktree or a repository of its own, or that cannot be read, is left as it is.
+* *A rest in the checkout is named.* When the copied tree cannot be deleted there, WARN `PM_RUNTIME-195` names that place as
+  well.
 
 Not taken:
 

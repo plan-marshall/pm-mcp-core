@@ -2810,7 +2810,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                     ? Optional.of(new Hold(TREE_PREPARING, null)) : Optional.empty();
         }
         var due = site.needs().due(treeSetup).stream()
-                .filter(need -> waiting == null || !waiting.isPreparedFor(need)).toList();
+                .filter(need -> waiting == null || !waiting.isPreparedFor(need) || preparation.isForgotten(need)).toList();
         return preparation.before(tree, due).map(awaited -> new Hold(TREE_PREPARING, awaited));
     }
 

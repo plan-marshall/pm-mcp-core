@@ -134,8 +134,9 @@ final class TreePreparation {
          *         well
          */
         private boolean isMetBy(Need done) {
-            return toBuilder().lack(done.lack()).build().equals(done)
-                    && (lack == null || done.lack() != null && done.lack().containsAll(lack));
+            var left = done.lack();
+            return toBuilder().lack(left).build().equals(done)
+                    && (lack == null || left != null && left.containsAll(lack));
         }
     }
 
@@ -449,6 +450,19 @@ final class TreePreparation {
     /** @return how many renewals have ended, so that a caller sees whether one did in the meantime */
     synchronized long renewals() {
         return renewals;
+    }
+
+    /**
+     * @return whether an installation that was made in the tree does not count any more ({@link #forgetInstallations}),
+     *         for a job that waited for it either
+     */
+    synchronized boolean isForgotten(Need need) {
+        return need.step() instanceof Step.Install && !prepared.containsKey(need.place());
+    }
+
+    /** The tree is at another commit, so what was installed there says nothing about its lockfile any more. */
+    synchronized void forgetInstallations(Path tree) {
+        prepared.keySet().removeIf(place -> place.tree().equals(tree) && place.step() instanceof Step.Install);
     }
 
     /** Forgets the trees that are gone. It reads the disks, so it holds no lock while it does. */

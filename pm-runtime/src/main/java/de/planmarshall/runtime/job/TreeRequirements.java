@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
@@ -238,7 +239,7 @@ final class TreeRequirements {
                 return Optional.of(setup.read(tree, identity, born, history(store), status, scriptPath));
             }
             if (scriptPath != null && known.get() == TreeSetup.State.DUE) {
-                setup.isStillDue(tree, identity, scriptPath, status, preparation::isActiveIn);
+                isStillDue(tree, identity, scriptPath, status, preparation::isActiveIn);
             }
             return setup.known(tree, identity);
         } catch (IOException e) {
@@ -250,11 +251,25 @@ final class TreeRequirements {
     /**
      * @param need   the script that is about to start
      * @param script its enrolled path, relative to the root of the tree
-     * @return whether nobody has worked in its tree since it was found due
+     * @return whether its tree is as it was when it was found due; when the tree went to another commit meanwhile, its
+     *         needs are asked for again first
      * @throws IOException if git cannot report the tree
      */
     boolean isStillDue(Need need, String script) throws IOException {
-        return setup.isStillDue(need.tree(), need.identity(), script, Objects.requireNonNull(status, "status"), _ -> false);
+        return isStillDue(need.tree(), need.identity(), script, Objects.requireNonNull(status, "status"), _ -> false);
+    }
+
+    private boolean isStillDue(Path tree, String identity, String script, TreeStatusPort git, Predicate<Path> busy)
+            throws IOException {
+        var before = setup.left(tree, identity);
+        if (!setup.isStillDue(tree, identity, script, git, busy)) {
+            return false;
+        }
+        var isSame = before.equals(setup.left(tree, identity));
+        if (!isSame) {
+            preparation.forgetInstallations(tree);
+        }
+        return isSame;
     }
 
     /** Remembers what an installation left in a tree in which the script is due. */

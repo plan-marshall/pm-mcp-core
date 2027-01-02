@@ -72,6 +72,9 @@ public final class GitTreeRenewal implements TreeRenewalPort {
     private static final String LINK = ".git";
     private static final String GITDIR = "gitdir:";
 
+    /** The file of an entry of git that names the link file of its worktree. */
+    private static final String POINTER = "gitdir";
+
     /** Where git keeps the repositories of the submodules of a worktree, in its administration directory. */
     private static final String MODULES = "modules";
 
@@ -396,6 +399,8 @@ public final class GitTreeRenewal implements TreeRenewalPort {
             deleteAll(staged);
         } catch (IOException e) {
             LOGGER.debug(e, "What was copied to %s cannot be deleted in %s", target, staged);
+            // no later renewal is certain, so somebody has to know of the rest
+            aside.moved().accept(staged);
         }
     }
 
@@ -409,8 +414,29 @@ public final class GitTreeRenewal implements TreeRenewalPort {
             copyAway(staged, aside.directory().resolve(staged.getFileName()), aside);
         }
         for (var arrived : copiesOf(tree, aside.directory())) {
-            deleteLink(arrived);
+            try {
+                if (isLeftLink(arrived)) {
+                    deleteLink(arrived);
+                }
+            } catch (IOException | InvalidPathException e) {
+                LOGGER.debug(e, "The link to git of %s is left as it is", arrived);
+            }
         }
+    }
+
+    /**
+     * @return whether the link of a moved tree is the one it had at its path: it names an entry of git that does not lead
+     *         back to it. Every other link is of somebody who made the tree a worktree or a repository of its own
+     */
+    private static boolean isLeftLink(Path moved) throws IOException {
+        var entry = administrationOf(moved).map(Path::normalize)
+                .filter(named -> named.getParent() != null && named.getParent().endsWith("worktrees"));
+        if (entry.isEmpty()) {
+            return false;
+        }
+        var pointer = entry.get().resolve(POINTER);
+        return !Files.isRegularFile(pointer)
+                || !samePath(entry.get().resolve(Files.readString(pointer).strip()), moved.resolve(LINK));
     }
 
     /** @return the trees in a directory that were moved there from the path of this one */
@@ -455,8 +481,8 @@ public final class GitTreeRenewal implements TreeRenewalPort {
             left = found.filter(entry -> Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)).toList();
         }
         for (var entry : left) {
-            var names = Files.exists(entry.resolve("gitdir"))
-                    ? Optional.of(entry.resolve(Files.readString(entry.resolve("gitdir")).strip())) : Optional.<Path>empty();
+            var names = Files.exists(entry.resolve(POINTER))
+                    ? Optional.of(entry.resolve(Files.readString(entry.resolve(POINTER)).strip())) : Optional.<Path>empty();
             if (names.isPresent() ? samePath(names.get().getParent(), tree)
                     : entry.getFileName().equals(tree.getFileName())) {
                 Files.walkFileTree(entry, new Deletion(entry));

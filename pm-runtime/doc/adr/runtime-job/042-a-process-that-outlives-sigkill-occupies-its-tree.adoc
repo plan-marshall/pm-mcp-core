@@ -73,8 +73,8 @@ were.
   renewal has from the examination of the job. `hasSurvivor` resolves the path and stays for the callers outside the
   lock.
 * *What is left.* A probe is verified under the lock (`enterProbe`): its program is digested and its working directory
-  resolved there. The operator confirms a probe by hand, and one on a mount that does not answer still holds every other
-  start until the mount answers.
+  resolved there. A probe runs only with the operator's consent to its kind, and one whose program or directory lies on a
+  mount that does not answer still holds every other start until the mount answers.
 
 == Source
 

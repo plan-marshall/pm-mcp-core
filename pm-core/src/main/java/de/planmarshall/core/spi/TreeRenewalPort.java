@@ -63,7 +63,8 @@ public interface TreeRenewalPort {
      *                    of such a tree
      * @param written     when the files were written that are removed, a span for each job; empty when nobody knows, so
      *                    that the tree is moved aside
-     * @param setAside    learns where a tree was moved to as soon as it is there, also when the renewal fails afterwards
+     * @param setAside    learns where a tree was moved to as soon as it is there, also when the renewal fails afterwards;
+     *                    then, of a tree that was copied, the place of what could not be deleted
      * @throws IOException if the path is no linked working tree of the project, if git is in the middle of an operation
      *                     there, or if the tree cannot be removed or added again; it is then as it was, or incomplete
      */

@@ -1870,7 +1870,9 @@ public final class RuntimeLogMessages {
          * may be somebody's; the parameters are the tree and where its files are now. The causes: a file git does not
          * track or does not look at that no job of the setup wrote, a change after the last of these jobs, a job record
          * that does not say when its job ran, a clock that stands before the end of the last job, a file that cannot be
-         * read, and a deletion that failed halfway. The component is {@code SubprocessJobRunner}.
+         * read, and a deletion that failed halfway. It is logged once more with the place in the checkout when a tree that
+         * was copied to another file system could not be deleted there: that is the rest, and the whole tree is where the
+         * record before names it. The component is {@code SubprocessJobRunner}.
          */
         public static final LogRecord TREE_SET_ASIDE = LogRecordModel.builder()
                 .prefix(PREFIX)
