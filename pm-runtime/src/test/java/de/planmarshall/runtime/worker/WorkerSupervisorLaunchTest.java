@@ -38,6 +38,8 @@ import de.planmarshall.core.store.ChatRecord;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.runtime.job.JobConfinementComposer;
+import de.planmarshall.runtime.job.WorkerReadSet;
 import de.planmarshall.runtime.job.WorkerStart;
 import de.planmarshall.runtime.launch.ChatLaunch;
 import de.planmarshall.runtime.launch.HarnessVerifier;
@@ -330,8 +332,67 @@ class WorkerSupervisorLaunchTest {
     }
 
     @Test
+    @DisplayName("an enrolled host tool inside the composed write set is refused helper_writable")
+    void hostToolInWriteSetIsRefused() throws Exception {
+        var tools = Files.createDirectories(fixture.base.resolve("tools"));
+        var tool = tools.resolve("rg");
+        Files.writeString(tool, "#!/bin/sh\n");
+        var digest = HarnessVerifier.digestExecutable(tool).orElseThrow();
+        Files.writeString(fixture.base.resolve("host-tools.json"),
+                "{\"format_version\":1,\"revision\":1,\"tools\":{\"rg\":{\"executable_path\":\""
+                        + tool.toAbsolutePath() + "\",\"sha256\":\"" + digest
+                        + "\",\"version\":\"1.0.0\",\"enrolled_at\":\"2026-12-30T00:00:00Z\"}}}");
+        fixture.profileDocument(fixture.baseDocument()
+                .replace("\"writable_paths\": [\"~/.claude.json\", \"~/.claude/sessions\"]",
+                        "\"writable_paths\": [\"~/../tools\"]")
+                .replace("\"data_home\": null,",
+                        "\"data_home\": null, \"helpers\": [{\"name\": \"rg\", \"paths\": [\"~/.cache/claude/bin\"], "
+                                + "\"variable\": \"CLAUDE_RIPGREP_PATH\", \"host_tool\": \"rg\"}],"));
+        var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
+
+        var outcomes = start(role);
+
+        assertAll(
+                () -> assertEquals(WorkerStartRefusal.LAUNCH_REFUSED,
+                        assertInstanceOf(StartOutcome.Declined.class, outcomes.getFirst(),
+                                "the start is declined").reason(), "the refusal is a launch refusal"),
+                () -> assertEquals("helper_writable", fixture.refusals.getFirst().reason().code(),
+                        "the refusal names helper_writable"),
+                () -> assertTrue(fixture.refusals.getFirst().detail().contains(tool.toAbsolutePath().toString()),
+                        "the refusal names the enrolled host tool path"),
+                () -> assertTrue(fixture.starts.isEmpty(), "the launcher was not called"));
+    }
+
+    @Test
+    @DisplayName("an absent helper whose parent link leads into the write set is refused helper_writable")
+    void absentHelperThroughLinkIntoWriteSetIsRefused() throws Exception {
+        Files.createDirectories(fixture.base.resolve("real"));
+        var cache = Files.createDirectories(fixture.base.resolve("home/.cache"));
+        Files.createSymbolicLink(cache.resolve("claude"), fixture.base.resolve("real"));
+        fixture.profileDocument(fixture.baseDocument()
+                .replace("\"writable_paths\": [\"~/.claude.json\", \"~/.claude/sessions\"]",
+                        "\"writable_paths\": [\"~/../real\"]")
+                .replace("\"data_home\": null,",
+                        "\"data_home\": null, \"helpers\": [{\"name\": \"rg\", "
+                                + "\"paths\": [\"~/.cache/claude/bin/rg\"], \"variable\": null, \"host_tool\": null}],"));
+        var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
+
+        var outcomes = start(role);
+
+        assertAll(
+                () -> assertEquals(WorkerStartRefusal.LAUNCH_REFUSED,
+                        assertInstanceOf(StartOutcome.Declined.class, outcomes.getFirst(),
+                                "the start is declined").reason(), "the refusal is a launch refusal"),
+                () -> assertEquals("helper_writable", fixture.refusals.getFirst().reason().code(),
+                        "the refusal names helper_writable"),
+                () -> assertTrue(fixture.refusals.getFirst().detail().contains("bin/rg"),
+                        "the refusal names the absent helper path"),
+                () -> assertTrue(fixture.starts.isEmpty(), "the launcher was not called"));
+    }
+
+    @Test
     @DisplayName("a declared cache home is a directory of this worker alone, removed with its job directory")
-    void cacheHomeIsPerWorkerAndRemovedWithTheJob() throws Exception {
+    void cacheHomeIsPerWorkerAndRemovedWithTheJob() {
         fixture.profileDocument(fixture.baseDocument().replace("\"data_home\": null,",
                 "\"data_home\": null, \"cache_home\": {\"variable\": \"XDG_CACHE_HOME\"},"));
         var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
@@ -354,8 +415,8 @@ class WorkerSupervisorLaunchTest {
 
     @Test
     @DisplayName("a helper variable gets the enrolled host tool path and the path joins the read set")
-    void helperVariableGetsEnrolledHostToolPathAndReadsIt() throws Exception {
-        var tool = Files.createDirectories(fixture.base.resolve("tools")).resolve("rg");
+    void helperVariableGetsEnrolledHostToolPathAndReadsIt(@TempDir Path toolDirectory) throws Exception {
+        var tool = toolDirectory.resolve("rg");
         Files.writeString(tool, "#!/bin/sh\n");
         var digest = HarnessVerifier.digestExecutable(tool).orElseThrow();
         Files.writeString(fixture.base.resolve("host-tools.json"),
@@ -368,14 +429,24 @@ class WorkerSupervisorLaunchTest {
         var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
 
         var outcome = start(role).getFirst();
-        var launch = fixture.starts.getFirst().launch();
+        var start = fixture.starts.getFirst();
+        var launch = start.launch();
+        var projectRoot = Files.createDirectories(toolDirectory.resolve("project"));
+        var enrolment = fixture.enrolment.toBuilder().projectRoot(projectRoot.toString()).build();
+        var confinement = JobConfinementComposer.standard(fixture.base).forJob(enrolment,
+                JobId.parse(launch.generationId()).orElseThrow(),
+                WorkerReadSet.builder().home(fixture.base.resolve("home"))
+                        .profileReadablePaths(start.readablePaths()).build(),
+                start.writablePaths(), start.roleClass(), null, false);
 
         assertAll(
                 () -> assertInstanceOf(StartOutcome.Started.class, outcome, "the worker starts with its helper"),
                 () -> assertEquals(tool.toAbsolutePath().toString(), launch.env().get("CLAUDE_RIPGREP_PATH"),
                         "the variable names the enrolled host tool path"),
-                () -> assertTrue(fixture.starts.getFirst().readablePaths().contains(tool.toAbsolutePath()),
-                        "the host tool path joins the read set"));
+                () -> assertTrue(start.readablePaths().contains(tool.toAbsolutePath()),
+                        "the host tool path joins the read set"),
+                () -> assertTrue(confinement.readPaths().contains(tool.toAbsolutePath()),
+                        "the composed read set retains the host tool path"));
     }
 
     private ChatCorePort.Chat planChat() {

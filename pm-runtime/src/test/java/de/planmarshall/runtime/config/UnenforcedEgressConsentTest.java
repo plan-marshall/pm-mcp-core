@@ -55,13 +55,25 @@ import de.planmarshall.runtime.test.AuditSinkDoubles;
 class UnenforcedEgressConsentTest {
 
     // the launcher's line on a machine whose egress proxy is not the only route out
-    private static final String UNENFORCED = """
-            {"pm_exec":"self_check","checks":{"filesystem":"enforced","egress":"not_refusing","resolver":"enforced",\
-            "seccomp":"enforced","signal":"not_applicable","git_metadata":"enforced","withheld":"enforced"}}""";
+    private static final String UNENFORCED = selfCheckLine(SelfCheckResult.Outcome.NOT_REFUSING);
     // the launcher's line on a machine that enforces egress
-    private static final String ENFORCED = """
-            {"pm_exec":"self_check","checks":{"filesystem":"enforced","egress":"enforced","resolver":"enforced",\
-            "seccomp":"enforced","signal":"not_applicable","git_metadata":"enforced","withheld":"enforced"}}""";
+    private static final String ENFORCED = selfCheckLine(SelfCheckResult.Outcome.ENFORCED);
+
+    private static String selfCheckLine(SelfCheckResult.Outcome egressOutcome) {
+        var checks = new StringBuilder();
+        for (var check : SelfCheckResult.Check.values()) {
+            if (!checks.isEmpty()) {
+                checks.append(',');
+            }
+            var outcome = switch (check) {
+                case EGRESS -> egressOutcome;
+                case SIGNAL -> SelfCheckResult.Outcome.NOT_APPLICABLE;
+                default -> SelfCheckResult.Outcome.ENFORCED;
+            };
+            checks.append('"').append(check.wireName()).append("\":\"").append(outcome.wireName()).append('"');
+        }
+        return "{\"pm_exec\":\"self_check\",\"checks\":{" + checks + "}}";
+    }
     // static: the grant instant is only stored, never compared
     private static final Instant GRANTED = Instant.ofEpochSecond(
             Generators.longs(1_600_000_000L, 1_900_000_000L).next());

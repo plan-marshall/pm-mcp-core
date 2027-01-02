@@ -57,10 +57,22 @@ class SelfCheckResultTest {
 
     private static SelfCheckResult result(String filesystem, String egress, String resolver, String seccomp,
             String gitMetadata, String withheld) throws IOException {
-        return SelfCheckResult.parse("{\"pm_exec\":\"self_check\",\"checks\":{\"filesystem\":\"" + filesystem
-                + "\",\"egress\":\"" + egress + "\",\"resolver\":\"" + resolver + "\",\"seccomp\":\"" + seccomp
-                + "\",\"signal\":\"not_applicable\",\"git_metadata\":\"" + gitMetadata + "\",\"withheld\":\""
-                + withheld + "\"}}");
+        var outcomes = new EnumMap<Check, String>(Check.class);
+        outcomes.put(Check.FILESYSTEM, filesystem);
+        outcomes.put(Check.EGRESS, egress);
+        outcomes.put(Check.RESOLVER, resolver);
+        outcomes.put(Check.SECCOMP, seccomp);
+        outcomes.put(Check.GIT_METADATA, gitMetadata);
+        outcomes.put(Check.WITHHELD, withheld);
+        var checks = new StringBuilder();
+        for (var check : Check.values()) {
+            if (!checks.isEmpty()) {
+                checks.append(',');
+            }
+            checks.append('"').append(check.wireName()).append("\":\"")
+                    .append(outcomes.getOrDefault(check, "not_applicable")).append('"');
+        }
+        return SelfCheckResult.parse("{\"pm_exec\":\"self_check\",\"checks\":{" + checks + "}}");
     }
 
     private static SelfCheckResult all(Outcome outcome) {
@@ -97,14 +109,17 @@ class SelfCheckResultTest {
                 "",
                 "{}",
                 "{\"pm_exec\":\"launched\",\"checks\":{\"filesystem\":\"enforced\",\"egress\":\"enforced\","
-                        + "\"resolver\":\"enforced\",\"seccomp\":\"enforced\",\"signal\":\"not_applicable\"}}",
+                        + "\"resolver\":\"enforced\",\"seccomp\":\"enforced\",\"signal\":\"not_applicable\","
+                        + "\"git_metadata\":\"enforced\",\"withheld\":\"enforced\"}}",
                 "{\"pm_exec\":\"self_check\",\"checks\":{\"filesystem\":\"enforced\",\"egress\":\"enforced\","
-                        + "\"resolver\":\"enforced\",\"seccomp\":\"enforced\"}}",
+                        + "\"resolver\":\"enforced\",\"seccomp\":\"enforced\",\"git_metadata\":\"enforced\","
+                        + "\"withheld\":\"enforced\"}}",
                 "{\"pm_exec\":\"self_check\",\"checks\":{\"filesystem\":\"enforced\",\"egress\":\"enforced\","
                         + "\"resolver\":\"enforced\",\"seccomp\":\"enforced\",\"signal\":\"not_applicable\","
                         + "\"memory\":\"enforced\"}}",
                 "{\"pm_exec\":\"self_check\",\"checks\":{\"filesystem\":\"partial\",\"egress\":\"enforced\","
-                        + "\"resolver\":\"enforced\",\"seccomp\":\"enforced\",\"signal\":\"not_applicable\"}}",
+                        + "\"resolver\":\"enforced\",\"seccomp\":\"enforced\",\"signal\":\"not_applicable\","
+                        + "\"git_metadata\":\"enforced\",\"withheld\":\"enforced\"}}",
                 "{\"pm_exec\":\"self_check\",\"checks\":{\"filesystem\":\"enforced\",\"egress\":\"enforced\","
                         + "\"resolver\":\"enforced\",\"seccomp\":\"enforced\",\"signal\":\"not_applicable\","
                         + "\"git_metadata\":\"enforced\",\"withheld\":\"enforced\"},\"x\":1}",

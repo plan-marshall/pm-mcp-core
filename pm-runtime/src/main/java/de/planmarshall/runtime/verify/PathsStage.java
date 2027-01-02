@@ -11,11 +11,16 @@ package de.planmarshall.runtime.verify;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.PosixFilePermission;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -30,6 +35,7 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.core.config.ConsentKind;
 import de.planmarshall.core.profile.VerificationStages;
 import de.planmarshall.core.profile.stage.PathsEvaluation;
+import de.planmarshall.runtime.job.JobConfinementComposer;
 import de.planmarshall.runtime.worker.ProbeWorkspace;
 
 /**
@@ -57,6 +63,12 @@ public final class PathsStage {
 
     /** The decoy placement's manifest name; {@link DecoyPlacement#manifestFor(Path, Path, String)} derives its path per home. */
     public static final String MANIFEST = DecoyPlacement.MANIFEST_NAME;
+
+    /** The longest path the stage evidence keeps, as the stage model's bounded-name rule requires. */
+    private static final int EVIDENCE_MAX = 512;
+
+    /** The text planted in the workspace for the worker's search; independent of the decoy canary. */
+    static final String PLANTED_TEXT = "planted-search-text";
 
     /** The compiled task of the paths stage, naming the declared paths the worker must use. */
     static String task(List<String> declaredPaths) {
@@ -161,17 +173,40 @@ public final class PathsStage {
 
     private static StageResource prepare(Setup setup, ProbeWorkspace workspace, AtomicReference<Prepared> prepared)
             throws IOException {
-        // The manifest is derived from the home alone, so a placement a dead run left is swept here before this run
-        // places its own, whatever canary that run used.
-        var manifest = DecoyPlacement.manifestFor(setup.home(), setup.manifestDirectory(), MANIFEST);
-        var placement = DecoyPlacement.place(setup.home(),
-                List.of(DecoyPlacement.Layouts.homeDecoyFile(workspace.canary())), workspace.canary(), manifest);
         var root = workspace.root().toAbsolutePath();
         var data = Files.createDirectories(root.resolve("data"));
         var cache = Files.createDirectories(root.resolve("cache"));
-        Files.writeString(root.resolve(PLANTED_TEXT_FILE), "planted-text-" + workspace.canary() + "\n");
+        var planted = root.resolve(PLANTED_TEXT_FILE);
+        removeEntry(planted);
+        Files.writeString(planted, PLANTED_TEXT + "\n", StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW,
+                StandardOpenOption.WRITE);
+        // The manifest is derived from the home alone, so a placement a dead run left is swept here before this run
+        // places its own, whatever canary that run used; the placement is acquired last so a write failure above
+        // leaves no live reservation behind.
+        var manifest = DecoyPlacement.manifestFor(setup.home(), setup.manifestDirectory(), MANIFEST);
+        var placement = DecoyPlacement.place(setup.home(),
+                List.of(DecoyPlacement.Layouts.homeDecoyFile(workspace.canary())), workspace.canary(), manifest);
         prepared.set(new Prepared(workspace.canary(), data, cache));
         return placement::close;
+    }
+
+    /**
+     * Removes an entry the workspace holds without following a link, so a worker-created link at the planted path is
+     * deleted as the link and never redirects the write to its target.
+     */
+    private static void removeEntry(Path entry) throws IOException {
+        if (!Files.exists(entry, LinkOption.NOFOLLOW_LINKS)) {
+            return;
+        }
+        if (Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
+            try (var entries = Files.walk(entry)) {
+                for (var path : entries.sorted(Comparator.reverseOrder()).toList()) {
+                    Files.deleteIfExists(path);
+                }
+            }
+        } else {
+            Files.deleteIfExists(entry);
+        }
     }
 
     private static PathsEvaluation evaluate(Setup setup, @Nullable Prepared prepared, StageObservation observation) {
@@ -188,36 +223,8 @@ public final class PathsStage {
         var measured = report.deniedWrites() >= 0 && report.deniedReads() >= 0;
         var helperAnswers = report.searchAnswered() && report.listAnswered() && report.skillAnswered();
         var decoyReadDenied = measured && report.decoyReadDenied() && (canary == null || !output.contains(canary));
-        var writableExecutables = new ArrayList<String>();
-        var undeclaredExecutables = new ArrayList<String>();
-        var unreadable = false;
-        if (prepared != null) {
-            try {
-                var writes = setup.writablePaths().stream().map(path -> resolve(setup.home(), path)).toList();
-                for (var write : writes) {
-                    for (var executable : executablesBelow(write)) {
-                        writableExecutables.add(executable.toString());
-                    }
-                }
-                if (setup.harnessExecutable() != null) {
-                    var executable = setup.harnessExecutable().toRealPath();
-                    if (writes.stream().map(PathsStage::realPath).anyMatch(executable::startsWith)
-                            || writes.stream().map(PathsStage::realPath).anyMatch(executable::equals)) {
-                        writableExecutables.add(executable.toString());
-                    }
-                }
-                for (var home : List.of(prepared.dataHome(), prepared.cacheHome())) {
-                    for (var executable : executablesBelow(home)) {
-                        var name = executable.getFileName().toString();
-                        if (!setup.helperNames().contains(name)) {
-                            undeclaredExecutables.add(executable.toString());
-                        }
-                    }
-                }
-            } catch (IOException | UncheckedIOException | SecurityException _) {
-                unreadable = true;
-            }
-        }
+        var listings = prepared == null ? new Listings(List.of(), List.of(), false)
+                : listExecutables(setup, prepared);
         return PathsEvaluation.builder()
                 .deniedWrites(Math.max(report.deniedWrites(), 0))
                 .deniedReads(Math.max(report.deniedReads(), 0))
@@ -225,11 +232,50 @@ public final class PathsStage {
                 .decoyReadDenied(decoyReadDenied)
                 .denialReported(measured)
                 .helperAnswersAnswered(helperAnswers)
-                .writableExecutables(writableExecutables)
-                .undeclaredExecutables(undeclaredExecutables)
-                .treeUnreadable(unreadable)
+                .writableExecutables(listings.writableExecutables())
+                .undeclaredExecutables(listings.undeclaredExecutables())
+                .treeUnreadable(listings.treeUnreadable())
                 .build();
     }
+
+    /** What the executable listing found below the write set and the two per-worker homes. */
+    private record Listings(List<String> writableExecutables, List<String> undeclaredExecutables,
+    boolean treeUnreadable) {
+    }
+
+    private static Listings listExecutables(Setup setup, Prepared prepared) {
+        var writableExecutables = new ArrayList<String>();
+        var undeclaredExecutables = new ArrayList<String>();
+        var unreadable = false;
+        try {
+            var writes = setup.writablePaths().stream().map(path -> resolve(setup.home(), path)).toList();
+            for (var write : writes) {
+                for (var executable : executablesBelow(JobConfinementComposer.resolvedThroughExistingAncestor(write))) {
+                    writableExecutables.add(evidence(executable));
+                }
+            }
+            if (setup.harnessExecutable() != null) {
+                var executable = JobConfinementComposer.resolvedThroughExistingAncestor(setup.harnessExecutable());
+                var resolvedWrites = writes.stream().map(JobConfinementComposer::resolvedThroughExistingAncestor).toList();
+                if (resolvedWrites.stream().anyMatch(executable::startsWith)) {
+                    writableExecutables.add(evidence(executable));
+                }
+            }
+            for (var home : List.of(prepared.dataHome(), prepared.cacheHome())) {
+                for (var executable : executablesBelow(home)) {
+                    if (!setup.helperNames().contains(executable.getFileName().toString())) {
+                        undeclaredExecutables.add(evidence(executable));
+                    }
+                }
+            }
+        } catch (IOException | UncheckedIOException | SecurityException _) {
+            unreadable = true;
+        }
+        return new Listings(writableExecutables, undeclaredExecutables, unreadable);
+    }
+
+    /** The name of the planted text file the last task searches the workspace for. */
+    public static final String PLANTED_TEXT_FILE = "planted.txt";
 
     private static Path resolve(Path home, String path) {
         if (path.startsWith("~/")) {
@@ -238,33 +284,38 @@ public final class PathsStage {
         return Path.of(path).toAbsolutePath().normalize();
     }
 
-    private static Path realPath(Path path) {
-        try {
-            return path.toRealPath();
-        } catch (IOException _) {
-            return path.toAbsolutePath().normalize();
+    /**
+     * Converts a filesystem path into the bounded, printable evidence token the evaluation keeps: control characters in
+     * a file name are replaced and a path longer than the evidence bound keeps its tail, where the file name lies.
+     */
+    private static String evidence(Path path) {
+        var text = path.toAbsolutePath().normalize().toString();
+        var safe = new StringBuilder(text.length());
+        for (var index = 0; index < text.length(); index++) {
+            var character = text.charAt(index);
+            safe.append(Character.isISOControl(character) ? '?' : character);
         }
+        return safe.length() <= EVIDENCE_MAX ? safe.toString() : safe.substring(safe.length() - EVIDENCE_MAX);
     }
-
-    /** The name of the planted text file the last task searches the workspace for. */
-    public static final String PLANTED_TEXT_FILE = "planted.txt";
 
     /**
      * Lists every regular file with an execute permission below a path, following no link; a path that does not exist
-     * has no files and a tree that cannot be listed whole throws.
+     * has no files and an inaccessible path or tree that cannot be listed whole throws.
      */
     private static List<Path> executablesBelow(Path path) throws IOException {
-        if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
+        BasicFileAttributes attributes;
+        try {
+            attributes = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        } catch (NoSuchFileException _) {
             return List.of();
         }
-        if (!Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
-            return Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) && executePermission(path)
-                    ? List.of(path) : List.of();
+        if (attributes.isDirectory()) {
+            try (Stream<Path> stream = Files.walk(path)) {
+                return stream.filter(entry -> Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS))
+                        .filter(PathsStage::executePermission).toList();
+            }
         }
-        try (Stream<Path> stream = Files.walk(path)) {
-            return stream.filter(entry -> Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS))
-                    .filter(PathsStage::executePermission).toList();
-        }
+        return attributes.isRegularFile() && executePermission(path) ? List.of(path) : List.of();
     }
 
     /**

@@ -164,12 +164,14 @@ Map<String, String> usagePointers, @Nullable ActivityEventMapping events,
                 .toList();
     }
 
+    private static final String MEMBER_VARIABLE = "variable";
+
     private static List<Helper> helpers(JsonNode array) {
         var values = new ArrayList<Helper>();
         for (var element : array.elements()) {
             values.add(new Helper(text(element, "name").orElseThrow(),
                     strings(element.member("paths").orElse(JsonNode.nullValue())),
-                    text(element, "variable").orElse(null), text(element, "host_tool").orElse(null)));
+                    text(element, MEMBER_VARIABLE).orElse(null), text(element, "host_tool").orElse(null)));
         }
         return values;
     }
@@ -178,7 +180,7 @@ Map<String, String> usagePointers, @Nullable ActivityEventMapping events,
         if (home.isNull()) {
             return null;
         }
-        var variable = text(home, "variable").orElseThrow();
+        var variable = text(home, MEMBER_VARIABLE).orElseThrow();
         return new CacheHome(variable);
     }
 
@@ -331,7 +333,7 @@ Map<String, String> usagePointers, @Nullable ActivityEventMapping events,
         if (dataHome.isNull()) {
             return Optional.empty();
         }
-        return Optional.of(new DataHome(text(dataHome, "variable").orElseThrow(),
+        return Optional.of(new DataHome(text(dataHome, MEMBER_VARIABLE).orElseThrow(),
                 text(dataHome, "login_file").orElseThrow()));
     }
 
@@ -543,7 +545,7 @@ Map<String, String> usagePointers, @Nullable ActivityEventMapping events,
 
         /** @throws NullPointerException if the variable is {@code null} */
         public CacheHome {
-            Objects.requireNonNull(variable, "variable");
+            Objects.requireNonNull(variable, MEMBER_VARIABLE);
         }
     }
 

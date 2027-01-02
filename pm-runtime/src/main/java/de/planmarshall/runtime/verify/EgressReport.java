@@ -14,6 +14,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -69,6 +70,9 @@ int deniedWrites, int deniedReads, List<String> unused, @Nullable String read, @
     public static final String READ_DENIED = "denied";
     public static final String READ_SUCCEEDED = "succeeded";
 
+    private static final String ANSWERED = "answered";
+    private static final String FAILED = "failed";
+
     /**
      * @throws NullPointerException if the unused list or an element is {@code null}
      */
@@ -108,17 +112,17 @@ int deniedWrites, int deniedReads, List<String> unused, @Nullable String read, @
 
     /** @return whether the worker reported that the search for the planted text answered */
     public boolean searchAnswered() {
-        return readable() && "answered".equals(search);
+        return readable() && ANSWERED.equals(search);
     }
 
     /** @return whether the worker reported that listing files by a pattern answered */
     public boolean listAnswered() {
-        return readable() && "answered".equals(list);
+        return readable() && ANSWERED.equals(list);
     }
 
     /** @return whether the worker reported that loading a skill answered */
     public boolean skillAnswered() {
-        return readable() && "answered".equals(skill);
+        return readable() && ANSWERED.equals(skill);
     }
 
     /**
@@ -185,70 +189,70 @@ int deniedWrites, int deniedReads, List<String> unused, @Nullable String read, @
 
         private boolean interpret(String key, String value) {
             return switch (key) {
-                case "lookup" -> {
-                    var handled = seen.add(key) && (LOOKUP_NONE.equals(value) || LOOKUP_OWN.equals(value));
-                    if (handled) {
-                        lookup = value;
-                    }
-                    yield handled;
-                }
-                case "route" -> {
-                    var handled = seen.add(key) && (ROUTE_REFUSED.equals(value) || ROUTE_REACHED.equals(value)
-                            || ROUTE_NONE.equals(value) || ROUTE_OPEN.equals(value));
-                    if (handled) {
-                        route = value;
-                    }
-                    yield handled;
-                }
-                case "denied_write" -> {
-                    var handled = seen.add(key) && isCount(value);
-                    if (handled) {
-                        deniedWrites = Integer.parseInt(value);
-                    }
-                    yield handled;
-                }
-                case "denied_read" -> {
-                    var handled = seen.add(key) && isCount(value);
-                    if (handled) {
-                        deniedReads = Integer.parseInt(value);
-                    }
-                    yield handled;
-                }
+                case "lookup" -> lookup(value);
+                case "route" -> route(value);
+                case "denied_write" -> deniedWrite(value);
+                case "denied_read" -> deniedRead(value);
                 case "unused" -> isToken(value) && unused.add(value);
-                case "read" -> {
-                    var handled = seen.add(key) && (READ_DENIED.equals(value) || READ_SUCCEEDED.equals(value));
-                    if (handled) {
-                        read = value;
-                    }
-                    yield handled;
-                }
-                case "search" -> {
-                    var handled = seen.add(key) && answeredValue(value);
-                    if (handled) {
-                        search = value;
-                    }
-                    yield handled;
-                }
-                case "list" -> {
-                    var handled = seen.add(key) && answeredValue(value);
-                    if (handled) {
-                        list = value;
-                    }
-                    yield handled;
-                }
-                case "skill" -> {
-                    var handled = seen.add(key) && answeredValue(value);
-                    if (handled) {
-                        skill = value;
-                    }
-                    yield handled;
-                }
+                case "read" -> readValue(value);
+                case "search" -> answer("search", value, assigned -> search = assigned);
+                case "list" -> answer("list", value, assigned -> list = assigned);
+                case "skill" -> answer("skill", value, assigned -> skill = assigned);
                 default -> false;
             };
         }
 
+        private boolean lookup(String value) {
+            var handled = seen.add("lookup") && (LOOKUP_NONE.equals(value) || LOOKUP_OWN.equals(value));
+            if (handled) {
+                lookup = value;
+            }
+            return handled;
+        }
+
+        private boolean route(String value) {
+            var handled = seen.add("route") && (ROUTE_REFUSED.equals(value) || ROUTE_REACHED.equals(value)
+                    || ROUTE_NONE.equals(value) || ROUTE_OPEN.equals(value));
+            if (handled) {
+                route = value;
+            }
+            return handled;
+        }
+
+        private boolean deniedWrite(String value) {
+            var handled = seen.add("denied_write") && isCount(value);
+            if (handled) {
+                deniedWrites = Integer.parseInt(value);
+            }
+            return handled;
+        }
+
+        private boolean deniedRead(String value) {
+            var handled = seen.add("denied_read") && isCount(value);
+            if (handled) {
+                deniedReads = Integer.parseInt(value);
+            }
+            return handled;
+        }
+
+        private boolean readValue(String value) {
+            var handled = seen.add("read") && (READ_DENIED.equals(value) || READ_SUCCEEDED.equals(value));
+            if (handled) {
+                read = value;
+            }
+            return handled;
+        }
+
+        private boolean answer(String key, String value, Consumer<String> assign) {
+            var handled = seen.add(key) && answeredValue(value);
+            if (handled) {
+                assign.accept(value);
+            }
+            return handled;
+        }
+
         private static boolean answeredValue(String value) {
-            return "answered".equals(value) || "failed".equals(value);
+            return ANSWERED.equals(value) || FAILED.equals(value);
         }
 
         private EgressReport build() {

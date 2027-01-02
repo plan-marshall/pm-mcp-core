@@ -7006,6 +7006,9 @@ link:../pm-core/src/main/java/de/planmarshall/core/profile/ProfileValidator.java
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/MachineHostTools.java[MachineHostTools],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/HarnessListings.java[HarnessListings],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/ProfileWorkerEligibility.java[ProfileWorkerEligibility],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/WorkerSupervisor.java[WorkerSupervisor],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/LaunchComposer.java[LaunchComposer],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/JobConfinementComposer.java[JobConfinementComposer],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/SelfCheckResult.java[SelfCheckResult],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/ConfinementSelfCheck.java[ConfinementSelfCheck]
 
@@ -7568,7 +7571,7 @@ link:../pm-core/src/main/java/de/planmarshall/core/profile/ProfileValidator.java
 
 Implementation (the profile's helper executables `headless.helpers` and per-worker cache home `headless.cache_home`, the
 launch's cache home and helper variable rendering and the stage `paths` listing of executable files, PLAN-CL-123;
-details and the verified-by list sit under PM-SEC-5 below).
+details and the verified-by list sit under <<PM-SEC-5>>).
 
 Verified by (the helper executables and cache home): link:../pm-core/src/test/java/de/planmarshall/core/profile/ProfileValidatorTest.java[ProfileValidatorTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/launch/HeadlessBlockTest.java[HeadlessBlockTest],

@@ -13,6 +13,8 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -27,9 +29,11 @@ import de.planmarshall.core.profile.ProfileRefusal;
 /**
  * The machine's enrolled host tools, {@code <PM_MCP_BASE>/host-tools.json} (Store Schemas § Machine Host Tools): the
  * read side the launch and the harness listing use to render a helper variable to its enrolled tool's absolute path.
- * A file that is absent, unreadable, outside the closed shape (format version 1, the closed tool names, the four
- * required entry members) or whose tool file no longer carries its recorded digest names no tool, so a harness whose
- * helper needs one is not eligible ({@code helper_tool_missing}) rather than receiving an unverified path. The HMAC
+ * A file that is absent, unreadable or outside the closed shape — format version 1, the closed tool names, and for every
+ * entry the exact four required members, an absolute executable path, a digest of the recorded shape, a nonblank version
+ * and an ISO date-time {@code enrolled_at} — names no tool, so a malformed entry refuses the whole store and a harness
+ * whose helper needs one is not eligible ({@code helper_tool_missing}) rather than receiving an unverified path. A
+ * well-shaped entry whose executable no longer matches its recorded digest is left out of the returned map. The HMAC
  * sidecar check belongs to the machine host-tools store, which the assembly owns; this reader takes only tools whose
  * recorded digest the executable still matches.
  *
@@ -45,6 +49,8 @@ public class MachineHostTools {
 
     private static final Set<String> ENTRY_MEMBERS = Set.of("executable_path", "sha256", "version", "enrolled_at");
 
+    private static final Set<String> TOP_MEMBERS = Set.of("format_version", "revision", "tools");
+
     private static final Pattern DIGEST = Pattern.compile("^[0-9a-f]{64}$");
 
     /**
@@ -58,7 +64,7 @@ public class MachineHostTools {
         }
         try {
             var document = JsonDocument.parse(Files.readAllBytes(file), FILE);
-            if (!document.members().keySet().equals(Set.of("format_version", "revision", "tools"))) {
+            if (!document.members().keySet().equals(TOP_MEMBERS)) {
                 return Map.of();
             }
             var formatVersion = document.member("format_version").map(JsonNode::integerValue);
@@ -75,9 +81,11 @@ public class MachineHostTools {
             }
             var paths = new LinkedHashMap<String, Path>();
             for (var entry : tools.get().members().entrySet()) {
-                if (!TOOL_NAMES.contains(entry.getKey())) {
+                if (!TOOL_NAMES.contains(entry.getKey()) || !entryShapeValid(entry.getValue())) {
                     return Map.of();
                 }
+            }
+            for (var entry : tools.get().members().entrySet()) {
                 trustedPath(entry.getValue()).ifPresent(path -> paths.put(entry.getKey(), path));
             }
             return Map.copyOf(paths);
@@ -86,24 +94,34 @@ public class MachineHostTools {
         }
     }
 
-    private static Optional<Path> trustedPath(JsonNode entry) {
+    private static boolean entryShapeValid(JsonNode entry) {
         if (!entry.isObject() || !entry.members().keySet().equals(ENTRY_MEMBERS)) {
-            return Optional.empty();
+            return false;
         }
         var executable = entry.member("executable_path").flatMap(JsonNode::text);
         var digest = entry.member("sha256").flatMap(JsonNode::text);
         var version = entry.member("version").flatMap(JsonNode::text);
         var enrolledAt = entry.member("enrolled_at").flatMap(JsonNode::text);
-        if (executable.isEmpty() || digest.isEmpty() || version.isEmpty() || version.get().isBlank()
-                || enrolledAt.isEmpty() || enrolledAt.get().isBlank()
-                || !DIGEST.matcher(digest.get()).matches()) {
-            return Optional.empty();
+        return executable.isPresent() && !executable.get().isBlank() && Path.of(executable.get()).isAbsolute()
+                && digest.isPresent() && DIGEST.matcher(digest.get()).matches()
+                && version.isPresent() && !version.get().isBlank()
+                && enrolledAt.isPresent() && validDateTime(enrolledAt.get());
+    }
+
+    private static boolean validDateTime(String value) {
+        try {
+            OffsetDateTime.parse(value);
+            return true;
+        } catch (DateTimeParseException _) {
+            return false;
         }
-        var path = Path.of(executable.get());
-        if (!path.isAbsolute()) {
-            return Optional.empty();
-        }
+    }
+
+    private static Optional<Path> trustedPath(JsonNode entry) {
+        var executable = entry.member("executable_path").flatMap(JsonNode::text).orElseThrow();
+        var digest = entry.member("sha256").flatMap(JsonNode::text).orElseThrow();
+        var path = Path.of(executable);
         var current = HarnessVerifier.digestExecutable(path);
-        return current.isPresent() && current.get().equals(digest.get()) ? Optional.of(path) : Optional.empty();
+        return current.isPresent() && current.get().equals(digest) ? Optional.of(path) : Optional.empty();
     }
 }

@@ -22,6 +22,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -41,6 +42,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.config.ConsentKind;
+import de.planmarshall.core.profile.JsonDocument;
+import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.profile.VerificationStages;
 import de.planmarshall.core.profile.stage.IsolationEvaluation;
 import de.planmarshall.core.profile.stage.StageEvaluation;
@@ -114,17 +117,24 @@ class IsolationStageTest {
                     return job(cleanReport());
                 }));
 
+                var document = JsonDocument.parse(settings.get().getBytes(StandardCharsets.UTF_8), "settings");
+                var env = document.member("env").orElseThrow();
+                var modelVariables = DecoyPlacement.Layouts.claude().modelVariables();
+                var wrong = new ArrayList<String>();
+                for (var index = 0; index < modelVariables.size(); index++) {
+                    var variable = modelVariables.get(index);
+                    var expected = IsolationStage.DECOY_MODEL + "-" + index;
+                    if (!expected.equals(env.member(variable).flatMap(JsonNode::text).orElse(""))) {
+                        wrong.add(variable);
+                    }
+                }
                 assertAll(
                         () -> assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.ISOLATION),
                                 "The settings file with the model decoys is still clean"),
                         () -> assertTrue(settings.get().contains("\"HTTPS_PROXY\""),
                                 "the decoy env sets a proxy"),
-                        () -> assertTrue(settings.get().contains("\"ANTHROPIC_MODEL\""),
-                                "the decoy env sets the model selection variable"),
-                        () -> assertTrue(settings.get().contains("\"CLAUDE_CODE_SUBAGENT_MODEL\""),
-                                "the decoy env sets the subagent model variable"),
-                        () -> assertTrue(settings.get().contains(IsolationStage.DECOY_MODEL),
-                                "each model variable names a decoy model"));
+                        () -> assertTrue(wrong.isEmpty(),
+                                "every model variable names its expected decoy model"));
             }
         }
 

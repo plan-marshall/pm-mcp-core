@@ -101,9 +101,8 @@ public class HarnessListings {
         if (profile == null || !entry.workerEligible()) {
             return entry;
         }
-        var missing = profile.document().member("headless").map(headless -> helperMissing(headless, hostTools))
-                .orElse(false);
-        if (!missing) {
+        var headless = profile.document().member("headless");
+        if (headless.isEmpty() || !helperMissing(headless.get(), hostTools)) {
             return entry;
         }
         return HarnessListEntry.builder().harnessId(entry.harnessId()).displayName(entry.displayName())

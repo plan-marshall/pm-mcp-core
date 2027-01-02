@@ -80,11 +80,11 @@ public final class ConfinementSelfCheck {
         Objects.requireNonNull(environment, "environment");
         var directory = runDirectory.resolve("self-check");
         remove(directory);
-        Files.createDirectories(directory.resolve("write"));
-        Files.createDirectories(directory.resolve("read"));
-        writeFixtures(directory);
         var log = directory.resolve("self-check.log");
         try {
+            Files.createDirectories(directory.resolve("write"));
+            Files.createDirectories(directory.resolve("read"));
+            writeFixtures(directory);
             return runIn(directory, log, confinement, environment);
         } finally {
             remove(directory);
@@ -120,9 +120,10 @@ public final class ConfinementSelfCheck {
     }
 
     /**
-     * Writes the fixtures the two git-metadata and withheld-file pairs need: a fixture repository with a git directory,
-     * a linked worktree's {@code .git} link file and a work file beside them, and a withheld file beside one the worker
-     * may read (Job Runtime § Confinement Self-Check).
+     * Writes the stand-in fixture paths the two git-metadata and withheld-file pairs need: a repository directory with
+     * a {@code .git} directory, a linked worktree's {@code .git} link file and a work file beside them, and a withheld
+     * file beside one the worker may read (Job Runtime § Confinement Self-Check); the paths have Git's shape and are
+     * not a live Git repository.
      */
     private static void writeFixtures(Path directory) throws IOException {
         var repository = directory.resolve("git-metadata/repository");

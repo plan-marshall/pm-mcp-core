@@ -1205,8 +1205,8 @@ class ProfileValidatorTest {
         }
 
         @Test
-        @DisplayName("each helper refusal names the pointer of its entry")
-        void helperRefusalsNameTheirPointer() {
+        @DisplayName("helper path refusals name the entry inside the writable path overlap")
+        void helperPathRefusalsNameTheEntry() {
             var writable = ProfileFixtures.valid().set("/headless/writable_paths",
                     List.of("~/.cache/acme/state")).bytes();
             var equal = ProfileFixtures.valid()
@@ -1221,12 +1221,35 @@ class ProfileValidatorTest {
                     .set("/headless/writable_paths", List.of("~/.cache/acme/state"))
                     .set("/headless/helpers", List.of(helper("rg", List.of("~/.cache/acme/state/bin"), null, null)))
                     .bytes();
+            var rules = ProfileRules.none();
+
+            assertAll(
+                    () -> assertEquals("/headless/helpers/0/paths/0", pointerOf(equal, rules),
+                            "a helper path equal to a writable path names the entry"),
+                    () -> assertEquals("/headless/helpers/0/paths/0", pointerOf(containing, rules),
+                            "a helper path containing a writable path names the entry"),
+                    () -> assertEquals("/headless/helpers/0/paths/0", pointerOf(inside, rules),
+                            "a helper path inside a writable path names the entry"));
+            assertDoesNotThrow(() -> ProfileValidator.validate(writable, DOCUMENT, rules),
+                    "the writable fixture itself is valid");
+        }
+
+        @Test
+        @DisplayName("helper variable refusals name the variable")
+        void helperVariableRefusalsNameTheVariable() {
             var credential = ProfileFixtures.valid()
                     .set("/headless/helpers", List.of(helper("rg", List.of("~/.cache/acme/bin"), "ACME_TOKEN",
                             "rg")))
                     .bytes();
+            var credentialSuffix = ProfileFixtures.valid()
+                    .set("/headless/helpers", List.of(helper("rg", List.of("~/.cache/acme/bin"), "HELPER_KEY",
+                            "rg")))
+                    .bytes();
             var jobEnv = ProfileFixtures.valid()
                     .set("/headless/helpers", List.of(helper("rg", List.of("~/.cache/acme/bin"), "PATH", "rg")))
+                    .bytes();
+            var jobTemp = ProfileFixtures.valid()
+                    .set("/headless/helpers", List.of(helper("rg", List.of("~/.cache/acme/bin"), "TMPDIR", "rg")))
                     .bytes();
             var otherMember = ProfileFixtures.valid().set("/headless/env", mapOf("ACME_RIPGREP_PATH", "1"))
                     .set("/headless/helpers", List.of(helper("rg", List.of("~/.cache/acme/bin"), "ACME_RIPGREP_PATH",
@@ -1239,6 +1262,28 @@ class ProfileValidatorTest {
             var hostToolOnly = ProfileFixtures.valid()
                     .set("/headless/helpers", List.of(helper("rg", List.of("~/.cache/acme/bin"), null, "rg")))
                     .bytes();
+            var rules = ProfileRules.none();
+
+            assertAll(
+                    () -> assertEquals("/headless/helpers/0/variable", pointerOf(credential, rules),
+                            "a credential-shaped helper variable names the variable"),
+                    () -> assertEquals("/headless/helpers/0/variable", pointerOf(credentialSuffix, rules),
+                            "a credential-suffix helper variable names the variable"),
+                    () -> assertEquals("/headless/helpers/0/variable", pointerOf(jobEnv, rules),
+                            "a job environment variable names the variable"),
+                    () -> assertEquals("/headless/helpers/0/variable", pointerOf(jobTemp, rules),
+                            "the job temporary directory variable names the variable"),
+                    () -> assertEquals("/headless/helpers/0/variable", pointerOf(otherMember, rules),
+                            "a variable another member sets names the variable"),
+                    () -> assertEquals("/headless/helpers/0/host_tool", pointerOf(variableOnly, rules),
+                            "a variable without host_tool names host_tool"),
+                    () -> assertEquals("/headless/helpers/0/variable", pointerOf(hostToolOnly, rules),
+                            "a host_tool without variable names variable"));
+        }
+
+        @Test
+        @DisplayName("helper name and cache home refusals name their entry")
+        void helperNameAndCacheRefusalsNameTheEntry() {
             var repeated = ProfileFixtures.valid()
                     .set("/headless/helpers", List.of(helper("rg", List.of("~/.cache/acme/a"), null, null),
                             helper("rg", List.of("~/.cache/acme/b"), null, null)))
@@ -1267,22 +1312,6 @@ class ProfileValidatorTest {
             var rules = ProfileRules.none();
 
             assertAll(
-                    () -> assertEquals("/headless/helpers/0/paths/0", pointerOf(equal, rules),
-                            "a helper path equal to a writable path names the entry"),
-                    () -> assertEquals("/headless/helpers/0/paths/0", pointerOf(containing, rules),
-                            "a helper path containing a writable path names the entry"),
-                    () -> assertEquals("/headless/helpers/0/paths/0", pointerOf(inside, rules),
-                            "a helper path inside a writable path names the entry"),
-                    () -> assertEquals("/headless/helpers/0/variable", pointerOf(credential, rules),
-                            "a credential-shaped helper variable names the variable"),
-                    () -> assertEquals("/headless/helpers/0/variable", pointerOf(jobEnv, rules),
-                            "a job environment variable names the variable"),
-                    () -> assertEquals("/headless/helpers/0/variable", pointerOf(otherMember, rules),
-                            "a variable another member sets names the variable"),
-                    () -> assertEquals("/headless/helpers/0/host_tool", pointerOf(variableOnly, rules),
-                            "a variable without host_tool names host_tool"),
-                    () -> assertEquals("/headless/helpers/0/variable", pointerOf(hostToolOnly, rules),
-                            "a host_tool without variable names variable"),
                     () -> assertEquals("/headless/helpers/1/name", pointerOf(repeated, rules),
                             "a repeated helper name names the second entry"),
                     () -> assertEquals("/headless/cache_home/variable", pointerOf(cacheCredential, rules),
@@ -1295,8 +1324,6 @@ class ProfileValidatorTest {
                             "a helper variable another helper sets names the variable"),
                     () -> assertEquals("/headless/cache_home/variable", pointerOf(cacheHelper, rules),
                             "a cache variable a helper sets names the cache variable"));
-            assertDoesNotThrow(() -> ProfileValidator.validate(writable, DOCUMENT, rules),
-                    "the writable fixture itself is valid");
         }
 
         @Test

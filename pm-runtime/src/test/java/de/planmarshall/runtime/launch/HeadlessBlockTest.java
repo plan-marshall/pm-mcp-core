@@ -143,11 +143,11 @@ class HeadlessBlockTest {
     @Test
     @DisplayName("a profile with helpers projects them and resolves their paths against the home")
     void helpersAndCacheHomeAreProjected() {
-        var document = LaunchFixtures.document().replace("\"data_home\": null,",
-                "\"data_home\": null,\n                    \"helpers\": [{\"name\": \"rg\","
-                        + " \"paths\": [\"~/.cache/claude/bin\"], \"variable\": \"CLAUDE_RG_PATH\","
-                        + " \"host_tool\": \"rg\"}],\n                    \"cache_home\":"
-                        + " {\"variable\": \"XDG_CACHE_HOME\"},");
+        var document = LaunchFixtures.document().replace("\"data_home\": null,", """
+                "data_home": null,
+                "helpers": [{"name": "rg", "paths": ["~/.cache/claude/bin"], "variable": "CLAUDE_RG_PATH", \
+                "host_tool": "rg"}],
+                "cache_home": {"variable": "XDG_CACHE_HOME"},""");
         var home = Path.of("/home", Generators.letterStrings(2, 12).next());
         var projected = HeadlessBlock.of(LaunchFixtures.profile(document));
 

@@ -211,8 +211,18 @@ public final class LaunchComposer {
      *         is a {@code writer} (Model Work § The Chat Worker)
      */
     private static RoleClass classOf(LaunchRequest request) {
-        var roleClass = request.role().roleClass();
-        return request.chat() != null && roleClass == RoleClass.WRITER ? RoleClass.READ_ONLY : roleClass;
+        return effectiveRoleClass(request.role(), request.chat() != null);
+    }
+
+    /**
+     * @param role the role whose worker is launched
+     * @param chat whether the worker is a chat's worker
+     * @return the class the worker runs with: the role's, and {@code read_only} for a chat's worker whose routed role is
+     *         a {@code writer} (Model Work § The Chat Worker)
+     */
+    public static RoleClass effectiveRoleClass(EffectiveRole role, boolean chat) {
+        var roleClass = role.roleClass();
+        return chat && roleClass == RoleClass.WRITER ? RoleClass.READ_ONLY : roleClass;
     }
 
     /**

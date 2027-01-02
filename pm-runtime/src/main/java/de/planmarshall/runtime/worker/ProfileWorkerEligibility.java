@@ -11,6 +11,7 @@ package de.planmarshall.runtime.worker;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -122,6 +123,8 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
 
     private static final BooleanSupplier NOT_ACCEPTED = () -> false;
 
+    private static final String ARG_HOST_TOOLS = "hostTools";
+
     private final LoadedProfile profile;
     private final RuntimePlatform platform;
     private final HarnessProfile facts;
@@ -134,7 +137,7 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
         this.platform = platform;
         this.facts = HarnessProfile.of(profile);
         this.unenforcedEgressAccepted = unenforcedEgressAccepted;
-        this.hostTools = Objects.requireNonNull(hostTools, "hostTools");
+        this.hostTools = Objects.requireNonNull(hostTools, ARG_HOST_TOOLS);
     }
 
     /**
@@ -187,7 +190,7 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
         Objects.requireNonNull(profile, "profile");
         Objects.requireNonNull(platform, "platform");
         Objects.requireNonNull(unenforcedEgressAccepted, "unenforcedEgressAccepted");
-        Objects.requireNonNull(hostTools, "hostTools");
+        Objects.requireNonNull(hostTools, ARG_HOST_TOOLS);
         return new ProfileWorkerEligibility(profile, platform, unenforcedEgressAccepted, hostTools);
     }
 
@@ -280,7 +283,7 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
         Objects.requireNonNull(platform, "platform");
         Objects.requireNonNull(facts, "facts");
         Objects.requireNonNull(unenforcedEgressAccepted, "unenforcedEgressAccepted");
-        Objects.requireNonNull(hostTools, "hostTools");
+        Objects.requireNonNull(hostTools, ARG_HOST_TOOLS);
         if (helperToolMissing(profile, hostTools)) {
             return refuse(EligibilityRefusal.Reason.HELPER_TOOL_MISSING, null, profile);
         }
@@ -296,36 +299,54 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
         if (verificationRecord == null) {
             return refuse(EligibilityRefusal.Reason.RECORD_ABSENT, null, profile);
         }
+        var recordRefusal = recordRefusal(profile, platform, facts, verificationRecord, endpoint);
+        if (recordRefusal.isPresent()) {
+            return recordRefusal.get();
+        }
         var pathsExpected = confined(verificationRecord.platform());
-        if (!platform.matches(verificationRecord.platform())) {
-            return refuse(EligibilityRefusal.Reason.OTHER_PLATFORM, null, profile);
-        }
-        if (!profile.digest().equals(verificationRecord.profileDigest())) {
-            return refuse(EligibilityRefusal.Reason.DIGEST_MISMATCH, null, profile);
-        }
-        if (!endpoint && facts.eligible() && !confined(verificationRecord.platform())) {
-            return refuse(EligibilityRefusal.Reason.NO_CONFINEMENT, null, profile);
-        }
-        for (var stage : claimedStages) {
-            var recorded = verificationRecord.stages().get(stage);
-            if (recorded == null) {
-                return refuse(EligibilityRefusal.Reason.CLAIM_STAGE_ABSENT, stage, profile);
-            }
-            var refusal = refusalOf(recorded, stage, profile, unenforcedEgressAccepted, false, pathsExpected);
-            if (refusal.isPresent()) {
-                return EligibilityVerdict.refused(refusal.get());
-            }
+        var claimedRefusal = stagesRefusal(verificationRecord, claimedStages, profile, unenforcedEgressAccepted,
+                pathsExpected, false);
+        if (claimedRefusal.isPresent()) {
+            return claimedRefusal.get();
         }
         var incidentalStages = new TreeSet<>(verificationRecord.stages().keySet());
         incidentalStages.removeAll(claimedStages);
-        for (var stage : incidentalStages) {
-            var refusal = refusalOf(verificationRecord.stages().get(stage), stage, profile, unenforcedEgressAccepted,
-                    true, pathsExpected);
+        var incidentalRefusal = stagesRefusal(verificationRecord, incidentalStages, profile, unenforcedEgressAccepted,
+                pathsExpected, true);
+        return incidentalRefusal.orElse(EligibilityVerdict.eligible());
+    }
+
+    private static Optional<EligibilityVerdict> recordRefusal(LoadedProfile profile, RuntimePlatform platform,
+            HarnessProfile facts, VerificationRecord verificationRecord, boolean endpoint) {
+        if (!platform.matches(verificationRecord.platform())) {
+            return Optional.of(refuse(EligibilityRefusal.Reason.OTHER_PLATFORM, null, profile));
+        }
+        if (!profile.digest().equals(verificationRecord.profileDigest())) {
+            return Optional.of(refuse(EligibilityRefusal.Reason.DIGEST_MISMATCH, null, profile));
+        }
+        if (!endpoint && facts.eligible() && !confined(verificationRecord.platform())) {
+            return Optional.of(refuse(EligibilityRefusal.Reason.NO_CONFINEMENT, null, profile));
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<EligibilityVerdict> stagesRefusal(VerificationRecord verificationRecord,
+            Collection<String> stages, LoadedProfile profile, BooleanSupplier unenforcedEgressAccepted,
+            boolean pathsExpected, boolean incidental) {
+        for (var stage : stages) {
+            var recorded = verificationRecord.stages().get(stage);
+            if (recorded == null) {
+                if (!incidental) {
+                    return Optional.of(refuse(EligibilityRefusal.Reason.CLAIM_STAGE_ABSENT, stage, profile));
+                }
+                throw new IllegalStateException("Incidental stage absent from record: " + stage);
+            }
+            var refusal = refusalOf(recorded, stage, profile, unenforcedEgressAccepted, incidental, pathsExpected);
             if (refusal.isPresent()) {
-                return EligibilityVerdict.refused(refusal.get());
+                return Optional.of(EligibilityVerdict.refused(refusal.get()));
             }
         }
-        return EligibilityVerdict.eligible();
+        return Optional.empty();
     }
 
     private static boolean helperToolMissing(LoadedProfile profile, Map<String, Path> hostTools) {

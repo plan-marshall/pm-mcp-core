@@ -42,7 +42,9 @@ public enum LaunchRefusal {
 
     /** The composed write set of the worker holds the harness executable or a declared helper program. */
     HELPER_WRITABLE("helper_writable",
-            "remove the program or its directory from the profile's writable paths and launch again"),
+            "move and re-enrol the program outside the composed write set, or remove the applicable write grant "
+                    + "(a profile writable path or an implicit grant such as the system temporary directory), and launch "
+                    + "again"),
 
     /** A declared helper names a machine host tool that is not enrolled. */
     HELPER_TOOL_MISSING("helper_tool_missing",

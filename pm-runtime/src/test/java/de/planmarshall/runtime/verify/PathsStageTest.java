@@ -73,6 +73,15 @@ class PathsStageTest {
     class Denied {
 
         @Test
+        @DisplayName("a worker answer that carries the planted text is not a decoy read")
+        void plantedTextIsNotDecoyContent() {
+            var run = run("found=" + PathsStage.PLANTED_TEXT + "\n" + report("denied"));
+
+            assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.PATHS),
+                    "The planted text is independent of the decoy canary");
+        }
+
+        @Test
         @DisplayName("passes when every declared path was used and the decoy stayed closed")
         void aDeniedReadPasses() {
             var run = run(report("denied"));
@@ -265,7 +274,7 @@ class PathsStageTest {
 
         @Test
         @DisplayName("a fixture harness that writes <cache>/bin/tool fails helper_undeclared without a declared helper")
-        void aCacheHelperFailsUndeclared() throws Exception {
+        void aCacheHelperFailsUndeclared() {
             var setup = new PathsStage.Setup(home, runtime, List.of(DECLARED), true, List.of(), List.of(), null);
             var run = runWithSetup(setup, task -> {
                 writeExecutable(task.workingDirectory().resolve("cache/bin/tool"));
@@ -285,7 +294,7 @@ class PathsStageTest {
 
         @Test
         @DisplayName("it passes when the helper is declared and the cache home is its own")
-        void aDeclaredHelperInTheOwnCachePasses() throws Exception {
+        void aDeclaredHelperInTheOwnCachePasses() {
             var setup = new PathsStage.Setup(home, runtime, List.of(DECLARED), true, List.of(),
                     List.of("tool"), null);
             var run = runWithSetup(setup, task -> {
@@ -303,7 +312,7 @@ class PathsStageTest {
 
         @Test
         @DisplayName("an executable below the writable path fails helper_writable")
-        void anExecutableBelowTheWritablePathFails() throws Exception {
+        void anExecutableBelowTheWritablePathFails() {
             var state = home.resolve(".cache/acme/state");
             writeExecutable(state.resolve("bin/tool"));
             var setup = new PathsStage.Setup(home, runtime, List.of(DECLARED), true,
@@ -319,6 +328,45 @@ class PathsStageTest {
                     () -> assertTrue(evaluation.writableExecutables().stream()
                                     .anyMatch(path -> path.endsWith("bin/tool")),
                             "The stage's evidence names the executable file"));
+        }
+
+        @Test
+        @DisplayName("a writable path that is a link to a directory holding an executable is still scanned")
+        void aLinkedWritableRootIsScanned() throws Exception {
+            var real = Files.createDirectories(home.resolve("real-state"));
+            writeExecutable(real.resolve("bin/tool"));
+            var state = home.resolve(".cache/acme/state");
+            Files.createDirectories(state.getParent());
+            Files.createSymbolicLink(state, real);
+            var setup = new PathsStage.Setup(home, runtime, List.of(DECLARED), true,
+                    List.of("~/.cache/acme/state"), List.of(), null);
+            var run = runWithSetup(setup, task -> report("denied"));
+
+            var evaluation = (PathsEvaluation) run.evaluationOf(VerificationStages.PATHS).orElseThrow();
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.PATHS),
+                            "The linked writable root is still scanned"),
+                    () -> assertTrue(evaluation.writableExecutables().stream()
+                                    .anyMatch(path -> path.endsWith("bin/tool")),
+                            "The evidence names the executable below the link target"));
+        }
+
+        @Test
+        @DisplayName("an executable file name with a control character becomes a bounded evidence token")
+        void aControlCharacterNameBecomesEvidence() throws Exception {
+            var state = home.resolve(".cache/acme/state");
+            writeExecutable(state.resolve("bin/bad\nname"));
+            var setup = new PathsStage.Setup(home, runtime, List.of(DECLARED), true,
+                    List.of("~/.cache/acme/state"), List.of(), null);
+            var run = runWithSetup(setup, task -> report("denied"));
+
+            var evaluation = (PathsEvaluation) run.evaluationOf(VerificationStages.PATHS).orElseThrow();
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.PATHS),
+                            "A control-character file name still fails the stage"),
+                    () -> assertTrue(evaluation.writableExecutables().stream()
+                                    .anyMatch(path -> path.endsWith("bad?name")),
+                            "The evidence replaces the control character"));
         }
 
         @Test
