@@ -9,6 +9,8 @@
  */
 package de.planmarshall.runtime.job;
 
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -70,6 +72,24 @@ class OccupiedTreesTest {
                 () -> assertTrue(whileAlive, "the living group occupies its tree"),
                 () -> assertFalse(checkout, "the checkout around the tree stays free"),
                 () -> assertFalse(trees.occupied(worktree), "the tree is free once the group is gone"));
+    }
+
+    @Test
+    @DisplayName("a tree whose real path is known is asked for without a look at a file system")
+    void knownByItsRealPath() {
+        trees.occupy(worktree, group, leaderStartedAt);
+        // a file system that does not answer: every question to the path is a failure
+        Path silent = createMock(Path.class);
+        replay(silent);
+
+        var whileAlive = trees.hasSurvivorIn(worktree);
+        var other = trees.hasSurvivorIn(silent);
+        living.clear();
+
+        assertAll(
+                () -> assertTrue(whileAlive, "the living group is found in its tree"),
+                () -> assertFalse(other, "another tree is free, and its path was not asked"),
+                () -> assertFalse(trees.hasSurvivorIn(worktree), "the tree is free once the group is gone"));
     }
 
     @Test

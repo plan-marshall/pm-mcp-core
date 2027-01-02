@@ -118,7 +118,8 @@ final class TreeRequirements {
             return incomplete(tree, script.isPresent(), ownNeeds, store);
         }
         var renewal = new Need(tree, new Step.Renewal(), identity.get(), List.of());
-        var state = read(tree, identity.get(), born.get(), store, script.isPresent());
+        var state = read(tree, identity.get(), born.get(), store,
+                script.map(setsUp -> setsUp.script().scriptPath()).orElse(null));
         if (state.isEmpty()) {
             return Optional.empty();
         }
@@ -218,20 +219,20 @@ final class TreeRequirements {
 
     /** @return the state of the tree; empty when it cannot be read */
     private Optional<TreeSetup.State> read(Path tree, String identity, Instant born, JobRecordStore store,
-            boolean hasScript) {
-        if (hasScript && status == null) {
+            @Nullable String scriptPath) {
+        if (scriptPath != null && status == null) {
             LOGGER.warn(WARN.TREE_NOT_READ, tree, "no git is wired");
             return Optional.empty();
         }
         try {
             var known = setup.known(tree, identity);
-            if (known.isEmpty() && !hasScript) {
+            if (known.isEmpty() && scriptPath == null) {
                 return Optional.of(setup.readWithoutScript(tree, identity, born, history(store)));
             }
             if (known.isEmpty()) {
-                return Optional.of(setup.read(tree, identity, born, history(store), status));
+                return Optional.of(setup.read(tree, identity, born, history(store), status, scriptPath));
             }
-            if (hasScript && known.get() == TreeSetup.State.DUE) {
+            if (scriptPath != null && known.get() == TreeSetup.State.DUE) {
                 setup.isStillDue(tree, identity, status, preparation::isActiveIn);
             }
             return setup.known(tree, identity);
@@ -285,8 +286,9 @@ final class TreeRequirements {
     }
 
     /**
-     * A start of the runtime ends a job that was held or queued with the same record as one whose launch it cut off. The
-     * log tells the two apart: it is created with the process.
+     * A start of the runtime ends a job that was held or queued with the same record as one whose launch it cut off. Of
+     * these two the second has a log: it is created with the process, and a job that only waited gets one, a copy of the
+     * log of the preparation that failed, after the record of its own end and never before.
      */
     private static boolean hasBegun(JobRecordStore store, JobRecord job) {
         return job.signal() == null || job.pid() != null || job.spawnedAt() != null

@@ -109,8 +109,32 @@ then finds a tree that is gone or new: git reports a plain removal it cannot do,
 move takes the tree to its new path. The renewal then fails (`tree_not_renewed`), or there is no tree at the path after
 it, and the jobs there are refused until the worktree is created again.
 
+== Amendment of 2027-01-02 (PLAN-CL-127)
+
+* *The place is closed to every worker.* A tree that was moved away has lost its link to git. Git then names none of its
+  ignored files, so a secret in it, withheld from every worker until then
+  (link:../../../../doc/specification/job-runtime/02-confinement-and-environment.adoc#withheld-secret-files[Job Runtime §
+  Ignored Secret Files Are Withheld]), was readable below the project root. A tree now goes to
+  `<PM_MCP_BASE>/set-aside/<project_id>/<name>-<time>/`. No read set of a worker, of an upstream server or of a job holds
+  the base. The directory has the mode `rwx------`, and WARN `PM_RUNTIME-195` names the place as before.
+* *Another file system.* The base and the project can lie on two. The tree then goes to
+  `.marshall/local/renewals/<name>-<time>/` in one step and keeps its link, so that git still names its secret files there.
+  It is judged, and copied only when it stays. The copy gets its name once it is whole, and the next renewal of the tree
+  finishes one that was stopped. When the copy fails, the tree goes back to its path and the renewal fails.
+
+Not taken:
+
+* A list of the secret files, kept with the tree and withheld at each start. The launcher cannot withhold a directory,
+  and files the list misses would be open.
+* The store of the project, `<PM_MCP_BASE>/projects/<project_id>/`. The cleanup deletes the store of a project that is not
+  enrolled any more, and with it the files of somebody.
+* Leaving the link to git in place. The new tree takes over the entry of the old one in the repository, and two trees
+  would name one entry.
+
+The cost: on another file system the files that stay are copied, and nothing of the product deletes what was moved there.
+
 == Source
 
-* PLAN-CL-120 deliverable 4
+* PLAN-CL-120 deliverable 4, PLAN-CL-127 deliverable 2
 * `TreeRenewalPort.java`, `GitTreeRenewal.java`, `OccupiedTrees.java`, `SubprocessJobRunner.java`,
   `GitTreeRenewalTest.java`, `TreeSetupJobTest.java`

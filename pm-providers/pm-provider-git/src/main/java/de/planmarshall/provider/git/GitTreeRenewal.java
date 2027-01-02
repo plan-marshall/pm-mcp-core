@@ -12,6 +12,7 @@ package de.planmarshall.provider.git;
 import de.cuioss.git.document.core.GitResult;
 import de.cuioss.tools.logging.CuiLogger;
 import java.io.IOException;
+import java.nio.file.DirectoryNotEmptyException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
@@ -48,15 +49,17 @@ import de.planmarshall.provider.git.GitOperations.WorktreeAddInput;
  * that is gone, and the tree is added again. A symbolic link is deleted and never followed.
  * <p>
  * It touches nothing but a worktree of the product, directly below {@code .marshall/local/worktrees/}. The tree is moved
- * to {@code .marshall/local/set-aside/} first and deleted there when it holds nothing but its commit and what the
+ * to the directory the caller names first and deleted there when it holds nothing but its commit and what the
  * installations and the script left. One that may hold somebody's work stays there until somebody deletes it: a file git
  * does not track or does not look at that none of those jobs wrote, or anything that changed after the last. The change is
- * read from the inode, which no tool can set back; a doubt costs a copy and never a file.
+ * read from the inode, which no tool can set back; a doubt costs a copy and never a file. When that directory is on another
+ * file system, the tree waits in {@code .marshall/local/renewals/} for this look and is copied from there.
  * <p>
  * A renewal that stops at any point is done again by the next call: before the first deletion the branch and the commit
  * are written to {@code .marshall/local/renewals/}; the lock git holds while it adds a tree is released only when
  * nothing is left to be seen in it; and an entry of git that was half written or half deleted is removed. After a
- * failure an empty directory stays at the path. What a stop leaves of a tree that was moved stays where it is.
+ * failure an empty directory stays at the path. A tree that was being copied to another file system when the stop came
+ * is taken over whole by the next call.
  *
  * @since 0.1
  */
@@ -83,13 +86,15 @@ public final class GitTreeRenewal implements TreeRenewalPort {
     }
 
     @Override
-    public void renew(Path projectRoot, Path tree, List<Span> written, Consumer<Path> setAside)
+    public void renew(Path projectRoot, Path tree, Path asideIn, List<Span> written, Consumer<Path> setAside)
             throws IOException {
         requireOurs(projectRoot, tree);
         var start = start(projectRoot, tree);
         requireNoOperation(tree, start);
         try {
-            clear(projectRoot, tree, start, written, setAside);
+            var aside = new Aside(asideIn, setAside);
+            finishMoves(projectRoot, tree, aside);
+            clear(projectRoot, tree, start, aside, written);
             add(projectRoot, tree, start);
         } catch (IOException e) {
             // the jobs of the tree are verified in it, and the next one finds the renewal due again
@@ -103,8 +108,7 @@ public final class GitTreeRenewal implements TreeRenewalPort {
     }
 
     /** Takes away what is at the path, and then what git knows of it. */
-    private void clear(Path projectRoot, Path tree, Start start, List<Span> written, Consumer<Path> setAside)
-            throws IOException {
+    private void clear(Path projectRoot, Path tree, Start start, Aside aside, List<Span> written) throws IOException {
         var entry = start.entry();
         if (entry != null) {
             write(renewalOf(projectRoot, tree), start);
@@ -114,7 +118,7 @@ public final class GitTreeRenewal implements TreeRenewalPort {
             if (start.initializing() || isEmpty(tree)) {
                 Files.walkFileTree(tree, new Deletion(tree));
             } else {
-                takeAway(projectRoot, tree, written, setAside);
+                takeAway(projectRoot, tree, aside, written);
             }
         }
         if (entry != null) {
@@ -130,12 +134,12 @@ public final class GitTreeRenewal implements TreeRenewalPort {
      * Moves the tree away, and deletes it there when every file in it is certainly the script's. It is looked at once
      * more after the move, because nobody finds it at its path any more: what somebody saves in between stays.
      */
-    private void takeAway(Path projectRoot, Path tree, List<Span> written, Consumer<Path> setAside)
-            throws IOException {
+    private void takeAway(Path projectRoot, Path tree, Aside aside, List<Span> written) throws IOException {
         var ended = written.isEmpty() ? Instant.MAX : written.getLast().until();
         // a clock that stands before the end was set back, and the times of the files say nothing
         var known = !Instant.now().isBefore(ended) && holdsOnlyWritten(tree, written) && !isChangedAfter(tree, ended);
-        var moved = moveAside(projectRoot, tree);
+        var target = aside.directory().resolve(tree.getFileName() + "-" + System.currentTimeMillis());
+        var moved = moveAway(projectRoot, tree, target);
         try {
             if (known && holdsOnly(moved, file -> file.equals(moved) || !isChangedAfter(file, ended))) {
                 Files.walkFileTree(moved, new Deletion(moved));
@@ -144,7 +148,21 @@ public final class GitTreeRenewal implements TreeRenewalPort {
         } catch (IOException e) {
             LOGGER.debug(e, "What was moved to %s cannot be deleted", moved);
         }
-        setAside.accept(moved);
+        if (moved.equals(target)) {
+            aside.moved().accept(target);
+        } else {
+            try {
+                copyAway(moved, target, aside);
+            } catch (IOException e) {
+                // with its link file git still names its secret files, and the next attempt finds the tree
+                Files.move(moved, tree);
+                throw e;
+            }
+        }
+        if (!Files.isDirectory(target.resolve(LINK), LinkOption.NOFOLLOW_LINKS)) {
+            // its entry of git goes to the new tree
+            Files.deleteIfExists(target.resolve(LINK));
+        }
     }
 
     /**
@@ -331,15 +349,77 @@ public final class GitTreeRenewal implements TreeRenewalPort {
         return changed.toInstant().truncatedTo(ChronoUnit.MILLIS).isAfter(instant.truncatedTo(ChronoUnit.MILLIS));
     }
 
-    /** Moves a tree to a name of its own, without the link file, because its entry of git goes to the new tree. */
-    private static Path moveAside(Path projectRoot, Path tree) throws IOException {
-        var target = localOf(projectRoot).resolve("set-aside")
-                .resolve(tree.getFileName() + "-" + System.currentTimeMillis());
-        Files.createDirectories(target.getParent());
-        if (!Files.isDirectory(tree.resolve(LINK), LinkOption.NOFOLLOW_LINKS)) {
-            Files.deleteIfExists(tree.resolve(LINK));
+    /**
+     * Moves a tree away from its path in one step, so that nobody finds it there any more. A tree that lies on another
+     * file system than the place for it cannot go there in one step and gets a name of its own in the checkout first.
+     *
+     * @return where it is now: the target, or the place in the checkout
+     */
+    private static Path moveAway(Path projectRoot, Path tree, Path target) throws IOException {
+        createPrivate(target.getParent());
+        try {
+            return Files.move(tree, target);
+        } catch (DirectoryNotEmptyException e) {
+            LOGGER.debug(e, "%s lies on another file system than %s", tree, target);
         }
-        return Files.move(tree, target);
+        var staged = localOf(projectRoot).resolve("renewals").resolve(target.getFileName());
+        Files.createDirectories(staged.getParent());
+        return Files.move(tree, staged);
+    }
+
+    /**
+     * Copies a tree that was moved away within the checkout to its place on another file system, and deletes it in the
+     * checkout. The copy has its name only when it is whole, so after a stop it is known what is still to be done. Its
+     * place is told before the deletion, which may fail.
+     */
+    private static void copyAway(Path staged, Path target, Aside aside) throws IOException {
+        if (!Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
+            var partial = target.resolveSibling(target.getFileName() + ".new");
+            deleteAll(partial);
+            try {
+                Files.walkFileTree(staged, new Copy(staged, partial));
+            } catch (IOException e) {
+                deleteAll(partial);
+                throw e;
+            }
+            Files.move(partial, target);
+        }
+        aside.moved().accept(target);
+        deleteAll(staged);
+    }
+
+    /** Brings to its place what a stop left of this tree in the checkout on its way to another file system. */
+    private static void finishMoves(Path projectRoot, Path tree, Aside aside) throws IOException {
+        var renewals = renewalOf(projectRoot, tree).getParent();
+        if (!Files.isDirectory(renewals, LinkOption.NOFOLLOW_LINKS)) {
+            return;
+        }
+        List<Path> left;
+        try (var found = Files.list(renewals)) {
+            left = found.filter(entry -> Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)
+                    && isCopyOf(entry.getFileName().toString(), tree.getFileName().toString())).toList();
+        }
+        for (var staged : left) {
+            createPrivate(aside.directory());
+            copyAway(staged, aside.directory().resolve(staged.getFileName()), aside);
+        }
+    }
+
+    /** @return whether a name is that of a tree with a time behind it */
+    private static boolean isCopyOf(String name, String tree) {
+        return name.startsWith(tree + "-") && name.length() > tree.length() + 1
+                && name.substring(tree.length() + 1).chars().allMatch(Character::isDigit);
+    }
+
+    private static void deleteAll(Path directory) throws IOException {
+        if (Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) {
+            Files.walkFileTree(directory, new Deletion(directory));
+        }
+    }
+
+    /** The files of somebody are for nobody else, whatever rights they had in the checkout. */
+    private static void createPrivate(Path directory) throws IOException {
+        Files.createDirectories(directory, PosixFilePermissions.asFileAttribute(Deletion.OWNER));
     }
 
     /**
@@ -407,6 +487,15 @@ public final class GitTreeRenewal implements TreeRenewalPort {
         return Objects.requireNonNull(result.value());
     }
 
+    /**
+     * Where a tree goes that may hold somebody's files.
+     *
+     * @param directory the directory it is moved into
+     * @param moved     learns its place
+     */
+    private record Aside(Path directory, Consumer<Path> moved) {
+    }
+
     /** What is asked of a file or a directory. */
     @FunctionalInterface
     private interface Condition {
@@ -443,6 +532,45 @@ public final class GitTreeRenewal implements TreeRenewalPort {
         private FileVisitResult look(Path path) throws IOException {
             found = !condition.isMetBy(path);
             return found ? FileVisitResult.TERMINATE : FileVisitResult.CONTINUE;
+        }
+    }
+
+    /** Copies a directory with everything in it, a link as a link, with the rights and the times of each file. */
+    private static final class Copy extends SimpleFileVisitor<Path> {
+
+        private final Path source;
+        private final Path target;
+
+        private Copy(Path source, Path target) {
+            this.source = source;
+            this.target = target;
+        }
+
+        @Override
+        public FileVisitResult preVisitDirectory(Path directory, BasicFileAttributes attributes) throws IOException {
+            Files.createDirectory(copyOf(directory), PosixFilePermissions.asFileAttribute(Deletion.OWNER));
+            return FileVisitResult.CONTINUE;
+        }
+
+        @Override
+        public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
+            Files.copy(file, copyOf(file), StandardCopyOption.COPY_ATTRIBUTES, LinkOption.NOFOLLOW_LINKS);
+            return FileVisitResult.CONTINUE;
+        }
+
+        @Override
+        public FileVisitResult postVisitDirectory(Path directory, @Nullable IOException failure) throws IOException {
+            if (failure != null) {
+                throw failure;
+            }
+            // only now: what is write-protected takes no more files
+            Files.setPosixFilePermissions(copyOf(directory), Files.getPosixFilePermissions(directory));
+            Files.setLastModifiedTime(copyOf(directory), Files.getLastModifiedTime(directory));
+            return FileVisitResult.CONTINUE;
+        }
+
+        private Path copyOf(Path path) {
+            return target.resolve(source.relativize(path));
         }
     }
 

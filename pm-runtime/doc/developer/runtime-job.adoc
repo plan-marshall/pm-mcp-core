@@ -247,8 +247,10 @@ Whether it is due says link:{src}/TreeSetup.java[`TreeSetup`], from the job reco
 
 |nothing, and git reports the tree at its commit |the script runs
 |nothing, but git reports a difference |the tree is somebody's work: the script does not run, WARN `PM_RUNTIME-194` (`TREE_NOT_SET_UP`)
+|nothing, and its commit has no file at the enrolled path |there is no script to run: the tree is used as it is, with the same WARN
+|nothing, and its commit has another version of the script |the run is refused (`executable_digest_mismatch`), and what waits with it
 |a record written since the tree was created cannot be read |the same; when the script had failed there, every start is refused `tree_not_read` and the tree stays
-|the script succeeded, or a build or a worker had a process |nothing, also after a start of the runtime
+|the script succeeded, or a build or a worker had a process |nothing, also after a start of the runtime. A build that only waited for a preparation that failed had none: its record is written before its log, so a job with a log and without the record of its end is one whose launch was cut off
 |the script failed or was interrupted |the tree is created anew, then the script runs; also without the script when it is not enrolled any more, and for a git job when git does not know the tree any more or has not finished it
 |git cannot say, no port is wired, or the directory is no complete working tree |every build and worker is refused `tree_not_read`, WARN `PM_RUNTIME-192` (`TREE_NOT_READ`)
 |===
@@ -256,6 +258,10 @@ Whether it is due says link:{src}/TreeSetup.java[`TreeSetup`], from the job reco
 A tree in which the script is due is compared again at every start and right before the script runs. When somebody has begun to work there, the script does not run and the job that waited goes on without it. While the script or an installation before it runs, no job starts in the tree, and both wait for those that work there.
 
 IMPORTANT: A script that is enrolled while a plan is under way does not run in the trees that plan already works in. It runs in the trees created afterwards. To set such a tree up, end its work and let the tree be created again.
+
+IMPORTANT: A plan whose commit has an older version of the script cannot build: nobody confirmed that version. Let the plan take the present base first.
+
+IMPORTANT: A repository with a filter driver, as Git LFS installs one, cannot use `tree_setup`. Whether a file is changed could only be told by running the filter, and the runtime starts no program a repository names (`RefusingFS` of the git provider). The status of the tree therefore fails, and every build and worker in a worktree of the product is refused `tree_not_read`.
 
 * *What it reads*: `ProjectScriptInput` on its standard input, with `workspace_root`, `worktree_path` and the digest of the tree, and no parameters. Its working directory is the tree.
 * *What it may write*: the tree, the temporary directory and the enrolled `write_paths` outside the checkout (`JobConfinementComposer.forTreeSetup`). The git metadata is read-only. When the project itself lies below the temporary directory, that directory is not writable.
@@ -269,7 +275,7 @@ A failed run ends a waiting build as a failed `prepare` does. The next start of 
 
 ==== A Tree Created Anew
 
-After a failed or interrupted run the next job that needs the tree has it removed and added again, at the same path and on the same branch (link:../adr/runtime-job/047-a-tree-a-script-left-half-set-up-is-created-anew.adoc[ADR 047]; `TreeRenewalPort`). When it holds a file git does not track or does not look at that neither an installation nor the script wrote, or when anything changed after the script had ended, it may be somebody's work: the tree is kept in `.marshall/local/set-aside/`, and WARN `PM_RUNTIME-195` (`TREE_SET_ASIDE`) names the place. Take what you need from it and delete it. While a merge or a rebase is under way there, or when a submodule was initialised there, the renewal is refused; end the operation, or remove the worktree with git. Until it stands again the tree is occupied: a build waits (a new one for a minute at most, then it is refused `tree_occupied`), a worker is put off with `tree_preparing`, and a removal is refused `tree_occupied`. INFO `PM_RUNTIME-49` (`TREE_RENEWED`) names the tree. A renewal that fails refuses what waits with `tree_not_renewed`, WARN `PM_RUNTIME-193` (`TREE_NOT_RENEWED`); the next attempt tries again.
+After a failed or interrupted run the next job that needs the tree has it removed and added again, at the same path and on the same branch (link:../adr/runtime-job/047-a-tree-a-script-left-half-set-up-is-created-anew.adoc[ADR 047]; `TreeRenewalPort`). When it holds a file git does not track or does not look at that neither an installation nor the script wrote, or when anything changed after the script had ended, it may be somebody's work: the tree is kept in `<PM_MCP_BASE>/set-aside/<project_id>/`, and WARN `PM_RUNTIME-195` (`TREE_SET_ASIDE`) names the place. Take what you need from it and delete it. No worker and no upstream server can read that place: the tree has lost its link to git, and with it the list of the secret files that were withheld. While a merge or a rebase is under way there, or when a submodule was initialised there, the renewal is refused; end the operation, or remove the worktree with git. Until it stands again the tree is occupied: a build waits (a new one for a minute at most, then it is refused `tree_occupied`), a worker is put off with `tree_preparing`, and a removal is refused `tree_occupied`. INFO `PM_RUNTIME-49` (`TREE_RENEWED`) names the tree. A renewal that fails refuses what waits with `tree_not_renewed`, WARN `PM_RUNTIME-193` (`TREE_NOT_RENEWED`); the next attempt tries again.
 
 A renewal that stopped halfway, also by a stop of the runtime, is done again by the next job that asks for the tree. Until then nothing runs in what is left, a git job included, and the missing git files of that tree hold no other job of the project.
 
@@ -347,7 +353,7 @@ The `Report` names how the protocol ended:
 |`SIGNAL_REFUSED` |a `kill` call failed with an `errno` other than `ESRCH`; the report carries the `errno`, and the runner ends the launcher process forcibly
 |===
 
-The runner waits for the end of a terminated process at most `KILL_SETTLE` (<<_a_process_that_outlives_sigkill>>). `LONGEST_TERMINATION` adds up everything a cancel can take; whoever waits for the settlement of a cancelled job waits longer than that.
+The runner waits for the end of a terminated process at most `KILL_SETTLE` (<<_a_process_that_outlives_sigkill>>). `LONGEST_TERMINATION` adds up what a cancel can take until the wait for the process ends; the sweep of the descendants outside the group comes after it and is not counted. Whoever waits for the settlement of a cancelled job waits longer than that.
 
 An interrupt of the waiting thread cuts the wait short and goes straight to `SIGKILL`, so no group is left running; the interrupt status is kept.
 

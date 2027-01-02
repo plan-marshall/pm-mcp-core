@@ -29,8 +29,11 @@ import de.cuioss.git.document.core.GitOutcome;
 import de.cuioss.git.document.core.GitResult;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileTime;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Instant;
@@ -43,6 +46,7 @@ import org.eclipse.jgit.dircache.DirCacheEntry;
 import org.eclipse.jgit.lib.FileMode;
 import org.eclipse.jgit.lib.ObjectId;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -67,6 +71,8 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
     private String planned;
     private GitTreeRenewal renewal;
     private final List<Path> aside = new ArrayList<>();
+    private Path asideIn;
+    private @Nullable Path disk;
 
     @BeforeEach
     void setUp() throws IOException {
@@ -75,8 +81,35 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
         tree = repo.resolve(".marshall/local/worktrees").resolve(names.next());
         Files.createDirectories(tree.getParent());
         planned = names.next();
+        asideIn = temp.resolve("base").resolve("set-aside").resolve(names.next());
         renewal = new GitTreeRenewal(git);
         began = start();
+    }
+
+    @AfterEach
+    void clearDisk() throws IOException {
+        if (disk == null) {
+            return;
+        }
+        Files.walkFileTree(disk, new SimpleFileVisitor<>() {
+            @Override
+            public FileVisitResult preVisitDirectory(Path directory, BasicFileAttributes attributes) throws IOException {
+                Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("rwx------"));
+                return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
+                Files.delete(file);
+                return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult postVisitDirectory(Path directory, @Nullable IOException failure) throws IOException {
+                Files.delete(directory);
+                return FileVisitResult.CONTINUE;
+            }
+        });
     }
 
     private Worktree add(@Nullable String branchName) {
@@ -112,7 +145,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
         Files.createSymbolicLink(tree.resolve("generated/deep/link"), outside);
         assertTrue(tree.resolve("generated/deep").toFile().setWritable(false), "the directory is write-protected");
 
-        renewal.renew(repo, tree, writtenUntil(Instant.now()), aside::add);
+        renewal.renew(repo, tree, asideIn, writtenUntil(Instant.now()), aside::add);
 
         var after = listed();
         assertAll(
@@ -129,10 +162,10 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
     void directoryGone() throws Exception {
         add(planned);
         var commit = git.open(tree).value().head();
-        renewal.renew(repo, tree, writtenUntil(Instant.now()), aside::add);
+        renewal.renew(repo, tree, asideIn, writtenUntil(Instant.now()), aside::add);
         Files.move(tree, temp.resolve("moved"));
 
-        renewal.renew(repo, tree, writtenUntil(Instant.now()), aside::add);
+        renewal.renew(repo, tree, asideIn, writtenUntil(Instant.now()), aside::add);
 
         assertEquals(commit, git.open(tree).value().head(), "the tree is at its commit again");
     }
@@ -144,7 +177,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
         Files.delete(repo.resolve(".git/refs/heads").resolve(planned));
 
         assertAll(
-                () -> assertThrows(IOException.class, () -> renewal.renew(repo, tree, writtenUntil(Instant.now()), aside::add), "there is nothing to create"),
+                () -> assertThrows(IOException.class, () -> renewal.renew(repo, tree, asideIn, writtenUntil(Instant.now()), aside::add), "there is nothing to create"),
                 () -> assertTrue(Files.exists(tree.resolve("README.md")), "the tree keeps its files"));
     }
 
@@ -157,9 +190,9 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
         Files.writeString(lock, text());
 
         assertAll(
-                () -> assertThrows(IOException.class, () -> renewal.renew(repo, repo, writtenUntil(Instant.now()), aside::add), "the checkout is never removed"),
-                () -> assertThrows(IOException.class, () -> renewal.renew(repo, foreign, writtenUntil(Instant.now()), aside::add), "no worktree of the project"),
-                () -> assertThrows(IOException.class, () -> renewal.renew(repo, tree, writtenUntil(Instant.now()), aside::add), "the tree somebody locked stays"),
+                () -> assertThrows(IOException.class, () -> renewal.renew(repo, repo, asideIn, writtenUntil(Instant.now()), aside::add), "the checkout is never removed"),
+                () -> assertThrows(IOException.class, () -> renewal.renew(repo, foreign, asideIn, writtenUntil(Instant.now()), aside::add), "no worktree of the project"),
+                () -> assertThrows(IOException.class, () -> renewal.renew(repo, tree, asideIn, writtenUntil(Instant.now()), aside::add), "the tree somebody locked stays"),
                 () -> assertTrue(Files.exists(repo.resolve("README.md")), "the checkout has its files"),
                 () -> assertTrue(Files.isDirectory(foreign), "the foreign directory is there"),
                 () -> assertTrue(Files.exists(tree.resolve("README.md")), "the locked tree has its files"));
@@ -193,13 +226,13 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
         Files.writeString(tree.resolve("planned.txt"), text());
         var commit = commitIn(tree, text()).id();
         var interrupted = new GitTreeRenewal(failingOnce(true));
-        assertThrows(IOException.class, () -> interrupted.renew(repo, tree, writtenUntil(Instant.now()), aside::add), "the tree cannot be added");
+        assertThrows(IOException.class, () -> interrupted.renew(repo, tree, asideIn, writtenUntil(Instant.now()), aside::add), "the tree cannot be added");
         var left = tree.toFile().list();
         if (linked) {
             Files.createFile(tree.resolve(".git"));
         }
 
-        renewal.renew(repo, tree, writtenUntil(Instant.now()), aside::add);
+        renewal.renew(repo, tree, asideIn, writtenUntil(Instant.now()), aside::add);
 
         assertAll(
                 () -> assertArrayEquals(new String[0], left, "an empty directory stays at the path"),
@@ -228,6 +261,8 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
                 () -> assertEquals(planned, listed().branch(), "the tree is on its branch again"),
                 () -> assertTrue(new GitTreeStatus(git).read(tree).atCommit(), "the tree is at its commit again"),
                 () -> assertEquals(1, aside.size(), "one tree was moved aside"),
+                () -> assertEquals(asideIn, aside.getFirst().getParent(), "its files are where the caller wants them"),
+                () -> assertFalse(Files.exists(repo.resolve(".marshall/local/set-aside")), "no copy is in the checkout"),
                 () -> assertFalse(Files.exists(aside.getFirst().resolve(".git")), "git does not know the copy"));
     }
 
@@ -236,13 +271,13 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
     void fileInEmptyDirectory() throws Exception {
         add(planned);
         var interrupted = new GitTreeRenewal(failingOnce(true));
-        assertThrows(IOException.class, () -> interrupted.renew(repo, tree, writtenUntil(Instant.now()), aside::add),
+        assertThrows(IOException.class, () -> interrupted.renew(repo, tree, asideIn, writtenUntil(Instant.now()), aside::add),
                 "the tree cannot be added");
         var ended = Instant.now();
         pass(ended);
         var file = Files.writeString(tree.resolve(names.next()), text());
 
-        renewal.renew(repo, tree, writtenUntil(ended), aside::add);
+        renewal.renew(repo, tree, asideIn, writtenUntil(ended), aside::add);
 
         assertNewTree();
         assertTrue(Files.exists(aside.getFirst().resolve(file.getFileName())), "the file is in the copy");
@@ -261,10 +296,109 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
         }
         var content = Files.readString(file);
 
-        renewal.renew(repo, tree, writtenUntil(ended), aside::add);
+        renewal.renew(repo, tree, asideIn, writtenUntil(ended), aside::add);
 
         assertNewTree();
         assertEquals(content, Files.readString(aside.getFirst().resolve("README.md")), "the edit is in the copy");
+    }
+
+    /** @return a directory on another file system than that of the repository */
+    private Path onAnotherDisk() throws IOException {
+        var memory = Path.of("/dev/shm");
+        assumeTrue(Files.isWritable(memory) && !Files.getFileStore(memory).equals(Files.getFileStore(repo)),
+                "the machine has a second file system to write to");
+        disk = Files.createTempDirectory(memory, "renewal");
+        return disk.resolve("set-aside").resolve(names.next());
+    }
+
+    @Test
+    @DisplayName("a tree is moved aside to another file system with everything in it, and with its rights and times")
+    void toAnotherDisk() throws Exception {
+        asideIn = onAnotherDisk();
+        add(planned);
+        var content = text();
+        var closed = Files.createDirectories(tree.resolve("generated/deep"));
+        var secret = Files.writeString(closed.resolve(".env"), content);
+        Files.setPosixFilePermissions(secret, PosixFilePermissions.fromString("r--------"));
+        Files.createSymbolicLink(closed.resolve("link"), Path.of("nowhere"));
+        var changed = Files.getLastModifiedTime(secret);
+        Files.setPosixFilePermissions(closed, PosixFilePermissions.fromString("r-xr-xr-x"));
+
+        renewal.renew(repo, tree, asideIn, List.of(), aside::add);
+
+        assertNewTree();
+        var copy = aside.getFirst().resolve("generated/deep");
+        assertAll(
+                () -> assertEquals(content, Files.readString(copy.resolve(".env")), "the operator finds the file"),
+                () -> assertEquals("r--------", rights(copy.resolve(".env")), "nobody else may read it"),
+                () -> assertEquals("r-xr-xr-x", rights(copy), "the directory has its rights"),
+                () -> assertEquals(changed, Files.getLastModifiedTime(copy.resolve(".env")), "the file has its time"),
+                () -> assertEquals(Path.of("nowhere"), Files.readSymbolicLink(copy.resolve("link")), "a link is a link"));
+    }
+
+    @Test
+    @DisplayName("what the script left is deleted also when trees are moved aside to another file system")
+    void createdAnewBesideAnotherDisk() throws Exception {
+        asideIn = onAnotherDisk();
+        add(planned);
+        Files.writeString(Files.createDirectories(tree.resolve("generated")).resolve("output.txt"), text());
+
+        renewal.renew(repo, tree, asideIn, writtenUntil(Instant.now()), aside::add);
+
+        assertAll(
+                () -> assertFalse(Files.exists(tree.resolve("generated")), "the tree was created anew"),
+                () -> assertEquals(List.of(), aside, "what the script left was not kept"));
+    }
+
+    @Test
+    @DisplayName("a tree that cannot be copied to another file system stays where it is, with its link file")
+    void notCopied() throws Exception {
+        asideIn = onAnotherDisk();
+        add(planned);
+        var closed = Files.createDirectories(tree.resolve("generated/closed"));
+        Files.writeString(tree.resolve("generated/note.txt"), text());
+        Files.setPosixFilePermissions(closed, Set.of());
+        assumeFalse(Files.isReadable(closed), "the user of the test is bound by permissions");
+        try {
+            assertThrows(IOException.class, () -> renewal.renew(repo, tree, asideIn, List.of(), aside::add),
+                    "the directory cannot be read");
+
+            assertAll(
+                    () -> assertTrue(Files.exists(tree.resolve(".git")), "git still knows the tree and its secrets"),
+                    () -> assertTrue(Files.exists(tree.resolve("generated/note.txt")), "its files are there"),
+                    () -> assertEquals(List.of(), aside, "nothing is said to be elsewhere"),
+                    () -> assertArrayEquals(new String[0], asideIn.toFile().list(), "no half copy is left"));
+        } finally {
+            Files.setPosixFilePermissions(closed, PosixFilePermissions.fromString("rwx------"));
+        }
+    }
+
+    @Test
+    @DisplayName("the next renewal finishes the way of a tree to another file system that a stop cut off")
+    void stoppedOnTheWay() throws Exception {
+        asideIn = onAnotherDisk();
+        add(planned);
+        var content = text();
+        // what a stop leaves: the tree in the checkout under a name with its time, and a part of the copy
+        var name = tree.getFileName() + "-1798884000000";
+        var staged = Files.createDirectories(repo.resolve(".marshall/local/renewals").resolve(name));
+        Files.writeString(staged.resolve("note.txt"), content);
+        var other = Files.createDirectories(staged.resolveSibling(tree.getFileName() + "-b-1798884000000"));
+        Files.writeString(Files.createDirectories(asideIn.resolve(name + ".new")).resolve("note.txt"), "");
+
+        renewal.renew(repo, tree, asideIn, writtenUntil(Instant.now()), aside::add);
+
+        assertAll(
+                () -> assertEquals(List.of(asideIn.resolve(name)), aside, "the log line names the place of the files"),
+                () -> assertEquals(content, Files.readString(asideIn.resolve(name).resolve("note.txt")),
+                        "the operator finds the whole file"),
+                () -> assertFalse(Files.exists(staged), "nothing of it is left in the checkout"),
+                () -> assertFalse(Files.exists(asideIn.resolve(name + ".new")), "the part of a copy is gone"),
+                () -> assertTrue(Files.exists(other), "the way of another tree is its own"));
+    }
+
+    private static String rights(Path path) throws IOException {
+        return PosixFilePermissions.toString(Files.getPosixFilePermissions(path));
     }
 
     @Test
@@ -278,7 +412,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
         pass(ended);
         Files.move(notes, tree.resolve("generated/notes"));
 
-        renewal.renew(repo, tree, writtenUntil(ended), aside::add);
+        renewal.renew(repo, tree, asideIn, writtenUntil(ended), aside::add);
 
         assertNewTree();
         assertTrue(Files.exists(aside.getFirst().resolve("generated/notes/note.txt")), "the note is in the copy");
@@ -294,7 +428,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
         began = start();
         Files.writeString(tree.resolve("generated/output.txt"), text());
 
-        renewal.renew(repo, tree, writtenUntil(Instant.now()), aside::add);
+        renewal.renew(repo, tree, asideIn, writtenUntil(Instant.now()), aside::add);
 
         assertNewTree();
         assertEquals(content, Files.readString(aside.getFirst().resolve("generated/local.properties")),
@@ -312,7 +446,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
         pass(began);
         Files.writeString(tree.resolve("generated/output.txt"), text());
 
-        renewal.renew(repo, tree, writtenUntil(Instant.now()), aside::add);
+        renewal.renew(repo, tree, asideIn, writtenUntil(Instant.now()), aside::add);
 
         assertNewTree();
         assertEquals(content, Files.readString(aside.getFirst().resolve("generated/local.properties")),
@@ -333,7 +467,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
         var started = start();
         Files.writeString(generated.resolve("output.txt"), text());
 
-        renewal.renew(repo, tree, List.of(new Span(began, installed), new Span(started, Instant.now())), aside::add);
+        renewal.renew(repo, tree, asideIn, List.of(new Span(began, installed), new Span(started, Instant.now())), aside::add);
 
         assertNewTree();
         assertEquals(content, Files.readString(aside.getFirst().resolve("generated/local.properties")),
@@ -351,7 +485,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
         var started = start();
         Files.writeString(generated.resolve("output.txt"), text());
 
-        renewal.renew(repo, tree, List.of(new Span(began, installed), new Span(started, Instant.now())), aside::add);
+        renewal.renew(repo, tree, asideIn, List.of(new Span(began, installed), new Span(started, Instant.now())), aside::add);
 
         assertAll(
                 () -> assertFalse(Files.exists(generated), "the tree was created anew"),
@@ -374,7 +508,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
         began = start();
         var content = Files.readString(file);
 
-        renewal.renew(repo, tree, writtenUntil(Instant.now()), aside::add);
+        renewal.renew(repo, tree, asideIn, writtenUntil(Instant.now()), aside::add);
 
         assertNewTree();
         assertEquals(content, Files.readString(aside.getFirst().resolve("README.md")), "the edit is in the copy");
@@ -405,7 +539,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
         pass(Instant.now());
         began = start();
 
-        renewal.renew(repo, tree, writtenUntil(Instant.now()), aside::add);
+        renewal.renew(repo, tree, asideIn, writtenUntil(Instant.now()), aside::add);
 
         assertNewTree();
         assertEquals(content, Files.readString(aside.getFirst().resolve("module/local.properties")),
@@ -424,7 +558,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
         pass(Instant.now());
         began = start();
 
-        renewal.renew(repo, tree, writtenUntil(Instant.now()), aside::add);
+        renewal.renew(repo, tree, asideIn, writtenUntil(Instant.now()), aside::add);
 
         assertNewTree();
         try (var files = Files.list(aside.getFirst())) {
@@ -447,7 +581,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
         expect(foreign.worktreeAdd(anyObject())).andDelegateTo(git).anyTimes();
         replay(foreign);
 
-        new GitTreeRenewal(foreign).renew(repo, tree, writtenUntil(Instant.now()), aside::add);
+        new GitTreeRenewal(foreign).renew(repo, tree, asideIn, writtenUntil(Instant.now()), aside::add);
 
         assertNewTree();
     }
@@ -464,7 +598,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
         }
 
         assertAll(
-                () -> assertThrows(IOException.class, () -> renewal.renew(repo, tree, writtenUntil(Instant.now()), aside::add),
+                () -> assertThrows(IOException.class, () -> renewal.renew(repo, tree, asideIn, writtenUntil(Instant.now()), aside::add),
                         "the renewal is refused"),
                 () -> assertEquals(there, Files.exists(tree.resolve("README.md")), "the tree keeps its files"),
                 () -> assertTrue(Files.exists(library), "the repository of the submodule stays"),
@@ -478,7 +612,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
         Files.createFile(repo.resolve(".git/worktrees").resolve(added.name()).resolve("index.lock"));
 
         var refusal = assertThrows(IOException.class,
-                () -> renewal.renew(repo, tree, writtenUntil(Instant.now()), aside::add), "the renewal is refused");
+                () -> renewal.renew(repo, tree, asideIn, writtenUntil(Instant.now()), aside::add), "the renewal is refused");
 
         assertAll(
                 () -> assertTrue(refusal.getMessage().contains("index.lock"), "the refusal names the lock"),
@@ -492,7 +626,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
         add(planned);
         Files.writeString(tree.resolve("README.md"), "edited " + text());
 
-        renewal.renew(repo, tree, writtenUntil(Instant.now().plusSeconds(60)), aside::add);
+        renewal.renew(repo, tree, asideIn, writtenUntil(Instant.now().plusSeconds(60)), aside::add);
 
         assertNewTree();
     }
@@ -502,13 +636,13 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
     void repositoryInEmptyDirectory() throws Exception {
         add(planned);
         var interrupted = new GitTreeRenewal(failingOnce(true));
-        assertThrows(IOException.class, () -> interrupted.renew(repo, tree, writtenUntil(Instant.now()), aside::add),
+        assertThrows(IOException.class, () -> interrupted.renew(repo, tree, asideIn, writtenUntil(Instant.now()), aside::add),
                 "the tree cannot be added");
         var ended = Instant.now();
         pass(ended);
         Files.writeString(Files.createDirectory(tree.resolve(".git")).resolve("kept"), text());
 
-        renewal.renew(repo, tree, writtenUntil(ended), aside::add);
+        renewal.renew(repo, tree, asideIn, writtenUntil(ended), aside::add);
 
         assertAll(
                 () -> assertTrue(new GitTreeStatus(git).read(tree).atCommit(), "the tree is at its commit again"),
@@ -524,7 +658,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
         Files.setPosixFilePermissions(closed, Set.of());
         assumeFalse(Files.isReadable(closed), "the user of the test is bound by permissions");
 
-        renewal.renew(repo, tree, writtenUntil(Instant.now()), aside::add);
+        renewal.renew(repo, tree, asideIn, writtenUntil(Instant.now()), aside::add);
 
         assertNewTree();
         assertTrue(Files.exists(aside.getFirst().resolve("generated/closed")), "the directory is in the copy");
@@ -538,7 +672,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
         Files.delete(tree.resolve(".git"));
         Files.writeString(Files.createDirectory(tree.resolve(".git")).resolve("kept"), text());
 
-        renewal.renew(repo, tree, writtenUntil(Instant.now()), aside::add);
+        renewal.renew(repo, tree, asideIn, writtenUntil(Instant.now()), aside::add);
 
         assertAll(
                 () -> assertTrue(new GitTreeStatus(git).read(tree).atCommit(), "the tree is at its commit again"),
@@ -564,7 +698,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
         expect(watched.worktreeAdd(anyObject())).andDelegateTo(git).anyTimes();
         replay(watched);
 
-        new GitTreeRenewal(watched).renew(repo, tree, writtenUntil(ended), aside::add);
+        new GitTreeRenewal(watched).renew(repo, tree, asideIn, writtenUntil(ended), aside::add);
 
         assertNewTree();
         assertEquals(planned, Files.readString(aside.getFirst().resolve("README.md")), "the edit is in the copy");
@@ -575,7 +709,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
     void unknownEnd() throws Exception {
         add(planned);
 
-        renewal.renew(repo, tree, List.of(), aside::add);
+        renewal.renew(repo, tree, asideIn, List.of(), aside::add);
 
         assertNewTree();
     }
@@ -587,7 +721,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
         var file = Files.writeString(tree.resolve("fixture.txt"), text());
         Files.setLastModifiedTime(file, FileTime.from(Instant.now().plusSeconds(10_000)));
 
-        renewal.renew(repo, tree, writtenUntil(Instant.now()), aside::add);
+        renewal.renew(repo, tree, asideIn, writtenUntil(Instant.now()), aside::add);
 
         assertAll(
                 () -> assertFalse(Files.exists(file), "the tree was created anew"),
@@ -600,7 +734,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
     void halfWrittenEntry(boolean named) throws Exception {
         var before = add(planned);
         var interrupted = new GitTreeRenewal(failingOnce(true));
-        assertThrows(IOException.class, () -> interrupted.renew(repo, tree, writtenUntil(Instant.now()), aside::add),
+        assertThrows(IOException.class, () -> interrupted.renew(repo, tree, asideIn, writtenUntil(Instant.now()), aside::add),
                 "the tree cannot be added");
         var entry = Files.createDirectories(repo.resolve(".git/worktrees").resolve(before.name()));
         Files.writeString(entry.resolve("locked"), "initializing\n");
@@ -608,7 +742,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
             Files.writeString(entry.resolve("gitdir"), tree.resolve(".git") + "\n");
         }
 
-        renewal.renew(repo, tree, writtenUntil(Instant.now()), aside::add);
+        renewal.renew(repo, tree, asideIn, writtenUntil(Instant.now()), aside::add);
 
         assertEquals(before.name(), listed().name(), "git calls the tree as before");
     }
@@ -622,7 +756,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
         Files.createFile(repo.resolve(".git/worktrees").resolve(added.name()).resolve(operation));
 
         assertAll(
-                () -> assertThrows(IOException.class, () -> renewal.renew(repo, tree, writtenUntil(Instant.now()), aside::add),
+                () -> assertThrows(IOException.class, () -> renewal.renew(repo, tree, asideIn, writtenUntil(Instant.now()), aside::add),
                         "the renewal is refused"),
                 () -> assertTrue(Files.exists(tree.resolve("README.md")), "the tree keeps its files"));
     }
@@ -636,7 +770,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
         var failing = new GitTreeRenewal(failingOnce(false));
 
         assertAll(
-                () -> assertThrows(IOException.class, () -> failing.renew(repo, tree, writtenUntil(Instant.now()), aside::add),
+                () -> assertThrows(IOException.class, () -> failing.renew(repo, tree, asideIn, writtenUntil(Instant.now()), aside::add),
                         "its commit cannot be read"),
                 () -> assertTrue(Files.exists(lock), "the tree still counts as incomplete"));
     }
@@ -648,7 +782,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
         Files.writeString(repo.resolve(".git/worktrees").resolve(added.name()).resolve("locked"), "initializing");
         Files.delete(tree.resolve("README.md"));
 
-        renewal.renew(repo, tree, writtenUntil(Instant.now()), aside::add);
+        renewal.renew(repo, tree, asideIn, writtenUntil(Instant.now()), aside::add);
 
         assertAll(
                 () -> assertFalse(listed().locked(), "the lock of the addition is gone"),
@@ -662,7 +796,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
             tree = foreign;
             add(null);
 
-            assertThrows(IOException.class, () -> renewal.renew(repo, foreign, writtenUntil(Instant.now()), aside::add), "the renewal is refused");
+            assertThrows(IOException.class, () -> renewal.renew(repo, foreign, asideIn, writtenUntil(Instant.now()), aside::add), "the renewal is refused");
             assertTrue(Files.exists(foreign.resolve("README.md")), "the worktree keeps its files");
         }
     }

@@ -427,6 +427,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     /** The refusal of a job or a worker in a tree of which git cannot say whether its project script is due. */
     private static final String TREE_NOT_READ = "tree_not_read";
 
+    /** Where below the base the trees go that may hold somebody's files, a directory for each project. */
+    private static final String SET_ASIDE = "set-aside";
+
     /** The refusal of a job or a worker whose tree could not be created anew. */
     private static final String TREE_NOT_RENEWED = "tree_not_renewed";
 
@@ -2043,6 +2046,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      * Ends a job whose tree could not be prepared. It was never started, so a missing dependency is never read as an
      * error of its own; its log is the one of the preparation, from which its failure is read. A cancel that was
      * answered {@code true} before decides the fate.
+     * <p>
+     * The record is written before the log. A job without a record of its end and with a log is one whose process a stop
+     * of the runtime cut off ({@link TreeRequirements}), and a tree in which such a job ran is used as it is.
      */
     private boolean settleUnprepared(QueuedJob.Start start, TreePreparation.Run run, QueuedJob waiting) {
         var refusal = run.refusal();
@@ -2050,13 +2056,17 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             return settleDeclined(start, new Examined.Declined(refusal.get(), null, null, null), waiting);
         }
         var cancelled = waiting.closeAdmission();
-        if (cancelled.isEmpty()) {
+        if (cancelled.isPresent()) {
+            if (!settleQueued(waiting, outcomeOf(cancelled.get()))) {
+                return false;
+            }
+        } else {
+            var jobId = waiting.job().jobId();
             var failure = run.failure().orElseThrow();
-            LOGGER.warn(WARN.TREE_NOT_PREPARED, waiting.job().jobId(), failure.jobId(), failure.fate().wireName());
-            copyLog(start.store(), failure.jobId(), waiting.job().jobId());
-        }
-        if (!settleQueued(waiting, cancelled.map(SubprocessJobRunner::outcomeOf).orElse(UNPREPARED))) {
-            return false;
+            LOGGER.warn(WARN.TREE_NOT_PREPARED, jobId, failure.jobId(), failure.fate().wireName());
+            if (!settleQueued(waiting, UNPREPARED, () -> copyLog(start.store(), failure.jobId(), jobId))) {
+                return false;
+            }
         }
         queued.remove(waiting.job().jobId(), waiting);
         return true;
@@ -2174,7 +2184,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         var tree = run.need().tree();
         admission.lock();
         try {
-            var left = running.values().stream().noneMatch(job -> job.worksIn(tree)) && !occupiedTrees.hasSurvivor(tree);
+            var left = running.values().stream().noneMatch(job -> job.worksIn(tree)) && !occupiedTrees.hasSurvivorIn(tree);
             if (!left) {
                 preparation.abandon(run);
             }
@@ -2195,7 +2205,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         var parts = worktreeParts(root, List.of(tree));
         try {
             Objects.requireNonNull(treeRenewal, "treeRenewal").renew(root, tree,
-                    TreeRequirements.writtenIn(tree, asked.store()),
+                    base.resolve(SET_ASIDE).resolve(asked.projectId()), TreeRequirements.writtenIn(tree, asked.store()),
                     aside -> LOGGER.warn(WARN.TREE_SET_ASIDE, tree, aside));
         } catch (IOException e) {
             LOGGER.warn(e, WARN.TREE_NOT_RENEWED, tree, e.getMessage());
@@ -2370,9 +2380,16 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     }
 
     private boolean settleQueued(QueuedJob waiting, OutcomeDerivation.Outcome outcome) {
+        return settleQueued(waiting, outcome, () -> {
+        });
+    }
+
+    /** As {@link #settleQueued(QueuedJob, OutcomeDerivation.Outcome)}, with a step between the record and its announcement. */
+    private boolean settleQueued(QueuedJob waiting, OutcomeDerivation.Outcome outcome, Runnable recorded) {
         var settled = waiting.job().toBuilder().status(Status.ENDED).fate(outcome.fate())
                 .outcomeRow(outcome.row()).endedAt(clock.instant()).build();
         if (settleRecord(waiting.store(), settled)) {
+            recorded.run();
             remember(settled);
             stores.remove(settled.jobId());
             return true;

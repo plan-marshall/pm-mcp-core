@@ -58,11 +58,15 @@ public interface TreeRenewalPort {
      *
      * @param projectRoot the absolute root of the project's checkout
      * @param tree        the absolute root of the linked working tree
+     * @param asideIn     the absolute directory a tree is moved into that may hold somebody's files. It lies outside the
+     *                    checkout and outside everything a worker may read, because git no longer names the secret files
+     *                    of such a tree
      * @param written     when the files were written that are removed, a span for each job; empty when nobody knows, so
      *                    that the tree is moved aside
-     * @param setAside    learns at once where a tree was moved to, also when the renewal fails afterwards
+     * @param setAside    learns where a tree was moved to as soon as it is there, also when the renewal fails afterwards
      * @throws IOException if the path is no linked working tree of the project, if git is in the middle of an operation
      *                     there, or if the tree cannot be removed or added again; it is then as it was, or incomplete
      */
-    void renew(Path projectRoot, Path tree, List<Span> written, Consumer<Path> setAside) throws IOException;
+    void renew(Path projectRoot, Path tree, Path asideIn, List<Span> written, Consumer<Path> setAside)
+            throws IOException;
 }

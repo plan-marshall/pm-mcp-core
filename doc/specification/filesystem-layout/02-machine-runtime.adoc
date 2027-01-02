@@ -80,6 +80,9 @@ The runtime (`pm-mcpd`) persists machine-wide configuration and the machine's ot
 ├── projects/                            # Per-project machine stores (mode 0700, see below)
 │   └── <project_id>/                    # One store per enrolled or unenrolled project: plans, archive, lessons, ...
 │
+├── set-aside/                           # Worktrees that may hold somebody's work, moved here when they were created anew (mode 0700)
+│   └── <project_id>/<name>-<time>/      # One such worktree without its git link; the operator takes what they need and deletes it
+│
 ├── state/                               # Persistent operational state of the machine
 │   ├── install-records.json             # Harness bundle ownership & SHA-256 manifest records
 │   ├── build-slots.json                 # Build slot leases keyed by owner and job_id, and the FIFO of queued build jobs
@@ -220,6 +223,10 @@ The runtime creates every file under `<PM_MCP_BASE>` with mode `0600` and every 
 |`<PM_MCP_BASE>/projects/` and every `<project_id>/` below it
 |`0700` (`drwx------`)
 |Covered by the `<PM_MCP_BASE>` rules: owned by the effective UID, never in a job's Landlock read or write set, and behind the harness deny rules for `<PM_MCP_BASE>/**`. The store digest sidecars still detect out-of-band edits by a harness shell (link:../store-schemas/13-leases-integrity-testing.adoc#store-digest-verification[Store Schemas Specification]).
+
+|`<PM_MCP_BASE>/set-aside/` and every `<project_id>/` below it
+|`0700` (`drwx------`)
+|Worktrees moved away with what they held, their ignored secret files included (link:../job-runtime/02-confinement-and-environment.adoc#tree-setup[Job Runtime Specification, What Else a New Tree Needs]); never in a job's Landlock read or write set. The files keep the rights they had in the checkout. Nothing of the product deletes them, and the deletion of a project's store leaves them.
 
 |`<PM_MCP_BASE>/locks/*.lock` and `<PM_MCP_BASE>/projects/<project_id>/locks/*.lock`
 |`0600` (`-rw-------`)

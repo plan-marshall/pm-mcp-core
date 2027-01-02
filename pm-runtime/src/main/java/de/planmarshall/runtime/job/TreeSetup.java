@@ -11,6 +11,8 @@ package de.planmarshall.runtime.job;
 
 import de.cuioss.tools.logging.CuiLogger;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -46,6 +48,9 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 final class TreeSetup {
 
     private static final CuiLogger LOGGER = new CuiLogger(TreeSetup.class);
+
+    /** The commit of the tree is from before the script, so there is none to run. */
+    private static final String NO_SCRIPT = "its commit has no file at the enrolled path '%s', so it is used as it is";
 
     private static final String DIFFERS = "the tree already differs from its commit";
 
@@ -94,30 +99,41 @@ final class TreeSetup {
     /**
      * Reads the state of a tree from the job records of its project and, where the script is due, from git: a tree that
      * is not at its commit is somebody's work. So is one that is older than a record nobody can read, because that
-     * record may be of a build or a worker there.
+     * record may be of a build or a worker there. A tree whose commit does not have the script has none to run and is used
+     * as it is; one with another version of it is due, and the run is refused by the digest.
      *
      * @param tree     the root of a linked working tree
      * @param identity its identity
      * @param born     when it was created
      * @param history  the job records of the project
      * @param status   reads the tree
+     * @param script   the enrolled path of the script, relative to the root of the tree
      * @return the state, which is known from now on
      * @throws IOException if git cannot report the tree, or if the script failed there and a record that cannot be read
      *                     may be of somebody's work after it
      */
-    State read(Path tree, String identity, Instant born, History history, TreeStatusPort status) throws IOException {
+    State read(Path tree, String identity, Instant born, History history, TreeStatusPort status, String script)
+            throws IOException {
         var hidden = history.hidesWorkSince(born);
         var found = decide(tree, born, history);
         if (found != State.DUE) {
             return learn(tree, new Known(identity, found, null));
         }
         var left = status.read(tree);
-        if (!hidden && left.atCommit()) {
+        // git reported every tracked file as unchanged, so a missing one is missing in the commit
+        var missing = Files.notExists(tree.resolve(script), LinkOption.NOFOLLOW_LINKS);
+        if (!hidden && left.atCommit() && !missing) {
             return learn(tree, new Known(identity, State.DUE, left));
         }
-        LOGGER.warn(WARN.TREE_NOT_SET_UP, tree, hidden ? "a job record written since it was created cannot be read"
-                : DIFFERS);
+        LOGGER.warn(WARN.TREE_NOT_SET_UP, tree, whyNot(hidden, left, script));
         return learn(tree, new Known(identity, State.SETTLED, null));
+    }
+
+    private static String whyNot(boolean hidden, TreeStatus left, String script) {
+        if (hidden) {
+            return "a job record written since it was created cannot be read";
+        }
+        return left.atCommit() ? NO_SCRIPT.formatted(script) : DIFFERS;
     }
 
     /**
