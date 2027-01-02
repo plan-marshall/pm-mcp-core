@@ -990,9 +990,14 @@ class PlanTimeTest {
         @DisplayName("reviewers the plan does not wait for now add no wait")
         void reviewersOfAnotherStateAddNone() {
             var inputs = inputs(running(CI_STATE), List.of(entered(1, FINALIZE, CI_STATE, 10)), List.of(), 100)
-                    .toBuilder().awaitedReviewers(List.of(Generators.letterStrings(4, 12).next())).build();
+                    .toBuilder().awaitedReviewers(List.of(Generators.letterStrings(4, 12).next(),
+                            Generators.letterStrings(13, 20).next())).build();
 
-            assertEquals("ci", only(inputs).reason(), "the one wait is that of the state");
+            var wait = only(inputs);
+
+            assertAll("the wait for the checks",
+                    () -> assertEquals("ci", wait.reason(), "the one wait is that of the state"),
+                    () -> assertEquals(Subject.of(Kind.STATE), wait.subject(), "no reviewer is its subject"));
         }
 
         @Test
@@ -1007,7 +1012,7 @@ class PlanTimeTest {
         @DisplayName("the kinds of a subject are the closed list of the contract")
         void kindsAreTheContracts() {
             assertEquals(List.of("task", "job", "decision", "hold", "pr", "reviewer", "plan", "lease", "provider",
-                    "state", "machine"), Arrays.stream(Kind.values()).map(Kind::wireName).toList(),
+                            "state", "machine"), Arrays.stream(Kind.values()).map(Kind::wireName).toList(),
                     "no kind stands outside the list");
         }
 
