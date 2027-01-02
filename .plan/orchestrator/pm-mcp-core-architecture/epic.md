@@ -16,9 +16,9 @@ Its code lives in `core.architecture`, `core.discovery`, `core.domain` and `core
 
 ## Queue annotations
 
-- **Runner and land:** since 2026-12-30 every emit is the runbook lane again, `/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-architecture/plans/PLAN-AR-NN-<slug>.md`, the form `next` prints for a row with `lane: runbook`. The lane reads the spec from the ledger worktree first, so a land is no precondition of a hand-off. It stops as blocked while the script executor is older than the installed plugin. PLAN-AR-28 to PLAN-AR-36 ran with `/land-spec` (2026-12-22 to 2026-12-30). `parallelization_scope` is 2.
-- **Shipped:** PLAN-AR-01 to PLAN-AR-37 and PLAN-AR-39, 38 plans; the pull request of each is in `history.md:634` (PLAN-AR-30: #1219, PLAN-AR-31: #1230, PLAN-AR-32: #1247, PLAN-AR-33: #1308, PLAN-AR-34: #1313, PLAN-AR-35: #1333, PLAN-AR-36: #1358, PLAN-AR-37: #1376, PLAN-AR-39: #1375) and its record in `landings/`. **Staged:** PLAN-AR-40 (five deliverables), after both running plans. **Running:** PLAN-AR-41 since 2026-12-31 (#1387 open) and PLAN-AR-38 (six deliverables) since 2027-01-01.
-- **Against the other epics (2027-01-01):** no plan of this epic waits for another epic. PLAN-AR-38 shares `ConfigFileKindPinTest` alone with the running PLAN-CL-124 (another row), `ChangeLedgerRowStep` with the staged PLAN-CL-127 and, like PLAN-AR-40, `03-parsers-and-gates.adoc` with the staged PLAN-KIT-23. PLAN-AR-41 shares `ArgumentCheck` with PLAN-CL-124 and the staged PLAN-CL-125, and `TreeRequirements` with PLAN-CL-127.
+- **Runner and land:** since 2027-01-02 every emit is `/land-spec .plan/orchestrator/pm-mcp-core-architecture/plans/PLAN-AR-NN-<slug>.md` (operator: "emit next plans as land-specs"); the row keeps `lane: runbook`. It reads the main checkout first: a changed spec is landed before its hand-off, a new one is found in the ledger worktree. PLAN-AR-28 to PLAN-AR-36 ran with it too, PLAN-AR-37, -38, -39 and -41 with the runbook lane. `parallelization_scope` is 2.
+- **Shipped:** PLAN-AR-01 to PLAN-AR-39 and PLAN-AR-41, 40 plans; the pull request of each is in `history.md:634` (PLAN-AR-30: #1219, PLAN-AR-31: #1230, PLAN-AR-32: #1247, PLAN-AR-33: #1308, PLAN-AR-34: #1313, PLAN-AR-35: #1333, PLAN-AR-36: #1358, PLAN-AR-37: #1376, PLAN-AR-38: #1392, PLAN-AR-39: #1375, PLAN-AR-41: #1387) and its record in `landings/`. **Staged:** PLAN-AR-42 (four deliverables), emitted on 2027-01-02; PLAN-AR-43 (three), once #1389 has merged; then PLAN-AR-40 (five) after both. **Running:** none.
+- **Against the other epics (2027-01-02):** PLAN-AR-43 shares `ArgumentCheck`, `JobRequest` and a test with the running PLAN-CL-124 (#1389) and with the staged PLAN-CL-125, so it waits for #1389. PLAN-AR-42 shares one document with #1389 (`03-parsers-and-gates.adoc`) and `ChangeLedgerRowStep` with the staged PLAN-CL-127. PLAN-AR-40 and PLAN-AR-42 share `03-parsers-and-gates.adoc` with the staged PLAN-KIT-23.
 - **Closed, digested:** the waits outside this epic (R23), the edges of the grilling of 2026-12-11 and the gates of the closure epic's plans (`history.md:633`, `history.md:635`, `history.md:636`): every plan they name has landed, PLAN-PV-04 (#900) included.
 
 ## Decisions
@@ -197,6 +197,12 @@ Its code lives in `core.architecture`, `core.discovery`, `core.domain` and `core
   - Both go into PLAN-AR-38, deliverable 6 and clause 5(d): the same package and the same guides, and it stays at the soft cap of six (R22 point 3). Decided above the threshold: an unknown title takes the completeness evidence away (85); a suite whose `afterAll` threw stays not examined, because it fails closed (80).
   - The nine claims of PLAN-AR-38 and PLAN-AR-40 hold at `4d3f4aab5`. Condense: no new generation, as on 2026-12-31.
 
+- **Orchestrator, 2027-01-02, analyze, cleanup, condense, handle-open, land and emit** (operator's word of the same day, with "emit next plans as land-specs"), at `2db5405a4` (#1394).
+  - PLAN-AR-38 (#1392): no blocker, two majors, both regressions in readers nothing calls yet. Its unmet clause is accepted, because the spec contradicted itself (85). PLAN-AR-41 (#1387): no blocker, three majors; three clauses are short although its message reports all as met.
+  - Found while checking them: a build job passes the id of a module where Maven, Gradle and npm take its path, so a job of a module in a subfolder fails. Older than this epic's plans; PLAN-AR-43 deliverable 1.
+  - Two plans and not one leftover plan: the job arguments overlap with the open #1389 in three classes, the gate with none, so the gate can start at once. Both stay under the soft cap, and PLAN-AR-40 waits for both.
+  - Decided above the threshold: a red row ends the green of the whole tree until a later row covers its modules (80); the path and not the coordinate of a module (85).
+
 ## Open Defects
 
 - **Owed to `plan-marshall-mcp` (R24), nothing left to do here:** each fact has its row in `doc/plans/owed-outside.adoc`, named in brackets.
@@ -210,16 +216,16 @@ Its code lives in `core.architecture`, `core.discovery`, `core.domain` and `core
   > ↪ Archived to history.md § "Open Defects" — settled: the plans that carried them have landed; condense of 2026-12-24, 2026-12-25 and 2026-12-26 (generations 5 to 7)
 - **PLAN-AR-33 landing, three majors and the false sentences of two landings:** closed by PLAN-AR-35 (#1333, `4b2c0ac2b`).
   > ↪ Archived to history.md § "PLAN-AR-33 landing findings, closed by PLAN-AR-35" — settled: the plan that carried them has landed
-- **A plan that touches two build systems gets no passing gate (2026-12-28; decided 2026-12-29):** item 1 of Gate Honesty Verification asks one run to cover every module of the footprint, and a run of one build system names only its own, so a plan over Maven and npm modules gets a fresh row from neither gate. It fails closed and is older than PLAN-AR-33 by the specification; it bites when the adapter of `plan-marshall-mcp` is built. A repair needs the row to say which build system it speaks for, a change of its schema. Recommended: a plan of its own before that adapter, not in PLAN-AR-35. Since 2026-12-29 the standalone npm packages of Domain Extensions 07 belong to the same question: their whole-tree gate is one job per package, `FreshnessGate` reads the latest row of a gate alone, and a command without a module counts for every module of its family. The section also contradicts the Module Set Rule, by which a package below a root package that does not name it is no module. The recommended plan takes both: rows of one gate at one tree are read together, each for what it covered, and a standalone package is one with no `package.json` above it. Decided by the operator on 2026-12-29: that plan is staged as PLAN-AR-38, and since the split of 2026-12-30 the standalone packages are PLAN-AR-40.
-  [keep: open_item — PLAN-AR-38 runs and has not landed]
+- **The gate over two build systems (2026-12-28)** and **what the landings of PLAN-AR-37 and PLAN-AR-39 left:** closed by PLAN-AR-38 (#1392) and PLAN-AR-41 (#1387).
+  > ↪ Archived to history.md § "The gate over two build systems and the package manager check, closed by PLAN-AR-38 and PLAN-AR-41" — settled: the plans that carried them have landed
 - **Tests that read the specification turned `main` red (#1328, #1335):** closed by PLAN-AR-36 (#1358, `256b12047`): no test reads it any more and a scan keeps it so.
   > ↪ Archived to history.md § "Tests that read the specification, closed by PLAN-AR-36" — settled: the plan that carried it has landed
 - **What the landings of PLAN-AR-35 and PLAN-AR-36 left:** closed by PLAN-AR-37 (#1376), PLAN-CL-122 (#1379, #1380) and PLAN-AR-39 (#1375).
   > ↪ Archived to history.md § "What the parsers and the scan missed, closed by PLAN-AR-39" — settled: the plans that carried it have landed
-- **What the landing of PLAN-AR-37 left (2026-12-31)** (`landings/PLAN-AR-37.md`): in a project with a setup script, a package of Yarn, pnpm or Bun stops every build and worker of a new worktree, Maven's too; a workspace pattern of 160 bytes makes the daemon build a billion strings; and npm refuses every command scoped to the package at the root, because it carries `--workspace`. With them five false statements and two tests that cannot fail. Placed in PLAN-AR-41.
-  [keep: open_item — PLAN-AR-41 runs and has not landed]
-- **What the landing of PLAN-AR-39 left (2027-01-01)** (`landings/PLAN-AR-39.md`): a Python file with a syntax error, and every finding in a project with ruff's preview, turn the gate red without a located finding; and several sentences of the guides and ADRs on Jest, npm's `post…` scripts and the schema pins are wrong. Placed in PLAN-AR-38 deliverable 6 and clause 5(d).
-  [keep: open_item — PLAN-AR-38 runs and has not landed]
+- **What the landing of PLAN-AR-38 left (2027-01-02)** (`landings/PLAN-AR-38.md`): where the whole tree is required, a later red run of one module does not end the older green; the workflow passes over a failed row of another tree; and some sentences are wrong. Nothing calls these readers before the adapter of `plan-marshall-mcp`. Placed in PLAN-AR-42.
+  [keep: open_item — PLAN-AR-42 is staged and has not landed]
+- **What the landing of PLAN-AR-41 left (2027-01-02)** (`landings/PLAN-AR-41.md`): a build job of a module in a subfolder passes an id Maven and npm do not know; a `pnpm-workspace.yaml` can still make every start of a tree fail; `npm@^10` is refused as another manager. Placed in PLAN-AR-43.
+  [keep: open_item — PLAN-AR-43 is staged and has not landed]
 
 ## Watches
 
