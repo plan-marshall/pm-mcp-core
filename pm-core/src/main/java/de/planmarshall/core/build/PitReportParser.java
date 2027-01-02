@@ -16,6 +16,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import javax.xml.stream.XMLResolver;
 import javax.xml.stream.XMLStreamConstants;
@@ -145,123 +146,131 @@ public class PitReportParser {
     }
 
     private static MutationParseResult walk(XMLStreamReader reader) throws XMLStreamException {
-        var path = new ArrayDeque<String>();
-        var fields = new Fields();
-        var mutants = new ArrayList<MutationReport.Mutant>();
-        var text = new StringBuilder();
-        int killed = 0;
-        boolean rootSeen = false;
-        boolean rootClosed = false;
-        boolean inMutation = false;
-        @Nullable CapturedField capturing = null;
-        int capturingDepth = -1;
-        while (reader.hasNext()) {
-            int event = reader.next();
-            switch (event) {
-                case XMLStreamConstants.DTD -> throw new IllegalArgumentException("a DTD is refused");
-                case XMLStreamConstants.ENTITY_REFERENCE ->
-                    throw new IllegalArgumentException("entity reference refused");
-                case XMLStreamConstants.START_ELEMENT -> {
-                    String local = reader.getLocalName();
-                    if (path.isEmpty()) {
-                        if (!MUTATIONS.equals(local)) {
-                            throw new IllegalArgumentException("the root element is " + local + ", not mutations");
-                        }
-                        rootSeen = true;
-                    } else if (MUTATION.equals(local)) {
-                        if (inMutation) {
-                            throw new IllegalArgumentException("a mutation is nested in another mutation");
-                        }
-                        if (!(path.size() == 1 && MUTATIONS.equals(path.peek()))) {
-                            throw new IllegalArgumentException(
-                                    "a mutation is not a direct child of the root mutations element");
-                        }
-                        inMutation = true;
-                        fields.reset();
-                        fields.status = attribute(reader, CapturedField.STATUS.elementName());
-                        fields.statusReason = attribute(reader, CapturedField.STATUS_REASON.elementName());
-                    } else if (inMutation && path.size() == 2 && MUTATION.equals(path.peek())) {
-                        var field = CapturedField.of(local);
-                        if (field != null) {
-                            capturing = field;
-                            capturingDepth = path.size() + 1;
-                            text.setLength(0);
-                        }
+        return new Walker(reader).walk();
+    }
+
+    private static final class Walker {
+
+        private final XMLStreamReader reader;
+        private final ArrayDeque<String> path = new ArrayDeque<>();
+        private final Fields fields = new Fields();
+        private final List<MutationReport.Mutant> mutants = new ArrayList<>();
+        private final StringBuilder text = new StringBuilder();
+        private int killed;
+        private boolean rootSeen;
+        private boolean rootClosed;
+        private boolean inMutation;
+        private @Nullable CapturedField capturing;
+        private int capturingDepth = -1;
+
+        private Walker(XMLStreamReader reader) {
+            this.reader = reader;
+        }
+
+        private MutationParseResult walk() throws XMLStreamException {
+            while (reader.hasNext()) {
+                int event = reader.next();
+                switch (event) {
+                    case XMLStreamConstants.DTD -> throw new IllegalArgumentException("a DTD is refused");
+                    case XMLStreamConstants.ENTITY_REFERENCE ->
+                        throw new IllegalArgumentException("entity reference refused");
+                    case XMLStreamConstants.START_ELEMENT -> startElement();
+                    case XMLStreamConstants.CHARACTERS, XMLStreamConstants.CDATA -> characters();
+                    case XMLStreamConstants.END_ELEMENT -> endElement();
+                    default -> {
+                        // Comments, processing instructions and the document start carry no state.
                     }
-                    path.push(local);
-                }
-                case XMLStreamConstants.CHARACTERS, XMLStreamConstants.CDATA -> {
-                    if (capturing != null && path.size() == capturingDepth) {
-                        text.append(reader.getText());
-                    }
-                }
-                case XMLStreamConstants.END_ELEMENT -> {
-                    String local = reader.getLocalName();
-                    if (capturing != null && path.size() == capturingDepth
-                            && capturing.elementName().equals(local)) {
-                        fields.assign(capturing, text.toString().strip());
-                        capturing = null;
-                        capturingDepth = -1;
-                        text.setLength(0);
-                    }
-                    if (MUTATION.equals(local) && inMutation) {
-                        MutationReport.Mutant mutant = fields.mutant();
-                        mutants.add(mutant);
-                        if (mutant.status() == MutationStatus.KILLED
-                                || mutant.status() == MutationStatus.TIMED_OUT) {
-                            killed++;
-                        }
-                        inMutation = false;
-                        fields.reset();
-                    } else if (MUTATIONS.equals(local) && path.size() == 1) {
-                        rootClosed = true;
-                    }
-                    if (!path.isEmpty()) {
-                        path.pop();
-                    }
-                }
-                default -> {
-                    // Comments, processing instructions and the document start carry no state for this walk.
                 }
             }
+            if (!rootSeen || !rootClosed || inMutation) {
+                throw new IllegalArgumentException("the report is incomplete");
+            }
+            return new MutationParseResult.Parsed(new MutationReport(FORMAT, mutants, killed));
         }
-        if (!rootSeen || !rootClosed || inMutation) {
-            throw new IllegalArgumentException("the report is incomplete");
+
+        private void startElement() {
+            String local = reader.getLocalName();
+            if (path.isEmpty()) {
+                startRoot(local);
+            } else if (MUTATION.equals(local)) {
+                startMutation();
+            } else if (inMutation && path.size() == 2 && MUTATION.equals(path.peek())) {
+                startCapturedField(local);
+            }
+            path.push(local);
         }
-        return new MutationParseResult.Parsed(new MutationReport(FORMAT, mutants, killed));
+
+        private void startRoot(String local) {
+            if (!MUTATIONS.equals(local)) {
+                throw new IllegalArgumentException("the root element is " + local + ", not mutations");
+            }
+            rootSeen = true;
+        }
+
+        private void startMutation() {
+            if (inMutation) {
+                throw new IllegalArgumentException("a mutation is nested in another mutation");
+            }
+            if (!(path.size() == 1 && MUTATIONS.equals(path.peek()))) {
+                throw new IllegalArgumentException("a mutation is not a direct child of the root mutations element");
+            }
+            inMutation = true;
+            fields.reset();
+            fields.status = attribute(reader, CapturedField.STATUS.elementName());
+            fields.statusReason = attribute(reader, CapturedField.STATUS_REASON.elementName());
+        }
+
+        private void startCapturedField(String local) {
+            var field = CapturedField.of(local);
+            if (field != null) {
+                capturing = field;
+                capturingDepth = path.size() + 1;
+                text.setLength(0);
+            }
+        }
+
+        private void characters() {
+            if (capturing != null && path.size() == capturingDepth) {
+                text.append(reader.getText());
+            }
+        }
+
+        private void endElement() {
+            String local = reader.getLocalName();
+            finishCapture(local);
+            if (MUTATION.equals(local) && inMutation) {
+                finishMutation();
+            } else if (MUTATIONS.equals(local) && path.size() == 1) {
+                rootClosed = true;
+            }
+            if (!path.isEmpty()) {
+                path.pop();
+            }
+        }
+
+        private void finishCapture(String local) {
+            if (capturing != null && path.size() == capturingDepth && capturing.elementName().equals(local)) {
+                fields.assign(capturing, text.toString().strip());
+                capturing = null;
+                capturingDepth = -1;
+                text.setLength(0);
+            }
+        }
+
+        private void finishMutation() {
+            MutationReport.Mutant mutant = fields.mutant();
+            mutants.add(mutant);
+            if (mutant.status() == MutationStatus.KILLED || mutant.status() == MutationStatus.TIMED_OUT) {
+                killed++;
+            }
+            inMutation = false;
+            fields.reset();
+        }
     }
 
     private static @Nullable String attribute(XMLStreamReader reader, String name) {
         String value = reader.getAttributeValue(null, name);
         return value == null ? null : value.strip();
-    }
-
-    private static MutationStatus status(String value) {
-        return switch (value) {
-            case "KILLED" -> MutationStatus.KILLED;
-            case "SURVIVED" -> MutationStatus.SURVIVED;
-            case "NO_COVERAGE" -> MutationStatus.NO_COVERAGE;
-            case "TIMED_OUT" -> MutationStatus.TIMED_OUT;
-            case "NON_VIABLE", "MEMORY_ERROR", "RUN_ERROR" -> MutationStatus.NON_VIABLE;
-            case "IGNORED", "EXCLUDED" -> MutationStatus.IGNORED;
-            default -> throw new IllegalArgumentException("unknown mutant status '" + value + "'");
-        };
-    }
-
-    private static int lineNumber(String value) {
-        try {
-            int line = Integer.parseInt(value);
-            if (line < 1) {
-                throw new IllegalArgumentException("lineNumber must be at least 1");
-            }
-            return line;
-        } catch (NumberFormatException _) {
-            throw new IllegalArgumentException("lineNumber '" + value + "' is not a whole number");
-        }
-    }
-
-    private static @Nullable String blankToNull(@Nullable String value) {
-        return value == null || value.isBlank() ? null : value;
     }
 
     /**
@@ -298,16 +307,8 @@ public class PitReportParser {
                 case METHOD_DESCRIPTION -> methodDescription = value;
                 case LINE_NUMBER -> lineNumber = value;
                 case MUTATOR -> mutator = value;
-                case STATUS -> {
-                    if (!value.isBlank()) {
-                        status = value;
-                    }
-                }
-                case STATUS_REASON -> {
-                    if (!value.isBlank()) {
-                        statusReason = value;
-                    }
-                }
+                case STATUS -> status = value.isBlank() ? status : value;
+                case STATUS_REASON -> statusReason = value.isBlank() ? statusReason : value;
             }
         }
 
@@ -339,6 +340,34 @@ public class PitReportParser {
                     .signature(blankToNull(methodDescription))
                     .exclusionReason(reason)
                     .build();
+        }
+
+        private static MutationStatus status(String value) {
+            return switch (value) {
+                case "KILLED" -> MutationStatus.KILLED;
+                case "SURVIVED" -> MutationStatus.SURVIVED;
+                case "NO_COVERAGE" -> MutationStatus.NO_COVERAGE;
+                case "TIMED_OUT" -> MutationStatus.TIMED_OUT;
+                case "NON_VIABLE", "MEMORY_ERROR", "RUN_ERROR" -> MutationStatus.NON_VIABLE;
+                case "IGNORED", "EXCLUDED" -> MutationStatus.IGNORED;
+                default -> throw new IllegalArgumentException("unknown mutant status '" + value + "'");
+            };
+        }
+
+        private static int lineNumber(String value) {
+            try {
+                int line = Integer.parseInt(value);
+                if (line < 1) {
+                    throw new IllegalArgumentException("lineNumber must be at least 1");
+                }
+                return line;
+            } catch (NumberFormatException _) {
+                throw new IllegalArgumentException("lineNumber '" + value + "' is not a whole number");
+            }
+        }
+
+        private static @Nullable String blankToNull(@Nullable String value) {
+            return value == null || value.isBlank() ? null : value;
         }
     }
 }

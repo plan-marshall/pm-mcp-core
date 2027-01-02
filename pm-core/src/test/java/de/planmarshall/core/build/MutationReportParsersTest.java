@@ -71,16 +71,18 @@ class MutationReportParsersTest {
         MutationReportParsers.Parser firstPit = parser("pit-xml");
         MutationReportParsers.Parser secondPit = parser("pit-xml");
         MutationReportParsers.Parser json = parser("mutation-report-json");
+        List<MutationReportParsers.Parser> duplicate = List.of(firstPit, secondPit);
+        List<MutationReportParsers.Parser> withNull = Arrays.asList(firstPit, null);
 
         assertAll(
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> new MutationReportParsers(List.of(firstPit, secondPit)),
+                        () -> new MutationReportParsers(duplicate),
                         "Two parsers sharing an id are refused at construction"),
                 () -> assertThrows(NullPointerException.class,
                         () -> new MutationReportParsers(null),
                         "A null parser collection is refused"),
                 () -> assertThrows(NullPointerException.class,
-                        () -> new MutationReportParsers(Arrays.asList(firstPit, null)),
+                        () -> new MutationReportParsers(withNull),
                         "A null parser in the collection is refused"),
                 () -> assertEquals("mutation-report-json",
                         new MutationReportParsers(List.of(firstPit, json)).require("mutation-report-json").id(),

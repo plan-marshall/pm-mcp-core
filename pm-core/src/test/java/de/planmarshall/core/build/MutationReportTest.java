@@ -48,6 +48,7 @@ class MutationReportTest {
     @DisplayName("validates the report components and freezes the mutant list")
     void validatesTheReport() {
         MutationReport report = new MutationReport(MutationFormat.PIT_XML, List.of(), 0);
+        List<MutationReport.Mutant> withNullMutant = Arrays.asList((MutationReport.Mutant) null);
 
         assertAll(
                 () -> assertEquals(MutationFormat.PIT_XML, report.format(), "The report keeps its format"),
@@ -60,7 +61,7 @@ class MutationReportTest {
                         () -> new MutationReport(MutationFormat.PIT_XML, null, 0),
                         "A report without a mutant list is refused"),
                 () -> assertThrows(NullPointerException.class,
-                        () -> new MutationReport(MutationFormat.PIT_XML, Arrays.asList((MutationReport.Mutant) null), 0),
+                        () -> new MutationReport(MutationFormat.PIT_XML, withNullMutant, 0),
                         "A null mutant in the list is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> new MutationReport(MutationFormat.PIT_XML, List.of(), -1),
@@ -81,45 +82,45 @@ class MutationReportTest {
                 .signature("(I)V")
                 .exclusionReason("comment")
                 .build();
+        var withoutStatus = MutationReport.Mutant.builder().filePath("A.java").line(1).mutator("M");
+        var withBlankFilePath = MutationReport.Mutant.builder().status(MutationStatus.KILLED).filePath(" ")
+                .line(1).mutator("M");
+        var withLineZero = MutationReport.Mutant.builder().status(MutationStatus.KILLED).filePath("A.java")
+                .line(0).mutator("M");
+        var withEndBeforeStart = MutationReport.Mutant.builder().status(MutationStatus.KILLED).filePath("A.java")
+                .line(5).endLine(4).mutator("M");
+        var withBlankMutator = MutationReport.Mutant.builder().status(MutationStatus.KILLED).filePath("A.java")
+                .line(1).mutator(" ");
+        var withBlankClass = MutationReport.Mutant.builder().status(MutationStatus.KILLED).filePath("A.java")
+                .line(1).mutator("M").className(" ");
+        var withBlankMethod = MutationReport.Mutant.builder().status(MutationStatus.KILLED).filePath("A.java")
+                .line(1).mutator("M").methodName(" ");
+        var withBlankSignature = MutationReport.Mutant.builder().status(MutationStatus.KILLED).filePath("A.java")
+                .line(1).mutator("M").signature(" ");
+        var withBlankExclusion = MutationReport.Mutant.builder().status(MutationStatus.KILLED).filePath("A.java")
+                .line(1).mutator("M").exclusionReason(" ");
 
         assertAll(
                 () -> assertEquals(MutationStatus.SURVIVED, mutant.status(), "The mutant keeps its status"),
                 () -> assertEquals(10, mutant.line(), "The mutant keeps its line"),
                 () -> assertEquals(12, mutant.endLine(), "The mutant keeps its optional end line"),
-                () -> assertThrows(NullPointerException.class,
-                        () -> MutationReport.Mutant.builder().filePath("A.java").line(1).mutator("M").build(),
+                () -> assertThrows(NullPointerException.class, withoutStatus::build,
                         "A mutant without a status is refused"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> MutationReport.Mutant.builder().status(MutationStatus.KILLED).filePath(" ")
-                                .line(1).mutator("M").build(),
+                () -> assertThrows(IllegalArgumentException.class, withBlankFilePath::build,
                         "A blank file path is refused"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> MutationReport.Mutant.builder().status(MutationStatus.KILLED).filePath("A.java")
-                                .line(0).mutator("M").build(),
+                () -> assertThrows(IllegalArgumentException.class, withLineZero::build,
                         "A line below one is refused"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> MutationReport.Mutant.builder().status(MutationStatus.KILLED).filePath("A.java")
-                                .line(5).endLine(4).mutator("M").build(),
+                () -> assertThrows(IllegalArgumentException.class, withEndBeforeStart::build,
                         "An end line before the start line is refused"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> MutationReport.Mutant.builder().status(MutationStatus.KILLED).filePath("A.java")
-                                .line(1).mutator(" ").build(),
+                () -> assertThrows(IllegalArgumentException.class, withBlankMutator::build,
                         "A blank mutator is refused"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> MutationReport.Mutant.builder().status(MutationStatus.KILLED).filePath("A.java")
-                                .line(1).mutator("M").className(" ").build(),
+                () -> assertThrows(IllegalArgumentException.class, withBlankClass::build,
                         "A blank class name is refused"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> MutationReport.Mutant.builder().status(MutationStatus.KILLED).filePath("A.java")
-                                .line(1).mutator("M").methodName(" ").build(),
+                () -> assertThrows(IllegalArgumentException.class, withBlankMethod::build,
                         "A blank method name is refused"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> MutationReport.Mutant.builder().status(MutationStatus.KILLED).filePath("A.java")
-                                .line(1).mutator("M").signature(" ").build(),
+                () -> assertThrows(IllegalArgumentException.class, withBlankSignature::build,
                         "A blank signature is refused"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> MutationReport.Mutant.builder().status(MutationStatus.KILLED).filePath("A.java")
-                                .line(1).mutator("M").exclusionReason(" ").build(),
+                () -> assertThrows(IllegalArgumentException.class, withBlankExclusion::build,
                         "A blank exclusion reason is refused"));
     }
 

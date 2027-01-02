@@ -387,20 +387,20 @@ public class BuildSystemRecordValidator {
         private Argv template(JsonNode node, String pointer, @Nullable String verb, boolean canonical) {
             var mutation = ArgumentTemplateRules.MUTATION_VERB.equals(verb);
             var elements = array(node, pointer, "template", 1, 64);
+            var argv = templateElements(elements, pointer, canonical, mutation);
+            var template = new Argv(argv);
+            validateTemplate(verb, template, pointer);
+            return template;
+        }
+
+        private List<Argv.Element> templateElements(List<JsonNode> elements, String pointer, boolean canonical,
+                boolean mutation) {
             var argv = new ArrayList<Argv.Element>();
             for (var index = 0; index < elements.size(); index++) {
                 var element = elements.get(index);
                 var elementPointer = pointer + "/" + index;
                 if (element.isString()) {
-                    var value = text(element, elementPointer, "argument", 1024);
-                    if (value.isEmpty()) {
-                        throw BuildSystemRecordRefusal.invalid(document, elementPointer,
-                                "an argument is not empty");
-                    }
-                    if (canonical) {
-                        rejectForbiddenFlag(value, elementPointer, mutation);
-                    }
-                    argv.add(new Argv.Literal(value));
+                    argv.add(new Argv.Literal(templateArgument(element, elementPointer, canonical, mutation)));
                 } else if (element.isArray()) {
                     argv.add(ArgumentTemplateRules.group(
                             argumentGroup(element, elementPointer, canonical, mutation)));
@@ -409,20 +409,39 @@ public class BuildSystemRecordValidator {
                             "a template element is a string or an argument group");
                 }
             }
-            var template = new Argv(argv);
-            var violations = ArgumentTemplateRules.validate(verb, template);
-            if (!violations.isEmpty()) {
-                var violation = violations.getFirst();
-                var violationPointer = pointer;
-                if (violation.elementIndex() != null) {
-                    violationPointer = pointer + "/" + violation.elementIndex();
-                    if (violation.argumentIndex() != null) {
-                        violationPointer = violationPointer + "/" + violation.argumentIndex();
-                    }
-                }
-                throw BuildSystemRecordRefusal.invalid(document, violationPointer, violation.message());
+            return argv;
+        }
+
+        private String templateArgument(JsonNode element, String pointer, boolean canonical, boolean mutation) {
+            var value = text(element, pointer, "argument", 1024);
+            if (value.isEmpty()) {
+                throw BuildSystemRecordRefusal.invalid(document, pointer, "an argument is not empty");
             }
-            return template;
+            if (canonical) {
+                rejectForbiddenFlag(value, pointer, mutation);
+            }
+            return value;
+        }
+
+        private void validateTemplate(@Nullable String verb, Argv template, String pointer) {
+            var violations = ArgumentTemplateRules.validate(verb, template);
+            if (violations.isEmpty()) {
+                return;
+            }
+            var violation = violations.getFirst();
+            throw BuildSystemRecordRefusal.invalid(document, violationPointer(pointer, violation),
+                    violation.message());
+        }
+
+        private static String violationPointer(String pointer, ArgumentTemplateRules.Violation violation) {
+            var violationPointer = pointer;
+            if (violation.elementIndex() != null) {
+                violationPointer = pointer + "/" + violation.elementIndex();
+                if (violation.argumentIndex() != null) {
+                    violationPointer = violationPointer + "/" + violation.argumentIndex();
+                }
+            }
+            return violationPointer;
         }
 
         private List<String> argumentGroup(JsonNode node, String pointer, boolean canonical, boolean mutation) {

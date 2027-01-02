@@ -175,15 +175,7 @@ public class MutationReportJsonParser {
             JsonToken value = parser.nextToken();
             if (MUTANTS.equals(field)) {
                 mutantsSeen = true;
-                if (value != JsonToken.START_ARRAY) {
-                    throw new IOException("the mutants of " + path + " is not an array");
-                }
-                while (parser.nextToken() != JsonToken.END_ARRAY) {
-                    if (parser.currentToken() != JsonToken.START_OBJECT) {
-                        throw new IOException("a mutant of " + path + " is not an object");
-                    }
-                    readMutant(parser, path, mutants);
-                }
+                readMutants(parser, path, value, mutants);
             } else {
                 skip(parser);
             }
@@ -196,49 +188,72 @@ public class MutationReportJsonParser {
         }
     }
 
+    private static void readMutants(JsonParser parser, String path, @Nullable JsonToken value,
+            List<MutationReport.Mutant> mutants) throws IOException {
+        if (value != JsonToken.START_ARRAY) {
+            throw new IOException("the mutants of " + path + " is not an array");
+        }
+        while (parser.nextToken() != JsonToken.END_ARRAY) {
+            if (parser.currentToken() != JsonToken.START_OBJECT) {
+                throw new IOException("a mutant of " + path + " is not an object");
+            }
+            readMutant(parser, path, mutants);
+        }
+    }
+
     private static void readMutant(JsonParser parser, String path, List<MutationReport.Mutant> mutants)
             throws IOException {
-        String mutatorName = null;
-        String statusText = null;
+        @Nullable String mutatorName = null;
+        @Nullable String statusText = null;
         @Nullable String statusReason = null;
         @Nullable Location location = null;
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
             String field = parser.currentName();
             JsonToken token = parser.nextToken();
             switch (field) {
-                case MUTATOR_NAME -> {
-                    if (token != JsonToken.VALUE_STRING) {
-                        throw new IOException("the mutatorName of a mutant is not a string");
-                    }
-                    mutatorName = parser.getText();
-                }
-                case STATUS -> {
-                    if (token != JsonToken.VALUE_STRING) {
-                        throw new IOException("the status of a mutant is not a string");
-                    }
-                    statusText = parser.getText();
-                }
-                case STATUS_REASON -> {
-                    if (token == JsonToken.VALUE_NULL) {
-                        statusReason = null;
-                    } else if (token == JsonToken.VALUE_STRING) {
-                        statusReason = parser.getText();
-                    } else {
-                        throw new IOException("the statusReason of a mutant is not a string");
-                    }
-                }
-                case LOCATION -> {
-                    if (token != JsonToken.START_OBJECT) {
-                        throw new IOException("the location of a mutant is not an object");
-                    }
-                    location = readLocation(parser);
-                }
+                case MUTATOR_NAME -> mutatorName =
+                        stringField(parser, token, "the mutatorName of a mutant is not a string");
+                case STATUS -> statusText =
+                        stringField(parser, token, "the status of a mutant is not a string");
+                case STATUS_REASON -> statusReason =
+                        nullableStringField(parser, token, "the statusReason of a mutant is not a string");
+                case LOCATION -> location = readLocationField(parser, token);
                 default -> skip(parser);
             }
         }
         if (parser.currentToken() != JsonToken.END_OBJECT) {
             throw new IOException("a mutant of " + path + " is truncated");
         }
+        mutants.add(buildMutant(path, mutatorName, statusText, statusReason, location));
+    }
+
+    private static Location readLocationField(JsonParser parser, @Nullable JsonToken token) throws IOException {
+        if (token != JsonToken.START_OBJECT) {
+            throw new IOException("the location of a mutant is not an object");
+        }
+        return readLocation(parser);
+    }
+
+    private static String stringField(JsonParser parser, @Nullable JsonToken token, String message)
+            throws IOException {
+        if (token != JsonToken.VALUE_STRING) {
+            throw new IOException(message);
+        }
+        return parser.getText();
+    }
+
+    private static @Nullable String nullableStringField(JsonParser parser, @Nullable JsonToken token,
+            String message) throws IOException {
+        return switch (token) {
+            case VALUE_STRING -> parser.getText();
+            case VALUE_NULL -> null;
+            case null, default -> throw new IOException(message);
+        };
+    }
+
+    private static MutationReport.Mutant buildMutant(String path, @Nullable String mutatorName,
+            @Nullable String statusText, @Nullable String statusReason, @Nullable Location location)
+            throws IOException {
         if (statusText == null || statusText.isBlank()) {
             throw new IOException("a mutant of " + path + " carries no status");
         }
@@ -252,9 +267,7 @@ public class MutationReportJsonParser {
         if (location.end() != null && location.end() < location.startLine()) {
             throw new IOException("location.end.line is before start.line");
         }
-        @Nullable String exclusionReason = status == MutationStatus.IGNORED
-                && statusReason != null && !statusReason.isBlank() ? statusReason : null;
-        mutants.add(MutationReport.Mutant.builder()
+        return MutationReport.Mutant.builder()
                 .status(status)
                 .filePath(path)
                 .line(location.startLine())
@@ -263,8 +276,15 @@ public class MutationReportJsonParser {
                 .className(null)
                 .methodName(null)
                 .signature(null)
-                .exclusionReason(exclusionReason)
-                .build());
+                .exclusionReason(exclusionReason(status, statusReason))
+                .build();
+    }
+
+    private static @Nullable String exclusionReason(MutationStatus status, @Nullable String statusReason) {
+        if (status != MutationStatus.IGNORED || statusReason == null || statusReason.isBlank()) {
+            return null;
+        }
+        return statusReason;
     }
 
     private static Location readLocation(JsonParser parser) throws IOException {
@@ -314,23 +334,9 @@ public class MutationReportJsonParser {
             String field = parser.currentName();
             JsonToken token = parser.nextToken();
             if ("line".equals(field)) {
-                if (token != JsonToken.VALUE_NUMBER_INT) {
-                    throw new IOException(label + ".line is not a whole number");
-                }
-                int value = parser.getIntValue();
-                if (value < 1) {
-                    throw new IOException(label + ".line is below 1");
-                }
-                line = value;
+                line = readLine(parser, token, label);
             } else if ("column".equals(field)) {
-                if (token != JsonToken.VALUE_NUMBER_INT) {
-                    throw new IOException(label + ".column is not a whole number");
-                }
-                int value = parser.getIntValue();
-                if (value < 0) {
-                    throw new IOException(label + ".column is below 0");
-                }
-                column = value;
+                column = readColumn(parser, token, label);
             } else {
                 skip(parser);
             }
@@ -342,6 +348,29 @@ public class MutationReportJsonParser {
             throw new IOException(label + ".line is absent");
         }
         return new Position(line, column);
+    }
+
+    private static int readLine(JsonParser parser, @Nullable JsonToken token, String label) throws IOException {
+        int value = intField(parser, token, label + ".line is not a whole number");
+        if (value < 1) {
+            throw new IOException(label + ".line is below 1");
+        }
+        return value;
+    }
+
+    private static int readColumn(JsonParser parser, @Nullable JsonToken token, String label) throws IOException {
+        int value = intField(parser, token, label + ".column is not a whole number");
+        if (value < 0) {
+            throw new IOException(label + ".column is below 0");
+        }
+        return value;
+    }
+
+    private static int intField(JsonParser parser, @Nullable JsonToken token, String message) throws IOException {
+        if (token != JsonToken.VALUE_NUMBER_INT) {
+            throw new IOException(message);
+        }
+        return parser.getIntValue();
     }
 
     private static MutationStatus status(String value) throws IOException {

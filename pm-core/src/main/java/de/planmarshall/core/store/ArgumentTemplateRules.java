@@ -95,68 +95,91 @@ public final class ArgumentTemplateRules {
         Objects.requireNonNull(template, "template");
         var mutation = MUTATION_VERB.equals(verb);
         var violations = new ArrayList<Violation>();
-        var moduleGroups = 0;
-        var changeGroups = 0;
-        var literals = 0;
+        var counts = new ElementCounts();
         for (var index = 0; index < template.elements().size(); index++) {
-            var element = template.elements().get(index);
-            switch (element) {
-                case Argv.Literal(var value) -> {
-                    literals++;
-                    for (var token : tokens(value)) {
-                        if (mutation && JOB_PLACEHOLDERS.contains(token)) {
-                            continue;
-                        }
-                        violations.add(new Violation(index, null,
-                                "a literal argument names no allowed placeholder: '%s'".formatted(token)));
-                    }
-                }
-                case Argv.ModuleGroup(var arguments) -> {
-                    moduleGroups++;
-                    var module = false;
-                    var groupTokens = 0;
-                    for (var argumentIndex = 0; argumentIndex < arguments.size(); argumentIndex++) {
-                        for (var token : tokens(arguments.get(argumentIndex))) {
-                            groupTokens++;
-                            if (MODULE_PLACEHOLDER.equals(token)) {
-                                module = true;
-                            } else {
-                                violations.add(new Violation(index, argumentIndex,
-                                        "a module-argument group names no placeholder but {module}: '%s'"
-                                                .formatted(token)));
-                            }
-                        }
-                    }
-                    if (!module && groupTokens == 0) {
-                        violations.add(new Violation(index, null, "a module-argument group contains {module}"));
-                    }
-                }
-                case Argv.ChangeGroup(var arguments) -> {
-                    changeGroups++;
-                    var tokens = new ArrayList<String>();
-                    for (var argument : arguments) {
-                        tokens.addAll(tokens(argument));
-                    }
-                    if (tokens.size() != 1 || !CHANGE_PLACEHOLDERS.contains(tokens.getFirst())) {
-                        violations.add(new Violation(index, null, changeGroupMessage(tokens)));
-                    }
+            validateElement(template.elements().get(index), index, mutation, violations, counts);
+        }
+        validateCounts(mutation, counts, violations);
+        return List.copyOf(violations);
+    }
+
+    private static void validateElement(Argv.Element element, int index, boolean mutation,
+            List<Violation> violations, ElementCounts counts) {
+        switch (element) {
+            case Argv.Literal(var value) -> {
+                counts.literals++;
+                validateLiteral(value, index, mutation, violations);
+            }
+            case Argv.ModuleGroup(var arguments) -> {
+                counts.moduleGroups++;
+                validateModuleGroup(arguments, index, violations);
+            }
+            case Argv.ChangeGroup(var arguments) -> {
+                counts.changeGroups++;
+                validateChangeGroup(arguments, index, violations);
+            }
+        }
+    }
+
+    private static void validateLiteral(String value, int index, boolean mutation, List<Violation> violations) {
+        for (var token : tokens(value)) {
+            if (!mutation || !JOB_PLACEHOLDERS.contains(token)) {
+                violations.add(new Violation(index, null,
+                        "a literal argument names no allowed placeholder: '%s'".formatted(token)));
+            }
+        }
+    }
+
+    private static void validateModuleGroup(List<String> arguments, int index, List<Violation> violations) {
+        var module = false;
+        var groupTokens = 0;
+        for (var argumentIndex = 0; argumentIndex < arguments.size(); argumentIndex++) {
+            for (var token : tokens(arguments.get(argumentIndex))) {
+                groupTokens++;
+                if (MODULE_PLACEHOLDER.equals(token)) {
+                    module = true;
+                } else {
+                    violations.add(new Violation(index, argumentIndex,
+                            "a module-argument group names no placeholder but {module}: '%s'".formatted(token)));
                 }
             }
         }
-        if (moduleGroups > 1) {
+        if (!module && groupTokens == 0) {
+            violations.add(new Violation(index, null, "a module-argument group contains {module}"));
+        }
+    }
+
+    private static void validateChangeGroup(List<String> arguments, int index, List<Violation> violations) {
+        var tokens = new ArrayList<String>();
+        for (var argument : arguments) {
+            tokens.addAll(tokens(argument));
+        }
+        if (tokens.size() != 1 || !CHANGE_PLACEHOLDERS.contains(tokens.getFirst())) {
+            violations.add(new Violation(index, null, changeGroupMessage(tokens)));
+        }
+    }
+
+    private static void validateCounts(boolean mutation, ElementCounts counts, List<Violation> violations) {
+        if (counts.moduleGroups > 1) {
             violations.add(new Violation(null, null, MULTIPLE_MODULE_GROUPS));
         }
-        if (mutation && changeGroups != 1) {
+        if (mutation && counts.changeGroups != 1) {
             violations.add(new Violation(null, null, "a mutation template carries exactly one change group"));
         }
-        if (!mutation && changeGroups > 0) {
+        if (!mutation && counts.changeGroups > 0) {
             violations.add(new Violation(null, null, "a template of another verb carries no change group"));
         }
-        if (literals == 0) {
+        if (counts.literals == 0) {
             violations.add(new Violation(null, null,
                     "a template carries at least one literal argument outside its groups"));
         }
-        return List.copyOf(violations);
+    }
+
+    private static final class ElementCounts {
+
+        private int moduleGroups;
+        private int changeGroups;
+        private int literals;
     }
 
     /**

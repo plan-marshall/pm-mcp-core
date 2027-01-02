@@ -477,28 +477,15 @@ class BuildSystemRecordValidatorTest {
                             "The refusal names the unknown mutation parser"));
         }
 
-        @Test
-        @DisplayName("a mutation template without a change group is refused")
-        void mutationTemplateWithoutChangeGroupRefused() {
-            var document = withMutationParser(withMutation("[\"mutation\"]"), "\"pit-xml\"");
-
-            assertRefused(refused(document), "canonical_templates", Outcome.BUILD_SYSTEM_RECORD_INVALID);
-        }
-
-        @Test
-        @DisplayName("a mutation template with two change groups is refused")
-        void mutationTemplateWithTwoChangeGroupsRefused() {
-            var document = withMutationParser(withMutation(
-                    "[\"mutation\", [\"{changed_classes}\"], [\"{changed_files}\"]]"), "\"pit-xml\"");
-
-            assertRefused(refused(document), "canonical_templates", Outcome.BUILD_SYSTEM_RECORD_INVALID);
-        }
-
-        @Test
-        @DisplayName("a mutation template with two change placeholders is refused")
-        void mutationTemplateWithTwoPlaceholdersRefused() {
-            var document = withMutationParser(withMutation(
-                    "[\"mutation\", [\"{changed_classes}\", \"{changed_ranges}\"]]"), "\"pit-xml\"");
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {
+                "[\"mutation\"]",
+                "[\"mutation\", [\"{changed_classes}\"], [\"{changed_files}\"]]",
+                "[\"mutation\", [\"{changed_classes}\", \"{changed_ranges}\"]]"
+        })
+        @DisplayName("a mutation template that does not carry exactly one change group is refused")
+        void malformedMutationTemplateRefused(String template) {
+            var document = withMutationParser(withMutation(template), "\"pit-xml\"");
 
             assertRefused(refused(document), "canonical_templates", Outcome.BUILD_SYSTEM_RECORD_INVALID);
         }

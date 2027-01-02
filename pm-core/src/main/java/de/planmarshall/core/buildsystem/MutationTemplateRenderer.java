@@ -110,36 +110,54 @@ public final class MutationTemplateRenderer {
         }
         String value;
         try {
-            value = switch (placeholder.get()) {
-                case ArgumentTemplateRules.CHANGED_CLASSES -> renderClasses(changes, input.sourceRoots());
-                case ArgumentTemplateRules.CHANGED_RANGES -> renderRanges(changes);
-                case ArgumentTemplateRules.CHANGED_FILES -> renderFiles(changes);
-                default -> throw new IllegalStateException("unknown change placeholder");
-            };
+            value = renderValue(placeholder.get(), changes, input);
         } catch (IllegalArgumentException failure) {
             return new Refused(failure.getMessage());
         }
+        return new Rendered(renderElements(template, module, input, placeholder.get(), value));
+    }
+
+    private static String renderValue(String placeholder, List<Change> changes, MutationRenderInput input) {
+        return switch (placeholder) {
+            case ArgumentTemplateRules.CHANGED_CLASSES -> renderClasses(changes, input.sourceRoots());
+            case ArgumentTemplateRules.CHANGED_RANGES -> renderRanges(changes);
+            case ArgumentTemplateRules.CHANGED_FILES -> renderFiles(changes);
+            default -> throw new IllegalStateException("unknown change placeholder");
+        };
+    }
+
+    private static List<String> renderElements(Argv template, @Nullable String module, MutationRenderInput input,
+            String placeholder, String value) {
         var arguments = new ArrayList<String>();
         for (var element : template.elements()) {
             switch (element) {
-                case Argv.Literal(var literal) -> arguments.add(literal
-                        .replace(ArgumentTemplateRules.WORKERS_PLACEHOLDER, Integer.toString(input.workers()))
-                        .replace(ArgumentTemplateRules.JOB_DIR_PLACEHOLDER, input.jobDirectory()));
-                case Argv.ModuleGroup(var group) -> {
-                    if (module != null) {
-                        for (var argument : group) {
-                            arguments.add(argument.replace(ArgumentTemplateRules.MODULE_PLACEHOLDER, module));
-                        }
-                    }
+                case Argv.Literal(var literal) -> arguments.add(renderLiteral(literal, input));
+                case Argv.ModuleGroup(var group) when module != null -> addModuleArguments(arguments, group, module);
+                case Argv.ModuleGroup(_) -> {
+                    // A whole-tree job omits the module-argument group.
                 }
-                case Argv.ChangeGroup(var group) -> {
-                    for (var argument : group) {
-                        arguments.add(argument.replace(placeholder.get(), value));
-                    }
-                }
+                case Argv.ChangeGroup(var group) -> addChangeArguments(arguments, group, placeholder, value);
             }
         }
-        return new Rendered(arguments);
+        return arguments;
+    }
+
+    private static String renderLiteral(String literal, MutationRenderInput input) {
+        return literal
+                .replace(ArgumentTemplateRules.WORKERS_PLACEHOLDER, Integer.toString(input.workers()))
+                .replace(ArgumentTemplateRules.JOB_DIR_PLACEHOLDER, input.jobDirectory());
+    }
+
+    private static void addModuleArguments(List<String> arguments, List<String> group, String module) {
+        for (var argument : group) {
+            arguments.add(argument.replace(ArgumentTemplateRules.MODULE_PLACEHOLDER, module));
+        }
+    }
+
+    private static void addChangeArguments(List<String> arguments, List<String> group, String placeholder, String value) {
+        for (var argument : group) {
+            arguments.add(argument.replace(placeholder, value));
+        }
     }
 
     private static Optional<String> changePlaceholder(Argv template) {
@@ -188,39 +206,45 @@ public final class MutationTemplateRenderer {
     }
 
     private static String classNameOf(String path, List<String> roots) {
-        String matched = null;
-        for (var root : roots) {
-            if (root.isEmpty() || path.startsWith(root + "/")) {
-                matched = root;
-                break;
-            }
-        }
-        if (matched == null) {
-            throw new IllegalArgumentException("a changed file lies outside every source root");
-        }
+        var matched = matchingRoot(path, roots);
         var relative = matched.isEmpty() ? path : path.substring(matched.length() + 1);
         var slash = relative.lastIndexOf('/');
         var directory = slash < 0 ? "" : relative.substring(0, slash);
         var name = relative.substring(slash + 1);
+        var stem = stemOf(name);
+        var segments = new ArrayList<String>();
+        if (!directory.isEmpty()) {
+            for (var segment : directory.split("/", -1)) {
+                requireAsciiIdentifier(segment);
+                segments.add(segment);
+            }
+        }
+        requireAsciiIdentifier(stem);
+        segments.add(stem);
+        return String.join(".", segments);
+    }
+
+    private static String matchingRoot(String path, List<String> roots) {
+        for (var root : roots) {
+            if (root.isEmpty() || path.startsWith(root + "/")) {
+                return root;
+            }
+        }
+        throw new IllegalArgumentException("a changed file lies outside every source root");
+    }
+
+    private static String stemOf(String name) {
         var dot = name.lastIndexOf('.');
         if (dot <= 0 || dot == name.length() - 1) {
             throw new IllegalArgumentException("a changed file names no class");
         }
-        var stem = name.substring(0, dot);
-        var segments = new ArrayList<String>();
-        if (!directory.isEmpty()) {
-            for (var segment : directory.split("/", -1)) {
-                if (!isAsciiIdentifier(segment)) {
-                    throw new IllegalArgumentException("a changed path is not a valid ASCII binary class name");
-                }
-                segments.add(segment);
-            }
-        }
-        if (!isAsciiIdentifier(stem)) {
+        return name.substring(0, dot);
+    }
+
+    private static void requireAsciiIdentifier(String value) {
+        if (!isAsciiIdentifier(value)) {
             throw new IllegalArgumentException("a changed path is not a valid ASCII binary class name");
         }
-        segments.add(stem);
-        return String.join(".", segments);
     }
 
     private static boolean isAsciiIdentifier(String value) {
@@ -249,37 +273,41 @@ public final class MutationTemplateRenderer {
         }
         var parsed = new ArrayList<Change>();
         for (var raw : changes.split(",", -1)) {
-            if (raw.isEmpty()) {
-                throw new IllegalArgumentException("an entry is empty");
-            }
-            var colon = raw.indexOf(':');
-            if (colon <= 0 || raw.indexOf(':', colon + 1) >= 0) {
-                throw new IllegalArgumentException("an entry is not <path>:<start>-<end>");
-            }
-            var path = raw.substring(0, colon);
-            if (!isPrintablePath(path)) {
-                throw new IllegalArgumentException("a path is not printable ASCII without a comma or a colon");
-            }
-            var range = raw.substring(colon + 1);
-            var dash = range.indexOf('-');
-            if (dash <= 0 || range.indexOf('-', dash + 1) >= 0) {
-                throw new IllegalArgumentException("an entry is not <path>:<start>-<end>");
-            }
-            int start;
-            int end;
-            try {
-                start = Integer.parseInt(range.substring(0, dash));
-                end = Integer.parseInt(range.substring(dash + 1));
-            } catch (NumberFormatException failure) {
-                throw new IllegalArgumentException("a line range is not an integer");
-            }
-            if (start < 1 || end < start) {
-                throw new IllegalArgumentException("a line range is not a valid range");
-            }
-            parsed.add(new Change(path, start, end));
+            parsed.add(parseEntry(raw));
         }
         parsed.sort(Comparator.comparing(Change::path).thenComparingInt(Change::start).thenComparingInt(Change::end));
         return List.copyOf(parsed);
+    }
+
+    private static Change parseEntry(String raw) {
+        if (raw.isEmpty()) {
+            throw new IllegalArgumentException("an entry is empty");
+        }
+        var colon = raw.indexOf(':');
+        if (colon <= 0 || raw.indexOf(':', colon + 1) >= 0) {
+            throw new IllegalArgumentException("an entry is not <path>:<start>-<end>");
+        }
+        var path = raw.substring(0, colon);
+        if (!isPrintablePath(path)) {
+            throw new IllegalArgumentException("a path is not printable ASCII without a comma or a colon");
+        }
+        var range = raw.substring(colon + 1);
+        var dash = range.indexOf('-');
+        if (dash <= 0 || range.indexOf('-', dash + 1) >= 0) {
+            throw new IllegalArgumentException("an entry is not <path>:<start>-<end>");
+        }
+        int start;
+        int end;
+        try {
+            start = Integer.parseInt(range.substring(0, dash));
+            end = Integer.parseInt(range.substring(dash + 1));
+        } catch (NumberFormatException _) {
+            throw new IllegalArgumentException("a line range is not an integer");
+        }
+        if (start < 1 || end < start) {
+            throw new IllegalArgumentException("a line range is not a valid range");
+        }
+        return new Change(path, start, end);
     }
 
     private static boolean isPrintablePath(String path) {

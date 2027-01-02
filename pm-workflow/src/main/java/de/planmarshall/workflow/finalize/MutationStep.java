@@ -820,18 +820,21 @@ public final class MutationStep {
         }
         var paths = new LinkedHashSet<String>();
         for (var member : members) {
-            if (!member.className().equals(mutant.className())) {
-                continue;
+            if (matchesMutantMember(member, mutant)) {
+                paths.add(member.filePath());
             }
-            if (mutant.methodName() != null && !member.methodName().equals(mutant.methodName())) {
-                continue;
-            }
-            if (!signatureMatches(member.signature(), mutant.signature())) {
-                continue;
-            }
-            paths.add(member.filePath());
         }
         return paths.size() == 1 ? paths.iterator().next() : mutant.filePath();
+    }
+
+    private static boolean matchesMutantMember(ChangedMember member, MutationReport.Mutant mutant) {
+        if (!member.className().equals(mutant.className())) {
+            return false;
+        }
+        if (mutant.methodName() != null && !member.methodName().equals(mutant.methodName())) {
+            return false;
+        }
+        return signatureMatches(member.signature(), mutant.signature());
     }
 
     private static List<MethodRun> methodRuns(List<MutationReport.Mutant> mutants) {
@@ -865,24 +868,28 @@ public final class MutationStep {
     private static List<RangeRun> rangeRuns(List<MutationReport.Mutant> mutants, List<ChangedRange> ranges) {
         var runs = new ArrayList<RangeRun>();
         for (var range : ranges) {
+            var rangePath = normalizePath(range.filePath());
             int generated = 0;
             int viable = 0;
             for (var mutant : mutants) {
-                if (!normalizePath(mutant.filePath()).equals(normalizePath(range.filePath()))) {
-                    continue;
-                }
-                int mutantEnd = mutant.endLine() == null ? mutant.line() : mutant.endLine();
-                if (mutant.line() > range.endLine() || mutantEnd < range.startLine()) {
-                    continue;
-                }
-                generated++;
-                if (viable(mutant.status())) {
-                    viable++;
+                if (mutantIntersects(mutant, range, rangePath)) {
+                    generated++;
+                    if (viable(mutant.status())) {
+                        viable++;
+                    }
                 }
             }
             runs.add(new RangeRun(range.filePath(), range.startLine(), range.endLine(), generated, viable));
         }
         return runs;
+    }
+
+    private static boolean mutantIntersects(MutationReport.Mutant mutant, ChangedRange range, String rangePath) {
+        if (!normalizePath(mutant.filePath()).equals(rangePath)) {
+            return false;
+        }
+        int mutantEnd = mutant.endLine() == null ? mutant.line() : mutant.endLine();
+        return mutant.line() <= range.endLine() && mutantEnd >= range.startLine();
     }
 
     private static boolean viable(MutationStatus status) {
@@ -1050,45 +1057,56 @@ public final class MutationStep {
     }
 
     private static NotMutated unmatchedExclusion(Exclusion exclusion) {
-        var filePath = exclusion.filePath();
         var target = exclusion.target();
-        var builder = NotMutated.builder()
-                .kind(NotMutatedKind.EXCLUDED)
-                .filePath(filePath)
-                .setting(exclusion.setting())
-                .comment(exclusion.comment());
         var hash = target.indexOf('#');
         if (hash >= 0) {
-            builder.className(target.substring(0, hash));
-            var methodPart = target.substring(hash + 1);
-            @Nullable Integer lineSuffix = null;
-            var colon = methodPart.indexOf(':');
-            if (colon > 0) {
-                lineSuffix = positiveIntOrNull(methodPart.substring(colon + 1));
-                if (lineSuffix != null) {
-                    methodPart = methodPart.substring(0, colon);
-                }
-            }
-            var paren = methodPart.indexOf('(');
-            if (paren > 0) {
-                builder.methodName(methodPart.substring(0, paren));
-                builder.signature(methodPart.substring(paren));
-            } else {
-                builder.methodName(methodPart);
-            }
-            if (lineSuffix != null) {
-                builder.line(lineSuffix);
-            }
-            return builder.build();
+            return methodExclusion(exclusion, target, hash);
         }
+        return otherExclusion(exclusion, target);
+    }
+
+    private static NotMutated methodExclusion(Exclusion exclusion, String target, int hash) {
+        var builder = NotMutated.builder()
+                .kind(NotMutatedKind.EXCLUDED)
+                .filePath(exclusion.filePath())
+                .setting(exclusion.setting())
+                .comment(exclusion.comment())
+                .className(target.substring(0, hash));
+        var methodPart = target.substring(hash + 1);
+        @Nullable Integer lineSuffix = null;
+        var colon = methodPart.indexOf(':');
+        if (colon > 0) {
+            lineSuffix = positiveIntOrNull(methodPart.substring(colon + 1));
+            if (lineSuffix != null) {
+                methodPart = methodPart.substring(0, colon);
+            }
+        }
+        var paren = methodPart.indexOf('(');
+        if (paren > 0) {
+            builder.methodName(methodPart.substring(0, paren));
+            builder.signature(methodPart.substring(paren));
+        } else {
+            builder.methodName(methodPart);
+        }
+        if (lineSuffix != null) {
+            builder.line(lineSuffix);
+        }
+        return builder.build();
+    }
+
+    private static NotMutated otherExclusion(Exclusion exclusion, String target) {
+        var builder = NotMutated.builder()
+                .kind(NotMutatedKind.EXCLUDED)
+                .filePath(exclusion.filePath())
+                .setting(exclusion.setting())
+                .comment(exclusion.comment());
+        var filePath = exclusion.filePath();
         var range = parseRangeTarget(target);
         if (range != null) {
             builder.filePath(filePath == null ? range.path() : filePath);
             builder.line(range.startLine());
             builder.endLine(range.endLine());
-            return builder.build();
-        }
-        if (filePath == null || !normalizePath(filePath).equals(normalizePath(target))) {
+        } else if (filePath == null || !normalizePath(filePath).equals(normalizePath(target))) {
             builder.className(target);
         }
         return builder.build();
