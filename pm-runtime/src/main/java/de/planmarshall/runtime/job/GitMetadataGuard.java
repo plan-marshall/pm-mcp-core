@@ -663,8 +663,9 @@ public final class GitMetadataGuard {
     }
 
     /**
-     * This process begins to create, to remove or to renew a worktree. Until {@link #endChange} git writes or deletes its files one
-     * by one, and one that cannot be read does not make the metadata unreadable; every other one still does.
+     * This process begins to create, to remove or to renew a worktree. Until {@link #endChange} git writes or deletes
+     * its files one by one, and one that cannot be read does not make the metadata unreadable; every other one still
+     * does.
      *
      * @param worktree the canonical root of the worktree
      */

@@ -1133,6 +1133,7 @@ class TreeSetupJobTest {
             Files.createDirectory(file);
             during.set(gitStatus());
             Files.delete(file);
+            delete((Path) getCurrentArguments()[1]);
             createTree((Path) getCurrentArguments()[1]);
             return null;
         });
