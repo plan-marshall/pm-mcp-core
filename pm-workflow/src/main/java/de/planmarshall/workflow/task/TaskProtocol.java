@@ -965,7 +965,7 @@ public final class TaskProtocol implements EntryTaskEndPort {
      * @param call   the call
      * @param end    how the attempt ended; one of {@code worker_lost}, {@code exited_without_submit},
      *               {@code waited_again}, {@code budget}, {@code start_failure}, {@code restart}, {@code drain},
-     *               {@code withdrawn} or {@code deadline_expired}
+     *               {@code usage_limit}, {@code withdrawn} or {@code deadline_expired}
      * @param budget the re-offer budget of the state
      * @param at     the instant the attempt ended
      * @return the task as it stands after the call, or the refusal
@@ -992,7 +992,8 @@ public final class TaskProtocol implements EntryTaskEndPort {
 
     private static final Set<AttemptEnd> REPORTABLE = EnumSet.of(AttemptEnd.WORKER_LOST,
             AttemptEnd.EXITED_WITHOUT_SUBMIT, AttemptEnd.WAITED_AGAIN, AttemptEnd.BUDGET, AttemptEnd.START_FAILURE,
-            AttemptEnd.RESTART, AttemptEnd.DRAIN, AttemptEnd.WITHDRAWN, AttemptEnd.DEADLINE_EXPIRED);
+            AttemptEnd.RESTART, AttemptEnd.DRAIN, AttemptEnd.USAGE_LIMIT, AttemptEnd.WITHDRAWN,
+            AttemptEnd.DEADLINE_EXPIRED);
 
     /**
      * Holds the task for the answer to its question (Model Work § Continuing after a Question, hold form): the task
@@ -1785,6 +1786,34 @@ public final class TaskProtocol implements EntryTaskEndPort {
         Objects.requireNonNull(entryId, "entryId");
         return endTasks(task -> task.scope().type() == ScopeType.WORKSPACE && entryId.value().equals(task.entity()),
                 at);
+    }
+
+    /**
+     * Closes a vote task that no worker holds at the deadline of its vote wait ({@code lost}, {@code
+     * deadline_expired}), as one whose role waits for the usage limit of its harness (Model Work § Usage-Limit Hold).
+     * The vote a worker holds is ended with its worker instead: {@link #report} with {@link
+     * AttemptEnd#DEADLINE_EXPIRED}. The caller names the task and decides that its deadline passed.
+     *
+     * @param queueTaskId the vote task
+     * @param at          the instant its deadline passed
+     * @return the closed task; empty when the queue holds no such task, a worker holds it, or it is closed already
+     */
+    public Optional<QueueTaskRecord> expire(String queueTaskId, Instant at) {
+        Objects.requireNonNull(queueTaskId, ARG_QUEUE_TASK_ID);
+        Objects.requireNonNull(at, "at");
+        var expired = new AtomicReference<QueueTaskRecord>();
+        queue.updateAll(records -> {
+            expired.set(null);
+            var target = records.stream().filter(task -> task.queueTaskId().equals(queueTaskId)
+                    && task.status() == Status.QUEUED && task.lease() == null).findFirst();
+            if (target.isEmpty()) {
+                return records;
+            }
+            var closed = settle(target.get(), Outcome.LOST, LostReason.DEADLINE_EXPIRED, at);
+            expired.set(closed);
+            return replace(records, closed);
+        });
+        return Optional.ofNullable(expired.get());
     }
 
     private int endScope(ScopeType type, String scopeId, Instant at) {

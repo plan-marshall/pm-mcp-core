@@ -245,6 +245,11 @@ public final class LossDetection {
         return !firstCallMade && roleClass != RoleClass.ZERO_TOOL;
     }
 
+    /** @return whether the worker is of a {@code zero_tool} role, which makes no call by design */
+    boolean makesNoCall() {
+        return roleClass == RoleClass.ZERO_TOOL;
+    }
+
     /** @return whether the worker exited before its first call */
     public synchronized boolean startFailure() {
         return startFailure;

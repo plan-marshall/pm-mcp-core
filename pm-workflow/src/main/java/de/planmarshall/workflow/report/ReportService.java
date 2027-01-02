@@ -27,13 +27,14 @@ import de.planmarshall.core.store.ReportJournal;
 
 /**
  * The read side of the report journal (PM-WF-21, Runtime &amp; Interaction Model § Reports to the Operator): the unread
- * list, the paged list of every state, the three ways of marking a report read, the opening of a detail, and the
- * payloads of the two events the read announces.
+ * list, the paged list of every state, the three ways of marking a report read, the taking back of a reading, the opening
+ * of a detail, and the payloads of the events the read announces.
  * <p>
  * The service owns no state: every read folds the journal as it is at that moment and every marking goes through the
  * journal's one marking act, {@link ReportJournal#markRead}, which owns the semantics of the act — once per machine,
- * only the reports still unread, never one that arrived since. What is this service's is the paging, the grouping and
- * the set a "mark all shown" names: the unread reports the list shows at the moment of the call.
+ * only the reports still unread, never one that arrived since. Its counterpart is {@link ReportJournal#markUnread}. What
+ * is this service's is the paging, the grouping and the set a "mark all shown" names: the unread reports the list shows
+ * at the moment of the call.
  * <p>
  * The journal is the machine's, so each marking opens a transaction of the lock seam and takes the journal's leaf lock
  * for the write; the reads take no lock and fold the journal as it is at the moment of the read.
@@ -44,6 +45,10 @@ public final class ReportService {
 
     /** The most reports one page hands out. The journal is folded whole on every call; the bound is the answer's. */
     public static final int MAX_PAGE_SIZE = 200;
+
+    private static final String REPORT_IDS_ARGUMENT = "reportIds";
+
+    private static final String CHANNEL_ARGUMENT = "channel";
 
     /** The order of two reports: newest first, and by the identity where the instants are equal. */
     private static final Comparator<ReportJournal.Report> NEWEST_FIRST = Comparator
@@ -132,8 +137,8 @@ public final class ReportService {
      * @throws IllegalArgumentException if the list is empty or a named report is not in the journal
      */
     public Optional<Announcement> mark(List<ReportId> reportIds, ReportChannel channel, @Nullable String deviceId) {
-        Objects.requireNonNull(reportIds, "reportIds");
-        Objects.requireNonNull(channel, "channel");
+        Objects.requireNonNull(reportIds, REPORT_IDS_ARGUMENT);
+        Objects.requireNonNull(channel, CHANNEL_ARGUMENT);
         if (reportIds.isEmpty()) {
             throw new IllegalArgumentException("A marking names at least one report");
         }
@@ -174,6 +179,31 @@ public final class ReportService {
     }
 
     /**
+     * Takes the reading of the named reports back, in the channel and from the device it names: each of them is unread
+     * again and counts as such. A named report the journal does not hold is passed over, unlike by {@link #mark}.
+     *
+     * @param reportIds the reports to mark unread
+     * @param channel   the channel the operator took the reading back in
+     * @param deviceId  the paired web device; {@code null} outside the web channel
+     * @return the payload of the {@code report.unread} event the act appended, which names the reports that changed;
+     *         empty when none of the named reports was read, because the journal appends no event then
+     * @throws IllegalArgumentException if the list is empty
+     */
+    public Optional<Announcement> markUnread(List<ReportId> reportIds, ReportChannel channel,
+            @Nullable String deviceId) {
+        Objects.requireNonNull(reportIds, REPORT_IDS_ARGUMENT);
+        Objects.requireNonNull(channel, CHANNEL_ARGUMENT);
+        if (reportIds.isEmpty()) {
+            throw new IllegalArgumentException("Taking a reading back names at least one report");
+        }
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(journal.lockKey());
+            return journal.markUnread(transaction, auditSink, reportIds, channel, deviceId)
+                    .map(Announcement::unread);
+        }
+    }
+
+    /**
      * Opens the detail of one report and marks it read through the same marking act: the report the operator looked at
      * is read afterwards, whichever way the detail was reached.
      *
@@ -184,7 +214,7 @@ public final class ReportService {
      */
     public Optional<ReportLinks> open(ReportId reportId, ReportChannel channel, @Nullable String deviceId) {
         Objects.requireNonNull(reportId, "reportId");
-        Objects.requireNonNull(channel, "channel");
+        Objects.requireNonNull(channel, CHANNEL_ARGUMENT);
         var report = journal.fold().report(reportId);
         if (report.isEmpty()) {
             return Optional.empty();
@@ -235,7 +265,7 @@ public final class ReportService {
 
     /**
      * The payload of an event of the read, carrying the reports the event names: the one identity of a
-     * {@code report.sent} event, and the identities a {@code report.read} event marked.
+     * {@code report.sent} event, and the identities a {@code report.read} or a {@code report.unread} event marked.
      *
      * @param event the wire name of the event
      * @param ids   the reports the event names
@@ -248,6 +278,9 @@ public final class ReportService {
 
         /** The event that announces the reports a marking marked read. */
         public static final String READ_EVENT = "report.read";
+
+        /** The event that announces the reports whose read was taken back. */
+        public static final String UNREAD_EVENT = "report.unread";
 
         /** The name of the event in every null check of the payload. */
         private static final String PARAMETER_EVENT = "event";
@@ -281,7 +314,20 @@ public final class ReportService {
             if (event.event() != ReportEvent.Event.READ) {
                 throw new IllegalArgumentException("Only a read event announces a marking");
             }
-            return new Announcement(READ_EVENT, Objects.requireNonNull(event.reportIds(), "reportIds"));
+            return new Announcement(READ_EVENT, Objects.requireNonNull(event.reportIds(), REPORT_IDS_ARGUMENT));
+        }
+
+        /**
+         * @param event an {@code unread} event the journal appended
+         * @return the payload of the {@code report.unread} event for it
+         * @throws IllegalArgumentException if the event is no {@code unread} event
+         */
+        public static Announcement unread(ReportEvent event) {
+            Objects.requireNonNull(event, PARAMETER_EVENT);
+            if (event.event() != ReportEvent.Event.UNREAD) {
+                throw new IllegalArgumentException("Only an unread event announces a reading taken back");
+            }
+            return new Announcement(UNREAD_EVENT, Objects.requireNonNull(event.reportIds(), REPORT_IDS_ARGUMENT));
         }
     }
 }

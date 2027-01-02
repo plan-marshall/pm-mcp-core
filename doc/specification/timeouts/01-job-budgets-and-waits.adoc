@@ -280,7 +280,8 @@ _Implementation watch: link:../../implementation-watch/job-runtime.adoc#PM-WATCH
 |—
 |the CI constituents of job and composite job states, per head
 |A head that still has no run is `not_triggered` or `no_checks`, a CI failure. The first run that appears ends the window; a new push starts a new one.
-|link:../hypermedia-format/03-composite-wait-and-encoder.adoc#short-circuit-matrix[Hypermedia Format, Short-Circuit Matrix]; _Implementation watch: link:../../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-137[PM-WATCH-PHASE-137]_
+|link:../hypermedia-format/03-composite-wait-and-encoder.adoc#short-circuit-matrix[Hypermedia Format, Short-Circuit Matrix]; `CompositeWaitEvaluator.CI_START_WINDOW`, link:../../../pm-workflow/doc/developer/workflow-finalize.adoc#_the_composite_wait_evaluator[Finalize Pipeline Developer Guide, The Composite Wait Evaluator]
+
 |[[ci-repoll-cadence]]Provider re-poll cadence inside a window
 |`30` between two observations of the same provider resource (check runs of a head, reviews and comments of a pull request, merge-queue membership). Conditional requests (`ETag` / `If-None-Match`, answered `304`) are used wherever the provider supports them. One shared poll per `(credential, resource)` serves every wait of the runtime that observes that resource. A provider `Retry-After` or rate-limit reset instant defers the next poll to that instant, up to the <<retry-after-cap>>.
 |fixed

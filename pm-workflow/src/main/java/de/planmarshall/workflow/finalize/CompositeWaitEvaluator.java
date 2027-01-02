@@ -9,6 +9,8 @@
  */
 package de.planmarshall.workflow.finalize;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.EnumMap;
 import java.util.List;
@@ -43,6 +45,12 @@ public class CompositeWaitEvaluator {
 
     /** The compiled watch-restart budget per wait-region firing (Timeouts &amp; Budgets, Watch Restart Budget). */
     public static final long WATCH_RESTART_BUDGET = 2;
+
+    /**
+     * The CI start window (Timeouts &amp; Budgets, CI start window): a read without any run within this time of the push
+     * of its head is a run that has not started yet, and no failure.
+     */
+    public static final Duration CI_START_WINDOW = Duration.ofSeconds(900);
 
     /** The fixed remediation order when several classes fail: CI, analysis, review findings. */
     public static final List<RemediationClass> REMEDIATION_ORDER = List.of(RemediationClass.CI,
@@ -93,7 +101,7 @@ public class CompositeWaitEvaluator {
         /** At least one required check failed. */
         FAILED("failed"),
 
-        /** No CI run was triggered for the pushed head. */
+        /** No CI run exists for the pushed head; a failure only once its start window is over. */
         NOT_TRIGGERED("not_triggered"),
 
         /** The CI run was cancelled externally. */
@@ -431,15 +439,19 @@ public class CompositeWaitEvaluator {
      * @param interruption    a constituent that ended with a fate other than success; {@code null} when none
      * @param cancelled       whether the composite job was cancelled deliberately
      * @param watchRestarts   the explicit restarts of the wait-region firing so far, at least 0
+     * @param headPushedAt    when the head under watch was pushed; {@code null} when no push of that head is recorded
+     *                        or a run of it was seen already, which leaves no CI start window open
+     * @param readAt          when the CI constituent was read; required with {@code headPushedAt}
      * @since 0.1
      */
     @Builder
     public record Input(CiStatus ciStatus, AnalysisStatus analysisStatus, BotStatus botStatus, long openFindings,
-    boolean noChecks, @Nullable Interruption interruption, boolean cancelled, long watchRestarts) {
+    boolean noChecks, @Nullable Interruption interruption, boolean cancelled, long watchRestarts,
+    @Nullable Instant headPushedAt, @Nullable Instant readAt) {
 
         /**
          * @throws NullPointerException     if a required component is {@code null}
-         * @throws IllegalArgumentException if a count is negative
+         * @throws IllegalArgumentException if a count is negative, or the push has an instant and the read has none
          */
         public Input {
             Objects.requireNonNull(ciStatus, "ciStatus");
@@ -451,6 +463,14 @@ public class CompositeWaitEvaluator {
             if (watchRestarts < 0) {
                 throw new IllegalArgumentException("watchRestarts must be at least 0: " + watchRestarts);
             }
+            if (headPushedAt != null && readAt == null) {
+                throw new IllegalArgumentException("readAt is required with headPushedAt");
+            }
+        }
+
+        /** @return whether the read lies within the CI start window of its head */
+        boolean withinStartWindow() {
+            return headPushedAt != null && readAt != null && readAt.isBefore(headPushedAt.plus(CI_START_WINDOW));
         }
     }
 
@@ -500,11 +520,18 @@ public class CompositeWaitEvaluator {
         }
         return switch (input.ciStatus()) {
             case FAILED -> ciFailed("failed");
-            case NOT_TRIGGERED -> ciFailed(input.noChecks() ? "no_checks" : "not_triggered");
+            case NOT_TRIGGERED -> noRun(input);
             case CANCELLED -> ciFailed("cancelled");
             case PASSED -> passedCi(input);
             case RUNNING -> keepWaiting();
         };
+    }
+
+    private static Decision noRun(Input input) {
+        if (input.withinStartWindow()) {
+            return keepWaiting();
+        }
+        return ciFailed(input.noChecks() ? "no_checks" : "not_triggered");
     }
 
     private static Decision passedCi(Input input) {
@@ -518,11 +545,10 @@ public class CompositeWaitEvaluator {
                     .cancelled(Set.of(Constituent.REVIEW_BOTS)).build();
         }
         return switch (input.botStatus()) {
-            case COMPLETED -> input.openFindings() == 0
+            case COMPLETED, NOT_CONFIGURED -> input.openFindings() == 0
                     ? allGreen()
                     : Decision.builder().outcome(CompositeOutcome.FINDINGS_OPEN).targetState(REMEDIATE_REVIEW)
                     .cancelled(Set.of()).build();
-            case NOT_CONFIGURED -> allGreen();
             case REFUSED_AWAITABLE -> Decision.builder().outcome(CompositeOutcome.BOT_REFUSED_AWAITABLE)
                     .targetState(REVIEW_WINDOW_WAIT).cancelled(Set.of()).build();
             case REFUSED_STRUCTURAL -> Decision.builder().outcome(CompositeOutcome.BOT_REFUSED_STRUCTURAL)
