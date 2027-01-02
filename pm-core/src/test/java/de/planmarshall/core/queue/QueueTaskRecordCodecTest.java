@@ -20,6 +20,7 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -162,12 +163,15 @@ class QueueTaskRecordCodecTest {
         }
 
         @Test
-        @DisplayName("a withdrawal and an expired vote spend no re-offer")
+        @DisplayName("a withdrawal, an expired vote and a usage limit spend no re-offer")
         void closingEndsSpendNothing() {
             assertAll(
                     () -> assertFalse(AttemptEnd.WITHDRAWN.counts(), "a withdrawn end spends no re-offer"),
                     () -> assertFalse(AttemptEnd.DEADLINE_EXPIRED.counts(),
                             "a deadline expiry spends no re-offer"),
+                    () -> assertEquals(Optional.of(AttemptEnd.USAGE_LIMIT), AttemptEnd.fromWireName("usage_limit"),
+                            "the record names the usage limit"),
+                    () -> assertFalse(AttemptEnd.USAGE_LIMIT.counts(), "a usage limit spends no re-offer"),
                     () -> assertTrue(AttemptEnd.WORKER_LOST.counts(), "a worker loss spends a re-offer"));
         }
 

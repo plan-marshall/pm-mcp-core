@@ -99,7 +99,7 @@ class WorkerEndingTest {
         assertTrue(terminal.lifecycle().terminal(), "the worker reaches its terminal lifecycle");
         assertEquals(switch (cause) {
             case START_FAILURE -> WorkerLifecycle.START_FAILED;
-            case LOST -> WorkerLifecycle.LOST;
+            case LOST, USAGE_LIMIT -> WorkerLifecycle.LOST;
             default -> WorkerLifecycle.ENDED;
         }, terminal.lifecycle(), "a failed start reaches its own terminal state");
         assertEquals(cause.terminalState(), write.state(), "the terminal worker state");

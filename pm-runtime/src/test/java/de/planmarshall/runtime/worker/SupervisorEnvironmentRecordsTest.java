@@ -82,11 +82,13 @@ class SupervisorEnvironmentRecordsTest {
                 createMock(SupervisorEnvironment.EligibilityGate.class);
 
         var spacing = new HarnessStartSpacing();
+        var usageLimitHold = new UsageLimitHold(audit, clock);
         Consumer<ActivityEntry.Egress> egressActivity = _ -> {
         };
         var constructed = new SupervisorEnvironment(projectId, enrolment, base, home, runtimeHome, relaySocket,
                 shimParagraph, skills, profile, harnessVerifier, composer, starter, stateWriter, jobTokens, slots,
-                protocol, audit, clock, timers, locks, startGuard, eligibilityGate, spacing, egressActivity);
+                protocol, audit, clock, timers, locks, startGuard, eligibilityGate, spacing, egressActivity,
+                usageLimitHold);
         var built = SupervisorEnvironment.builder()
                 .projectId(projectId)
                 .enrolment(enrolment)
@@ -112,6 +114,7 @@ class SupervisorEnvironmentRecordsTest {
                 .eligibilityGate(eligibilityGate)
                 .spacing(spacing)
                 .egressActivity(egressActivity)
+                .usageLimitHold(usageLimitHold)
                 .build();
 
         assertEquals(constructed, built, "the builder builds the same supervisor environment");

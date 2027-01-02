@@ -271,6 +271,7 @@ boolean postRunOnly) {
     private static final Set<String> OPERATOR_FOOTPRINTS = Set.of("protected_path", "baseline_dirty");
     private static final JsonFactory JSON = new JsonFactory();
     private static final String MAIN_SHA = "main_sha";
+    private static final String BRANCH_PUSHED_AT = "branch_pushed_at";
     private static final String FACTS_MEMBER = "facts";
     private static final Pattern BASE_COMMIT = Pattern.compile("^[0-9a-f]{40}$");
     private static final Set<String> CONDITION_KINDS = Set.of(INTEGRITY_BREACH, FOOTPRINT_VIOLATION,
@@ -499,6 +500,51 @@ boolean postRunOnly) {
     public Optional<String> mainSha() {
         return Optional.ofNullable(retained.get(MAIN_SHA)).flatMap(WorkflowStatus::text)
                 .filter(BASE_COMMIT.asMatchPredicate());
+    }
+
+    /**
+     * The last recorded push of the plan's branch, {@code branch_pushed_at}: read from the member, which stays the
+     * writer's own.
+     *
+     * @return the push; empty before the first one, and where the member holds no push that can be read
+     */
+    public Optional<BranchPush> branchPushedAt() {
+        return Optional.ofNullable(retained.get(BRANCH_PUSHED_AT)).flatMap(WorkflowStatus::push);
+    }
+
+    /**
+     * @param head a commit of the plan's branch
+     * @return when that commit was pushed; empty when the last recorded push is the one of another commit, or none can
+     *         be read
+     * @throws NullPointerException if the commit is {@code null}
+     */
+    public Optional<Instant> pushedAt(String head) {
+        Objects.requireNonNull(head, "head");
+        return branchPushedAt().filter(push -> push.headSha().equals(head)).map(BranchPush::at);
+    }
+
+    private static Optional<BranchPush> push(String member) {
+        try (var parser = JSON.createParser(member)) {
+            if (parser.nextToken() != JsonToken.START_OBJECT) {
+                return Optional.empty();
+            }
+            @Nullable Instant at = null;
+            @Nullable String headSha = null;
+            while (parser.nextToken() == JsonToken.FIELD_NAME) {
+                var field = parser.currentName();
+                parser.nextToken();
+                switch (field) {
+                    case "at" -> at = StrictJson.instant(parser, field);
+                    case "head_sha" -> headSha = StrictJson.string(parser, field);
+                    default -> parser.skipChildren();
+                }
+            }
+            return at == null || headSha == null || !BASE_COMMIT.matcher(headSha).matches()
+                    ? Optional.empty()
+                    : Optional.of(new BranchPush(at, headSha));
+        } catch (IOException | StrictJson.Malformed _) {
+            return Optional.empty();
+        }
     }
 
     /** @return the text of a member that is a JSON string */

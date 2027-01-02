@@ -29,6 +29,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -39,6 +40,7 @@ import de.planmarshall.core.profile.WorkerParameters;
 import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
  * The interleavings of the start spacing (PM-WORK-3, Starts of One Harness, Start-Failure Guard): a start must not wait
@@ -237,6 +239,70 @@ class StartSpacingInterleavingTest {
     }
 
     @Test
+    @DisplayName("a start that waited while its role reached the usage limit starts nothing")
+    void aStartThatWaitedForAWorkerAtTheLimit() throws Exception {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 2);
+        var hold = new UsageLimitHold(fixture.eventSink, fixture.clock::instant);
+        fixture.usageLimitHold = hold;
+        var supervisor = supervisor();
+
+        var declined = declinedAfterTheWait(supervisor, role, first -> hold.ended(first,
+                fixture.clock.instant().plus(Duration.ofHours(2)), failure, () -> false));
+
+        assertEquals(WorkerStartRefusal.USAGE_LIMIT_HELD, declined, "the hold begun meanwhile keeps the start back");
+    }
+
+    @Test
+    @DisplayName("a start that waited while the start-failure guard began to hold starts nothing")
+    void aStartThatWaitedWhileTheGuardBeganToHold() throws Exception {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 2);
+        var guard = new StartFailureGuard(RuntimeGenerators.words().next(), List::of, fixture.protocol,
+                fixture.eventSink, fixture.clock::instant);
+        var supervisor = supervisor(guard);
+
+        var declined = declinedAfterTheWait(supervisor, role, first -> {
+            for (var count = 0; count < StartFailureGuard.HOLD_THRESHOLD; count++) {
+                guard.startFailed(first.role(), first.harness(), failure);
+            }
+        });
+
+        assertEquals(WorkerStartRefusal.ROLE_GUARD_HELD, declined, "the guard keeps the waiting start back");
+    }
+
+    /**
+     * Starts a worker and a second one that waits for its turn, lets the first end and checks that the second leaves
+     * nothing behind.
+     *
+     * @param meanwhile what the end of the first worker does to the role
+     * @return why the waiting start was declined
+     */
+    private WorkerStartRefusal declinedAfterTheWait(WorkerSupervisor supervisor, EffectiveRole role,
+            Consumer<WorkerGeneration> meanwhile) throws Exception {
+        var ending = ending(supervisor.environment());
+        var first = started(supervisor.start(List.of(fixture.freshRequest(role))).getFirst());
+        awaitingEntry = new CountDownLatch(1);
+        var second = startInThread(supervisor, role);
+        assertTrue(awaitingEntry.await(RELEASE_WAIT_MILLIS, TimeUnit.MILLISECONDS),
+                "the second start reached the spacing");
+
+        meanwhile.accept(first);
+        ending.exited(first);
+
+        assertTrue(second.finishedWithin(RELEASE_WAIT_MILLIS), "the worker's exit releases the turn");
+        List<String> launches;
+        try (var directories = Files.list(base.resolve("run/jobs"))) {
+            launches = directories.map(directory -> directory.getFileName().toString())
+                    .filter(name -> !name.equals(first.generationId())).toList();
+        }
+        assertAll(
+                () -> assertEquals(List.of(), launches, "the prepared launch leaves no files"),
+                () -> assertEquals(1, fixture.starts.size(), "the prepared worker never spawns"),
+                () -> assertEquals(2, fixture.released.size(), "the slots of both workers are released"));
+        return assertInstanceOf(WorkerSupervisor.StartOutcome.Declined.class, second.outcome,
+                "the waiting start is declined").reason();
+    }
+
+    @Test
     @DisplayName("the worker's first call releases the harness's turn")
     void theFirstCallReleasesTheTurn() throws Exception {
         var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 2);
@@ -332,8 +398,12 @@ class StartSpacingInterleavingTest {
 
     /** @return a supervisor over the fixture environment with the test's injected clock and the spacing bound */
     private WorkerSupervisor supervisor() {
+        return supervisor(OPEN_GUARD);
+    }
+
+    private WorkerSupervisor supervisor(SupervisorEnvironment.StartGuard guard) {
         fixture.spacing = new HarnessStartSpacing(LONG_BOUND, this::nanoTime);
-        return new WorkerSupervisor(fixture.environment(OPEN_GUARD, OPEN_GATE));
+        return new WorkerSupervisor(fixture.environment(guard, OPEN_GATE));
     }
 
     /** @return the calls of a supervisor, over the environment the supervisor holds */

@@ -488,6 +488,7 @@ class WorkerRecyclingTest {
     private SupervisorEnvironment.StartGuard guard() {
         SupervisorEnvironment.StartGuard mock = createMock(SupervisorEnvironment.StartGuard.class);
         expect(mock.holds(anyObject(String.class), anyObject(String.class))).andReturn(false).anyTimes();
+        expect(mock.heldMeanwhile(anyObject(String.class), anyObject(String.class))).andReturn(false).anyTimes();
         mock.clear(anyObject(String.class), anyObject(String.class));
         expectLastCall().andAnswer(() -> {
             cleared.add(getCurrentArguments()[0] + "@" + getCurrentArguments()[1]);

@@ -23,10 +23,12 @@ import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * The base a plan was made on in its status: {@code main_sha} and the facts beside it. The member names are the contract
- * of the status schema.
+ * The base a plan was made on in its status: {@code main_sha} and the facts beside it, and the last push of its branch,
+ * {@code branch_pushed_at}. The member names are the contract of the status schema.
  */
 @EnableGeneratorController
 @DisplayName("The base of a plan in its status")
@@ -69,6 +71,59 @@ class WorkflowStatusBaseTest {
                         "a number is no commit"),
                 () -> assertEquals(Optional.empty(), status(Map.of("main_sha", "\"" + commit)).mainSha(),
                         "a torn text is no commit"));
+    }
+
+    @Test
+    @DisplayName("names the instant of the last push for the head that was pushed, and for no other")
+    void pushOfTheHead() {
+        var at = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next());
+        var head = "a" + Generators.strings("0123456789abcdef", 39, 39).next();
+        var other = "b" + head.substring(1);
+        var member = "{\"at\":\"" + at + "\",\"head_sha\":\"" + head + "\"}";
+
+        var read = WorkflowStatusCodec.read(Path.of("status.json"),
+                WorkflowStatusCodec.write(status(Map.of("branch_pushed_at", member))));
+
+        assertAll(
+                () -> assertEquals(Optional.of(new BranchPush(at, head)), read.branchPushedAt(),
+                        "the document holds the last push"),
+                () -> assertEquals(Optional.of(at), read.pushedAt(head), "the pushed head has its instant"),
+                () -> assertEquals(Optional.empty(), read.pushedAt(other), "another head was not pushed then"),
+                () -> assertEquals(member, read.retained().get("branch_pushed_at"),
+                        "the member is written back as it was read"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    // the shapes another writer or a torn file can leave; the member names are the contract
+    @ValueSource(strings = {"null", "{}", "[]", "\"2026-12-01T10:00:00Z\"", "{\"at\":\"2026-12-01T10:00:00Z\"}",
+            "{\"head_sha\":\"0123456789abcdef0123456789abcdef01234567\"}",
+            "{\"at\":1700000000,\"head_sha\":\"0123456789abcdef0123456789abcdef01234567\"}",
+            "{\"at\":\"yesterday\",\"head_sha\":\"0123456789abcdef0123456789abcdef01234567\"}",
+            "{\"at\":\"2026-12-01T10:00:00Z\",\"head_sha\":\"main\"}",
+            "{\"at\":\"2026-12-01T10:00:00Z\",\"head_sha\":[1]}",
+            "{\"at\":\"2026-12-01T10:00:00Z\",\"head_sha\":\"0123456789abcdef0123456789abcdef01234567\""})
+    @DisplayName("names no push where the member holds none that can be read")
+    void unreadablePush(String member) {
+        var status = status(Map.of("branch_pushed_at", member));
+
+        assertAll(
+                () -> assertEquals(Optional.empty(), status.branchPushedAt(), "no push can be read from the member"),
+                () -> assertEquals(Optional.empty(), status.pushedAt("0123456789abcdef0123456789abcdef01234567"),
+                        "no head has an instant then"));
+    }
+
+    @Test
+    @DisplayName("names no push before the first one, and reads past a member it does not know")
+    void pushBesideAnotherMember() {
+        var head = Generators.strings("0123456789abcdef", 40, 40).next();
+        // contract: the two members of the schema; the third is another writer's
+        var member = "{\"remote\":{\"head_sha\":\"x\"},\"at\":\"2026-12-01T10:00:00Z\",\"head_sha\":\"" + head + "\"}";
+
+        assertAll(
+                () -> assertEquals(Optional.empty(), status(Map.of()).branchPushedAt(), "no push is recorded yet"),
+                () -> assertEquals(Optional.of(Instant.parse("2026-12-01T10:00:00Z")),
+                        status(Map.of("branch_pushed_at", member)).pushedAt(head),
+                        "another member does not hide the push"));
     }
 
     @Test

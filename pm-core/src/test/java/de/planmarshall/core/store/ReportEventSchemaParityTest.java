@@ -178,6 +178,7 @@ class ReportEventSchemaParityTest {
         var read = ReportEvent.builder().formatVersion(ReportEvent.FORMAT_VERSION).event(Event.READ)
                 .at(Instant.parse("2026-12-12T10:00:00Z")).reportIds(List.of(ReportId.of(1)))
                 .channel(ReportChannel.CLI).deviceId(null).build();
+        var unread = read.toBuilder().event(Event.UNREAD).build();
         var deleted = ReportEvent.builder().formatVersion(ReportEvent.FORMAT_VERSION).event(Event.DELETED)
                 .at(Instant.parse("2026-12-12T11:00:00Z")).reportIds(List.of(ReportId.of(1)))
                 .jobId("cln-0001").lastReportId(ReportId.of(1)).build();
@@ -196,6 +197,7 @@ class ReportEventSchemaParityTest {
         assertAll("the written documents",
                 () -> assertValid(validator, ReportEventCodec.write(report)),
                 () -> assertValid(validator, ReportEventCodec.write(read)),
+                () -> assertValid(validator, ReportEventCodec.write(unread)),
                 () -> assertValid(validator, ReportEventCodec.write(deleted)),
                 () -> assertValid(validator, ReportEventCodec.write(machine)));
     }
