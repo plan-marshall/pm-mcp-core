@@ -9,17 +9,21 @@
  */
 package de.planmarshall.runtime.launch;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.profile.HarnessCandidate;
 import de.planmarshall.core.profile.HarnessList;
 import de.planmarshall.core.profile.HarnessListEntry;
 import de.planmarshall.core.profile.HarnessScan;
 import de.planmarshall.core.profile.HarnessUsageCoverage;
+import de.planmarshall.core.profile.JsonNode;
+import de.planmarshall.core.profile.LoadedProfile;
 import de.planmarshall.core.profile.ProfileStages;
 import de.planmarshall.runtime.launch.HarnessEnrolment.UsageReport;
 
@@ -53,6 +57,24 @@ public class HarnessListings {
      * @throws NullPointerException if a component is {@code null}
      */
     public static HarnessList of(HarnessScan scan, Map<String, HarnessEnrolment> enrolments, boolean storeUnreadable) {
+        return of(scan, enrolments, storeUnreadable, Map.of(), Map.of());
+    }
+
+    /**
+     * The harness list with the helper tool of every profile checked against the machine's enrolled host tools: a
+     * profile whose helper names a host tool that is not enrolled is not worker-eligible, with the reason
+     * {@code helper_tool_missing}.
+     *
+     * @param scan            the scan the list shows
+     * @param enrolments      the enrolled harnesses by harness id
+     * @param storeUnreadable whether the enrolment store could not be read
+     * @param profiles        the effective profiles by harness id
+     * @param hostTools       the enrolled machine host tools' absolute paths by name
+     * @return the list with the helper-tool refusal applied
+     * @throws NullPointerException if a component is {@code null}
+     */
+    public static HarnessList of(HarnessScan scan, Map<String, HarnessEnrolment> enrolments, boolean storeUnreadable,
+            Map<String, LoadedProfile> profiles, Map<String, Path> hostTools) {
         var recorded = new LinkedHashMap<HarnessList.Key, HarnessUsageCoverage>();
         enrolments.values().forEach(enrolment -> recorded.put(
                 new HarnessList.Key(enrolment.harnessId(), enrolment.version()),
@@ -61,19 +83,47 @@ public class HarnessListings {
         var missing = enrolments.values().stream()
                 .filter(enrolment -> !foundInScan(scan, enrolment.harnessId()))
                 .toList();
-        if (missing.isEmpty()) {
-            return list;
-        }
         var missingRows = new LinkedHashMap<String, HarnessListEntry>();
         missing.forEach(enrolment -> missingRows.put(enrolment.harnessId(),
                 missingRow(scan, enrolment, storeUnreadable)));
         var entries = new ArrayList<HarnessListEntry>();
         for (var entry : list.entries()) {
             var replacement = missingRows.remove(entry.harnessId());
-            entries.add(replacement == null ? entry : replacement);
+            entries.add(helperChecked(replacement == null ? entry : replacement, profiles.get(entry.harnessId()),
+                    hostTools));
         }
-        entries.addAll(missingRows.values());
+        missingRows.values().forEach(row -> entries.add(helperChecked(row, profiles.get(row.harnessId()), hostTools)));
         return new HarnessList(entries);
+    }
+
+    private static HarnessListEntry helperChecked(HarnessListEntry entry, @Nullable LoadedProfile profile,
+            Map<String, Path> hostTools) {
+        if (profile == null || !entry.workerEligible()) {
+            return entry;
+        }
+        var headless = profile.document().member("headless");
+        if (headless.isEmpty() || !helperMissing(headless.get(), hostTools)) {
+            return entry;
+        }
+        return HarnessListEntry.builder().harnessId(entry.harnessId()).displayName(entry.displayName())
+                .version(entry.version()).executablePath(entry.executablePath()).installHint(entry.installHint())
+                .supported(entry.supported()).workerEligible(false).defaultHarness(false).usage(entry.usage())
+                .workerReason("helper_tool_missing").build();
+    }
+
+    private static boolean helperMissing(JsonNode headless, Map<String, Path> hostTools) {
+        var helpers = headless.member("helpers");
+        if (helpers.isEmpty()) {
+            return false;
+        }
+        for (var helper : helpers.get().elements()) {
+            var variable = helper.member("variable").flatMap(JsonNode::text);
+            var hostTool = helper.member("host_tool").flatMap(JsonNode::text);
+            if (variable.isPresent() && hostTool.isPresent() && !hostTools.containsKey(hostTool.get())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -106,6 +156,7 @@ public class HarnessListings {
                 .workerEligible(false)
                 .defaultHarness(false)
                 .usage(storeUnreadable ? HarnessUsageCoverage.unreadable() : coverage(enrolment.usageReport()))
+                .workerReason(null)
                 .build();
     }
 

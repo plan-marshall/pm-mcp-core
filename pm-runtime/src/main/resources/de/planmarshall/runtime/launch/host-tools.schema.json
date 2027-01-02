@@ -10,7 +10,7 @@
     "revision": { "type": "integer", "minimum": 0 },
     "tools": {
       "type": "object",
-      "propertyNames": { "enum": ["git", "gh", "glab"] },
+      "propertyNames": { "enum": ["git", "gh", "glab", "rg"] },
       "additionalProperties": {
         "type": "object",
         "required": ["executable_path", "sha256", "version", "enrolled_at"],

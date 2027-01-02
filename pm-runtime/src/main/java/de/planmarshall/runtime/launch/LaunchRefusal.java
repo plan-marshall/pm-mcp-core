@@ -40,6 +40,16 @@ public enum LaunchRefusal {
     HARNESS_STORE_UNREADABLE("harness_store_unreadable",
             "enrol the harness again with `pm-operator enrol-harness %s` to rewrite the unreadable store"),
 
+    /** The composed write set of the worker holds the harness executable or a declared helper program. */
+    HELPER_WRITABLE("helper_writable",
+            "move and re-enrol the program outside the composed write set, or remove the applicable write grant "
+                    + "(a profile writable path or an implicit grant such as the system temporary directory), and launch "
+                    + "again"),
+
+    /** A declared helper names a machine host tool that is not enrolled. */
+    HELPER_TOOL_MISSING("helper_tool_missing",
+            "enrol the host tool of the helper or correct the profile (`pm-operator config providers`)"),
+
     /** The launch prompt cannot be composed. */
     PROMPT_COMPOSITION_FAILED("prompt_composition_failed",
             "restore the skill or the schema the prompt reads and launch the task again"),

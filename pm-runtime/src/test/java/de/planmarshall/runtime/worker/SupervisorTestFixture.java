@@ -261,7 +261,19 @@ final class SupervisorTestFixture {
 
     final ProjectEnrolment enrolment;
 
-    final LoadedProfile profile;
+    LoadedProfile profile;
+
+    /** @return the fixture profile document before any change */
+    String baseDocument() {
+        return document(false);
+    }
+
+    /** Replaces the fixture profile by the given document, for a test of another profile shape. */
+    void profileDocument(String document) {
+        var bytes = document.getBytes(StandardCharsets.UTF_8);
+        profile = new LoadedProfile(CLIENT, ProfileSetKind.SHIPPED, JsonDocument.parse(bytes, "profile"), bytes,
+                LoadedProfile.State.VERIFIED, null);
+    }
 
     /** Whether the fixture harness is enrolled; a test that wants a refused launch turns it off. */
     boolean enrol = true;

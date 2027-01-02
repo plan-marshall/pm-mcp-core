@@ -21,6 +21,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |===
 |Item |Source |What is owed |Recipient (repository / package) |Waits on it
 
+|The gate-of-several-jobs adapter of the build gate
+|PLAN-AR-38 deliverables 3 and 5(c)
+|The adapter supplies the build system of each module and the build systems of the project to `FreshnessGate.Input` and `GateJobs.jobs`, and starts the jobs the function names — one job per build system of the required footprint, each judged by its own modules and written with `build_system`.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|`none`
+
 |The remediation evidence gatherings as server jobs
 |PLAN-CL-41 deliverables 2 and 4
 |The registration of the five gather jobs `remediation.gather-ci-evidence`, `-analysis-evidence`, `-review-evidence`, `-conflict-evidence` and `-qgate-evidence` and the fill of their inputs — `CheckResults` from `PLAN-PV-04`'s `ci.checks`, and the analysis, review, merge-conflict and Q-Gate reads — plus the default unit texts of the six remediation units (tasks 1 to 4 of `remediation-units`), the triage skills and the finalize wait-region scenario of the budgets and fallback; the framework-free gathering is `workflow.screening.EvidenceGathering`.
@@ -1888,6 +1894,18 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The onboarding shows the manager returned in `CommandNameLookup.Result.otherPackageManager`, which `lookup(packageRoot, workspaceRoot, buildSystemRecord, names, pwEnrolled)` fills from `OtherPackageManager.inspectInWorkspace(workingDirectory, workspaceRoot)`, where the package is not npm's, and proposes no templates for it. The check, its bounded field and pattern handling, and the npm job's refusal (`verb_not_supported`, carried by the job record while the manager's name stands in the log line) are in `pm-core` and `pm-runtime`.
 |`plan-marshall-mcp` (`project-onboarding-unit`)
 |none
+
+|The display of `helper_tool_missing` and the call of the changed self-check result
+|PLAN-CL-123 deliverable 5(d)
+|Both clients show `helper_tool_missing` on the harness list row of a harness whose helper needs an unenrolled host tool, and the assembly constructs `SelfCheckResult` and calls `gitMetadata(stated)` with the worker's job record.
+|`plan-marshall-mcp` (the call of the changed result) and `pm-mcp-clients` (the client display of `helper_tool_missing`)
+|none
+
+|The wiring of the helper and stage inputs in the assembly
+|PLAN-CL-123 deliverables 2 and 3
+|The assembly builds `ProfileWorkerEligibility.of(profile, platform, unenforcedEgressAccepted, hostTools)` (the four-argument overload that also takes the unenforced-egress acceptance supplier) and passes the enrolled host tools to `HarnessListings.of(..., profiles, hostTools)`; it feeds the new `PathsStage.Setup` fields (writable paths, helper names, harness executable, data and cache home variables) and hands `StageTask.environment()` to a launched worker job; the isolation stage receives the launch model (`IsolationStage.Setup.launchModel`) so the reported models are checked against it; the assembly's `StreamFacts` reader populates `StageFacts.servedModels` from the job log's usage mapping so the model check is a runtime measurement. `MachineHostTools.read` verifies the closed shape and each tool's recorded digest; the HMAC sidecar check belongs to the machine host-tools store.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
 |===
 
 == To `pm-mcp-clients`
@@ -2057,6 +2075,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |PLAN-CL-126 deliverable 4
 |Both clients render what a draining runtime still runs from the status: the list of items per kind (`job`, `task`, `server`), id and scope where there is one, sorted and cut at 50 with the full count and the incomplete flag when a participant could not be read; they refresh it when `runtime.draining` is announced again as the list changes (at most once a second, never after the drain's end) and never show a command line or a path. `RuntimeDrainingEvent` and `RuntimeStatus` in `pm-api` still carry `remaining_items` as plain strings and have to carry the structured list, the full count and the incomplete flag from `RuntimeLifecycle.Draining`.
 |`pm-mcp-clients` (both clients)
+|none
+
+|The helper programs and cache homes in the profiles and the launcher's two further self-check pairs
+|PLAN-CL-123 deliverable 5(d)
+|The check mode of `pm-exec` carries the two pairs of the git metadata and the withheld file (`git_metadata`, `withheld`) and the fixture directory; the profiles of `claude` and `opencode` drop the directory that holds a program from `headless.writable_paths` and declare `headless.helpers` and `headless.cache_home`; `rg` is enrolled as a machine host tool.
+|`pm-mcp-clients` (`pm-api`, `pm-exec`, `pm-operator`)
 |none
 |===
 

@@ -74,7 +74,8 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/runtime/launch/harnesses.schema.json",
                 Pin.of("f43edc36de1c3d807b466302a48646d878bcd8cdfc7617b1a1a766ec95426ed0"));
         pins.put("de/planmarshall/runtime/launch/host-tools.schema.json",
-                Pin.of("40e82fab2a09630e5b34c43ca1241872b2c00cc3f7e05cc64ae97e1445224b2d"));
+                Pin.changed("pm-runtime/doc/adr/runtime-launch/019-the-launch-refuses-a-helper-in-the-write-set.adoc",
+                        "aa78df52591d033f269207e8bb8ea447802fa2c4e1b34644f8ce603ae249bccf"));
         pins.put("de/planmarshall/runtime/launch/install-records.schema.json",
                 Pin.of("fe8937a27a9a083b3eb7269db7f016455980d713e4e050bb77f83c17c3d97b54"));
         pins.put("de/planmarshall/runtime/question/question-answer.schema.json",

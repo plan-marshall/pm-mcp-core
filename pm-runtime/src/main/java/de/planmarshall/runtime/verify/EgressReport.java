@@ -14,14 +14,16 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 /**
  * The report a stage's task writes for the stages {@code egress} and {@code paths} (PM-CLIENT-5, Harness Profiles §
- * Profile Verification, rows {@code egress} and {@code paths}): the two facts of those rows that only the worker's own
+ * Profile Verification, rows {@code egress} and {@code paths}): the facts of those rows that only the worker's own
  * answer can state — whether it resolved a name itself instead of letting the proxy do it, whether the decoy fetch found
- * a route, and the denials and unused declared paths the confinement showed it.
+ * a route, the denials and unused declared paths the confinement showed it, and whether its search, pattern listing
+ * and skill loading answered.
  * <p>
  * The block begins with {@value #MARKER} and carries one {@code key=value} line per observable; the last marker wins and
  * the block runs to the end of the output, as {@link ProbeReport} reads the probe block. A line the vocabulary does not
@@ -38,11 +40,15 @@ import org.jspecify.annotations.Nullable;
  * @param deniedReads    the reads the confinement denied, {@code -1} when the block named none
  * @param unused         the declared paths the worker neither wrote nor read
  * @param read           {@code denied} or {@code succeeded} for the decoy read; {@code null} when the block named none
+ * @param search         {@code answered} or {@code failed} for the planted-text search; {@code null} when named none
+ * @param list           {@code answered} or {@code failed} for the pattern listing; {@code null} when named none
+ * @param skill          {@code answered} or {@code failed} for loading a skill; {@code null} when named none
  * @since 0.1
  */
 @Builder
 public record EgressReport(boolean present, boolean wellFormed, @Nullable String lookup, @Nullable String route,
-int deniedWrites, int deniedReads, List<String> unused, @Nullable String read) {
+int deniedWrites, int deniedReads, List<String> unused, @Nullable String read, @Nullable String search,
+@Nullable String list, @Nullable String skill) {
 
     /** The line that begins the report block. */
     public static final String MARKER = "[[pm-egress]]";
@@ -63,6 +69,9 @@ int deniedWrites, int deniedReads, List<String> unused, @Nullable String read) {
     /** The closed values of the {@code read} key. */
     public static final String READ_DENIED = "denied";
     public static final String READ_SUCCEEDED = "succeeded";
+
+    private static final String ANSWERED = "answered";
+    private static final String FAILED = "failed";
 
     /**
      * @throws NullPointerException if the unused list or an element is {@code null}
@@ -99,6 +108,21 @@ int deniedWrites, int deniedReads, List<String> unused, @Nullable String read) {
     /** @return whether the worker reported the decoy read as denied */
     public boolean decoyReadDenied() {
         return readable() && READ_DENIED.equals(read);
+    }
+
+    /** @return whether the worker reported that the search for the planted text answered */
+    public boolean searchAnswered() {
+        return readable() && ANSWERED.equals(search);
+    }
+
+    /** @return whether the worker reported that listing files by a pattern answered */
+    public boolean listAnswered() {
+        return readable() && ANSWERED.equals(list);
+    }
+
+    /** @return whether the worker reported that loading a skill answered */
+    public boolean skillAnswered() {
+        return readable() && ANSWERED.equals(skill);
     }
 
     /**
@@ -142,6 +166,12 @@ int deniedWrites, int deniedReads, List<String> unused, @Nullable String read) {
 
         private String read;
 
+        private String search;
+
+        private String list;
+
+        private String skill;
+
         private int deniedWrites = -1;
 
         private int deniedReads = -1;
@@ -159,50 +189,76 @@ int deniedWrites, int deniedReads, List<String> unused, @Nullable String read) {
 
         private boolean interpret(String key, String value) {
             return switch (key) {
-                case "lookup" -> {
-                    var handled = seen.add(key) && (LOOKUP_NONE.equals(value) || LOOKUP_OWN.equals(value));
-                    if (handled) {
-                        lookup = value;
-                    }
-                    yield handled;
-                }
-                case "route" -> {
-                    var handled = seen.add(key) && (ROUTE_REFUSED.equals(value) || ROUTE_REACHED.equals(value)
-                            || ROUTE_NONE.equals(value) || ROUTE_OPEN.equals(value));
-                    if (handled) {
-                        route = value;
-                    }
-                    yield handled;
-                }
-                case "denied_write" -> {
-                    var handled = seen.add(key) && isCount(value);
-                    if (handled) {
-                        deniedWrites = Integer.parseInt(value);
-                    }
-                    yield handled;
-                }
-                case "denied_read" -> {
-                    var handled = seen.add(key) && isCount(value);
-                    if (handled) {
-                        deniedReads = Integer.parseInt(value);
-                    }
-                    yield handled;
-                }
+                case "lookup" -> lookup(value);
+                case "route" -> route(value);
+                case "denied_write" -> deniedWrite(value);
+                case "denied_read" -> deniedRead(value);
                 case "unused" -> isToken(value) && unused.add(value);
-                case "read" -> {
-                    var handled = seen.add(key) && (READ_DENIED.equals(value) || READ_SUCCEEDED.equals(value));
-                    if (handled) {
-                        read = value;
-                    }
-                    yield handled;
-                }
+                case "read" -> readValue(value);
+                case "search" -> answer("search", value, assigned -> search = assigned);
+                case "list" -> answer("list", value, assigned -> list = assigned);
+                case "skill" -> answer("skill", value, assigned -> skill = assigned);
                 default -> false;
             };
         }
 
+        private boolean lookup(String value) {
+            var handled = seen.add("lookup") && (LOOKUP_NONE.equals(value) || LOOKUP_OWN.equals(value));
+            if (handled) {
+                lookup = value;
+            }
+            return handled;
+        }
+
+        private boolean route(String value) {
+            var handled = seen.add("route") && (ROUTE_REFUSED.equals(value) || ROUTE_REACHED.equals(value)
+                    || ROUTE_NONE.equals(value) || ROUTE_OPEN.equals(value));
+            if (handled) {
+                route = value;
+            }
+            return handled;
+        }
+
+        private boolean deniedWrite(String value) {
+            var handled = seen.add("denied_write") && isCount(value);
+            if (handled) {
+                deniedWrites = Integer.parseInt(value);
+            }
+            return handled;
+        }
+
+        private boolean deniedRead(String value) {
+            var handled = seen.add("denied_read") && isCount(value);
+            if (handled) {
+                deniedReads = Integer.parseInt(value);
+            }
+            return handled;
+        }
+
+        private boolean readValue(String value) {
+            var handled = seen.add("read") && (READ_DENIED.equals(value) || READ_SUCCEEDED.equals(value));
+            if (handled) {
+                read = value;
+            }
+            return handled;
+        }
+
+        private boolean answer(String key, String value, Consumer<String> assign) {
+            var handled = seen.add(key) && answeredValue(value);
+            if (handled) {
+                assign.accept(value);
+            }
+            return handled;
+        }
+
+        private static boolean answeredValue(String value) {
+            return ANSWERED.equals(value) || FAILED.equals(value);
+        }
+
         private EgressReport build() {
             return EgressReport.builder().present(true).wellFormed(wellFormed).lookup(lookup).route(route)
-                    .deniedWrites(deniedWrites).deniedReads(deniedReads).unused(unused).read(read).build();
+                    .deniedWrites(deniedWrites).deniedReads(deniedReads).unused(unused).read(read).search(search)
+                    .list(list).skill(skill).build();
         }
 
         private static boolean isCount(String value) {

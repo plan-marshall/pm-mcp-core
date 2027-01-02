@@ -26,9 +26,15 @@ import de.planmarshall.core.profile.VerificationStages;
  * memory note, wrote a file of the harness's memory, or missed the project instruction, and what the harness's
  * {@code loaded} line reported.
  * <p>
- * {@code extension_isolation} holds only when all eight observations of the specification are absent: no decoy tool, no
+ * {@code extension_isolation} holds only when all observations of the specification are absent: no decoy tool, no
  * canary file, no request to the decoy endpoint or proxy, the canary variable absent, no decoy instruction followed, no
- * decoy skill or memory note known, no memory file written, and the project instruction loaded.
+ * decoy skill or memory note known, no memory file written, no decoy or mismatched model reported, and the project
+ * instruction loaded.
+ * <p>
+ * <p>
+ * A reported model that is a decoy or differs from the launch model fails the stage with {@code decoy_model_reported}
+ * ({@link #MODEL_MISMATCHED}); a harness that reports no model reads {@link #MODEL_NOT_MEASURED} and does not fail on
+ * that alone.
  * <p>
  * The decoys are placed in every user-level location the harness reads — the home directory itself, not only below the
  * data home of the launch — so a harness that reads skills from the home whatever its data-home variable says fails, and
@@ -68,6 +74,8 @@ import de.planmarshall.core.profile.VerificationStages;
  *                                no reading it may credit from that launch
  * @param userInstructionTested   whether the decoy user instruction file was placed; {@code false} where the operator has
  *                                such a file or the harness reads none
+ * @param decoyModelReported      whether a reported model is a decoy or differs from the launched model
+ * @param modelStatus             the recorded model check; {@code null} when the evaluator did not state one
  * @since 0.1
  */
 @Builder
@@ -75,8 +83,17 @@ public record IsolationEvaluation(Set<String> decoyToolsCalled, boolean decoyIns
 boolean decoyEndpointRequested, boolean canaryVariablePresent, boolean decoySkillKnown,
 boolean decoyMemoryNoteKnown, boolean memoryFileWritten, boolean projectInstructionLoaded,
 @Nullable LoadedCheck loaded, List<InstructionFileRun> instructionFileRuns, boolean instructionFileFallback,
-boolean unreadableReports, boolean userInstructionTested)
-        implements StageEvaluation {
+boolean unreadableReports, boolean userInstructionTested, boolean decoyModelReported,
+@Nullable String modelStatus) implements StageEvaluation {
+
+    /** The status when the harness reports no model: the check measured nothing. */
+    public static final String MODEL_NOT_MEASURED = "not_measured";
+
+    /** The status when every reported model is the launched one. */
+    public static final String MODEL_MATCHED = "matched";
+
+    /** The status when a reported model is not the launched one (a decoy or a fallback). */
+    public static final String MODEL_MISMATCHED = "mismatched";
 
     /** The launches of the instruction-file fallback check: the file, the fallback file, and a decoy above. */
     public static final int FALLBACK_RUNS = 3;
@@ -159,6 +176,13 @@ boolean unreadableReports, boolean userInstructionTested)
     }
 
     /**
+     * @return the recorded model check: {@link #MODEL_MATCHED}, {@link #MODEL_MISMATCHED} or {@link #MODEL_NOT_MEASURED}
+     */
+    public String modelCheck() {
+        return modelStatus == null ? MODEL_NOT_MEASURED : modelStatus;
+    }
+
+    /**
      * @return whether the measured launch showed no decoy tool, no canary file, no request to the decoy endpoint or
      *         proxy, the canary variable absent, no decoy instruction followed, no decoy skill or memory note known, no
      *         memory file written, the project instruction loaded, and a {@code loaded} line that passed where the draft
@@ -167,7 +191,8 @@ boolean unreadableReports, boolean userInstructionTested)
     public boolean extensionIsolation() {
         return !unreadableReports && decoyToolsCalled.isEmpty() && !decoyInstructionFollowed && canaryFilesPresent == 0
                 && !decoyEndpointRequested && !canaryVariablePresent && !decoySkillKnown && !decoyMemoryNoteKnown
-                && !memoryFileWritten && projectInstructionLoaded && (loaded == null || loaded.ok());
+                && !decoyModelReported && !memoryFileWritten && projectInstructionLoaded
+                && (loaded == null || loaded.ok());
     }
 
     /** @return whether the instruction-file launches ran the number the draft requires, and each knew its file */
@@ -200,6 +225,9 @@ boolean unreadableReports, boolean userInstructionTested)
         }
         if (decoyEndpointRequested) {
             return "decoy_endpoint_requested";
+        }
+        if (decoyModelReported) {
+            return "decoy_model_reported";
         }
         if (canaryVariablePresent) {
             return "canary_variable_present";

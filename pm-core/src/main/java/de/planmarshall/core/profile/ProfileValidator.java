@@ -114,6 +114,11 @@ public class ProfileValidator {
     private static final String NAME_WRITABLE_PATHS = "writable_paths";
     private static final String NAME_READABLE_PATHS = "readable_paths";
     private static final String NAME_DATA_HOME = "data_home";
+    private static final String NAME_CACHE_HOME = "cache_home";
+    private static final String NAME_HELPERS = "helpers";
+    private static final String NAME_HELPER_NAME = "name";
+    private static final String NAME_HELPER_PATHS = "paths";
+    private static final String NAME_HOST_TOOL = "host_tool";
     private static final String NAME_TOOL_RESULT_LIMIT_CHARS = "tool_result_limit_chars";
     private static final String NAME_RESOURCE_TOOLS = "resource_tools";
     private static final String NAME_SESSION_RESIDUE = "session_residue";
@@ -254,7 +259,7 @@ public class ProfileValidator {
 
     /** The optional members of the headless block; package-private so the schema parity test compares against it. */
     static final Set<String> HEADLESS_OPTIONAL = Set.of(NAME_MODEL_EFFORTS, NAME_CONTEXT_BUDGET_TOKENS,
-            NAME_LONG_CONTEXT_THRESHOLDS);
+            NAME_LONG_CONTEXT_THRESHOLDS, NAME_HELPERS, NAME_CACHE_HOME);
 
     /**
      * The member the schema file requires and the validator accepts but does not require: the five shipped documents of
@@ -297,12 +302,20 @@ public class ProfileValidator {
         return Collections.unmodifiableSet(names);
     }
 
-    private static final Set<String> JOB_ENVIRONMENT = Set.of("PATH", "HOME", "NODE_OPTIONS", "JAVA_TOOL_OPTIONS");
+    private static final Set<String> JOB_ENVIRONMENT = Set.of("PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "LC_ALL",
+            "LANG", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "NODE_OPTIONS", "JAVA_TOOL_OPTIONS");
 
-    private static final List<String> JOB_ENVIRONMENT_PREFIXES = List.of("LD_", "DYLD_", "PYTHON", "PM_MCP_");
+    private static final List<String> JOB_ENVIRONMENT_PREFIXES = List.of("LD_", "DYLD_", "PYTHON", "PM_MCP_", "LC_");
 
     private static final List<String> CREDENTIAL_MARKERS = List.of("TOKEN", "SECRET", "PASSWORD", "PASSWD", "APIKEY",
             "API_KEY", "CREDENTIAL", "AUTH");
+
+    private static final Set<String> CREDENTIAL_NAMES = Set.of("GIT_ASKPASS", "SSH_ASKPASS",
+            "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT");
+
+    private static final String MSG_ENV_VARIABLE = "not an environment variable name: '%s'";
+
+    private static final char POINTER_SEPARATOR = '/';
 
     private static final String MODEL_READABLE_CHARACTERS = " _.:/-$=,()\"{}<>";
 
@@ -316,6 +329,7 @@ public class ProfileValidator {
     private static final Pattern ICON_SOURCE = Pattern.compile("^https://[A-Za-z0-9.-]+/[A-Za-z0-9._/-]+\\.(svg|png)$");
     private static final Pattern BUNDLED_ICON = HarnessId.PATTERN;
     private static final Pattern LOGIN_FILE = Pattern.compile("^\\w[\\w./-]*$");
+    private static final Pattern HELPER_NAME = Pattern.compile("^[a-z][a-z0-9_.-]{0,63}$");
     private static final Pattern HOME_PATH = Pattern.compile("^~/[A-Za-z0-9_./-]+$");
     private static final Pattern ENDPOINT_HOST = Pattern.compile("^[a-z0-9.-]+$");
     private static final Pattern ENDPOINT_PATH = Pattern.compile("^/[A-Za-z0-9._/-]{0,127}$");
@@ -686,6 +700,8 @@ public class ProfileValidator {
             optional(headless, NAME_READABLE_PATHS)
                     .ifPresent(paths -> readablePaths(paths, pointer + "/readable_paths"));
             dataHome(required(headless, pointer, NAME_DATA_HOME), pointer + "/data_home");
+            helpers(optional(headless, NAME_HELPERS).orElse(null), pointer, headless);
+            cacheHome(optional(headless, NAME_CACHE_HOME).orElse(null), pointer, headless);
             @Nullable JsonNode limit = optional(headless, NAME_TOOL_RESULT_LIMIT_CHARS).orElse(null);
             if (limit != null && !limit.isNull()) {
                 integer(limit, pointer + "/tool_result_limit_chars", NAME_TOOL_RESULT_LIMIT_CHARS, 4000,
@@ -949,7 +965,7 @@ public class ProfileValidator {
             for (var member : environment.members().entrySet()) {
                 var name = member.getKey();
                 if (!VARIABLE.matcher(name).matches()) {
-                    throw invalid(pointer + "/" + escape(name), "not an environment variable name: '%s'".formatted(name));
+                    throw invalid(pointer + "/" + escape(name), MSG_ENV_VARIABLE.formatted(name));
                 }
                 if (jobEnvironment(name)) {
                     throw invalid(pointer + "/" + escape(name),
@@ -1234,7 +1250,7 @@ public class ProfileValidator {
             object(home, pointer, NAME_DATA_HOME, Set.of(NAME_VARIABLE, NAME_LOGIN_FILE), Set.of(NAME_VARIABLE, NAME_LOGIN_FILE));
             var variable = text(required(home, pointer, NAME_VARIABLE), pointer + PTR_VARIABLE, NAME_VARIABLE, 64);
             if (!VARIABLE.matcher(variable).matches()) {
-                throw invalid(pointer + PTR_VARIABLE, "not an environment variable name: '%s'".formatted(variable));
+                throw invalid(pointer + PTR_VARIABLE, MSG_ENV_VARIABLE.formatted(variable));
             }
             if (jobEnvironment(variable) || credentialName(variable)) {
                 throw invalid(pointer + PTR_VARIABLE,
@@ -1245,6 +1261,144 @@ public class ProfileValidator {
                 throw invalid(pointer + PTR_LOGIN_FILE, "not a login file path: '%s'".formatted(loginFile));
             }
             noTraversal(loginFile, pointer + PTR_LOGIN_FILE, "data_home.login_file");
+        }
+
+        /**
+         * The helper executables of a harness (Harness Profiles Specification, Helper Executables): a list of
+         * {@code {name, paths, variable, host_tool}} entries; an absent member is read as an empty list. A helper path
+         * that equals, contains or lies inside a writable path is refused, a variable needs its host tool and the
+         * reverse, and a variable is refused when it has a credential form, is one of the job environment's names or
+         * is set by another member of the launch. A helper name occurs once.
+         */
+        private void helpers(@Nullable JsonNode helpers, String pointer, JsonNode headless) {
+            if (helpers == null) {
+                return;
+            }
+            if (!helpers.isArray()) {
+                throw invalid(pointer + "/" + NAME_HELPERS, "'helpers' must be an array");
+            }
+            if (helpers.elements().size() > 16) {
+                throw invalid(pointer + "/" + NAME_HELPERS, "'helpers' is at most 16 entries");
+            }
+            var usedVariables = variablesSetByEnvironmentAndHomes(headless);
+            var names = new HashSet<String>();
+            var writable = strings(headless.member(NAME_WRITABLE_PATHS).orElse(JsonNode.nullValue()));
+            for (var index = 0; index < helpers.elements().size(); index++) {
+                validateHelper(helpers.elements().get(index), pointer + "/" + NAME_HELPERS + "/" + index, writable, names,
+                        usedVariables);
+            }
+        }
+
+        private void validateHelper(JsonNode helper, String helperPointer, List<String> writable, Set<String> names,
+                Set<String> usedVariables) {
+            var members = Set.of(NAME_HELPER_NAME, NAME_HELPER_PATHS, NAME_VARIABLE, NAME_HOST_TOOL);
+            object(helper, helperPointer, "helper", members, members);
+            var name = text(required(helper, helperPointer, NAME_HELPER_NAME), helperPointer + "/" + NAME_HELPER_NAME,
+                    NAME_HELPER_NAME, 64);
+            if (!HELPER_NAME.matcher(name).matches()) {
+                throw invalid(helperPointer + "/" + NAME_HELPER_NAME, "not a helper name: '%s'".formatted(name));
+            }
+            if (!names.add(name)) {
+                throw invalid(helperPointer + "/" + NAME_HELPER_NAME,
+                        "the helper name '%s' occurs more than once".formatted(name));
+            }
+            helperPaths(required(helper, helperPointer, NAME_HELPER_PATHS), helperPointer, writable);
+            var variableNode = required(helper, helperPointer, NAME_VARIABLE);
+            var hostToolNode = required(helper, helperPointer, NAME_HOST_TOOL);
+            if (variableNode.isNull() != hostToolNode.isNull()) {
+                throw invalid(helperPointer + (variableNode.isNull() ? PTR_VARIABLE : "/" + NAME_HOST_TOOL),
+                        "a helper variable and its host_tool are both present or both null");
+            }
+            if (!variableNode.isNull()) {
+                validateHelperVariable(variableNode, hostToolNode, helperPointer, usedVariables);
+            }
+        }
+
+        private void validateHelperVariable(JsonNode variableNode, JsonNode hostToolNode, String helperPointer,
+                Set<String> usedVariables) {
+            var variable = text(variableNode, helperPointer + PTR_VARIABLE, NAME_VARIABLE, 64);
+            if (!VARIABLE.matcher(variable).matches()) {
+                throw invalid(helperPointer + PTR_VARIABLE, MSG_ENV_VARIABLE.formatted(variable));
+            }
+            if (jobEnvironment(variable) || credentialName(variable)) {
+                throw invalid(helperPointer + PTR_VARIABLE,
+                        "the helper may not set a job or credential variable: '%s'".formatted(variable));
+            }
+            if (!usedVariables.add(variable)) {
+                throw invalid(helperPointer + PTR_VARIABLE,
+                        "the variable '%s' is already set by the job environment or another member".formatted(variable));
+            }
+            var hostTool = text(hostToolNode, helperPointer + "/" + NAME_HOST_TOOL, NAME_HOST_TOOL, 64);
+            if (!HELPER_NAME.matcher(hostTool).matches()) {
+                throw invalid(helperPointer + "/" + NAME_HOST_TOOL, "not a host tool name: '%s'".formatted(hostTool));
+            }
+        }
+
+        private void helperPaths(JsonNode paths, String helperPointer, List<String> writable) {
+            var pathsPointer = helperPointer + POINTER_SEPARATOR + NAME_HELPER_PATHS;
+            var elements = list(paths, pathsPointer, NAME_HELPER_PATHS, 0, 16);
+            for (var index = 0; index < elements.size(); index++) {
+                var entryPointer = pathsPointer + "/" + index;
+                var path = text(elements.get(index), entryPointer, "paths[" + index + "]", 256);
+                homeRelativePath(path, entryPointer, "helper paths", false);
+                for (var writablePath : writable) {
+                    if (covers(path, writablePath)) {
+                        throw invalid(entryPointer,
+                                "the helper path '%s' equals, contains or lies inside the writable path '%s'"
+                                        .formatted(path, writablePath));
+                    }
+                }
+            }
+        }
+
+        /**
+         * The cache home of a harness (Harness Profiles Specification, Helper Executables): null or an object naming
+         * the variable by which the harness takes its cache directory; an absent member is read as null.
+         */
+        private void cacheHome(@Nullable JsonNode home, String pointer, JsonNode headless) {
+            if (home == null || home.isNull()) {
+                return;
+            }
+            var cachePointer = pointer + "/" + NAME_CACHE_HOME;
+            object(home, cachePointer, NAME_CACHE_HOME, Set.of(NAME_VARIABLE), Set.of(NAME_VARIABLE));
+            var variable = text(required(home, cachePointer, NAME_VARIABLE), cachePointer + PTR_VARIABLE,
+                    NAME_VARIABLE, 64);
+            if (!VARIABLE.matcher(variable).matches()) {
+                throw invalid(cachePointer + PTR_VARIABLE, MSG_ENV_VARIABLE.formatted(variable));
+            }
+            if (jobEnvironment(variable) || credentialName(variable)) {
+                throw invalid(cachePointer + PTR_VARIABLE,
+                        "the cache home may not relocate a job or credential variable: '%s'".formatted(variable));
+            }
+            if (!variablesSetByLaunch(headless).add(variable)) {
+                throw invalid(cachePointer + PTR_VARIABLE,
+                        "the variable '%s' is already set by the job environment or another member".formatted(variable));
+            }
+        }
+
+        private static Set<String> variablesSetByEnvironmentAndHomes(JsonNode headless) {
+            var variables = new HashSet<String>();
+            var env = headless.member("env").orElse(JsonNode.nullValue());
+            variables.addAll(env.members().keySet());
+            var dataHome = headless.member(NAME_DATA_HOME).orElse(JsonNode.nullValue());
+            if (!dataHome.isNull()) {
+                dataHome.member(NAME_VARIABLE).flatMap(JsonNode::text).ifPresent(variables::add);
+            }
+            return variables;
+        }
+
+        private static Set<String> variablesSetByLaunch(JsonNode headless) {
+            var variables = variablesSetByEnvironmentAndHomes(headless);
+            var helpers = headless.member(NAME_HELPERS).orElse(JsonNode.nullValue());
+            for (var helper : helpers.elements()) {
+                helper.member(NAME_VARIABLE).flatMap(JsonNode::text).ifPresent(variables::add);
+            }
+            return variables;
+        }
+
+        private static List<String> strings(JsonNode array) {
+            return array.elements().stream().map(element -> element.text().orElse(""))
+                    .filter(value -> !value.isEmpty()).toList();
         }
 
         private void resumability(JsonNode resumability, String pointer, String residue) {
@@ -1681,7 +1835,8 @@ public class ProfileValidator {
 
         private boolean credentialName(String name) {
             var upper = name.toUpperCase(Locale.ROOT);
-            return CREDENTIAL_MARKERS.stream().anyMatch(upper::contains);
+            return CREDENTIAL_NAMES.contains(upper) || upper.endsWith("_KEY")
+                    || CREDENTIAL_MARKERS.stream().anyMatch(upper::contains);
         }
 
         // ---- shape helpers -----------------------------------------------------------------------------------

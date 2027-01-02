@@ -2273,6 +2273,8 @@ so a line is journaled with the other stores of the same decision and never rewr
 carries how the git invocation failed and never satisfies a freshness gate (ADR 044).
 The `commit` row of a remediation fix has the origin `remediation_fix` and names its class and round in `remediation`;
 no other row carries that member (ADR 162).
+A `build` or `baseline_red` row whose `gate_kind` is a canonical build verb carries `build_system`, the build system
+that ran it; a `ci_check:<name>` row and every other kind carries none, and either mistake is refused (ADR 186).
 The four build-only members — `head`, `dirty_paths`, `test_files` and `failed_tests` — are refused on every kind but
 `build`, and a build row refuses a malformed `head` (anything but a 40-hex commit id), a malformed
 `test_files.diff_digest` (anything but a 64-hex SHA-256), a blank or duplicate path in any of the three path lists and
@@ -2280,9 +2282,10 @@ two `test_files` rows naming one path whatever their digests. The record and cod
 `change-ledger-record.schema.json` enforces the non-blank patterns, the build-only refusal and `uniqueItems` for
 identical entries, while the one-entry-per-path rule is carried by the record and codec (ADR `core-store/171`), and
 `ChangeLedgerSchemaParityTest` pins the nested `test_files` members and the patterns of `head` and `diff_digest`
-beside the schema. A `build` or `baseline_red` row also records `modules`, the module scope of the run (empty for a
-whole-tree run and every other kind); the freshness gate accepts a module-scoped row only for a required footprint it
-covers, while a whole-tree row covers every footprint. A `baseline_red` row's `gate_kind` must equal its
+beside the schema. A `build` or `baseline_red` row also records `modules`, the module scope of the run (empty for the
+whole tree of its build system and every other kind, saying nothing about another build system); the freshness gate
+accepts a module-scoped row only for a required footprint of its build system it covers, while a whole-tree row covers
+every footprint of that build system. A `baseline_red` row's `gate_kind` must equal its
 `baseline.gate_kind`, and the record refuses a mismatch; the freshness gate compares both before accepting the row.
 `FixCommits`, `PlanFixBalance`:: The two readers of a plan's remediation fixes. `FixCommits` lists the fix commits of the
 change ledger as `RemediationFixes`, the latest row per class and round, and beside them every row of a round.
@@ -4363,7 +4366,8 @@ read and the aggregate carries its coverage.
   declared files; a declared path stays protected. It supersedes ADR 071's lift of a declared path.
 * link:../adr/core-store/093-the-freshness-gate-derives-from-the-build-row-and-the-stamp-goes.adoc[ADR 093]: the
   change-ledger build row records `head`, `dirty_paths`, `test_files`, `failed_tests` and its `modules` scope (ADR
-  121), the freshness gate derives build-neutrality from it, and the `freshness_reconcile` stamp is removed.
+  121), the freshness gate derives build-neutrality from it, and the `freshness_reconcile` stamp is removed. ADR 186
+  adds `build_system` to a canonical gate's `build` and `baseline_red` row.
 
 == The Intent Record
 
