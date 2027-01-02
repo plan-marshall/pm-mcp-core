@@ -149,9 +149,9 @@ The masking runs pass by pass and each pass reports the places it masked, mapped
 of masking grows with the length of the text and no place is worked out afterwards by comparing two texts (ADR
 `core-build/026`). `SecretRedactor.redactTextParts` runs the same passes over the joined text of ordered parts and over
 the parts joined with a line end, maps both sets of masked places back to the parts and applies their union: a text in
-one part is answered exactly as `redactText` answers it, behind the end of a key block left open before it; a secret
-over several lines masks only its own span, and a text that holds the marker literally keeps what stands before and
-behind it in every part. A credential shape, a key-block marker or an escape sequence split across two parts is still
+one part is answered as `redactText` answers the escape-stripped text when `open` is false, and with `open` true it masks
+up to the end of the key block left open before it; a secret over several lines masks only its own span, and a text that
+holds the marker literally keeps what stands before and behind it in every part. A credential shape, a key-block marker or an escape sequence split across two parts is still
 masked or removed, and a label at the start of a part is recognized although the part before ends in a letter.
 
 The redactor hides values and never a line. A masked value that spans line ends, a quoted value over several lines or

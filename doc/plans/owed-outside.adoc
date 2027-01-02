@@ -2416,3 +2416,4 @@ Items whose recipient repository has no package for them. The operator names the
 |The assembly's adapter of `WorkerProtocol.offTrack` returns normally for a final refusal of a worker's off-track report (the attempt ended or the generation is fenced) and throws only for a failure worth repeating; `WorkerActivityPump.finish` makes no report again for an off-track signal whose report failed at the end of an attempt: finish drops the pending report so neither a retry nor a later pump over the same recorder delivers it again. The assembly's `PlanLocationPort` adapter answers for plans and epics alike: `core.store.ProjectLocation` over `core.store.PlanLocation` builds the answer here (a live, archived or deleted epic, an unreadable epic place, and a waiting row), and the assembly only wires it and passes the identifier of a plan or an epic to the re-check.
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
+|===

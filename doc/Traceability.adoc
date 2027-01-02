@@ -10324,8 +10324,9 @@ link:../pm-core/doc/adr/core-queue/007-the-events-mapping-is-projected.adoc[ADR 
 
 Implementation (the linear masking, joined text blocks and measured tool result of PM-WORK-7, PLAN-CL-129
 deliverables 1 and 2: `SecretRedactor.redactTextParts` gets the masked places from the masking passes themselves and
-maps them to the parts, so one part equals `redactText` and a secret split over parts or lines stays masked while the
-text around it stays; `ActivityEventMapper` joins a line's blocks with a newline so a label is not glued to the
+maps them to the parts, so one part equals `redactText` on the escape-stripped text with the same open state (a part
+with an escape sequence is stripped first, and `open` changes the result), and a secret split over parts or lines stays
+masked while the text around it stays; `ActivityEventMapper` joins a line's blocks with a newline so a label is not glued to the
 previous block, and measures a tool result's content as the UTF-8 byte length of a text or the canonical JSON length
 of an array or object, the content entering neither an entry nor a mapper log (the raw job log still holds the output)):
 link:../pm-core/src/main/java/de/planmarshall/core/queue/SecretRedactor.java[SecretRedactor],

@@ -115,7 +115,6 @@ public final class ReviewDraftStore {
             recover(transaction);
             var current = readStored();
             var lastIssued = lastIssuedRevision();
-            var next = nextRevision(Math.max(lastIssued, current.map(ReviewDraft::revision).orElse(0L)));
             if (current.isPresent()) {
                 if (current.get().revision() != revision) {
                     throw new SettingsConflict(store(), revision, current.get().revision(), current.get());
@@ -123,6 +122,7 @@ public final class ReviewDraftStore {
             } else if (revision != 0L) {
                 throw SettingsConflict.absent(store(), revision, lastIssued);
             }
+            var next = nextRevision(Math.max(lastIssued, current.map(ReviewDraft::revision).orElse(0L)));
             var written = withRevision(draft, next);
             ensureDirectory();
             var scopeTransaction = ScopeTransaction.open(transaction, scope, auditSink, clock);

@@ -1051,9 +1051,10 @@ public class SecretRedactor {
      * credential shapes are found in the same joined text, and the places each pass masked are carried along the passes
      * and mapped back to the parts. The same passes run over the parts joined with a line end, so a label at the start
      * of a part is recognized while a shape split across two parts is still recognized in the separator-free view. A
-     * text in one part is answered exactly as {@link #redactText(String)} answers it, behind the end of a key block
-     * left open before it; a secret over several lines masks only its own span, and a text that holds the marker
-     * literally keeps what stands before and behind it.
+     * text in one part is answered exactly as {@link #redactText(String)} answers the escape-stripped text when
+     * {@code open} is false, and with {@code open} true it masks from the start up to the end of the key block left
+     * open before it; a secret over several lines masks only its own span, and a text that holds the marker literally
+     * keeps what stands before and behind it.
      *
      * @param parts the ordered raw parts of one text
      * @param open  whether a key block was open before the first part

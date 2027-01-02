@@ -37,8 +37,8 @@ rendered from the places the passes reported; `redactionSpans` and `alignRedacte
   normalized parts and runs the same passes over that joined text and over the parts joined with a line end, mapping
   both sets of masked places back to the parts and applying their union. The separator-free view finds a credential,
   marker or escape split across two parts; the line-end view finds a label at the start of a part although the part
-  before ends in a letter. A text in one part is therefore answered exactly as `redactText` answers it, behind the end
-  of a key block left open before it. A multi-line secret masks only its own span, and a text holding the literal
+  before ends in a letter. A text in one part is therefore answered as `redactText` answers the escape-stripped text
+  when `open` is false, and with `open` true it masks up to the end of the key block left open before it. A multi-line secret masks only its own span, and a text holding the literal
   marker beside a secret masks the secret alone, keeping what stands before and behind it in every part.
 * `SecretRedactor.redactKeyBlockParts` and `redactKeyBlockContinuation` have no production caller and are removed.
 * `ActivityEventMapper.wholeText` joins the text blocks of a line with a line end for display;

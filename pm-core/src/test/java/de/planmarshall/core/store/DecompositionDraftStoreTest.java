@@ -197,6 +197,8 @@ class DecompositionDraftStoreTest {
         Files.writeString(counter, Long.toString(Long.MAX_VALUE));
         var overflow = assertThrows(IllegalArgumentException.class, () -> store.write(draft(), 0L),
                 "a revision beyond the maximum is refused");
+        var staleAtMax = assertThrows(SettingsConflict.class, () -> store.write(draft(), 1L),
+                "a stale write is refused conflict at the revision bound");
         Files.delete(counter);
         Files.createDirectories(counter);
         var unreadable = assertThrows(UncheckedIOException.class, store::lastIssuedRevision,
@@ -209,6 +211,12 @@ class DecompositionDraftStoreTest {
                         "the malformed counter is unreadable"),
                 () -> assertTrue(overflow.getMessage().contains("cannot advance"),
                         "the overflow refusal names the revision bound"),
+                () -> assertEquals(1L, staleAtMax.expectedRevision(),
+                        "the stale conflict names the named revision"),
+                () -> assertEquals(Long.MAX_VALUE, staleAtMax.currentRevision(),
+                        "the stale conflict names the last revision"),
+                () -> assertTrue(staleAtMax.currentValue().isEmpty(),
+                        "the stale conflict carries no current draft"),
                 () -> assertTrue(unreadable.getMessage().contains("revision counter"),
                         "the unreadable counter is named"));
     }

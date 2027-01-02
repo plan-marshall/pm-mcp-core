@@ -125,7 +125,6 @@ public final class DecompositionDraftStore {
             recover(transaction);
             var current = readStored();
             var lastIssued = lastIssuedRevision();
-            var next = nextRevision(Math.max(lastIssued, current.map(DecompositionDraft::revision).orElse(0L)));
             if (current.isPresent()) {
                 if (current.get().revision() != revision) {
                     throw new SettingsConflict(store(), revision, current.get().revision(), current.get());
@@ -133,6 +132,7 @@ public final class DecompositionDraftStore {
             } else if (revision != 0L) {
                 throw SettingsConflict.absent(store(), revision, lastIssued);
             }
+            var next = nextRevision(Math.max(lastIssued, current.map(DecompositionDraft::revision).orElse(0L)));
             var written = withRevision(draft, next);
             ensureDirectory();
             var scopeTransaction = ScopeTransaction.open(transaction, scope, auditSink, clock);
