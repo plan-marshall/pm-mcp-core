@@ -36,8 +36,8 @@
  * WARN. A fault of the key source, of the lock order or of the file system passes through as the exception it is.
  * <p>
  * The caller supplies what this package does not determine: the live linked worktrees of the project, which it has
- * verified, the module set of the project discovered for the {@code {module}} placeholder, and the default templates
- * of the build verbs ({@code DefaultTemplates}).
+ * verified, the path of each discovered module, which takes the place of {@code {module}} in a template, and the
+ * default templates of the build verbs ({@code DefaultTemplates}).
  * <h2>The runner</h2>
  * {@link de.planmarshall.runtime.job.SubprocessJobRunner} implements the service
  * {@link de.planmarshall.core.service.JobRunner} and the engine port {@link de.planmarshall.core.spi.JobStarter}. It

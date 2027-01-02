@@ -87,8 +87,16 @@ public class OtherPackageManager {
 
     private static final int MAX_REASON_TEXT = 64;
 
+    /** The segment of a pattern that names the directory it stands in. */
+    private static final String CURRENT = ".";
+
     private enum WorkspaceMatch {
         MATCHED, NOT_MATCHED, UNKNOWN_FORM, TOO_LARGE
+    }
+
+    /** Whose patterns are read: the two managers differ in a leading slash, repeated marks and empty segments. */
+    private enum PatternRules {
+        NPM, PNPM
     }
 
     private static final List<Map.Entry<String, String>> LOCKFILES = List.of(
@@ -251,7 +259,6 @@ public class OtherPackageManager {
      * The reader casts and indexes what the file holds: {@code !!map x} ends in a class cast and {@code !!int ''} in an
      * index error, and it names no closed set of them. None may leave the check, which every start of a tree asks.
      */
-    @SuppressWarnings("java:S2221") // the library documents no closed set of failures (ADR doc/adr/035)
     private static PnpmWorkspaceRead parsePnpmWorkspace(String yaml) {
         Object loaded;
         try {
@@ -352,7 +359,7 @@ public class OtherPackageManager {
             case DescriptorRead.Missing _ -> new Owner.Missing();
             case DescriptorRead.Unchecked(String reason) -> new Owner.Unchecked(reason);
             case DescriptorRead.Read(var descriptor) -> switch (
-                    matchesWorkspace(member, owner, descriptor.workspaces())) {
+                    matchesWorkspace(member, owner, descriptor.workspaces(), PatternRules.NPM)) {
                 case MATCHED -> new Owner.Found(owner);
                 case NOT_MATCHED -> new Owner.Missing();
                 case UNKNOWN_FORM -> undecidedOwner(owner, boundary, "package.json workspace pattern cannot be checked");
@@ -362,7 +369,7 @@ public class OtherPackageManager {
         };
     }
 
-    /** Whether the member is the owner's stays open: under an npm owner it is npm's either way. */
+    /** Whether the member is the owner's stays open: an npm owner decides nothing, and the walk goes on above it. */
     private static Owner undecidedOwner(Path owner, Path boundary, String undecided) {
         return switch (inspect(owner, boundary)) {
             case Inspection.Npm _ -> new Owner.Missing();
@@ -379,7 +386,8 @@ public class OtherPackageManager {
         return switch (readPnpmWorkspace(workspaceFile, boundary)) {
             case PnpmWorkspaceRead.Blank _ -> new Owner.Missing();
             case PnpmWorkspaceRead.Unchecked(var reason) -> new Owner.Unchecked(reason);
-            case PnpmWorkspaceRead.Read(var packages) -> switch (matchesWorkspace(member, owner, packages)) {
+            case PnpmWorkspaceRead.Read(var packages) -> switch (
+                    matchesWorkspace(member, owner, packages, PatternRules.PNPM)) {
                 case MATCHED -> new Owner.Pnpm();
                 case NOT_MATCHED -> new Owner.Missing();
                 case UNKNOWN_FORM -> new Owner.Unchecked("pnpm-workspace.yaml workspace pattern cannot be checked");
@@ -495,9 +503,9 @@ public class OtherPackageManager {
         return !version.isEmpty() && version.length() <= MAX_VERSION_LENGTH && VERSION.matcher(version).matches();
     }
 
-    private static WorkspaceMatch matchesWorkspace(Path member, Path owner, List<String> globs) {
+    private static WorkspaceMatch matchesWorkspace(Path member, Path owner, List<String> globs, PatternRules rules) {
         var relative = owner.relativize(member);
-        if (globs.size() > MAX_WORKSPACE_PATTERNS) {
+        if (rules == PatternRules.PNPM && globs.size() > MAX_WORKSPACE_PATTERNS) {
             return WorkspaceMatch.TOO_LARGE;
         }
         var path = new ArrayList<String>();
@@ -510,8 +518,11 @@ public class OtherPackageManager {
             }
             var pattern = raw.strip();
             var marks = exclamationMarks(pattern);
+            if (rules == PatternRules.PNPM && marks > 1) {
+                return WorkspaceMatch.UNKNOWN_FORM;
+            }
             var excluded = marks % 2 == 1;
-            var outcome = matchPattern(pattern.substring(marks), path, expansionBudget);
+            var outcome = matchPattern(pattern.substring(marks), path, expansionBudget, rules);
             if (outcome == WorkspaceMatch.UNKNOWN_FORM || outcome == WorkspaceMatch.TOO_LARGE) {
                 return outcome;
             }
@@ -531,11 +542,12 @@ public class OtherPackageManager {
         return count;
     }
 
-    private static WorkspaceMatch matchPattern(String pattern, List<String> path, int[] expansionBudget) {
+    private static WorkspaceMatch matchPattern(String pattern, List<String> path, int[] expansionBudget,
+            PatternRules rules) {
         if (pattern.length() > MAX_WORKSPACE_PATTERN_LENGTH) {
             return WorkspaceMatch.TOO_LARGE;
         }
-        var normalized = normalizeGlob(pattern);
+        var normalized = normalizeGlob(pattern, rules);
         if (normalized.isEmpty()) {
             return WorkspaceMatch.NOT_MATCHED;
         }
@@ -545,7 +557,7 @@ public class OtherPackageManager {
         if (hasUnknownForm(normalized)) {
             return WorkspaceMatch.UNKNOWN_FORM;
         }
-        return matchesPattern(normalized, path, expansionBudget);
+        return matchesPattern(normalized, path, expansionBudget, rules);
     }
 
     private static int braceGroups(String pattern) {
@@ -578,9 +590,9 @@ public class OtherPackageManager {
         return false;
     }
 
-    private static String normalizeGlob(String raw) {
+    private static String normalizeGlob(String raw, PatternRules rules) {
         var normalized = raw.replace('\\', '/');
-        while (normalized.startsWith("./") || normalized.startsWith("/")) {
+        while (normalized.startsWith("./") || rules == PatternRules.NPM && normalized.startsWith("/")) {
             normalized = normalized.substring(normalized.indexOf('/') + 1);
         }
         while (normalized.endsWith("/")) {
@@ -589,7 +601,11 @@ public class OtherPackageManager {
         return normalized;
     }
 
-    private static WorkspaceMatch matchesPattern(String pattern, List<String> path, int[] expansionBudget) {
+    private static WorkspaceMatch matchesPattern(String pattern, List<String> path, int[] expansionBudget,
+            PatternRules rules) {
+        if (pattern.indexOf('{') < 0) {
+            return matchesExpanded(pattern, path, rules);
+        }
         if (expansionBudget[0] <= 0) {
             return WorkspaceMatch.TOO_LARGE;
         }
@@ -599,25 +615,49 @@ public class OtherPackageManager {
             return WorkspaceMatch.TOO_LARGE;
         }
         expansionBudget[0] -= expansions.get().size();
-        for (var expanded : expansions.get()) {
-            if (matchesSegments(expanded.split("/", -1), path)) {
-                return WorkspaceMatch.MATCHED;
-            }
+        var outcomes = expansions.get().stream().map(expanded -> matchesExpanded(expanded, path, rules)).toList();
+        if (outcomes.contains(WorkspaceMatch.MATCHED)) {
+            return WorkspaceMatch.MATCHED;
         }
-        return WorkspaceMatch.NOT_MATCHED;
+        return outcomes.contains(WorkspaceMatch.UNKNOWN_FORM) ? WorkspaceMatch.UNKNOWN_FORM
+                : WorkspaceMatch.NOT_MATCHED;
     }
 
-    private static boolean matchesSegments(String[] pattern, List<String> path) {
-        var matched = new boolean[pattern.length + 1][path.size() + 1];
-        matched[pattern.length][path.size()] = true;
-        for (var p = pattern.length - 1; p >= 0; p--) {
-            if ("**".equals(pattern[p])) {
+    private static WorkspaceMatch matchesExpanded(String pattern, List<String> path, PatternRules rules) {
+        return segments(pattern, rules)
+                .map(segments -> matchesSegments(segments, path) ? WorkspaceMatch.MATCHED : WorkspaceMatch.NOT_MATCHED)
+                .orElse(WorkspaceMatch.UNKNOWN_FORM);
+    }
+
+    /**
+     * npm drops an empty segment and a {@code .}; how pnpm reads them is not known here, except for the {@code .} that
+     * names its root alone.
+     *
+     * @return the segments of a pattern without braces; empty for a form the check does not know
+     */
+    private static Optional<List<String>> segments(String pattern, PatternRules rules) {
+        if (CURRENT.equals(pattern)) {
+            return Optional.of(List.of());
+        }
+        var parts = List.of(pattern.split("/", -1));
+        var dropped = parts.contains("") || parts.contains(CURRENT);
+        if (parts.getFirst().isEmpty() || parts.contains("..") || rules == PatternRules.PNPM && dropped) {
+            return Optional.empty();
+        }
+        return Optional.of(parts.stream().filter(part -> !part.isEmpty() && !CURRENT.equals(part)).toList());
+    }
+
+    private static boolean matchesSegments(List<String> pattern, List<String> path) {
+        var matched = new boolean[pattern.size() + 1][path.size() + 1];
+        matched[pattern.size()][path.size()] = true;
+        for (var p = pattern.size() - 1; p >= 0; p--) {
+            if ("**".equals(pattern.get(p))) {
                 for (var s = path.size(); s >= 0; s--) {
                     matched[p][s] = matched[p + 1][s] || s < path.size() && matched[p][s + 1];
                 }
             } else {
                 for (var s = path.size() - 1; s >= 0; s--) {
-                    matched[p][s] = matched[p + 1][s + 1] && matchesSegment(pattern[p], path.get(s));
+                    matched[p][s] = matched[p + 1][s + 1] && matchesSegment(pattern.get(p), path.get(s));
                 }
             }
         }

@@ -149,10 +149,11 @@ the script runs, a Maven build and a worker start and npm is refused, failing at
 `ArgumentCheckTest` (root-package `module-tests` renders `run test` without `--workspace`, while a member keeps the
 group).
 **Extended by PLAN-AR-43** (`/land-spec` run of the same epic): a build job hands over the path of its module from
-`JobRequest.modulePaths`, `.` at the root, and refuses a module without a path, a path read as an option or a selection
-and a module-scoped job away from the tree root (ADR `runtime-job/049`); whatever the YAML reader throws for a
+`JobRequest.modulePaths`, `.` at the root, and refuses a module without a path, a path read as an option, a coordinate
+or a selection or that leaves the tree, and a module-scoped job away from the tree root (ADR `runtime-job/049`); whatever the YAML reader throws for a
 `pnpm-workspace.yaml` is `Unchecked`, where a class cast left the check and stopped every start in the tree; `npm@` with
-any version, a pattern with a leading `/` or several `!` and a long list of workspaces are read as npm reads them; a
+any version, and in `package.json` a pattern with a leading `/`, several `!` or an empty segment and a long list of
+workspaces are read as npm reads them, while `pnpm-workspace.yaml` with such a pattern is `Unchecked`; a
 number too large to read is named (ADR `core-buildsystem/004`, amendment of 2027-01-02). Tests: `ArgumentCheckTest.ModulePaths`,
 `OtherPackageManagerTest` (every standard YAML tag on a scalar, a list and a mapping), `TreeSetupJobTest` (a Maven job
 with a setup script beside such a `pnpm-workspace.yaml`; a root package that becomes npm's and one that stops being it).

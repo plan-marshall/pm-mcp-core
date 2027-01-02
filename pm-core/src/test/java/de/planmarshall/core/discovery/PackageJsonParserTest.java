@@ -33,6 +33,15 @@ class PackageJsonParserTest {
         return PackageJsonParser.parse(json.getBytes(StandardCharsets.UTF_8), DESCRIPTOR);
     }
 
+    // Contract: longer than the 50000 characters to which the JSON library bounds a name by default.
+    @Test
+    @DisplayName("reads past a member whose name is longer than the library's own bound")
+    void readsPastLongMemberName() {
+        var descriptor = parse("{\"" + "n".repeat(60_000) + "\":1,\"name\":\"app\"}");
+
+        assertEquals("app", descriptor.name(), "The member after the long name is read");
+    }
+
     @Test
     @DisplayName("reads the name, workspaces, scripts and dependencies")
     void readsDeclaredFields() {

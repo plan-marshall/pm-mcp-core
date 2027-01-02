@@ -5229,7 +5229,8 @@ link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/WrapperVerification
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/FileDigest.java[FileDigest],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/ArgumentCheck.java[ArgumentCheck],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/ArgumentSchemaValidator.java[ArgumentSchemaValidator],
-link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/DefaultTemplates.java[DefaultTemplates]
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/DefaultTemplates.java[DefaultTemplates],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/JobRequest.java[JobRequest] (the path of each module, for the module argument: link:../pm-runtime/doc/adr/runtime-job/049-a-build-job-passes-the-path-of-its-module.adoc[ADR runtime-job/049])
 
 Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/ExecutableCheckTest.java[ExecutableCheckTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/WrapperVerificationTest.java[WrapperVerificationTest],

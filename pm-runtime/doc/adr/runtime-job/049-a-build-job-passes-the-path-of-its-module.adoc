@@ -30,7 +30,11 @@ To run npm's package at the root without `--workspace`, the check also guessed w
   script of the package it stands in and knows no workspace at the root. Nothing is guessed from a name or an id.
 * The path passes the check of every build argument. A path that begins with `-`, `!`, `+` or `?` or holds a comma is
   refused as well: the first is an option to every tool, and Maven's `-pl` reads the others as a selection, so a
-  directory `core,web` would build two other modules and the green result be recorded for the one the job names.
+  directory `core,web` would build two other modules and the green result be recorded for the one the job names. So is
+  a path with a colon (a coordinate to Maven), with a quote, a control character or white space at an end (Maven drops
+  them before it looks for a mark), and one that is absolute or holds `..`, which leads out of the tree.
+* npm's `--workspace` takes the name of a package as well as a path. A path without a slash or with a leading `@` could
+  be the name of another package, so npm gets it as `./web`.
 * A module-scoped job runs only at the root of its tree, for every build system. The path is read from the working
   directory: from a subdirectory it names nothing, or another module that lies there under the same path.
 * The request, the record of the job, its budget key and its ledger row keep naming the module by its id.
@@ -50,6 +54,8 @@ directory it starts in, so the job of a module would depend on which descriptor 
 
 * The caller, the assembly in `plan-marshall-mcp`, fills `modulePaths` from its discovery snapshot
   (link:../../../../doc/plans/owed-outside.adoc[`owed-outside`]).
+* npm also runs the workspaces that lie directly below the path it is given. A module with such modules runs theirs too;
+  npm has no form that leaves them out.
 * A new rendering of a template in this package takes the path, never the module of the target.
 
 == Source

@@ -26,7 +26,7 @@ The composition of a job's confinement and of its environment is in this package
 _Requirements:_ link:{req}/06-execution.adoc#PM-EXEC-2[PM-EXEC-2]
 
 [horizontal]
-`JobRequest`:: The job as the caller asks for it, before anything in it is trusted: the project id, the working directory as text, the live linked worktrees the caller verified, the module set of the project, and a sealed `Target` (`WrapperBuild`, `HostToolBuild`, `HostToolCall`, `ProjectScriptCall`). The arguments of a project script are a typed JSON `Value`, not strings.
+`JobRequest`:: The job as the caller asks for it, before anything in it is trusted: the project id, the working directory as text, the live linked worktrees the caller verified, the path of each module of the project, and a sealed `Target` (`WrapperBuild`, `HostToolBuild`, `HostToolCall`, `ProjectScriptCall`). The arguments of a project script are a typed JSON `Value`, not strings.
 `VerifyNotResolvePipeline`:: The entry point. Runs the four stages in order under the caller's `LockTransaction` and answers a `JobVerification`.
 `JobVerification`:: The sealed outcome: `Verified(VerifiedJob)` or `Refused(JobRefusal)`.
 `VerifiedJob`:: The canonical working directory, the verified absolute argument vector, the `TemplateSource` of a build job (`enrolled`, `release` or `machine`), the validated arguments of a project script job (`projectScriptArguments`, `null` for every other job) and the verified enrolment. The launch step receives everything the job runs with from this record.

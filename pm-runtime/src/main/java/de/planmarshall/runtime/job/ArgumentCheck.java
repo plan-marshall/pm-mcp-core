@@ -295,9 +295,21 @@ class ArgumentCheck {
                     "the template of the verb %s of %s has no module-argument group, so it runs whole-tree only"
                             .formatted(verb, buildSystem.wireName()));
         }
-        // npm runs the script of the package it stands in and knows no workspace at the root
-        var argument = buildSystem == BuildSystem.NPM && ROOT.equals(path) ? null : path;
+        var argument = buildSystem == BuildSystem.NPM ? npmWorkspace(path).orElse(null) : path;
         return VerifyNotResolvePipeline.Stage.passed(new Arguments(arguments(template, argument), source));
+    }
+
+    /**
+     * npm runs the script of the package it stands in and knows no workspace at the root. Its {@code --workspace} also
+     * takes the name of a package, so a path that could be one is written as a path.
+     *
+     * @return what npm takes for the module at a path; empty for the root
+     */
+    private static Optional<String> npmWorkspace(String path) {
+        if (ROOT.equals(path)) {
+            return Optional.empty();
+        }
+        return Optional.of(path.startsWith("@") || path.indexOf('/') < 0 ? "./" + path : path);
     }
 
     private static boolean sameDirectory(Path treeRoot, Path workingDirectory) {
@@ -330,10 +342,19 @@ class ArgumentCheck {
         if (rejected.isPresent()) {
             return rejected;
         }
-        if (SELECTION_MARKS.indexOf(path.charAt(0)) >= 0 || path.contains(",")) {
+        if (SELECTION_MARKS.indexOf(path.charAt(0)) >= 0 || !path.equals(path.strip())
+                || path.chars().anyMatch(ArgumentCheck::readOtherwise)) {
             return Optional.of("reads as an option or a selection of a build tool");
         }
+        if (path.startsWith("/") || List.of(path.split("/")).contains("..")) {
+            return Optional.of("does not lie below the tree root");
+        }
         return Optional.empty();
+    }
+
+    /** Maven's {@code -pl} splits at a comma, reads a colon as a coordinate and drops quotes before it looks for marks. */
+    private static boolean readOtherwise(int character) {
+        return character == ',' || character == ':' || character == '"' || Character.isISOControl(character);
     }
 
     private static List<String> arguments(Argv template, @Nullable String modulePath) {

@@ -867,8 +867,9 @@ class OtherPackageManagerTest {
     // Contract: npm strips a leading / or ./ of a pattern, and only an odd number of ! excludes (@npmcli/map-workspaces).
     @ParameterizedTest(name = "{0} gives {1}")
     @CsvSource({"/packages/*,pnpm", "//packages/*,pnpm", ".//packages/*,pnpm", "!!packages/*,pnpm",
-            "!!/packages/*,pnpm", "!!!!./packages/*,pnpm", "/other/*,npm", "!packages/*,npm", "!!!packages/*,npm"})
-    @DisplayName("a pattern with a leading slash or leading exclamation marks is read as npm reads it")
+            "!!/packages/*,pnpm", "!!!!./packages/*,pnpm", "packages//*,pnpm", "packages/./*,pnpm",
+            "packages/*/.,pnpm", "/other/*,npm", "!packages/*,npm", "!!!packages/*,npm"})
+    @DisplayName("a pattern with a leading slash, leading exclamation marks or an empty segment is read as npm reads it")
     void leadingSlashAndExclamationMarks(String pattern, String manager, @TempDir Path root) throws Exception {
         Files.writeString(root.resolve("package.json"), "{\"workspaces\":[\"" + pattern + "\"]}");
         Files.writeString(root.resolve("pnpm-lock.yaml"), "");
@@ -914,16 +915,75 @@ class OtherPackageManagerTest {
     }
 
     @Test
-    @DisplayName("65 workspaces of a root of another manager stay unchecked")
-    void manyPatternsOfOtherRootAreUnchecked(@TempDir Path root) throws Exception {
+    @DisplayName("a member among 65 workspaces of a root of another manager is that manager's")
+    void manyPatternsOfOtherRoot(@TempDir Path root) throws Exception {
         Files.writeString(root.resolve("package.json"), "{\"workspaces\":[" + IntStream.range(0, 65)
                 .mapToObj(index -> "\"packages/p" + index + "\"").collect(Collectors.joining(",")) + "]}");
         Files.writeString(root.resolve("yarn.lock"), "");
         var child = Files.createDirectories(root.resolve("packages/p1"));
         Files.writeString(child.resolve("package.json"), "{}");
 
-        assertEquals(new Unchecked("package.json workspace pattern is too complex to check"),
-                OtherPackageManager.inspectInWorkspace(child, root), "another manager's root stays fail closed");
+        assertEquals(new Other("yarn"), OtherPackageManager.inspectInWorkspace(child, root),
+                "the member belongs to the root of Yarn");
+    }
+
+    @ParameterizedTest(name = "{0} workspaces")
+    @ValueSource(ints = {64, 65, 1000})
+    @DisplayName("the number of workspaces of an npm root inside a pnpm workspace decides nothing")
+    void numberOfPatternsOfNestedNpmRoot(int number, @TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("pnpm-workspace.yaml"), "packages: ['**']\n");
+        var apps = Files.createDirectories(root.resolve("apps"));
+        Files.writeString(apps.resolve("package.json"), "{\"workspaces\":[" + IntStream.range(0, number)
+                .mapToObj(index -> "\"p" + index + "\"").collect(Collectors.joining(",")) + "]}");
+        var child = Files.createDirectories(apps.resolve("p1"));
+        Files.writeString(child.resolve("package.json"), "{}");
+
+        assertEquals(new Npm(), OtherPackageManager.inspectInWorkspace(child, root),
+                "the nearest root owns its member at any number");
+    }
+
+    // Contract: npm's rules for these forms are not pnpm's, whose reader takes a leading slash as an absolute path.
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"'packages/*', '!/packages/child'", "'packages/*', '!!packages/child'", "'/packages/*'",
+            "'packages//*'", "'packages/./*'", "'other/../packages/*'", "'{/packages,other}/*'"})
+    @DisplayName("a pattern of pnpm-workspace.yaml in a form npm reads in its own way is unchecked, never npm's")
+    void formsOfNpmInPnpmWorkspace(String patterns, @TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("pnpm-workspace.yaml"), "packages: [" + patterns + "]\n");
+        var child = Files.createDirectories(root.resolve("packages/child"));
+        Files.writeString(child.resolve("package.json"), "{}");
+
+        assertEquals(new Unchecked("pnpm-workspace.yaml workspace pattern cannot be checked"),
+                OtherPackageManager.inspectInWorkspace(child, root), "the form of the pattern is not guessed");
+    }
+
+    // Contract: pnpm names the package at its root by the pattern "." beside those of its members.
+    @Test
+    @DisplayName("the pattern . of pnpm-workspace.yaml names its root alone")
+    void rootPatternOfPnpmWorkspace(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("pnpm-workspace.yaml"), "packages: ['.', 'packages/*']\n");
+        var member = Files.createDirectories(root.resolve("packages/child"));
+        var outsider = Files.createDirectories(root.resolve("tools"));
+        for (var directory : List.of(member, outsider)) {
+            Files.writeString(directory.resolve("package.json"), "{}");
+        }
+
+        assertAll(
+                () -> assertEquals(new Other("pnpm"), OtherPackageManager.inspectInWorkspace(member, root),
+                        "the member is still found beside the root"),
+                () -> assertEquals(new Npm(), OtherPackageManager.inspectInWorkspace(outsider, root),
+                        "a package no pattern names stays npm's"));
+    }
+
+    @Test
+    @DisplayName("a workspace pattern of package.json that climbs is unchecked under another manager")
+    void climbingPatternIsUnchecked(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("package.json"), "{\"workspaces\":[\"other/../packages/*\"]}");
+        Files.writeString(root.resolve("yarn.lock"), "");
+        var child = Files.createDirectories(root.resolve("packages/child"));
+        Files.writeString(child.resolve("package.json"), "{}");
+
+        assertEquals(new Unchecked("package.json workspace pattern cannot be checked"),
+                OtherPackageManager.inspectInWorkspace(child, root), "a climbing pattern is never read as no member");
     }
 
     // Contract: numbers that are JSON and that the bounded reader does not take.

@@ -54,7 +54,7 @@ public record ArgumentTemplate(List<String> arguments) {
     }
 
     /**
-     * @param module the module id the {@code {module}} slot receives
+     * @param module the path of the module, which the {@code {module}} slot receives
      * @return the argument vector with the slot substituted
      */
     public List<String> render(String module) {

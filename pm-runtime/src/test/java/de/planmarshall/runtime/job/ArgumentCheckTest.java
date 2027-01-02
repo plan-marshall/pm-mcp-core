@@ -42,6 +42,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.build.IgnoredPathSource;
@@ -701,6 +702,15 @@ class ArgumentCheckTest {
             assertEquals(List.of("run", "test"), arguments(stage), "the release default omits the group");
         }
 
+        // Contract: npm's --workspace takes a name as well as a path, and a name has no slash or begins with "@".
+        @ParameterizedTest(name = "{0} gives {1}")
+        @CsvSource({"web,./web", "@acme/web,./@acme/web", "packages/web,packages/web"})
+        @DisplayName("a path that could be the name of another package is written for npm as a path")
+        void pathThatCouldBeName(String path, String workspace) {
+            assertEquals(List.of("run", "test", "--workspace", workspace), npm(Map.of("site", path), "site"),
+                    "npm cannot take the path for a name");
+        }
+
         // The ids are those discovery gives: a scoped name, and names that collide, one of them with its own suffix.
         @Test
         @DisplayName("discovery's ids and paths decide the npm root and its members, whatever their names look like")
@@ -750,8 +760,9 @@ class ArgumentCheckTest {
         // An option of any tool, the forbidden flags and metacharacters, and the selections Maven's -pl reads.
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {"-am", "--offline", "-Dexec=sh", "--file=x", "a;b", "$HOME", "!core", "+core", "?core",
-                "core,web", "!-x"})
-        @DisplayName("a path a build tool would read as an option or a selection is refused as argument_rejected")
+                "core,web", "!-x", " !core", " -core", "core ", "\t!core", "\"!core\"", ":core", "libs:web", "co\nre",
+                "../other", "libs/../../other", "/abs"})
+        @DisplayName("a path a build tool would read otherwise, or that leaves the tree, is refused as argument_rejected")
         void pathReadOtherwise(String path) {
             var refusal = refusal(checkShipped(Map.of("core", path), maven("module-tests", "core")));
 
