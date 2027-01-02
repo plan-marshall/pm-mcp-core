@@ -122,7 +122,7 @@ public final class GitMetadataGuard {
      */
     private final Set<Path> lockNotTaken = ConcurrentHashMap.newKeySet();
 
-    /** The worktrees this process creates or removes at the moment. */
+    /** The worktrees this process creates, removes or renews at the moment. */
     private final Set<Path> changing = ConcurrentHashMap.newKeySet();
 
     private final AtomicLong endedChanges = new AtomicLong();
@@ -663,7 +663,7 @@ public final class GitMetadataGuard {
     }
 
     /**
-     * This process begins to create or to remove a worktree. Until {@link #endChange} git writes or deletes its files one
+     * This process begins to create, to remove or to renew a worktree. Until {@link #endChange} git writes or deletes its files one
      * by one, and one that cannot be read does not make the metadata unreadable; every other one still does.
      *
      * @param worktree the canonical root of the worktree

@@ -46,9 +46,9 @@ import de.planmarshall.runtime.workspace.WorktreeRemovals;
  * whose plan cannot be read. A directory that a plan of that whole name recorded as its worktree is no planning tree.
  * <p>
  * The removal goes through {@link PlanWorktrees#discardDetached}, which refuses a tree that has a branch, is locked or
- * still holds a process; the tree is then named in the failure of the step and met again by the next pass. Its audit
- * record is written after the removal, because a refused one would otherwise be recorded as done at every pass. Each
- * removed tree is then reported to the {@link WorktreeRemovals}, and a tree that was kept is not.
+ * still holds a process; the tree is then named in the failure of the step and met again by the next pass. Each
+ * removed tree is reported to the {@link WorktreeRemovals}, and a tree that was kept is not. Its audit record is written
+ * after that, because a refused removal would otherwise be recorded as done at every pass.
  *
  * @since 0.1
  */

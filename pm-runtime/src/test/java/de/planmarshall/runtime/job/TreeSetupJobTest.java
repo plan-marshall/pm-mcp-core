@@ -1117,6 +1117,40 @@ class TreeSetupJobTest {
     }
 
     @Test
+    @DisplayName("a file of its entry that cannot be read while a tree is created anew holds no other job")
+    void unreadableDuringRenewal() throws Exception {
+        var root = fixture.root.toRealPath();
+        var baseline = GitMetadataBaselineStore.of(new ProjectStore(fixture.base, fixture.project));
+        new GitMetadataGuard().rebaseline(root, baseline);
+        var during = new AtomicReference<JobRunner.StartResult>();
+        TreeRenewalPort port = createMock(TreeRenewalPort.class);
+        makeThreadSafe(port, false);
+        port.renew(anyObject(), anyObject(), anyObject(), anyObject(), anyObject());
+        expectLastCall().andAnswer(() -> {
+            // a directory in its place cannot be read as the file, like one that is deleted after it was listed
+            var file = root.resolve(".git/worktrees/plan/commondir");
+            Files.delete(file);
+            Files.createDirectory(file);
+            during.set(gitStatus());
+            Files.delete(file);
+            createTree((Path) getCurrentArguments()[1]);
+            return null;
+        });
+        replay(port);
+        runner = runner(git(), port);
+        mode("broken");
+        settled(build(tree));
+        mode("ok");
+
+        settled(build(tree));
+
+        assertAll(
+                () -> assertInstanceOf(JobRunner.StartResult.Started.class, during.get(), "a git job beside it starts"),
+                () -> assertInstanceOf(GitMetadataGuard.Unchanged.class, new GitMetadataGuard().verify(root, baseline),
+                        "nothing is a difference after it"));
+    }
+
+    @Test
     @DisplayName("the files of a tree whose renewal stopped are no change of the git metadata")
     void metadataDuringRenewal() throws Exception {
         var root = fixture.root.toRealPath();

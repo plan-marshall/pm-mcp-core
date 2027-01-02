@@ -185,7 +185,7 @@ public final class GitWithheldFiles implements WithheldFilesPort {
 
     /**
      * The real directory in which trees wait in a checkout; empty when there is none, and for a link out of the checkout.
-     * One that cannot be looked at is a failure and never an absent one.
+     * One that cannot be looked at, and a link that cannot be followed, is a failure and never an absent one.
      */
     private static Optional<Path> waitingIn(Path checkout) throws IOException {
         var place = checkout;

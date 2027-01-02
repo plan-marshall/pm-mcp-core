@@ -2200,16 +2200,19 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             return Optional.of(GIT_METADATA_CHANGED);
         }
         var parts = worktreeParts(root, List.of(tree));
+        gitMetadataGuard.beginChange(tree);
         try {
             Objects.requireNonNull(treeRenewal, "treeRenewal").renew(root, tree,
                     base.resolve(SET_ASIDE).resolve(asked.projectId()), TreeRequirements.writtenIn(tree, asked.store()),
                     aside -> LOGGER.warn(WARN.TREE_SET_ASIDE, tree, aside));
+            gitMetadataGuard.advance(root, store, GitMetadataGuard.Advance.WORKTREE,
+                    refreshedWorktreeParts(root, parts), GitMetadataDigest.Configuration.NONE);
         } catch (IOException e) {
             LOGGER.warn(e, WARN.TREE_NOT_RENEWED, tree, e.getMessage());
             return Optional.of(TREE_NOT_RENEWED);
+        } finally {
+            gitMetadataGuard.endChange(tree);
         }
-        gitMetadataGuard.advance(root, store, GitMetadataGuard.Advance.WORKTREE, refreshedWorktreeParts(root, parts),
-                GitMetadataDigest.Configuration.NONE);
         LOGGER.info(INFO.TREE_RENEWED, tree);
         return Optional.empty();
     }
@@ -2231,7 +2234,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             var root = OccupiedTrees.canonical(projectRoot);
             var unfinished = requirements.unfinishedRenewals(root, JobRecordStore.ofProject(base, projectId));
             var changing = Map.copyOf(changingWorktrees);
-            var changed = parts.stream().filter(part -> unfinished.stream().noneMatch(tree -> GitMetadataDigest.isPartOf(root, tree, part)))
+            var changed = parts.stream()
+                    .filter(part -> unfinished.stream()
+                            .noneMatch(tree -> GitMetadataDigest.isPartOf(root, tree, part)))
                     .filter(part -> changing.entrySet().stream().noneMatch(change -> isPartOfChange(root, change, part)))
                     .collect(Collectors.toCollection(TreeSet::new));
             if (changed.isEmpty()) {

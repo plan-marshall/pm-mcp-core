@@ -29,7 +29,9 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -383,12 +385,11 @@ public final class GitTreeRenewal implements TreeRenewalPort {
      * Copies a tree that was moved away within the checkout to its place on another file system, and deletes it in the
      * checkout. The copy has its name only when it is whole, so after a stop it is known what is still to be done. Its
      * place is told before the deletion. A deletion that fails harms nothing, since the copy is whole: the next renewal
-     * of the tree does it again. By then somebody may have worked in the checkout, whose place was told as well, so that
-     * renewal deletes only what the copy holds too.
+     * of the tree does it again. Somebody may still have saved a file in the checkout during the copy, or have worked
+     * there before the next renewal, so only what the copy holds too is ever deleted.
      */
     private static void copyAway(Path projectRoot, Path staged, Path target, Aside aside) throws IOException {
-        var isCopied = Files.exists(target, LinkOption.NOFOLLOW_LINKS);
-        if (!isCopied) {
+        if (!Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
             var partial = target.resolveSibling(target.getFileName() + ".new");
             deleteAll(partial);
             try {
@@ -401,21 +402,21 @@ public final class GitTreeRenewal implements TreeRenewalPort {
             Files.move(partial, target);
         }
         aside.moved().accept(target);
-        if (!isDeleted(projectRoot, staged, target, isCopied)) {
+        if (!isDeleted(projectRoot, staged, target)) {
             // no later renewal is certain, so somebody has to know of the rest
             aside.moved().accept(staged);
         }
     }
 
     /** @return whether nothing of a tree that was copied is left in the checkout */
-    private static boolean isDeleted(Path projectRoot, Path staged, Path target, boolean copiedBefore) {
+    private static boolean isDeleted(Path projectRoot, Path staged, Path target) {
+        deleteLeftLink(projectRoot, staged);
+        if (Files.exists(staged.resolve(LINK), LinkOption.NOFOLLOW_LINKS)) {
+            // somebody made it a worktree or a repository of its own
+            return false;
+        }
         try {
-            if (copiedBefore) {
-                deleteLeftLink(projectRoot, staged);
-                Files.walkFileTree(staged, new CopiedDeletion(staged, target));
-            } else {
-                deleteAll(staged);
-            }
+            Files.walkFileTree(staged, new CopiedDeletion(staged, target));
             return !Files.exists(staged, LinkOption.NOFOLLOW_LINKS);
         } catch (IOException e) {
             LOGGER.debug(e, "What was copied to %s cannot be deleted in %s", target, staged);
@@ -658,6 +659,8 @@ public final class GitTreeRenewal implements TreeRenewalPort {
 
         private final Path source;
         private final Path copy;
+        /** The rights of the directories that were opened for the deletion. */
+        private final Map<Path, Set<PosixFilePermission>> opened = new HashMap<>();
 
         private CopiedDeletion(Path source, Path copy) {
             this.source = source;
@@ -670,6 +673,7 @@ public final class GitTreeRenewal implements TreeRenewalPort {
                 return FileVisitResult.SKIP_SUBTREE;
             }
             if (!Files.isWritable(directory)) {
+                opened.put(directory, Files.getPosixFilePermissions(directory));
                 Files.setPosixFilePermissions(directory, Deletion.OWNER);
             }
             return FileVisitResult.CONTINUE;
@@ -699,9 +703,8 @@ public final class GitTreeRenewal implements TreeRenewalPort {
             }
             if (isVoid(directory)) {
                 Files.delete(directory);
-            } else {
-                // it may have been opened for the deletion
-                Files.setPosixFilePermissions(directory, Files.getPosixFilePermissions(copyOf(directory)));
+            } else if (opened.containsKey(directory)) {
+                Files.setPosixFilePermissions(directory, opened.get(directory));
             }
             return FileVisitResult.CONTINUE;
         }

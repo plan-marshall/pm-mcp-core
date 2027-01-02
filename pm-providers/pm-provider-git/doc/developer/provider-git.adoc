@@ -254,7 +254,7 @@ file, is longer than 8192 bytes or names no path fails the listing.
 It reads `WorktreeStatusReader.ignoredEntries`, a walk of names that enters no directory ignored as a whole and reads no
 content; a directory that is deleted meanwhile holds no file (link:../adr/provider-git/025-the-withheld-files-come-from-a-walk-of-names.adoc[ADR 025]).
 Below `.marshall/local/renewals/` every file with the name of a secret is listed: a tree that waits there is no worktree
-of git any more, so nothing tells its ignored files from the tracked ones. A place that cannot be looked at fails the
+of git any more, so nothing tells its ignored files from the tracked ones. A place that cannot be looked at, or a link there that cannot be followed, fails the
 listing; a file there, or a link out of the checkout, holds no such tree.
 
 Two more adapters serve the script that sets a new working tree up
@@ -271,7 +271,7 @@ When that directory is on another file system, the tree goes to `.marshall/local
 at there, and is copied only when it stays; a copy has its name once it is whole, so the next renewal finishes one that
 was stopped, deletes in the checkout what the copy holds with the same content, and takes the link file from a tree that
 had arrived with it when the link names an entry of this repository that does not lead back to that tree. What stays in
-the checkout, because somebody changed it since or because it cannot be deleted, is reported like the tree. A pipe, a
+the checkout, because somebody changed it since, made it a repository of its own, or because it cannot be deleted, is reported like the tree. A pipe, a
 socket or a device is not copied. The directory is made for the operator alone (`rwx------`). Then it clears the entry and adds the tree again on its branch or at its commit, which it keeps in
 `.marshall/local/renewals/` until the tree stands. Called again after a stop, also by another runtime, it finishes what it began (link:../../../../pm-runtime/doc/adr/runtime-job/047-a-tree-a-script-left-half-set-up-is-created-anew.adoc[ADR
 runtime-job/047]).

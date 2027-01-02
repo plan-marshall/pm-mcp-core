@@ -398,6 +398,61 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
     }
 
     @Test
+    @DisplayName("what a program still saves in the checkout while the tree is copied stays there and is named")
+    void changedDuringTheCopy() throws Exception {
+        asideIn = onAnotherDisk();
+        add(planned);
+        var content = text();
+        var later = content + text();
+        Files.writeString(tree.resolve("note.txt"), content);
+        Files.writeString(tree.resolve("same.txt"), content);
+        var place = repo.resolve(".marshall/local/renewals");
+
+        // the place is told when the copy is whole and before the deletion
+        renewal.renew(repo, tree, asideIn, List.of(), moved -> {
+            if (aside.isEmpty()) {
+                write(place.resolve(moved.getFileName()).resolve("note.txt"), later);
+            }
+            aside.add(moved);
+        });
+
+        var left = place.resolve(aside.getFirst().getFileName());
+        assertAll(
+                () -> assertEquals(planned, listed().branch(), "the tree is on its branch again"),
+                () -> assertEquals(List.of(asideIn.resolve(left.getFileName()), left), aside,
+                        "both places are named, the copy first"),
+                () -> assertEquals(later, Files.readString(left.resolve("note.txt")), "the later text is where it was"),
+                () -> assertEquals(1, left.toFile().list().length, "nothing else is left there, no link either"));
+    }
+
+    private static void write(Path file, String content) {
+        try {
+            Files.writeString(file, content);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Test
+    @DisplayName("a rest in the checkout that somebody made a repository of its own is left as it is and named")
+    void repositoryInTheCheckout() throws Exception {
+        add(planned);
+        var content = text();
+        var name = tree.getFileName() + "-1798884000000";
+        var staged = Files.createDirectories(repo.resolve(".marshall/local/renewals").resolve(name));
+        var copy = Files.createDirectories(asideIn.resolve(name));
+        Files.writeString(staged.resolve("note.txt"), content);
+        Files.writeString(copy.resolve("note.txt"), content);
+        Files.createDirectories(staged.resolve(".git"));
+
+        renewal.renew(repo, tree, asideIn, writtenUntil(Instant.now()), aside::add);
+
+        assertAll(
+                () -> assertEquals(List.of(copy, staged), aside, "both places are named, the copy first"),
+                () -> assertTrue(Files.exists(staged.resolve("note.txt")), "the repository has its file"));
+    }
+
+    @Test
     @DisplayName("what was changed or added in the checkout after the copy stays there and is named")
     void changedAfterTheCopy() throws Exception {
         add(planned);
