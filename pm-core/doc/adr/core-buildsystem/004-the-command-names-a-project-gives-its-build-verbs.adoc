@@ -99,9 +99,13 @@ array of tables or a multi-line string beside its aliases is readable again.
 * *npm's own forms.* `npm` before the `@` of `packageManager` is npm's whatever follows, a range or text of any length
   included: no form of a version makes the package another manager's. A pattern's leading `/` and `./` are dropped and
   an odd number of leading `!` excludes, as npm reads `workspaces`; an empty segment and a `.` are dropped, and a `..`
-  is an unknown form. These are npm's rules and hold for `package.json` alone: pnpm reads a leading `/` as an absolute
-  path, so in `pnpm-workspace.yaml` such a pattern, repeated `!`, an empty segment and a `.` beside others are unknown
-  forms, and `!/packages/web` takes no member out of pnpm's workspace.
+  is an unknown form. These are npm's rules and hold for `package.json` alone: a leading `/` is an absolute
+  path to pnpm and a backslash an escape, and how it reads the others is not known here. So in `pnpm-workspace.yaml`
+  such a pattern, repeated `!`, an empty segment and a `.` segment within a pattern are unknown forms, and `!/packages/web` takes no member out of pnpm's workspace.
+* *Unknown to both.* A brace group with one choice (`{web}`) is literal to both managers and a range is not expanded
+  here, so either is an unknown form. So is every `..`, also in `../shared/*`, which could only lead back into the
+  workspace by its own name: an npm package beside such a pattern of another manager is refused, never guessed to be
+  npm's.
 * *The number of patterns decides nothing in a `package.json`.* A pattern without braces is matched whatever their
   number; only the expansion of braces and the length of one pattern stay bounded. Beyond that bound, as for an unknown
   form, an npm owner decides nothing and the walk goes on to the directories above, and another manager's owner is

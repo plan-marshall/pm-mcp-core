@@ -54,8 +54,8 @@ directory it starts in, so the job of a module would depend on which descriptor 
 
 * The caller, the assembly in `plan-marshall-mcp`, fills `modulePaths` from its discovery snapshot
   (link:../../../../doc/plans/owed-outside.adoc[`owed-outside`]).
-* npm also runs the workspaces that lie directly below the path it is given. A module with such modules runs theirs too;
-  npm has no form that leaves them out.
+* npm also runs the workspaces that lie directly below the path it is given. A module with such modules runs theirs too:
+  no form of the path leaves them out, and the name of the package, which would, is not what the request holds.
 * A new rendering of a template in this package takes the path, never the module of the target.
 
 == Source

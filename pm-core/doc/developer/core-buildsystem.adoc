@@ -81,8 +81,8 @@ beyond the bound and an unknown form such as `[ab]` or `+(a|b)` in `package.json
 owner belongs to another manager and change nothing where the owner is npm's, while a `pnpm-workspace.yaml` pattern
 belongs to the pnpm workspace and is `Unchecked` there). A pattern of `package.json` is read as npm reads it: a leading
 `/` or `./`, an empty segment and a `.` are dropped, an odd number of leading `!` excludes, `..` is an unknown form, and
-the number of patterns is not bounded. In `pnpm-workspace.yaml` a leading `/`, repeated `!`, an empty segment, `..` and a
-`.` beside others are unknown forms, because pnpm does not read them as npm does, and more than 64 patterns are `Unchecked`. Whatever the YAML reader throws for a file is `Unchecked`, by one
+the number of patterns is not bounded. A brace group with one choice is an unknown form too. In `pnpm-workspace.yaml` a
+leading `/`, a backslash, repeated `!`, an empty segment and a `.` segment within a pattern are unknown forms as well, because pnpm's reading differs or is not known here, and more than 64 patterns are `Unchecked`. Whatever the YAML reader throws for a file is `Unchecked`, by one
 generic `catch` that link:../../../doc/adr/035-the-generic-catch-sweep-narrows-or-records-every-site.adoc[ADR 035] records. An unreadable or invalid `package.json` is `Unchecked`, its reason keeping
 `not valid JSON` for text that is none, saying of a number that it is too large to read, and naming a duplicated member as occurring twice with bounded text. The
 manager's name stands in `Other.manager`, in the refusal's log line and in the lookup's answer, while the npm job's

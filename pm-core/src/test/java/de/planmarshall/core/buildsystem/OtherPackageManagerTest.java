@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -942,10 +943,12 @@ class OtherPackageManagerTest {
                 "the nearest root owns its member at any number");
     }
 
-    // Contract: npm's rules for these forms are not pnpm's, whose reader takes a leading slash as an absolute path.
+    // Contract: npm's rules for these forms are not pnpm's, whose reader takes a leading slash as an absolute path
+    // and a backslash as an escape; a group with one choice is literal to both.
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"'packages/*', '!/packages/child'", "'packages/*', '!!packages/child'", "'/packages/*'",
-            "'packages//*'", "'packages/./*'", "'other/../packages/*'", "'{/packages,other}/*'"})
+            "'packages//*'", "'packages/./*'", "'other/../packages/*'", "'{/packages,other}/*'",
+            "'packages/*', '!packages\\child'", "'packages/*', '!packages/{child}'"})
     @DisplayName("a pattern of pnpm-workspace.yaml in a form npm reads in its own way is unchecked, never npm's")
     void formsOfNpmInPnpmWorkspace(String patterns, @TempDir Path root) throws Exception {
         Files.writeString(root.resolve("pnpm-workspace.yaml"), "packages: [" + patterns + "]\n");
@@ -977,13 +980,24 @@ class OtherPackageManagerTest {
     @Test
     @DisplayName("a workspace pattern of package.json that climbs is unchecked under another manager")
     void climbingPatternIsUnchecked(@TempDir Path root) throws Exception {
-        Files.writeString(root.resolve("package.json"), "{\"workspaces\":[\"other/../packages/*\"]}");
+        assertUncheckedUnderYarn("\"other/../packages/*\"", root);
+    }
+
+    // Contract: npm takes a brace group with one choice literally, so this pattern excludes nothing.
+    @Test
+    @DisplayName("an exclusion of package.json by a group with one choice is unchecked under another manager")
+    void groupWithOneChoiceIsUnchecked(@TempDir Path root) throws Exception {
+        assertUncheckedUnderYarn("\"packages/*\",\"!packages/{child}\"", root);
+    }
+
+    private static void assertUncheckedUnderYarn(String workspaces, Path root) throws IOException {
+        Files.writeString(root.resolve("package.json"), "{\"workspaces\":[" + workspaces + "]}");
         Files.writeString(root.resolve("yarn.lock"), "");
         var child = Files.createDirectories(root.resolve("packages/child"));
         Files.writeString(child.resolve("package.json"), "{}");
 
         assertEquals(new Unchecked("package.json workspace pattern cannot be checked"),
-                OtherPackageManager.inspectInWorkspace(child, root), "a climbing pattern is never read as no member");
+                OtherPackageManager.inspectInWorkspace(child, root), "the pattern is never read as no member");
     }
 
     // Contract: numbers that are JSON and that the bounded reader does not take.

@@ -94,7 +94,7 @@ public class OtherPackageManager {
         MATCHED, NOT_MATCHED, UNKNOWN_FORM, TOO_LARGE
     }
 
-    /** Whose patterns are read: the two managers differ in a leading slash, repeated marks and empty segments. */
+    /** Whose patterns are read: the two differ in a leading slash, a backslash and repeated marks. */
     private enum PatternRules {
         NPM, PNPM
     }
@@ -547,6 +547,9 @@ public class OtherPackageManager {
         if (pattern.length() > MAX_WORKSPACE_PATTERN_LENGTH) {
             return WorkspaceMatch.TOO_LARGE;
         }
+        if (rules == PatternRules.PNPM && pattern.indexOf('\\') >= 0) {
+            return WorkspaceMatch.UNKNOWN_FORM;
+        }
         var normalized = normalizeGlob(pattern, rules);
         if (normalized.isEmpty()) {
             return WorkspaceMatch.NOT_MATCHED;
@@ -577,17 +580,17 @@ public class OtherPackageManager {
                     || character == '|') {
                 return true;
             }
-            if (character == '{') {
-                var close = pattern.indexOf('}', index + 1);
-                if (close > index + 1) {
-                    var body = pattern.substring(index + 1, close);
-                    if (!body.contains(",") && body.contains("..")) {
-                        return true;
-                    }
-                }
+            if (character == '{' && isGroupWithoutChoice(pattern, index)) {
+                return true;
             }
         }
         return false;
+    }
+
+    /** A range {@code {1..3}}, or a group such as {@code {web}}, which the readers of both managers take literally. */
+    private static boolean isGroupWithoutChoice(String pattern, int open) {
+        var separators = new ArrayList<Integer>();
+        return braceEnd(pattern, open, separators) >= 0 && separators.isEmpty();
     }
 
     private static String normalizeGlob(String raw, PatternRules rules) {

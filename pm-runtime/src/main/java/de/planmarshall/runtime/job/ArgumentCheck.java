@@ -52,9 +52,10 @@ import de.planmarshall.runtime.job.JobRequest.WrapperBuild;
  * the caller's {@link DefaultTemplates} supplies ({@code release} or {@code machine}); without either the job is
  * refused as {@code verb_not_supported}. A module-scoped job renders the module-argument group with {@code {module}}
  * replaced by the path of the module below the root of the tree, {@code .} for the module at the root; npm runs the
- * package at the root without the group, for every source of the template. A module the caller's request has no path for
- * is refused as {@code argument_rejected}, and so are a path a build tool would read as an option or as a selection of
- * modules, and the job of a module anywhere but at the root of the tree, from where its path is read. A template
+ * package at the root without the group, for every source of the template, and gets a path that could be the name of a
+ * package as {@code ./web}. A module the caller's request has no path for is refused as {@code argument_rejected}, and
+ * so are a path a build tool would read as an option, a coordinate or a selection of modules, a path that leaves the
+ * tree, and the job of a module anywhere but at the root of the tree, from where its path is read. A template
  * without a group refuses a module-scoped job as {@code verb_not_supported}; a whole-tree job omits the group.</li>
  * <li>A host tool call that names an enrolled interpreter is refused as {@code argument_rejected}, whatever its
  * arguments: a host tool that is the interpreter of a wrapper ({@code python3} of {@code pw}), of a host tool that is a
