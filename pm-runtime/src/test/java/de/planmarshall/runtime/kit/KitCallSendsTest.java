@@ -111,6 +111,9 @@ class KitCallSendsTest {
         var conditional = KitCallSends.of("https://a.example/", List.of(tool(
                 "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"a\":{}},"
                         + "\"dependentRequired\":{\"a\":[\"b\"]}}")));
+        var emptyTypeNames = KitCallSends.of("https://a.example/", List.of(tool("{\"type\":[\"\"]}")));
+        var emptyTypeList = KitCallSends.of("https://a.example/", List.of(tool("{\"type\":[]}")));
+        var unknownType = KitCallSends.of("https://a.example/", List.of(tool("{\"type\":\"strange\"}")));
 
         assertAll(
                 () -> assertTrue(scalar.tools().getFirst().parameters().isEmpty(),
@@ -122,7 +125,13 @@ class KitCallSendsTest {
                 () -> assertTrue(malformedRequired.tools().getFirst().admitsUnnamed(),
                         "a malformed required list fails closed as unnamed members"),
                 () -> assertTrue(conditional.tools().getFirst().admitsUnnamed(),
-                        "conditional requiredness is shown as unnamed members"));
+                        "conditional requiredness is shown as unnamed members"),
+                () -> assertTrue(emptyTypeNames.tools().getFirst().admitsUnnamed(),
+                        "an empty type name fails closed as unnamed members"),
+                () -> assertTrue(emptyTypeList.tools().getFirst().admitsUnnamed(),
+                        "an empty type list fails closed as unnamed members"),
+                () -> assertTrue(unknownType.tools().getFirst().admitsUnnamed(),
+                        "an unknown type name fails closed as unnamed members"));
     }
 
     @Test

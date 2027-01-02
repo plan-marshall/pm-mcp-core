@@ -101,8 +101,9 @@ class KitItemRecordTest {
     void contentPins() {
         var directory = skill(id("a"), KitSourceKind.DIRECTORY).toBuilder()
                 .digests(KitItemFixtures.skillDigests());
+        var replacement = digest();
         var remote = server(id("s"), KitSourceKind.REMOTE).toBuilder()
-                .digests(Map.of(KitDigests.TOOL_LIST, digest()));
+                .digests(Map.of(KitDigests.TOOL_LIST, replacement)).sendsConfirmed(replacement);
 
         assertAll(
                 () -> assertThrows(KitRefusal.class, directory::build,

@@ -16,6 +16,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.role.corpus.JsonValue;
@@ -39,6 +40,9 @@ import de.planmarshall.core.role.corpus.JsonValue.JsonObject;
  */
 @UtilityClass
 public final class KitCallSends {
+
+    private static final Set<String> SCHEMA_TYPES = Set.of("null", "boolean", "object", "array", "number", "string",
+            "integer");
 
     /**
      * One parameter of a tool's input schema at the top level.
@@ -201,11 +205,12 @@ public final class KitCallSends {
             return false;
         }
         if (type.get() instanceof JsonValue.JsonString text) {
-            return text.value().isEmpty();
+            return !SCHEMA_TYPES.contains(text.value());
         }
         if (type.get() instanceof JsonValue.JsonList list) {
-            return list.elements().stream()
-                    .anyMatch(element -> !(element instanceof JsonValue.JsonString));
+            return list.elements().isEmpty() || list.elements().stream()
+                    .anyMatch(element -> !(element instanceof JsonValue.JsonString text)
+                            || !SCHEMA_TYPES.contains(text.value()));
         }
         return true;
     }

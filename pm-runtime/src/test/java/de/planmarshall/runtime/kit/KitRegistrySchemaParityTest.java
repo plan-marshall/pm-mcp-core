@@ -37,6 +37,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import de.planmarshall.core.kit.LicenceReadFrom;
 import de.planmarshall.core.role.corpus.JsonValue;
 import de.planmarshall.core.role.corpus.JsonValue.JsonObject;
 import de.planmarshall.core.store.StoreRefusal;
@@ -173,9 +174,14 @@ class KitRegistrySchemaParityTest {
                 () -> assertEquals(List.of("name", "notice", "reserved_name", "read_from"),
                         KitSchemaCheck.strings(SCHEMA, "$defs", REGISTERED, "properties", "licence", "required"),
                         "the licence names read_from as a required member"),
-                () -> assertTrue(KitSchemaCheck.names(SCHEMA, "$defs", REGISTERED, "properties")
+                () -> assertTrue(KitSchemaCheck.strings(SCHEMA, "$defs", REGISTERED, "required")
                                 .contains("sends_confirmed"),
-                        "the item has the sends_confirmed member"));
+                        "sends_confirmed is a required item member"),
+                () -> assertEquals(java.util.Arrays.stream(LicenceReadFrom.values())
+                                .map(LicenceReadFrom::wireName).toList(),
+                        KitSchemaCheck.strings(SCHEMA, "$defs", REGISTERED, "properties", "licence", "properties",
+                                "read_from", "enum"),
+                        "the read_from enum is the licence read-from enum"));
     }
 
     @ParameterizedTest(name = "{0}")

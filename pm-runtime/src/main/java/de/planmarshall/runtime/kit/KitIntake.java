@@ -14,6 +14,7 @@ import java.io.UncheckedIOException;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -206,25 +207,34 @@ public final class KitIntake {
     public KitCheckReport check() {
         var registry = ports.registry().read();
         var results = new HashMap<String, ReleaseLookup.Result>();
+        var lookedUp = new HashMap<String, KitItemRecord>();
         registry.registered().forEach((id, item) -> item.source().releaseUrlValue().ifPresent(url -> {
             var result = ports.releases().lookup(new ReleaseLookup.Request(url, item.recordedAt(),
                     URI.create(item.source().location())));
             results.put(id, result);
+            lookedUp.put(id, item);
             if (result instanceof ReleaseLookup.Result.Newer(_, _, var pin) && pin != null) {
-                recordUpdate(id, item.kind(), item.source(), pin);
+                recordUpdate(id, item.kind(), item.source(), item.recordedAt(), pin);
             }
         }));
         var current = ports.registry().read();
-        results.keySet().retainAll(current.registered().keySet());
+        results.keySet().removeIf(id -> {
+            var before = lookedUp.get(id);
+            var now = current.registered().get(id);
+            return before == null || now == null || now.kind() != before.kind()
+                    || !now.source().equals(before.source()) || !now.recordedAt().equals(before.recordedAt());
+        });
         return KitCheckReport.of(current, results, ports.clock().instant());
     }
 
     /** Records {@code update_available} with the pin for the source the lookup asked, over a few attempts. */
-    private void recordUpdate(String id, KitItemKind kind, KitSource lookedUp, ReleaseLookup.Pin pin) {
+    private void recordUpdate(String id, KitItemKind kind, KitSource lookedUp, Instant recordedAt,
+            ReleaseLookup.Pin pin) {
         for (var attempt = 0; attempt < STATUS_WRITE_ATTEMPTS; attempt++) {
             var registry = ports.registry().read();
             var current = registry.registered().get(id);
             if (current == null || current.kind() != kind || !current.source().equals(lookedUp)
+                    || !current.recordedAt().equals(recordedAt)
                     || current.status().state() != KitStatus.State.ACTIVE
                     || current.source().pin().equals(pin.sha256())) {
                 return;
