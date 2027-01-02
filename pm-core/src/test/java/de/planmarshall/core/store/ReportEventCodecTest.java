@@ -238,8 +238,9 @@ class ReportEventCodecTest {
         void unreadWithoutAMemberIsRefused(String member) {
             var members = membersOf(unread());
             members.remove(member);
+            var document = document(members);
 
-            assertThrows(StoreRefusal.class, () -> ReportEventCodec.read(FILE, document(members)),
+            assertThrows(StoreRefusal.class, () -> ReportEventCodec.read(FILE, document),
                     "an unread event names reports, channel and device");
         }
 
