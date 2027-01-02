@@ -463,8 +463,9 @@ public final class SupervisionPass {
                 try {
                     pump(generation, task, jobs);
                 } catch (OffTrackReportFailure _) {
-                    // A pending off-track report that keeps failing must not keep the attempt's end out of the
-                    // journal: finish appends the end first and retries the report.
+                    // A pending off-track report that fails must not keep the attempt's end out of the journal:
+                    // finish appends the end first and delivers the report; a report that fails at the end of an
+                    // attempt is not made again.
                 }
             } else {
                 // The task closed before the job settled: the tail and the attempt's end still belong to that task.

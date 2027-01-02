@@ -265,8 +265,9 @@ public final class LessonClaimEnd implements CrossScopeReconciler {
             case PlanLocation.Live(Path directory) -> statusEnd(directory);
             case PlanLocation.Archived(Path directory) -> statusEnd(directory);
             case PlanLocation.Deleted(Path tombstone) -> tombstoneEnd(tombstone);
-            case PlanLocation.Absent _ -> Optional.of(ClaimEnd.RELEASE);
-            case PlanLocation.Unreadable _, PlanLocation.Fault _ -> Optional.empty();
+            case PlanLocation.Absent _, PlanLocation.EpicLive _, PlanLocation.EpicArchived _,
+                PlanLocation.EpicDeleted _ -> Optional.of(ClaimEnd.RELEASE);
+            case PlanLocation.Unreadable _, PlanLocation.Fault _, PlanLocation.EpicUnreadable _ -> Optional.empty();
         };
     }
 

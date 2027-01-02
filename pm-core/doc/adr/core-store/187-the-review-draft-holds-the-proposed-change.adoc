@@ -1,0 +1,64 @@
+= ADR 187: The Review Draft Holds the Proposed Change
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2027-01-01
+
+== Context
+
+The clients read a register's review from `review.json` and show the model's proposed change waiting for the operator's
+read-back as `read_back`. `ReviewDraft.propose` returned a `ProposedChange` value and changed no draft, and no schema
+member had a place for it: a runtime restart or a client that reopened the review lost the waiting change, while the
+store already held every confirmed disposition.
+
+== Decision
+
+The review draft `epics/<epic_id>/review.json` holds at most one `proposed_change` member, the one proposed change
+waiting for the operator's answer: its `item_id`, the item's `previous` disposition (or `null` while undecided) and the
+`proposed` disposition, both of the shape of a disposition. It is `null` while none waits.
+
+* `ReviewDraft.propose(itemId, proposed, at)` stores the proposed change in the returned draft and raises its revision;
+  `accept(change, reviewedVersion, origin, at)` writes the proposed disposition as the item's disposition after checking
+  that the stored change is the answered one and that the item still has the previous disposition, and removes the
+  proposed change; `discard(change, at)` and `instructAgain(change, at)` leave the item unchanged and remove the
+  proposed change. Each raises the revision and stamps `updated_at`.
+* The record's constructor refuses a proposed change naming an item the draft does not hold, or whose `previous` is not
+  that item's current disposition. A write to another item keeps the waiting change while its own item's disposition
+  still equals its `previous` side; the change is cleared when its own item's disposition changes, as it is by its own
+  answer.
+* `ReviewDraftCodec` reads and writes the member in schema order, and `ReviewDraftStore` checks its free texts through
+  `LedgerTextCheck` before a write, like the other disposition texts, so the proposed change survives a restart.
+* The schema file `review-draft.schema.json` changed in place under `format_version: 1` per standing rule R13; its new
+  SHA-256 digest is `c283045a522f43acd375b9b259c208b5d5f837b06d815a97ef900bf91df9c22f`.
+
+== Alternatives Considered
+
+1. *Keep the proposed change only in memory and write it on accept.* _Rejected_: a restart of the runtime or a reopened
+   review loses the change the clients are promised as `read_back`, and the operator has to ask the role again.
+2. *Store the proposed change in a file of its own beside `review.json`.* _Rejected_: the draft is one document covered by
+   the epic scope's transaction and digest sidecar; a second file adds a crash window and a second revision to keep in
+   step for one member.
+3. *Hold a list of proposed changes.* _Rejected_: the read-back guard answers one proposed change per operator turn,
+   and the contract of the clients reads one `read_back`.
+
+== Consequences
+
+* A proposed change survives a restart and a write to another item, and is gone after each of the three answers, and
+  each answer raises the draft's revision so a client acts on the revision it read.
+* An answer without the stored proposed change is refused by the pure draft API and changes nothing.
+* The pin of `review-draft.schema.json` changes to the digest above and names this ADR.
+* A client that held the draft open across a proposal sees the revision conflict on its next write, as for every other
+  draft write.
+
+== Source
+
+* Staged spec `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-129-a-text-that-stalls-no-supervision.md`,
+  deliverable 6
+* link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#epic-review-draft[Store Schemas § Review Dispositions]
+* `pm-core/src/main/java/de/planmarshall/core/store/ReviewDraft.java`, `ReviewDraftCodec.java`, `ReviewDraftStore.java`,
+  `pm-core/src/main/resources/de/planmarshall/core/store/review-draft.schema.json`

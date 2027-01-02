@@ -425,7 +425,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The review units and registers
 |staged `PLAN-CL-11` (epic-review); PLAN-CL-126 deliverable 5
-|The unit text `review.pmwf`, the link registrations of `submit:register_item` and of the entity acts, the `…/registers/*` routes and the report registrations; the role text that works from the operator's words and reads items as data; the authorized draft kept until the Git acknowledgment, or an equivalent durable recovery record, because `ReviewCommit` clears its local draft after the ledger writes, and the reconciliation of earlier queue-row and section writes before a retained draft is opened for edits again. The reading of a register's review carries `disposition_origin` from `ReviewDraft.Item.origin()` (`ChatOrigin`, `{kind: chat, chat_id, turn_id}`), `draft` from the promoted item's `ReviewDraft.Item.disposition().row()` (`DraftedRow`, with the item's id), and `read_back` from `ReviewDraft.ProposedChange` (`ReviewDraft.propose`, the item id, the previous and proposed disposition, whose rewritten text is the proposed edit's `statement` and `rules`).
+|The unit text `review.pmwf`, the link registrations of `submit:register_item` and of the entity acts, the `…/registers/*` routes and the report registrations; the role text that works from the operator's words and reads items as data; the authorized draft kept until the Git acknowledgment, or an equivalent durable recovery record, because `ReviewCommit` clears its local draft after the ledger writes, and the reconciliation of earlier queue-row and section writes before a retained draft is opened for edits again. The reading of a register's review carries `disposition_origin` from `ReviewDraft.Item.origin()` (`ChatOrigin`, `{kind: chat, chat_id, turn_id}`), `draft` from the promoted item's `ReviewDraft.Item.disposition().row()` (`DraftedRow`, with the item's id), and `read_back` from the stored `proposed_change` member of `review.json` (`ReviewDraft.proposedChange()`, a `ReviewDraft.ProposedChange` with the item id, the previous and proposed disposition, whose rewritten text is the proposed edit's `statement` and `rules`); `ReviewDraft.propose(itemId, proposed, at)` stores that member and raises the revision, and the operator's `accept`, `discard` and `instruct_again` remove it, each raising the revision, so the unit reads it from the draft and writes the returned draft at the revision it read.
 |`plan-marshall-mcp`
 |`epic-review`
 
@@ -1045,7 +1045,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The adapters and facts of the start's gate
 |`PLAN-CL-13` (project-release, from the landing of `PLAN-CL-59`; ADR `workflow-primitive/001`)
-|The adapters of `ProviderReadPort` (over the forge providers), `PlanLocationPort` (over `core.store.PlanLocation`, answering `UNREADABLE` for a location it cannot decide) and `EpicQueueRowPort` (over the epics' queue rows); the gathering of every fact of `StartGate.RecheckInput` in the transaction of the creation; the primitives that wrap the pure functions `StartGate`, `StartSourceOffer`, `StartSources` and `InitOptionsNeed`; the values of `EpicSettingsStore.MachineDefaults` from the machine's configuration; and the texts of the source causes `malformed_url`, `not_https`, `url_user_info` and `dotted_segment` in the clients.
+|The adapters of `ProviderReadPort` (over the forge providers), `PlanLocationPort` (over `core.store.ProjectLocation`, which answers for plans and epics alike through `core.store.PlanLocation` and the shared epic worktree's ledger roots and tombstones, including `EPIC_LIVE`, `EPIC_ARCHIVED`, `EPIC_DELETED` and `EPIC_UNREADABLE`) and `EpicQueueRowPort` (over the epics' queue rows); the gathering of every fact of `StartGate.RecheckInput` in the transaction of the creation; the primitives that wrap the pure functions `StartGate`, `StartSourceOffer`, `StartSources` and `InitOptionsNeed`; the values of `EpicSettingsStore.MachineDefaults` from the machine's configuration; and the texts of the source causes `malformed_url`, `not_https`, `url_user_info` and `dotted_segment` in the clients.
 |`plan-marshall-mcp` and `pm-mcp-clients`
 |`start-from-clients`
 
@@ -2077,6 +2077,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`pm-mcp-clients` (both clients)
 |none
 
+|The `claude` profile pointers for a tool result
+|PLAN-CL-129 deliverable 2
+|The pointers of the shipped `claude` profile in `pm-mcp-clients`: the member `blocks` (the message content array, kind per block), `size` on the block's `content` (the runtime measures its UTF-8 length for a text or the length of its JSON form for an array or object), and `is_error` on the failure flag, as `ActivityEventMapper` reads them here.
+|`pm-mcp-clients` (`pm-api`, `src/main/resources/profiles`)
+|none
+
 |The helper programs and cache homes in the profiles and the launcher's two further self-check pairs
 |PLAN-CL-123 deliverable 5(d)
 |The check mode of `pm-exec` carries the two pairs of the git metadata and the withheld file (`git_metadata`, `withheld`) and the fixture directory; the profiles of `claude` and `opencode` drop the directory that holds a program from `headless.writable_paths` and declare `headless.helpers` and `headless.cache_home`; `rg` is enrolled as a machine host tool.
@@ -2389,7 +2395,7 @@ Items whose recipient repository has no package for them. The operator names the
 
 |The draft revisions on the epic routes, the state representation's onboarding and task members, and the consent-kind link ids
 |PLAN-CL-128 deliverable 5(g) (ADR `core-store/185`; `core-store.adoc` § The Decomposition Draft and § The Review Draft; `workflow-epic.adoc` § The Decomposition Commit; `workflow-primitive.adoc` § Start Gate)
-|The routes of the local API that write the epic decomposition draft and the review draft hand the draft's `revision` in and answer a `SettingsConflict` as `conflict` with the current revision and the current draft (`DecompositionDraftStore.write(draft, revision)` and `ReviewDraftStore.write(draft, revision)` return the written draft at its assigned revision). The state representation carries the two members: `onboard_run` for the machine scope, as `WorkflowStatus.onboardRun()` has it, and `task` where the state's task runs, with the role of the task and the `offered_at` of its present attempt. The operator links of a state that asks several consents carry the consent kind behind the colon (`yes:<kind>`, `yes_remember:<kind>`, `no:<kind>`), as the grammar of a unit's links and `OperatorLinks.linkOf` accept them, while a state with one consent keeps the plain `yes`, `yes_remember` and `no`
+|The routes of the local API that write the epic decomposition draft and the review draft hand the draft's `revision` in and answer a `SettingsConflict` as `conflict` with the current revision and the current draft (`DecompositionDraftStore.write(draft, revision)` and `ReviewDraftStore.write(draft, revision)` return the written draft at its assigned revision). The state representation carries the two members: `onboard_run` for the machine scope, a retained member the store has (`WorkflowStatus` has no `onboardRun()` method), and `task` where the state's task runs, with the role of the task and the `offered_at` of its present attempt; the closed schemas of `pm-api` (pm-mcp-clients) must carry both new members. The operator links of a state that asks several consents carry the consent kind behind the colon (`yes:<kind>`, `yes_remember:<kind>`, `no:<kind>`), as the grammar of a unit's links and `OperatorLinks.linkOf` accept them, while a state with one consent keeps the plain `yes`, `yes_remember` and `no`
 |`plan-marshall-mcp` (`pm-mcp-server`, the state representation and the link endpoints)
 |none
 
@@ -2414,6 +2420,24 @@ Items whose recipient repository has no package for them. The operator names the
 |The act of `kit_refused`
 |PLAN-KIT-20 deliverable 5 (ADR `core-service/004`)
 |The operator's act that opens the intake of a refused item, which clears the need `kit_refused` named by `KitNeedsOperator`; the producer is in `pm-runtime` package `runtime.kit`
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The settings conflict's current value and the new members of the draft conflict on the routes
+|PLAN-CL-129 deliverable 4 (`SettingsConflict.currentValue()`, `SettingsConflict.absent`, `SettingsConflict.sameRevision`; ADR `core-store/185`)
+|`SettingsConflict.currentValue()` returns `Optional<Object>`: empty when no document is stored (a draft that is gone after a commit or discard counts as no draft) and present with the current value or draft otherwise; a route that renders the `conflict` reads the optional and carries the current revision and value, never a null. A stale write or an answer over a committed draft is refused `conflict` with the last revision and no draft, and an agreement to a stored draft of the same revision with another content is refused `conflict` with that draft.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The optional `remember` of a runtime upgrade and the reading of a closed decision
+|PLAN-CL-129 deliverable 6 (Store Schemas § Consents to updates; Model Work § Answers & Amendments)
+|The operator's runtime upgrade request carries the optional `remember` that records the consent `install_release` for later unattended updates (Store Schemas § Consents to updates), offered by the route and both clients and stored by the runtime under that consent kind. The local API resource of a decision reads a closed decision's `status` and `answer`, and an answer to a closed decision is refused `already_answered`; the endpoint here refuses `already_answered` and keeps the answer in the question log, which the route and both clients read.
+|`plan-marshall-mcp` (`pm-mcp-server`) and `pm-mcp-clients`
+|none
+
+|The contract of `WorkerProtocol.offTrack` and the adapter of an epic's location
+|PLAN-CL-129 deliverables 1 and 5 (ADR `core-build/027`, ADR `workflow-primitive/003`; `WorkerProtocol`, `PlanLocationPort`, `core.store.ProjectLocation`)
+|The assembly's adapter of `WorkerProtocol.offTrack` returns normally for a final refusal of a worker's off-track report (the attempt ended or the generation is fenced) and throws only for a failure worth repeating; `WorkerActivityPump.finish` makes no report again for an off-track signal whose report failed at the end of an attempt: finish drops the pending report so neither a retry nor a later pump over the same recorder delivers it again. The assembly's `PlanLocationPort` adapter answers for plans and epics alike: `core.store.ProjectLocation` over `core.store.PlanLocation` builds the answer here (a live, archived or deleted epic, an unreadable epic place, and a waiting row), and the assembly only wires it and passes the identifier of a plan or an epic to the re-check.
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
 |===

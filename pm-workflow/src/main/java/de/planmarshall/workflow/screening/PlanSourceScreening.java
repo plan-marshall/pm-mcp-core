@@ -191,8 +191,11 @@ public final class PlanSourceScreening {
             lock.acquire(store.planScope(planId).lockKey());
             return switch (new PlanLocation(store).locate(planId)) {
                 case PlanLocation.Live _ -> add(lock, sourceId, changes, new Word(planId, reason, operator));
-                case PlanLocation.Unreadable _, PlanLocation.Fault _ -> Outcome.PLAN_CHANGED;
-                case PlanLocation.Archived _, PlanLocation.Deleted _, PlanLocation.Absent _ -> Outcome.NOT_LIVE;
+                case PlanLocation.Unreadable _, PlanLocation.Fault _, PlanLocation.EpicUnreadable _ ->
+                    Outcome.PLAN_CHANGED;
+                case PlanLocation.Archived _, PlanLocation.Deleted _, PlanLocation.Absent _,
+                    PlanLocation.EpicLive _, PlanLocation.EpicArchived _, PlanLocation.EpicDeleted _ ->
+                    Outcome.NOT_LIVE;
             };
         }
     }
@@ -241,8 +244,9 @@ public final class PlanSourceScreening {
         return switch (new PlanLocation(store).locate(planId)) {
             case PlanLocation.Live _ -> Optional.of(store.planScope(planId));
             case PlanLocation.Archived(Path directory) -> Optional.of(archived(planId, directory));
-            case PlanLocation.Deleted _, PlanLocation.Absent _, PlanLocation.Unreadable _, PlanLocation.Fault _ ->
-                Optional.empty();
+            case PlanLocation.Deleted _, PlanLocation.Absent _, PlanLocation.Unreadable _, PlanLocation.Fault _,
+                PlanLocation.EpicLive _, PlanLocation.EpicArchived _, PlanLocation.EpicDeleted _,
+                PlanLocation.EpicUnreadable _ -> Optional.empty();
         };
     }
 

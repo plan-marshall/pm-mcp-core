@@ -1,0 +1,86 @@
+= ADR 027: The Masked Places Come from the Masking Passes
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2027-01-01
+
+== Context
+
+`SecretRedactor.redactTextParts` masked ordered parts of one text together so a credential shape split across two parts
+still masks its value. It worked out which places of the joined text had been masked by comparing the text before the
+masking with the text after it (`redactionSpans`, `alignRedacted`), and after the first solution it went on to prove
+there was no second one. With n lines `password=…` it tried every subset: 512 calls for 10 lines, 131,072 for 18 and
+about 5·10^8 for 30, and `ActivityEventMapper` calls it for every text of every worker line, inside the synchronized
+pump and supervision pass (the landing of PLAN-CL-126, B1).
+
+The comparison also had to give up on a text holding the literal marker `[redacted]`, and on a text whose masked
+key block kept its line ends, because the text after the masking no longer stood in the text before it; it then masked
+every part whole (M1 of the same landing). A text that was masked in several places had one part answer per part, but a
+text in one part was not answered exactly as `redactText` answered it.
+
+== Decision
+
+The masking is one sequence of passes over a working text. Every pass reports the ranges of the working text it masks,
+including a marker written where no character stood (an empty quoted value), and each range is mapped back to the
+normalized text the masking started from through the mapping the passes keep as they replace text. The final answer is
+rendered from the places the passes reported; `redactionSpans` and `alignRedacted` are gone.
+
+* `SecretRedactor.redact` runs the key-block pass (starting in the given open state) and the credential-shape passes
+  over one normalized text. The key-block and multi-line quoted passes keep the line ends of their ranges; every other
+  pass replaces its range with the marker alone.
+* `SecretRedactor.redactTextParts` strips the escape sequences, removes the invisible characters per part, joins the
+  normalized parts and runs the same passes over that joined text; the key-block spans are always the joined view's,
+  projected onto the parts joined with a line end before the credential passes run there, and both sets of masked
+  places are mapped back to the parts and united. The separator-free view finds a credential, marker or escape split
+  across two parts; the line-end view finds a label at the start of a part although the part before ends in a letter. A text in one part is therefore answered as `redactText` answers the escape-stripped text
+  when `open` is false, and with `open` true it masks up to the end of the key block left open before it. A multi-line secret masks only its own span, and a text holding the literal
+  marker beside a secret masks the secret alone, keeping what stands before and behind it in every part.
+* `SecretRedactor.redactKeyBlockParts` and `redactKeyBlockContinuation` have no production caller and are removed.
+* `ActivityEventMapper.wholeText` joins the text blocks of a line with a line end for display;
+  `ActivityEventMapper.keyBlockText` joins them without a separator for the open-block state behind the line, so a
+  marker split over two blocks still opens or closes the block; and `ActivityEventMapper.replyBlocks` hands the raw
+  pieces to `ChatReplySink.textBlocks`, so the sink keeps the boundaries until it has masked both the separator-free
+  view (a credential or marker split over two blocks) and the line-end view (a label at the start of a block) over its
+  accumulated text before announcing or storing a stable piece, and counts the raw bytes for the reply's bound.
+
+== Alternatives Considered
+
+* *Keep the comparison and bound it.* _Not taken_: the comparison is ambiguous by nature (the literal marker, the kept
+  line ends), so a bound would still have to guess which places were masked, and the settled point of the spec is that
+  the masking itself names its places.
+* *Mask every part on its own.* _Not taken_: a credential, a key-block marker or an escape sequence split across two
+  blocks would stay readable or be counted as one entry in two pieces.
+* *Join the whole text of a line without a separator.* _Not taken_: the reply masks the whole text itself, and a label
+  at the start of the second block (`done` and `password=…`) was glued to the word before it and stayed unmasked.
+* *Mask the blocks of a multi-block line before handing them to the reply.* _Not taken_: the reply masks its
+  accumulated text, so a masked prefix could no longer recognize the rest of a credential that arrives in a later
+  event; the raw blocks and their boundaries must reach the sink.
+
+== Consequences
+
+* Masking a text costs one linear sweep per pass and no search over subsets; a thousand credential lines are masked
+  in one part and as many in time linear in the number of lines.
+* The masked places are exact: only the characters a pass masked are replaced, so surrounding text, literal markers
+  and the parts around a multi-line secret stay.
+* A new masking pass reports its ranges through the same mapping instead of rewriting the text outside it; a pass that
+  wants its line ends kept says so in the `Redaction` call.
+* The entry text of a line masks its blocks together through both views of `redactTextParts`; the reply and the
+  key-block state keep blocks apart with a line end for display and for labels at a block's start, while the
+  separator-free text still decides a split credential, a split marker and the open block behind the line.
+
+== Source
+
+* Staged spec `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-129-a-text-that-stalls-no-supervision.md`,
+  deliverable 1
+* Landing analysis `landings/PLAN-CL-126.md` (B1, M1, minor 4)
+* link:009-the-redactor-shapes-the-diagnostic-redaction-and-the-input-bounds.adoc[ADR `core-build/009`],
+  link:010-the-key-block-runs-first-and-the-record-redacts-its-read-outs.adoc[ADR `core-build/010`]
+* `pm-core/src/main/java/de/planmarshall/core/queue/SecretRedactor.java`,
+  `pm-runtime/src/main/java/de/planmarshall/runtime/worker/ActivityEventMapper.java`
+* Developer guides: link:../../developer/core-queue.adoc#redactor-shapes[`core.queue` § The Redactor's Shapes];
+  link:../../../../pm-runtime/doc/developer/runtime-worker.adoc[`runtime.worker`]

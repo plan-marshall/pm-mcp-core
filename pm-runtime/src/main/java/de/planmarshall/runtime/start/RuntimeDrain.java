@@ -20,10 +20,12 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.LongSupplier;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -84,10 +86,16 @@ public final class RuntimeDrain {
     /** The reason of a withdrawal whose participants could not all be readmitted. */
     public static final String READMIT_FAILED = "readmit_failed";
 
+    /** The least time between two announcements of a changed running list, measured on the monotonic clock. */
+    private static final long ANNOUNCEMENT_INTERVAL_NANOS = 1_000_000_000L;
+
     /**
      * The listener the drain tells when the list of what still runs has become another one, at most once a second
-     * while the drain waits, and never after its end. A failure the listener throws is logged by the drain and does
-     * not stop the watcher; the changed list is told again on a later poll.
+     * while the drain waits, and never after its end. The listener is called without the lock of the drain, so a
+     * listener that blocks holds up neither the drain's timeout nor a withdrawal nor a read of the state; an
+     * announcement that has begun may finish, and no new one begins after the drain's end or a withdrawal. A failure
+     * the listener throws is logged by the drain and does not stop the watcher; the changed list is told again on a
+     * later poll.
      *
      * @since 0.1
      */
@@ -106,12 +114,14 @@ public final class RuntimeDrain {
     private final List<DrainParticipant> participants;
     private final Duration timeout;
     private final Clock clock;
+    private final LongSupplier monotonicNanos;
     private final AtomicReference<CompletableFuture<Outcome>> run = new AtomicReference<>();
     private final AtomicInteger withdrawals = new AtomicInteger();
     private final AtomicReference<Listener> listener = new AtomicReference<>(_ -> {
     });
     private @Nullable RunningSnapshot lastRunning;
-    private @Nullable Instant lastRunningAt;
+    private long lastAnnouncementNanos;
+    private @Nullable CompletableFuture<Outcome> announcingOwner;
 
     /** Guards the drain's phase and the handshake between the drain, a withdrawal and a cut to now. */
     private final Object monitor = new Object();
@@ -268,7 +278,7 @@ public final class RuntimeDrain {
      */
     public RuntimeDrain(MachinePaths paths, RuntimeLock lock, List<DrainParticipant> participants, Duration timeout,
             Clock clock) {
-        this(paths, lock, participants, timeout, clock, Ask.signal());
+        this(paths, lock, participants, timeout, clock, Ask.signal(), System::nanoTime);
     }
 
     /**
@@ -283,12 +293,32 @@ public final class RuntimeDrain {
     @SuppressWarnings("java:S2637") // sonar's symbolic execution misreads the volatile ask field's assignment here
     public RuntimeDrain(MachinePaths paths, RuntimeLock lock, List<DrainParticipant> participants, Duration timeout,
             Clock clock, Ask ask) {
+        this(paths, lock, participants, timeout, clock, ask, System::nanoTime);
+    }
+
+    /**
+     * The package-private constructor of the tests, which hands in the monotonic clock the interval between two
+     * announcements is measured on.
+     *
+     * @param paths          the machine paths
+     * @param lock           the singleton lock the runtime holds
+     * @param participants   the participants, in the order they are closed; the web listener last
+     * @param timeout        the drain timeout, not negative
+     * @param clock          the clock of the drain timeout
+     * @param ask            who asked the drain and what it does
+     * @param monotonicNanos the monotonic clock of the announcement interval, in nanoseconds
+     * @throws IllegalArgumentException if the timeout is negative
+     */
+    @SuppressWarnings("java:S2637") // sonar's symbolic execution misreads the volatile ask field's assignment here
+    RuntimeDrain(MachinePaths paths, RuntimeLock lock, List<DrainParticipant> participants, Duration timeout,
+            Clock clock, Ask ask, LongSupplier monotonicNanos) {
         this.paths = Objects.requireNonNull(paths, "paths");
         this.lock = Objects.requireNonNull(lock, "lock");
         this.participants = List.copyOf(participants);
         this.timeout = Objects.requireNonNull(timeout, "timeout");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.ask = Objects.requireNonNull(ask, "ask");
+        this.monotonicNanos = Objects.requireNonNull(monotonicNanos, "monotonicNanos");
         if (timeout.isNegative()) {
             throw new IllegalArgumentException("negative drain timeout " + timeout);
         }
@@ -310,14 +340,16 @@ public final class RuntimeDrain {
     }
 
     /**
-     * Reads what still runs across the participants, for the draining status and the listener. A participant that
-     * cannot be read (an empty answer) makes the list incomplete and holds no drain up.
+     * Reads what still runs across the participants, for the draining status, the watcher and the drain's first read.
+     * A participant that cannot be read (an empty answer, or a {@code running()} that throws) makes the list incomplete
+     * and holds no drain up: the throw is logged with one record naming the participant, and every phase of the drain
+     * still runs for it and for the others.
      */
     private RunningSnapshot runningSnapshot() {
         var items = new ArrayList<DrainParticipant.Running>();
         var incomplete = false;
         for (var participant : participants) {
-            var read = participant.running();
+            var read = readRunning(participant);
             if (read.isEmpty()) {
                 incomplete = true;
             } else {
@@ -328,6 +360,23 @@ public final class RuntimeDrain {
                 .thenComparing(DrainParticipant.Running::scope, Comparator.nullsFirst(Comparator.naturalOrder()))
                 .thenComparing(DrainParticipant.Running::id));
         return new RunningSnapshot(List.copyOf(items), items.size(), incomplete);
+    }
+
+    /**
+     * Reads one participant's running work, an unchecked failure of its {@code running()} contained in the form
+     * {@link #call} has and answered as one that cannot be read, with one log record naming the participant.
+     */
+    private Optional<List<DrainParticipant.Running>> readRunning(DrainParticipant participant) {
+        return CompletableFuture.supplyAsync(participant::running, Runnable::run)
+                .exceptionally(thrown -> {
+                    var failure = cause(thrown);
+                    LOGGER.warn(failure, WARN.DRAIN_PARTICIPANT_UNREADABLE, participant.name(), message(failure));
+                    return Optional.empty();
+                }).join();
+    }
+
+    private static String message(Throwable thrown) {
+        return thrown.getMessage() != null ? thrown.getMessage() : thrown.toString();
     }
 
     /** What one read of the participants answered: the sorted items, their full count and whether one was unreadable. */
@@ -349,39 +398,55 @@ public final class RuntimeDrain {
 
     private void pollRunning(@Nullable CompletableFuture<Outcome> owner) {
         var snapshot = runningSnapshot();
+        RuntimeLifecycle.Draining changed;
+        long claimedAt;
         synchronized (monitor) {
-            if (phase != Phase.DRAINING || owner == null || run.get() != owner) {
+            if (phase != Phase.DRAINING || owner == null || run.get() != owner || announcingOwner != null) {
                 return;
             }
-            var now = clock.instant();
+            var now = monotonicNanos.getAsLong();
             if (lastRunning == null) {
                 lastRunning = snapshot;
-                lastRunningAt = now;
+                lastAnnouncementNanos = now;
                 return;
             }
             if (snapshot.equals(lastRunning)) {
                 return;
             }
-            var since = lastRunningAt != null ? lastRunningAt : now;
-            if (now.isBefore(since.plusSeconds(1))) {
+            if (now - lastAnnouncementNanos < ANNOUNCEMENT_INTERVAL_NANOS) {
                 return;
             }
             var current = ask;
-            var start = startedAt != null ? startedAt : now;
+            var start = startedAt != null ? startedAt : clock.instant();
             var end = deadline != null ? deadline : saturatingDeadline(start, timeout);
-            var changed = RuntimeLifecycle.Draining.builder().askedBy(current.askedBy()).withdrawable(withdrawable())
+            changed = RuntimeLifecycle.Draining.builder().askedBy(current.askedBy()).withdrawable(withdrawable())
                     .then(current.then()).startedAt(start).deadline(end).running(snapshot.items())
                     .runningTotal(snapshot.total()).runningIncomplete(snapshot.incomplete()).build();
-            // notified under the monitor, so the drain's end or a withdrawal cannot overtake the announcement
-            try {
-                listener.get().drainingChanged(changed);
-                // cui-rewrite:disable InvalidExceptionUsageRecipe
-            } catch (RuntimeException failure) {
-                LOGGER.warn(failure, WARN.RUNNING_LIST_ANNOUNCEMENT_FAILED, failure.getMessage());
-                return;
+            announcingOwner = owner;
+            claimedAt = now;
+        }
+        // The announcement runs outside the monitor: a listener that blocks holds up neither the drain's timeout
+        // nor a withdrawal nor a read of the state, and an announcement that has begun here may finish.
+        try {
+            listener.get().drainingChanged(changed);
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
+        } catch (RuntimeException failure) {
+            LOGGER.warn(failure, WARN.RUNNING_LIST_ANNOUNCEMENT_FAILED, failure.getMessage());
+            synchronized (monitor) {
+                if (announcingOwner == owner) {
+                    announcingOwner = null;
+                }
             }
-            lastRunning = snapshot;
-            lastRunningAt = now;
+            return;
+        }
+        synchronized (monitor) {
+            if (announcingOwner == owner) {
+                announcingOwner = null;
+                if (phase == Phase.DRAINING && run.get() == owner) {
+                    lastRunning = snapshot;
+                    lastAnnouncementNanos = claimedAt;
+                }
+            }
         }
     }
 
@@ -419,21 +484,38 @@ public final class RuntimeDrain {
      */
     public RuntimeLifecycle lifecycle(String version) {
         Objects.requireNonNull(version, "version");
-        synchronized (monitor) {
-            var current = ask;
-            if (phase == Phase.RUNNING) {
-                return RuntimeLifecycle.running(version);
+        while (true) {
+            CompletableFuture<Outcome> owner;
+            synchronized (monitor) {
+                if (phase == Phase.RUNNING) {
+                    return RuntimeLifecycle.running(version);
+                }
+                if (phase != Phase.DRAINING) {
+                    return RuntimeLifecycle.stopping(version);
+                }
+                owner = run.get();
             }
-            if (phase == Phase.DRAINING) {
+            // The participants are read outside the monitor, so a blocking or failing running() holds up neither
+            // the drain nor this read of the state.
+            var running = runningSnapshot();
+            synchronized (monitor) {
+                if (phase == Phase.RUNNING) {
+                    return RuntimeLifecycle.running(version);
+                }
+                if (phase != Phase.DRAINING) {
+                    return RuntimeLifecycle.stopping(version);
+                }
+                if (run.get() != owner) {
+                    continue;
+                }
+                var current = ask;
                 var start = startedAt != null ? startedAt : clock.instant();
                 var end = deadline != null ? deadline : saturatingDeadline(start, timeout);
-                var running = runningSnapshot();
                 return new RuntimeLifecycle(version, RuntimeLifecycle.State.DRAINING,
                         RuntimeLifecycle.Draining.builder().askedBy(current.askedBy()).withdrawable(withdrawable())
                                 .then(current.then()).startedAt(start).deadline(end).running(running.items())
                                 .runningTotal(running.total()).runningIncomplete(running.incomplete()).build());
             }
-            return RuntimeLifecycle.stopping(version);
         }
     }
 
@@ -561,7 +643,8 @@ public final class RuntimeDrain {
         startedAt = null;
         deadline = null;
         lastRunning = null;
-        lastRunningAt = null;
+        lastAnnouncementNanos = 0L;
+        announcingOwner = null;
         readmitted = new CompletableFuture<>();
         run.set(mine);
         return mine;
@@ -632,12 +715,13 @@ public final class RuntimeDrain {
         var keepRunning = false;
         try {
             var start = clock.instant();
+            var startNanos = monotonicNanos.getAsLong();
             var initialRunning = runningSnapshot();
             synchronized (monitor) {
                 startedAt = start;
                 deadline = saturatingDeadline(start, timeout);
                 lastRunning = initialRunning;
-                lastRunningAt = start;
+                lastAnnouncementNanos = startNanos;
                 monitor.notifyAll();
             }
             Thread.ofVirtual().name("pm-runtime-drain-running").start(() -> watchRunning(owner));
@@ -867,7 +951,7 @@ public final class RuntimeDrain {
     }
 
     private static void failure(DrainParticipant participant, String phase, Throwable thrown, List<String> failures) {
-        var message = thrown.getMessage() != null ? thrown.getMessage() : thrown.toString();
+        var message = message(thrown);
         LOGGER.warn(thrown, WARN.DRAIN_PARTICIPANT_FAILED, participant.name(), phase, message);
         failures.add("%s %s: %s".formatted(participant.name(), phase, message));
     }

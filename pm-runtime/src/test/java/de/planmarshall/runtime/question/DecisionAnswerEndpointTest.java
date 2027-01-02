@@ -16,6 +16,7 @@ import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -28,8 +29,10 @@ import de.cuioss.test.juli.junit5.EnableTestLogger;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -49,6 +52,7 @@ import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.store.DeciderKind;
 import de.planmarshall.core.store.DecisionBlocks;
 import de.planmarshall.core.store.DecisionLog;
+import de.planmarshall.core.store.DecisionPart.AnswerType;
 import de.planmarshall.core.store.DecisionRecord;
 import de.planmarshall.core.store.DecisionRecord.Cause;
 import de.planmarshall.core.store.DecisionRecord.Decider;
@@ -73,6 +77,7 @@ import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.runtime.lock.FileLockManager;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
+import de.planmarshall.runtime.question.AnswerBodyReader.AnswerBody;
 import de.planmarshall.runtime.question.AnswerOutcome.Reason;
 
 /**
@@ -176,6 +181,53 @@ class DecisionAnswerEndpointTest {
                         "the answered line should carry the cli channel"),
                 () -> assertEquals(QuestionEvent.ANSWERED, log().read().current(SECOND).orElseThrow().event(),
                         "the second part should be answered"));
+    }
+
+    static Stream<Arguments> questionTypes() {
+        return Stream.of(AnswerType.values()).map(type -> switch (type) {
+            case ONE -> Arguments.of(type.wireName(), DecisionStore.LANE_PART,
+                    "{\"revision\":1,\"parts\":[{\"question_id\":\"Q-001\",\"branch_keys\":[\"light\"]}]}",
+                    List.of("light"), null);
+            case SEVERAL -> Arguments.of(type.wireName(), DecisionStore.SEVERAL_PART,
+                    "{\"revision\":1,\"parts\":[{\"question_id\":\"Q-001\","
+                            + "\"branch_keys\":[\"core\",\"runtime\"]}]}",
+                    List.of("core", "runtime"), null);
+            case VALUE -> Arguments.of(type.wireName(), DecisionStore.CAP_PART,
+                    "{\"revision\":1,\"parts\":[{\"question_id\":\"Q-001\",\"value\":3}]}",
+                    List.of(), new AnswerValue.Numeric(new BigDecimal(3)));
+        });
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("questionTypes")
+    @DisplayName("a whole body of every question type is stored through the endpoint and read back")
+    void everyQuestionTypeIsStoredThroughItsBody(String type, String envelope, String body,
+            List<String> branchKeys, AnswerValue value) {
+        DecisionStore.append(locks, plan, DecisionStore.asked(SET, SET, envelope), DecisionStore.delivered(SET, 1));
+        var parsed = (AnswerBody.Parts) AnswerBodyReader.read(body.getBytes(StandardCharsets.UTF_8));
+        var answers = new LinkedHashMap<String, PartAnswer>();
+        parsed.parts().forEach((questionId, part) -> answers.put(questionId, PartAnswer.builder()
+                .kind(part.kind()).branchKeys(part.branchKeys()).value(part.value())
+                .ownWords(part.ownWords()).note(part.note()).interpretation(part.interpretation()).build()));
+
+        var outcome = answer(AnswerRequest.builder().scopeId(PLAN).questionId(SET).revision(parsed.revision())
+                .parts(answers).channel(QuestionChannel.CLI).build());
+        var stored = log().read().current(SET).orElseThrow();
+
+        assertAll("the answer stored for a " + type + " question",
+                () -> assertTrue(outcome.accepted(), "the answer should be accepted"),
+                () -> assertEquals(QuestionEvent.ANSWERED, stored.event(),
+                        "the record should be the answered line"),
+                () -> assertEquals(parsed.revision(), stored.revision(),
+                        "the record should carry the body's revision"),
+                () -> assertEquals(QuestionChannel.CLI, stored.channel(), "the record should carry the channel"),
+                () -> assertEquals(AnswerKind.CHOSEN, stored.answer().kind(),
+                        "the record should carry the derived answer kind"),
+                () -> assertEquals(branchKeys, stored.answer().branchKeys(),
+                        "the record should carry the chosen branch keys"),
+                () -> assertEquals(value, stored.answer().value(),
+                        "the record should carry the value of a value question"),
+                () -> assertNotNull(stored.decisionId(), "the record should name its decision"));
     }
 
     @Test

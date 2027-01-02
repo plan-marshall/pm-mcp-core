@@ -87,6 +87,14 @@ final class DecisionStore {
             + "\"recommendation\":{\"branch_key\":\"narrow\",\"confidence\":60,\"rationale\":\"only two domains are "
             + "touched\"},\"own_words\":false,\"note\":false,\"delegation\":false}";
 
+    static final String SEVERAL_PART = "{\"part_key\":\"areas\",\"question_text\":\"Which areas does this "
+            + "change touch?\",\"decision_kind\":\"scope\",\"answer_type\":\"several\",\"options\":[{\"branch_key\":"
+            + "\"core\",\"label\":\"Core\",\"description\":\"The engine\",\"consequences\":\"Rebuild the "
+            + "engine\"},{\"branch_key\":\"runtime\",\"label\":\"Runtime\",\"description\":\"The daemon\","
+            + "\"consequences\":\"Restart the daemon\"}],\"recommendation\":{\"branch_key\":\"core\","
+            + "\"confidence\":70,\"rationale\":\"the engine changes\"},\"own_words\":false,"
+            + "\"note\":false,\"delegation\":false}";
+
     static final String CAP_PART = "{\"part_key\":\"cap\",\"question_text\":\"Which retry cap does the plan "
             + "carry?\",\"decision_kind\":\"assurance\",\"answer_type\":\"value\",\"value_schema\":{\"type\":"
             + "\"integer\",\"minimum\":1,\"maximum\":5},\"options\":[],\"recommendation\":null,\"own_words\":false,"

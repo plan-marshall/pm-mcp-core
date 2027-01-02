@@ -68,9 +68,13 @@ class StartPortsTest {
     @Test
     @DisplayName("Should name the locations of a plan by their wire names")
     void namesThePlanLocations() {
-        assertEquals(List.of("free", "live", "archived", "deleted", "unreadable"),
+        assertEquals(List.of("free", "live", "archived", "deleted", "unreadable", "live", "archived", "deleted",
+                        "unreadable"),
                 Arrays.stream(PlanLocationPort.Location.values()).map(PlanLocationPort.Location::wireName).toList(),
                 "The locations should carry their wire names");
+        assertEquals(List.of(false, false, false, false, false, true, true, true, true),
+                Arrays.stream(PlanLocationPort.Location.values()).map(PlanLocationPort.Location::epic).toList(),
+                "The epic places should be the epic locations alone");
     }
 
     @Test

@@ -16,12 +16,17 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 
 /**
- * The location of a plan by its id (Filesystem Layout § Plan &amp; Worktree Resolution, Deterministic Location): a plan
- * has exactly one directory, so the answer is one of {@code live}, {@code archived}, {@code deleted} or
- * {@code absent}, decided in that order, and a presence under both the live and the archived directory is a fault that
- * is reported, never arbitrated.
+ * The location of a plan or an epic by its identifier (Filesystem Layout § Plan &amp; Worktree Resolution,
+ * Deterministic Location; § Plan &amp; Epic Archives): plans and epics share one project-wide namespace. A plan has
+ * exactly one directory, so the answer is one of {@code live}, {@code archived}, {@code deleted} or {@code absent},
+ * decided in that order, and a presence under both the live and the archived directory is a fault that is reported,
+ * never arbitrated. An epic is located over the project's machine store ({@code epics/<epic_id>/}: the tombstone of
+ * the cleanup, or the status) and the shared epic worktree's two ledger roots ({@code .marshall/epics/} and
+ * {@code .marshall/archived-epics/}, whose readable header {@code epic.json} is the authority for a live or archived
+ * epic); a plan that does not exist is looked up in the epic places and the same rules apply.
  * <ul>
  * <li>{@code live}: {@code plans/<plan_id>/mcp/status.json} exists and is readable; the plan's directory is the one it
  * lives in.</li>
@@ -57,6 +62,8 @@ public final class PlanLocation {
 
     private static final String STATUS = "mcp/status.json";
     private static final String TOMBSTONE = "deleted.json";
+    private static final String DIRECTORY = "directory";
+    private static final String ARCHIVED_LEDGER_UNREADABLE = "the archived epic ledger is unreadable: ";
 
     private final ProjectStore store;
 
@@ -68,14 +75,21 @@ public final class PlanLocation {
     }
 
     /**
-     * Locates a plan by its id.
+     * Locates a plan or an epic by its identifier: the two share one project-wide namespace, so the answer names
+     * which kind holds the identifier.
      *
-     * @param planId the plan
-     * @return which of the four locations the plan has, a fault of a double presence, or the refusal of an unreadable
-     *         status or of an existence that cannot be determined
-     * @throws IllegalArgumentException if the plan id is not an identifier, or is the entry form; no path is read then
+     * @param identifier the candidate plan or epic identifier
+     * @return which of the locations the plan or epic has, a fault of a double presence, or the refusal of an
+     *         unreadable status or of an existence that cannot be determined
+     * @throws IllegalArgumentException if the identifier is not an identifier, or is the entry form; no path is read
+     *                                  then
      */
-    public Answer locate(String planId) {
+    public Answer locate(String identifier) {
+        var plan = locatePlan(identifier);
+        return plan instanceof Absent ? locateEpic(identifier) : plan;
+    }
+
+    private Answer locatePlan(String planId) {
         var scope = store.planScope(planId);
         var liveDirectory = scope.pathBase();
         var archiveDirectory = store.directory(ProjectStore.Directory.ARCHIVE).resolve(planId);
@@ -93,6 +107,213 @@ public final class PlanLocation {
             return unreadable(archiveDirectory, "the archive entry's existence cannot be determined");
         }
         return statusAnswer(scope, archiveDirectory);
+    }
+
+    /**
+     * Locates an epic by its identifier over the project's machine store ({@code epics/<epic_id>/}: the tombstone of
+     * the cleanup, or the status that tells a created epic apart from no epic) and the shared epic worktree's two
+     * ledger roots ({@code .marshall/epics/} and {@code .marshall/archived-epics/}, where a readable header
+     * {@code epic.json} is the authority for a live or an archived epic). A machine tombstone is answered
+     * {@link EpicDeleted} before any ledger is read; a readable header in the active root is {@link EpicLive}, one in
+     * the archived root {@link EpicArchived}, and a status that has no readable header beside it answers by its
+     * terminal reason. Anything that cannot be read or contradicts itself is {@link EpicUnreadable}.
+     */
+    private Answer locateEpic(String epicId) {
+        var directory = store.directory(ProjectStore.Directory.EPICS).resolve(epicId);
+        var machine = epicMachineState(directory, epicId);
+        var answered = machine.answer();
+        if (answered != null) {
+            return answered;
+        }
+        return locateEpicLedger(epicId, directory, machine);
+    }
+
+    private EpicMachineState epicMachineState(Path directory, String epicId) {
+        var directoryPresence = presence(directory);
+        if (directoryPresence == Presence.UNDETERMINED) {
+            return EpicMachineState.answered(
+                    epicUnreadable(directory, "the epic directory's existence cannot be determined"));
+        }
+        if (directoryPresence == Presence.ABSENT) {
+            return EpicMachineState.none();
+        }
+        var tombstone = directory.resolve(TOMBSTONE);
+        var tombstonePresence = presence(tombstone);
+        if (tombstonePresence == Presence.UNDETERMINED) {
+            return EpicMachineState.answered(
+                    epicUnreadable(tombstone, "the epic tombstone's existence cannot be determined"));
+        }
+        if (tombstonePresence == Presence.PRESENT) {
+            return EpicMachineState.answered(new EpicDeleted(tombstone));
+        }
+        return epicStatusState(directory, epicId);
+    }
+
+    private EpicMachineState epicStatusState(Path directory, String epicId) {
+        var statusFile = directory.resolve("status.json");
+        var statusPresence = presence(statusFile);
+        if (statusPresence == Presence.UNDETERMINED) {
+            return EpicMachineState.answered(
+                    epicUnreadable(statusFile, "the epic status's existence cannot be determined"));
+        }
+        if (statusPresence == Presence.ABSENT) {
+            return EpicMachineState.answered(epicUnreadable(directory, "the epic directory holds no status.json"));
+        }
+        try {
+            var scope = JournalScope.epic(store.base(), store.projectId(), epicId);
+            var status = new WorkflowStatusStore(scope).read();
+            if (status.isEmpty()) {
+                return EpicMachineState.answered(
+                        epicUnreadable(statusFile, "the epic status is absent or unreadable"));
+            }
+            return EpicMachineState.status(status.get().terminalReason());
+        } catch (StoreRefusal refusal) {
+            return EpicMachineState.answered(new EpicUnreadable(refusal));
+        } catch (UncheckedIOException e) {
+            return EpicMachineState.answered(epicUnreadable(statusFile, "the epic status cannot be read", e));
+        }
+    }
+
+    private Answer locateEpicLedger(String epicId, Path machineDirectory, EpicMachineState machine) {
+        final ProjectStore.IdentityRead identity;
+        try {
+            identity = store.readIdentity();
+        } catch (UncheckedIOException e) {
+            return epicUnreadable(store.identityFile(), "the project identity record cannot be read", e);
+        }
+        return switch (identity) {
+            case ProjectStore.Unreadable(var refusal) -> new EpicUnreadable(refusal);
+            case ProjectStore.Absent _ -> fallbackEpic(machineDirectory, machine);
+            case ProjectStore.Present(var present) -> locateEpicLedger(present.projectRoot(), epicId,
+                    machineDirectory, machine);
+        };
+    }
+
+    private Answer locateEpicLedger(String projectRoot, String epicId, Path machineDirectory,
+            EpicMachineState machine) {
+        var sharedWorktree = Path.of(projectRoot).resolve(".marshall").resolve("local").resolve("worktrees")
+                .resolve("_epics");
+        var sharedPresence = presence(sharedWorktree);
+        if (sharedPresence == Presence.UNDETERMINED) {
+            return epicUnreadable(sharedWorktree, "the shared epic worktree cannot be read");
+        }
+        if (sharedPresence == Presence.ABSENT) {
+            return fallbackEpic(machineDirectory, machine);
+        }
+        final EpicLedgerResolver resolver;
+        final Path activeDirectory;
+        try {
+            resolver = new EpicLedgerResolver(sharedWorktree);
+            activeDirectory = resolver.ledgerDirectory(epicId);
+        } catch (IllegalArgumentException e) {
+            return epicUnreadable(sharedWorktree, "the epic ledger location is unreadable: " + e.getMessage(), e);
+        }
+        var activePresence = presence(activeDirectory);
+        if (activePresence == Presence.UNDETERMINED) {
+            return epicUnreadable(activeDirectory, "the active epic directory's existence cannot be determined");
+        }
+        if (activePresence == Presence.PRESENT) {
+            var activeAnswer = locateActiveEpic(activeDirectory, epicId);
+            return activeAnswer instanceof EpicLive
+                    ? checkArchivedContradiction(resolver, epicId, activeAnswer) : activeAnswer;
+        }
+        return locateArchivedEpic(resolver, epicId, machineDirectory, machine);
+    }
+
+    private static Answer locateActiveEpic(Path activeDirectory, String epicId) {
+        var activeHeader = activeDirectory.resolve(EpicHeaderStore.FILE_NAME);
+        var headerPresence = presence(activeHeader);
+        if (headerPresence == Presence.UNDETERMINED) {
+            return epicUnreadable(activeHeader, "the epic header's existence cannot be determined");
+        }
+        if (headerPresence == Presence.ABSENT) {
+            return epicUnreadable(activeDirectory, "the active epic directory holds no header");
+        }
+        try {
+            var content = StoreSnapshot.read(activeHeader).content();
+            if (content.isEmpty()) {
+                return epicUnreadable(activeHeader, "the epic header is absent or unreadable");
+            }
+            var header = EpicHeaderCodec.read(activeHeader, content.get());
+            return header.epicId().equals(epicId) ? new EpicLive(activeDirectory)
+                    : epicUnreadable(activeHeader, "the active epic directory holds another epic's header");
+        } catch (StoreRefusal refusal) {
+            return new EpicUnreadable(refusal);
+        } catch (UncheckedIOException e) {
+            return epicUnreadable(activeHeader, "the epic header cannot be read", e);
+        }
+    }
+
+    private static Answer checkArchivedContradiction(EpicLedgerResolver resolver, String epicId,
+            Answer activeAnswer) {
+        var archivedRoot = archivedLedgerPath(resolver);
+        try {
+            return switch (resolver.lookupArchivedDirectory(epicId)) {
+                case EpicLedgerResolver.ArchivedDirectory.Found(var directory) ->
+                    epicUnreadable(directory, "the epic is readable in both the active and archived ledger roots");
+                case EpicLedgerResolver.ArchivedDirectory.Indeterminate(var directory, var reason) ->
+                    epicUnreadable(archivedRoot.resolve(directory),
+                            ARCHIVED_LEDGER_UNREADABLE + reason);
+                case EpicLedgerResolver.ArchivedDirectory.Absent _ -> activeAnswer;
+            };
+        } catch (IllegalArgumentException e) {
+            return epicUnreadable(archivedRoot, ARCHIVED_LEDGER_UNREADABLE + e.getMessage(), e);
+        } catch (UncheckedIOException e) {
+            return epicUnreadable(archivedRoot, "the archived epic ledger cannot be listed", e);
+        }
+    }
+
+    private static Answer locateArchivedEpic(EpicLedgerResolver resolver, String epicId, Path machineDirectory,
+            EpicMachineState machine) {
+        var archivedRoot = archivedLedgerPath(resolver);
+        try {
+            return switch (resolver.lookupArchivedDirectory(epicId)) {
+                case EpicLedgerResolver.ArchivedDirectory.Found(var directory) -> new EpicArchived(directory);
+                case EpicLedgerResolver.ArchivedDirectory.Absent _ -> fallbackEpic(machineDirectory, machine);
+                case EpicLedgerResolver.ArchivedDirectory.Indeterminate(var directory, var reason) ->
+                    epicUnreadable(archivedRoot.resolve(directory),
+                            ARCHIVED_LEDGER_UNREADABLE + reason);
+            };
+        } catch (IllegalArgumentException e) {
+            return epicUnreadable(archivedRoot, ARCHIVED_LEDGER_UNREADABLE + e.getMessage(), e);
+        } catch (UncheckedIOException e) {
+            return epicUnreadable(archivedRoot, "the archived epic ledger cannot be listed", e);
+        }
+    }
+
+    private static Path archivedLedgerPath(EpicLedgerResolver resolver) {
+        return resolver.worktreeRoot().resolve(LedgerPaths.ARCHIVED_DIRECTORY);
+    }
+
+    private static EpicUnreadable epicUnreadable(Path path, String detail) {
+        return new EpicUnreadable(StoreRefusal.unreadable(path, WorkflowStatusCodec.FORMAT_VERSION, detail, null));
+    }
+
+    private static EpicUnreadable epicUnreadable(Path path, String detail, Throwable cause) {
+        return new EpicUnreadable(StoreRefusal.unreadable(path, WorkflowStatusCodec.FORMAT_VERSION, detail, cause));
+    }
+
+    private static Answer fallbackEpic(Path machineDirectory, EpicMachineState machine) {
+        if (!machine.statusPresent()) {
+            return new Absent();
+        }
+        return machine.statusTerminal() == null ? new EpicLive(machineDirectory) : new EpicArchived(machineDirectory);
+    }
+
+    private record EpicMachineState(boolean statusPresent, @Nullable String statusTerminal,
+    @Nullable Answer answer) {
+
+        private static EpicMachineState answered(Answer answer) {
+            return new EpicMachineState(false, null, answer);
+        }
+
+        private static EpicMachineState none() {
+            return new EpicMachineState(false, null, null);
+        }
+
+        private static EpicMachineState status(@Nullable String terminal) {
+            return new EpicMachineState(true, terminal, null);
+        }
     }
 
     /**
@@ -220,7 +441,9 @@ public final class PlanLocation {
      *
      * @since 0.1
      */
-    public sealed interface Answer permits Live, Archived, Deleted, Absent, Unreadable, Fault {
+    public sealed interface Answer
+            permits Live, Archived, Deleted, Absent, Unreadable, Fault, EpicLive, EpicArchived, EpicDeleted,
+            EpicUnreadable {
     }
 
     /**
@@ -233,7 +456,7 @@ public final class PlanLocation {
 
         /** @throws NullPointerException if the directory is {@code null} */
         public Live {
-            Objects.requireNonNull(directory, "directory");
+            Objects.requireNonNull(directory, DIRECTORY);
         }
     }
 
@@ -247,7 +470,7 @@ public final class PlanLocation {
 
         /** @throws NullPointerException if the directory is {@code null} */
         public Archived {
-            Objects.requireNonNull(directory, "directory");
+            Objects.requireNonNull(directory, DIRECTORY);
         }
     }
 
@@ -309,6 +532,62 @@ public final class PlanLocation {
             if (liveDirectory.equals(archiveDirectory)) {
                 throw new IllegalArgumentException("A double presence names two directories: " + liveDirectory);
             }
+        }
+    }
+
+    /**
+     * The live epic is in the active epic ledger root; its machine store holds a non-terminal status.
+     *
+     * @param directory the epic's ledger directory {@code .marshall/epics/<epic_id>/}
+     * @since 0.1
+     */
+    public record EpicLive(Path directory) implements Answer {
+
+        /** @throws NullPointerException if the directory is {@code null} */
+        public EpicLive {
+            Objects.requireNonNull(directory, DIRECTORY);
+        }
+    }
+
+    /**
+     * The epic is archived, its ledger in the archived root or its machine store holding a terminal status.
+     *
+     * @param directory the epic's ledger directory or its machine store directory
+     * @since 0.1
+     */
+    public record EpicArchived(Path directory) implements Answer {
+
+        /** @throws NullPointerException if the directory is {@code null} */
+        public EpicArchived {
+            Objects.requireNonNull(directory, DIRECTORY);
+        }
+    }
+
+    /**
+     * The cleanup deleted the epic's machine store and left its tombstone.
+     *
+     * @param tombstone the tombstone {@code epics/<epic_id>/deleted.json}
+     * @since 0.1
+     */
+    public record EpicDeleted(Path tombstone) implements Answer {
+
+        /** @throws NullPointerException if the tombstone is {@code null} */
+        public EpicDeleted {
+            Objects.requireNonNull(tombstone, "tombstone");
+        }
+    }
+
+    /**
+     * The epic place cannot be read: an unreadable machine store, an unreadable ledger header or an unreadable root.
+     *
+     * @param refusal the refusal, naming the file and why
+     * @since 0.1
+     */
+    public record EpicUnreadable(StoreRefusal refusal) implements Answer {
+
+        /** @throws NullPointerException if the refusal is {@code null} */
+        public EpicUnreadable {
+            Objects.requireNonNull(refusal, "refusal");
         }
     }
 }

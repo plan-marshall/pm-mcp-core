@@ -54,10 +54,13 @@ public final class DecompositionDraftStore {
     public static final String REVISION_FILE_NAME = "decomposition-revision";
 
     /**
-     * The SHA-256 of the last deleted draft document, below the epic's machine directory, and, on a second line when
-     * the commit supplied one, the SHA-256 of the ledger it left.
+     * The SHA-256 of the last deleted draft document, below the epic's machine directory, and, on a second line when a
+     * commit made the deletion, the commit mark.
      */
     public static final String COMMITTED_FILE_NAME = "decomposition-committed";
+
+    /** The second line of the deletion mark that says a commit made the deletion. */
+    private static final String COMMIT_MARK = "commit";
 
     private final JournalScope scope;
     private final LockManager lockManager;
@@ -100,13 +103,17 @@ public final class DecompositionDraftStore {
     }
 
     /**
-     * Writes the draft in one scope transaction on the epic lock at the revision after the one the write names.
+     * Writes the draft in one scope transaction on the epic lock at the revision after the last revision any draft
+     * held. While no draft is stored, a write names {@code 0}; any other revision is refused {@link SettingsConflict}
+     * with the last revision and no draft, so a client left open over a committed draft brings nothing back. A stored
+     * draft must be named at its own revision.
      *
      * @param draft    the draft to write; its revision is replaced by the assigned one
-     * @param revision the revision the write was made on; 0 for the first write of a draft
+     * @param revision the revision the write was made on; {@code 0} while no draft is stored
      * @return the draft as written, at its assigned revision
-     * @throws SettingsConflict        if the stored draft holds another revision than {@code revision}, carrying the
-     *                                 current revision and the current draft
+     * @throws SettingsConflict        if the stored draft holds another revision than {@code revision}, or no draft is
+     *                                 stored and {@code revision} is not {@code 0}; carrying the last revision and the
+     *                                 current draft, or no draft, respectively
      * @throws IllegalArgumentException if a free text of the draft holds a hidden character
      * @throws UncheckedIOException     if the directory or the journal cannot be written
      */
@@ -118,11 +125,14 @@ public final class DecompositionDraftStore {
             recover(transaction);
             var current = readStored();
             var lastIssued = lastIssuedRevision();
-            var currentRevision = current.map(DecompositionDraft::revision).orElse(lastIssued);
-            if (currentRevision != revision) {
-                throw new SettingsConflict(store(), revision, currentRevision, current.orElse(null));
+            if (current.isPresent()) {
+                if (current.get().revision() != revision) {
+                    throw new SettingsConflict(store(), revision, current.get().revision(), current.get());
+                }
+            } else if (revision != 0L) {
+                throw SettingsConflict.absent(store(), revision, lastIssued);
             }
-            var next = nextRevision(Math.max(currentRevision, lastIssued));
+            var next = nextRevision(Math.max(lastIssued, current.map(DecompositionDraft::revision).orElse(0L)));
             var written = withRevision(draft, next);
             ensureDirectory();
             var scopeTransaction = ScopeTransaction.open(transaction, scope, auditSink, clock);
@@ -134,13 +144,38 @@ public final class DecompositionDraftStore {
     }
 
     /**
-     * @return the revision of the stored draft, or the durable last revision while no draft exists
+     * @return the revision of the stored draft, or {@code 0} while no draft is stored: the revision a write names
      */
     public long currentRevision() {
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(scope.lockKey());
             recover(transaction);
-            return readStored().map(DecompositionDraft::revision).orElseGet(this::lastIssuedRevision);
+            return readStored().map(DecompositionDraft::revision).orElse(0L);
+        }
+    }
+
+    /**
+     * @return the last revision any draft of the epic held, {@code 0} when none ever did; survives the draft's
+     *         deletion so the next draft continues after it
+     */
+    public long lastIssuedRevision() {
+        var file = scope.pathBase().resolve(REVISION_FILE_NAME).toAbsolutePath().normalize();
+        try {
+            if (!Files.exists(file)) {
+                return 0L;
+            }
+            var text = Files.readString(file, StandardCharsets.UTF_8).trim();
+            var value = Long.parseLong(text);
+            if (value < 0) {
+                throw StoreRefusal.unreadable(file, DecompositionDraft.FORMAT_VERSION,
+                        "the revision counter is negative: " + value, null);
+            }
+            return value;
+        } catch (IOException e) {
+            throw new UncheckedIOException("The decomposition draft revision counter cannot be read: " + file, e);
+        } catch (NumberFormatException e) {
+            throw StoreRefusal.unreadable(file, DecompositionDraft.FORMAT_VERSION,
+                    "the revision counter is unreadable", e);
         }
     }
 
@@ -167,8 +202,11 @@ public final class DecompositionDraftStore {
     }
 
     /**
+     * Whether the last deletion of a draft was made by a commit and deleted exactly this draft's document. The mark
+     * says that a commit made the deletion; a draft discarded without a commit is never read as done.
+     *
      * @param draft an agreed decomposition draft
-     * @return whether the last deletion of a draft deleted exactly this draft's document
+     * @return whether a commit deleted exactly this draft's document last
      */
     public boolean committedMatches(DecompositionDraft draft) {
         Objects.requireNonNull(draft, DRAFT_ARGUMENT);
@@ -178,31 +216,10 @@ public final class DecompositionDraftStore {
                 return false;
             }
             var lines = Files.readAllLines(file, StandardCharsets.UTF_8);
-            return !lines.isEmpty() && lines.getFirst().trim()
-                    .equals(StoreDigest.of(DecompositionDraftCodec.write(draft)).sha256());
-        } catch (IOException e) {
-            throw new UncheckedIOException("The committed decomposition draft marker cannot be read: " + file, e);
-        }
-    }
-
-    /**
-     * @param draft        an agreed decomposition draft
-     * @param ledgerDigest the SHA-256 of the ledger the commit left
-     * @return whether the last deletion deleted exactly this draft's document and left exactly that ledger
-     */
-    public boolean committedMatches(DecompositionDraft draft, String ledgerDigest) {
-        Objects.requireNonNull(draft, DRAFT_ARGUMENT);
-        Objects.requireNonNull(ledgerDigest, "ledgerDigest");
-        var file = committedFile();
-        try {
-            if (!Files.exists(file)) {
-                return false;
-            }
-            var lines = Files.readAllLines(file, StandardCharsets.UTF_8);
             return lines.size() == 2
                     && lines.getFirst().trim()
                     .equals(StoreDigest.of(DecompositionDraftCodec.write(draft)).sha256())
-                    && lines.get(1).trim().equals(ledgerDigest);
+                    && COMMIT_MARK.equals(lines.get(1).trim());
         } catch (IOException e) {
             throw new UncheckedIOException("The committed decomposition draft marker cannot be read: " + file, e);
         }
@@ -215,27 +232,6 @@ public final class DecompositionDraftStore {
     private Optional<DecompositionDraft> readStored() {
         return StoreSnapshot.read(store()).content()
                 .map(document -> DecompositionDraftCodec.read(store(), document));
-    }
-
-    private long lastIssuedRevision() {
-        var file = scope.pathBase().resolve(REVISION_FILE_NAME).toAbsolutePath().normalize();
-        try {
-            if (!Files.exists(file)) {
-                return 0L;
-            }
-            var text = Files.readString(file, StandardCharsets.UTF_8).trim();
-            var value = Long.parseLong(text);
-            if (value < 0) {
-                throw StoreRefusal.unreadable(file, DecompositionDraft.FORMAT_VERSION,
-                        "the revision counter is negative: " + value, null);
-            }
-            return value;
-        } catch (IOException e) {
-            throw new UncheckedIOException("The decomposition draft revision counter cannot be read: " + file, e);
-        } catch (NumberFormatException e) {
-            throw StoreRefusal.unreadable(file, DecompositionDraft.FORMAT_VERSION,
-                    "the revision counter is unreadable", e);
-        }
     }
 
     private static long nextRevision(long current) {
@@ -251,24 +247,29 @@ public final class DecompositionDraftStore {
     }
 
     /**
-     * Deletes the draft in one scope transaction on the epic lock, after the ledger write.
+     * Deletes a discarded draft in one scope transaction on the epic lock, after the ledger write. The mark records
+     * the deleted draft's digest without the commit mark, so a draft discarded without a commit is never read as done.
      *
      * @return whether a draft existed and was deleted
      * @throws UncheckedIOException if the transaction cannot be written
      */
     public boolean delete() {
-        return delete(null);
+        return delete(false);
     }
 
     /**
-     * Deletes the draft in one scope transaction on the epic lock and records the ledger digest beside the draft's
-     * own digest, so a repeated commit can verify the exact ledger it left.
+     * Deletes the draft in one scope transaction on the epic lock after the commit wrote the ledger. The mark records
+     * the deleted draft's digest and that a commit made the deletion; since the deletion is the commit's last step, a
+     * repeated commit of the same draft is read as done, whatever changed in the ledger afterwards.
      *
-     * @param ledgerDigest the SHA-256 of the ledger left, or {@code null} to record the draft digest alone
      * @return whether a draft existed and was deleted
      * @throws UncheckedIOException if the transaction cannot be written
      */
-    public boolean delete(@Nullable String ledgerDigest) {
+    public boolean deleteCommitted() {
+        return delete(true);
+    }
+
+    private boolean delete(boolean committed) {
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(scope.lockKey());
             recover(transaction);
@@ -283,8 +284,7 @@ public final class DecompositionDraftStore {
             }
             ensureDirectory();
             var scopeTransaction = ScopeTransaction.open(transaction, scope, auditSink, clock);
-            var marker = StoreDigest.of(document).sha256()
-                    + (ledgerDigest == null ? "" : "\n" + ledgerDigest);
+            var marker = StoreDigest.of(document).sha256() + (committed ? "\n" + COMMIT_MARK : "");
             scopeTransaction.replace(COMMITTED_FILE_NAME, marker.getBytes(StandardCharsets.UTF_8));
             scopeTransaction.delete(FILE_NAME);
             scopeTransaction.commit();
