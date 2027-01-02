@@ -78,8 +78,8 @@ ItemLabels labels, @Nullable String provides, @Nullable String refines, boolean 
         require((kind == KitItemKind.SERVER) == (server != null), "exactly a server has the server's members");
         require((kind == KitItemKind.SERVER && source.kind() == KitSourceKind.REMOTE) == (sendsConfirmed != null),
                 "exactly a remote server has 'sends_confirmed'");
-        require(sendsConfirmed == null || KitGrammar.DIGEST.matcher(sendsConfirmed).matches(),
-                "'sends_confirmed' is no SHA-256");
+        require(sendsConfirmed == null || sendsConfirmed.equals(digests.get(KitDigests.TOOL_LIST)),
+                "'sends_confirmed' is not the digest of the recorded tool list");
         requireDigests(kind, digests);
         requireContentPin(source, digests);
         requireLabels(labels);

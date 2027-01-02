@@ -34,9 +34,9 @@ class KitLicenceTest {
     @DisplayName("a stated licence without read_from is refused")
     void readFromRequired() {
         var name = Generators.letterStrings(3, 10).next();
+        var builder = KitLicence.builder().name(name);
 
-        assertThrows(NullPointerException.class,
-                () -> KitLicence.builder().name(name).build(),
+        assertThrows(NullPointerException.class, builder::build,
                 "a licence without read_from is refused");
     }
 

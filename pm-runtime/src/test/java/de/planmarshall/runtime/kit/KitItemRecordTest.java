@@ -118,6 +118,7 @@ class KitItemRecordTest {
         var local = server(id("l"), KitSourceKind.TEMPLATE);
         var localWithDigest = local.toBuilder().sendsConfirmed(digest());
         var skillWithDigest = skill(id("a")).toBuilder().sendsConfirmed(digest());
+        var remoteWithOtherDigest = remote.toBuilder().sendsConfirmed(digest());
 
         assertAll(
                 () -> assertEquals(remote.digests().get(KitDigests.TOOL_LIST), remote.sendsConfirmed(),
@@ -129,7 +130,9 @@ class KitItemRecordTest {
                 () -> assertThrows(KitRefusal.class, localWithDigest::build,
                         "a local server with sends_confirmed is refused"),
                 () -> assertThrows(KitRefusal.class, skillWithDigest::build,
-                        "a skill with sends_confirmed is refused"));
+                        "a skill with sends_confirmed is refused"),
+                () -> assertThrows(KitRefusal.class, remoteWithOtherDigest::build,
+                        "sends_confirmed for another tool list is refused"));
     }
 
     @Test

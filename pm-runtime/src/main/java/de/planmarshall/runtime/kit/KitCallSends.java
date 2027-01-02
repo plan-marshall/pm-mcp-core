@@ -28,10 +28,12 @@ import de.planmarshall.core.role.corpus.JsonValue.JsonObject;
  * and from no statement of the server.
  * <p>
  * Only top-level members of the schema's {@code properties} count as call parameters; a nested object contributes its
- * own name and not its children's names. A schema that carries {@code $ref}, {@code patternProperties} or a composed
- * keyword ({@code allOf}, {@code anyOf}, {@code oneOf}), or that does not declare {@code additionalProperties: false},
+ * own name and not its children's names. A schema that carries {@code $ref}, {@code patternProperties}, conditional
+ * keywords ({@code dependentRequired}, {@code dependentSchemas}, {@code dependencies}, {@code if}/{@code then}/
+ * {@code else}) or a composed keyword ({@code allOf}, {@code anyOf}, {@code oneOf}), declares malformed
+ * {@code properties}/{@code required}/{@code type} members, or does not declare {@code additionalProperties: false},
  * admits members it does not name: {@link ToolSends#admitsUnnamed()} is {@code true} and the tool is shown as such,
- * never as an empty parameter list.
+ * never as an empty parameter list. A scalar schema lists no parameters.
  *
  * @since 0.1
  */
@@ -157,20 +159,81 @@ public final class KitCallSends {
 
     private static ToolSends derived(KitTool tool) {
         var schema = tool.inputSchema();
-        var properties = schema.get("properties").filter(JsonObject.class::isInstance)
-                .map(JsonObject.class::cast);
-        var required = requiredNames(schema);
+        if (!appliesToObject(schema) && !malformedType(schema)) {
+            return new ToolSends(tool.name(), List.of(), false);
+        }
+        var malformedProperties = schema.get("properties").isPresent()
+                && !(schema.get("properties").get() instanceof JsonObject);
+        var malformedRequired = schema.get("required").isPresent()
+                && !isStringList(schema.get("required").get());
+        var properties = schema.get("properties").filter(JsonObject.class::isInstance).map(JsonObject.class::cast);
+        var required = malformedRequired ? List.<String>of() : requiredNames(schema);
         var parameters = new ArrayList<Parameter>();
         properties.ifPresent(object -> object.members().keySet()
                 .forEach(name -> parameters.add(new Parameter(name, required.contains(name)))));
-        var admitsUnnamed = schema.get("$ref").isPresent()
+        var admitsUnnamed = malformedType(schema) || malformedProperties || malformedRequired
+                || !explicitlyClosed(schema)
+                || schema.get("$ref").isPresent()
                 || schema.get("patternProperties").isPresent()
                 || schema.get("allOf").isPresent()
                 || schema.get("anyOf").isPresent()
                 || schema.get("oneOf").isPresent()
-                || schema.get("additionalProperties").map(value -> !(value instanceof JsonBoolean bool && !bool.value()))
-                .orElse(true);
+                || schema.get("dependentRequired").isPresent()
+                || schema.get("dependentSchemas").isPresent()
+                || schema.get("dependencies").isPresent()
+                || schema.get("if").isPresent()
+                || schema.get("then").isPresent()
+                || schema.get("else").isPresent();
         return new ToolSends(tool.name(), parameters, admitsUnnamed);
+    }
+
+    private static boolean appliesToObject(JsonObject schema) {
+        var type = schema.get("type");
+        if (type.isEmpty()) {
+            return true;
+        }
+        return objectType(type.get());
+    }
+
+    private static boolean malformedType(JsonObject schema) {
+        var type = schema.get("type");
+        if (type.isEmpty()) {
+            return false;
+        }
+        if (type.get() instanceof JsonValue.JsonString text) {
+            return text.value().isEmpty();
+        }
+        if (type.get() instanceof JsonValue.JsonList list) {
+            return list.elements().stream()
+                    .anyMatch(element -> !(element instanceof JsonValue.JsonString));
+        }
+        return true;
+    }
+
+    private static boolean objectType(JsonValue type) {
+        if (type instanceof JsonValue.JsonString text) {
+            return "object".equals(text.value());
+        }
+        if (type instanceof JsonValue.JsonList list) {
+            return list.elements().stream()
+                    .anyMatch(element -> element instanceof JsonValue.JsonString text && "object".equals(text.value()));
+        }
+        return false;
+    }
+
+    private static boolean explicitlyClosed(JsonObject schema) {
+        var additional = schema.get("additionalProperties");
+        if (additional.isEmpty()) {
+            return false;
+        }
+        return additional.get() instanceof JsonBoolean bool && !bool.value();
+    }
+
+    private static boolean isStringList(JsonValue value) {
+        if (!(value instanceof JsonValue.JsonList list)) {
+            return false;
+        }
+        return list.elements().stream().allMatch(JsonValue.JsonString.class::isInstance);
     }
 
     private static List<String> requiredNames(JsonObject schema) {

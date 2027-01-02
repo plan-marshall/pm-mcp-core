@@ -229,13 +229,18 @@ class ReleaseLookupTest {
     void malformedPinIsMalformedResponse() {
         var host = root.getHost();
         var sha = KitItemFixtures.digest();
+        var otherPort = root.getPort() == -1 ? 8443 : root.getPort() + 1;
         var cases = List.of(
                 documentWithPin(word(), now.plus(Duration.ofDays(1)),
                         "https://" + word() + ".example/other.zip", sha),
                 documentWithPin(word(), now.plus(Duration.ofDays(1)), "http://" + host + "/other.zip", sha),
                 documentWithPin(word(), now.plus(Duration.ofDays(1)), root.resolve("/other.zip").toString(), "abc"),
+                documentWithPin(word(), now.plus(Duration.ofDays(1)),
+                        "https://" + host + ":" + otherPort + "/other.zip", sha),
                 documentWithPin(word(), now.minus(Duration.ofDays(1)),
-                        "https://" + word() + ".example/other.zip", sha));
+                        "https://" + word() + ".example/other.zip", sha),
+                "{\"latest_release\":\"" + word() + "\",\"published\":\"" + now.plus(Duration.ofDays(1))
+                        + "\",\"pin\":null}");
 
         for (var document : cases) {
             var path = "/" + word();

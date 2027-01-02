@@ -174,15 +174,15 @@ class ConsentGateTest {
     @DisplayName("update_project_skill needs a project and update_kit_skill accepts none")
     void updateConsentScopes() {
         var gate = empty();
+        var withoutProject = ConsentGate.Request.machine(ConsentKind.UPDATE_PROJECT_SKILL);
+        var withProject = ConsentGate.Request.project(ConsentKind.UPDATE_KIT_SKILL, PROJECT);
 
         assertAll(
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> gate.answer(ConsentGate.Request.machine(ConsentKind.UPDATE_PROJECT_SKILL),
-                                ConsentGate.Answer.YES_REMEMBER, Consent.Channel.CLI, null),
+                        () -> gate.answer(withoutProject, ConsentGate.Answer.YES_REMEMBER, Consent.Channel.CLI, null),
                         "update_project_skill without a project is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> gate.answer(ConsentGate.Request.project(ConsentKind.UPDATE_KIT_SKILL, PROJECT),
-                                ConsentGate.Answer.YES_REMEMBER, Consent.Channel.CLI, null),
+                        () -> gate.answer(withProject, ConsentGate.Answer.YES_REMEMBER, Consent.Channel.CLI, null),
                         "update_kit_skill with a project is refused"),
                 () -> assertEquals(PROJECT, gate.answer(ConsentGate.Request.project(ConsentKind.UPDATE_PROJECT_SKILL,
                                 PROJECT), ConsentGate.Answer.YES_REMEMBER, Consent.Channel.CLI, null).toRecord().projectId(),

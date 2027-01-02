@@ -99,6 +99,33 @@ class KitCallSendsTest {
     }
 
     @Test
+    @DisplayName("a scalar schema lists no parameters and malformed schemas fail closed")
+    void scalarAndMalformedSchemas() {
+        var scalar = KitCallSends.of("https://a.example/", List.of(tool(
+                "{\"type\":\"string\",\"properties\":{\"a\":{\"type\":\"string\"}}}")));
+        var malformedProperties = KitCallSends.of("https://a.example/", List.of(tool(
+                "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":[]}")));
+        var malformedRequired = KitCallSends.of("https://a.example/", List.of(tool(
+                "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"a\":{}},"
+                        + "\"required\":\"a\"}")));
+        var conditional = KitCallSends.of("https://a.example/", List.of(tool(
+                "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"a\":{}},"
+                        + "\"dependentRequired\":{\"a\":[\"b\"]}}")));
+
+        assertAll(
+                () -> assertTrue(scalar.tools().getFirst().parameters().isEmpty(),
+                        "a scalar schema lists no parameters"),
+                () -> assertFalse(scalar.tools().getFirst().admitsUnnamed(),
+                        "a scalar schema admits no unspecified members"),
+                () -> assertTrue(malformedProperties.tools().getFirst().admitsUnnamed(),
+                        "malformed properties fail closed as unnamed members"),
+                () -> assertTrue(malformedRequired.tools().getFirst().admitsUnnamed(),
+                        "a malformed required list fails closed as unnamed members"),
+                () -> assertTrue(conditional.tools().getFirst().admitsUnnamed(),
+                        "conditional requiredness is shown as unnamed members"));
+    }
+
+    @Test
     @DisplayName("the rule refuses an added, a removed and a renamed parameter, each alone")
     void refusesChangedNamesAlone() {
         var base = tool("{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{"

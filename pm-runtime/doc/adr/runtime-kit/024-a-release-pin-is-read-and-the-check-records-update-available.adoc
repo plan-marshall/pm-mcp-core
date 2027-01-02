@@ -21,12 +21,15 @@ was described as read-only although the status `update_available` exists and no 
 * `ReleaseLookup.Request` carries the recorded source's address beside the release URL and the recorded instant.
   `ReleaseLookup.Result.Newer` carries an optional `ReleaseLookup.Pin` (`url`, `sha256`).
 * The release document's `pin` is read as an object with string members `url` and `sha256`. The `url` must be an HTTPS
-  address on the host of the item's recorded source and the `sha256` a SHA-256; any other shape, another host or a
-  non-HTTPS address is `malformed_response` and writes nothing. An absent `pin` leaves the result without one.
+  address with the same origin (host and effective port) as the item's recorded source and the `sha256` a SHA-256; any
+  other shape, a `null` pin, another origin or a non-HTTPS address is `malformed_response` and writes nothing. An
+  absent `pin` leaves the result without one.
 * `KitIntake.check()` records the status through `KitRegistryStore.changeStatus` for a newer release with a pin: the new
   source keeps the recorded source's kind and subpath, takes the pin's `url` as its location and its `sha256` as its
-  pin. It re-reads the registry and retries where the revision moved meanwhile (`SettingsConflict`) and leaves a
-  `refused` item as it is; it writes no other status and never applies an update by itself.
+  pin. It re-reads the registry for a bounded number of attempts where the revision moved meanwhile (`SettingsConflict`
+  or `KitRefusal`), writes only while the entry is still the active item of the source that was looked up (never over a
+  refused item, a replacement or another pending update), and reconciles the report with the registry as it stands then.
+  It writes no other status and never applies an update by itself.
 * The specification's sentence that calls the check read-only is corrected in place: the check writes this one status
   and nothing else.
 

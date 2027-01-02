@@ -45,8 +45,8 @@ import de.planmarshall.core.profile.ProfileRefusal;
  * The address is the one the registry records for the item ({@link KitSource#releaseUrlValue()}): the operator stated it
  * when the item was added, and nothing derives it. The release document is a JSON object with the string members
  * {@code latest_release} and {@code published}, an ISO-8601 instant, both required, and the optional member {@code pin}
- * with {@code url} and {@code sha256}: a valid pin is an HTTPS address on the host of the item's recorded source and a
- * SHA-256, and any other pin is {@code malformed_response}. A release is newer exactly when it was published after the
+ * with {@code url} and {@code sha256}: a valid pin is an HTTPS address with the same origin (host and effective port)
+ * as the item's recorded source and a SHA-256, and any other pin is {@code malformed_response}. A release is newer exactly when it was published after the
  * recorded pin was recorded; the names of two releases are never compared, so an older release, or the recorded one
  * under another name, is no newer release (PM-SKILL-6).
  * <p>
@@ -375,9 +375,12 @@ public final class ReleaseLookup {
             if (published.isEmpty()) {
                 return new Result.Failed(MALFORMED_RESPONSE, "the answer names no instant of publication");
             }
-            var pinNode = root.member("pin").filter(node -> !node.isNull());
+            var pinNode = root.member("pin");
             Optional<Pin> parsedPin = Optional.empty();
             if (pinNode.isPresent()) {
+                if (pinNode.get().isNull()) {
+                    return new Result.Failed(MALFORMED_RESPONSE, "the release's pin is not a valid pin");
+                }
                 parsedPin = pin(pinNode.get(), request.sourceLocation());
                 if (parsedPin.isEmpty()) {
                     return new Result.Failed(MALFORMED_RESPONSE, "the release's pin is not a valid pin");
@@ -404,13 +407,23 @@ public final class ReleaseLookup {
             return Optional.empty();
         }
         var address = KitGrammar.httpsUrl(url.get());
-        var sourceHost = sourceLocation.getHost();
-        if (address.isEmpty() || sourceHost == null
-                || !sourceHost.equalsIgnoreCase(address.get().getHost())
+        if (address.isEmpty() || !sameOrigin(address.get(), sourceLocation)
                 || !KitGrammar.DIGEST.matcher(sha256.get()).matches()) {
             return Optional.empty();
         }
         return Optional.of(new Pin(address.get(), sha256.get()));
+    }
+
+    /** Whether two HTTPS addresses share host and effective port. */
+    private static boolean sameOrigin(URI left, URI right) {
+        var leftHost = left.getHost();
+        var rightHost = right.getHost();
+        return leftHost != null && rightHost != null && leftHost.equalsIgnoreCase(rightHost)
+                && effectivePort(left) == effectivePort(right);
+    }
+
+    private static int effectivePort(URI address) {
+        return address.getPort() == -1 ? 443 : address.getPort();
     }
 
     private static Optional<Instant> instant(String text) {

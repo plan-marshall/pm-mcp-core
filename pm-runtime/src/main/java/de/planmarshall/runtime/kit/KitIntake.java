@@ -69,6 +69,7 @@ public final class KitIntake {
 
     private static final Pattern ITEM_ID = Pattern.compile(ProjectKit.ITEM_ID_PATTERN);
     private static final String PLACEHOLDER_PIN = "0".repeat(64);
+    private static final int STATUS_WRITE_ATTEMPTS = 3;
     private static final KitLevelOneReport NO_FINDINGS = new KitLevelOneReport(List.of());
 
     private final KitIntakePorts ports;
@@ -196,8 +197,9 @@ public final class KitIntake {
      * {@code no_release_source} in the report; a newer release without a pin is reported only, and a pin on another
      * host or no HTTPS address is {@code malformed_response} and writes nothing. A newer release whose answer carries
      * a valid pin records the item's status {@code update_available} with that pin through
-     * {@link KitRegistryStore#changeStatus}, re-reading the registry where it moved meanwhile and leaving a
-     * {@code refused} item as it is; no other status is written and no update is applied.
+     * {@link KitRegistryStore#changeStatus}, re-reading the registry for a bounded number of attempts where it moved
+     * meanwhile and writing only while the entry is the same active item of the source that was looked up; no other
+     * status is written and no update is applied.
      *
      * @return the report of the check
      */
@@ -208,28 +210,28 @@ public final class KitIntake {
             var result = ports.releases().lookup(new ReleaseLookup.Request(url, item.recordedAt(),
                     URI.create(item.source().location())));
             results.put(id, result);
-            if (result instanceof ReleaseLookup.Result.Newer(var _, var _, var pin) && pin != null) {
-                recordUpdate(id, item.kind(), pin);
+            if (result instanceof ReleaseLookup.Result.Newer(_, _, var pin) && pin != null) {
+                recordUpdate(id, item.kind(), item.source(), pin);
             }
         }));
-        return KitCheckReport.of(ports.registry().read(), results, ports.clock().instant());
+        var current = ports.registry().read();
+        results.keySet().retainAll(current.registered().keySet());
+        return KitCheckReport.of(current, results, ports.clock().instant());
     }
 
-    /** Records {@code update_available} with the pin, until the write finds the entry not refused and at hand. */
-    private void recordUpdate(String id, KitItemKind kind, ReleaseLookup.Pin pin) {
-        while (true) {
+    /** Records {@code update_available} with the pin for the source the lookup asked, over a few attempts. */
+    private void recordUpdate(String id, KitItemKind kind, KitSource lookedUp, ReleaseLookup.Pin pin) {
+        for (var attempt = 0; attempt < STATUS_WRITE_ATTEMPTS; attempt++) {
             var registry = ports.registry().read();
             var current = registry.registered().get(id);
-            if (current == null || current.kind() != kind || current.status().state() == KitStatus.State.REFUSED
+            if (current == null || current.kind() != kind || !current.source().equals(lookedUp)
+                    || current.status().state() != KitStatus.State.ACTIVE
                     || current.source().pin().equals(pin.sha256())) {
                 return;
             }
             var newSource = new KitSource(current.source().kind(), pin.url().toString(), current.source().subpath(),
                     pin.sha256(), current.source().releaseUrl());
             var status = KitStatus.updateAvailable(newSource);
-            if (status.equals(current.status())) {
-                return;
-            }
             try {
                 ports.registry().changeStatus(id, status, registry.revision());
                 return;

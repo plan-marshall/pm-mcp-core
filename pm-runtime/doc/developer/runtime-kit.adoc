@@ -247,8 +247,8 @@ time bound covers the redirect chain and an active deadline closes a stalled bod
 a `Result`: `Newer(release, recordedPinAge, pin)`, `None(recordedPinAge)` or `Failed(reasonCode, detail)`. The release
 document is a JSON object with two required string members: `latest_release` names the source's latest release, and
 `published` is the instant of its publication in ISO 8601; it may carry the optional member `pin` with `url` and
-`sha256`, where the address is an HTTPS address on the host of `sourceLocation` and the SHA-256 is the release's pin,
-and any other pin is `malformed_response`. The release is `Newer` only if `published` is after
+`sha256`, where the address is an HTTPS address with the same origin (host and effective port) as `sourceLocation`
+and the SHA-256 is the release's pin, and any other pin (including a `null` pin) is `malformed_response`. The release is `Newer` only if `published` is after
 `recordedAt`; one published before the pin or at its instant is `None`, whatever its name, and no two names are compared
 (link:../adr/runtime-kit/011-a-release-is-newer-only-if-published-after-the-pin.adoc[ADR runtime-kit/011]). A body that
 is no such document is `malformed_response`, an unreachable source or an unsuccessful status is `unreachable`, and a
