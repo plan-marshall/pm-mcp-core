@@ -897,11 +897,11 @@ public final class MutationStep {
     }
 
     private static @Nullable String lambdaOwner(String methodName) {
-        if (!methodName.startsWith("lambda$")) {
+        if (!methodName.startsWith(LAMBDA_PREFIX)) {
             return null;
         }
-        var end = methodName.indexOf('$', "lambda$".length());
-        return end <= "lambda$".length() ? null : methodName.substring("lambda$".length(), end);
+        var end = methodName.indexOf('$', LAMBDA_PREFIX.length());
+        return end <= LAMBDA_PREFIX.length() ? null : methodName.substring(LAMBDA_PREFIX.length(), end);
     }
 
     private static List<RangeRun> rangeRuns(List<MutationReport.Mutant> mutants, List<ChangedRange> ranges) {
@@ -980,6 +980,8 @@ public final class MutationStep {
         }
         return signature.startsWith(methodName) ? signature : methodName + signature;
     }
+
+    private static final String LAMBDA_PREFIX = "lambda$";
 
     private record MethodKey(String className, String methodName, @Nullable String signature) {
     }

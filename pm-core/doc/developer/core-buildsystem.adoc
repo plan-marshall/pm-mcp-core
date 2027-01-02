@@ -202,7 +202,6 @@ that calls `CommandNameLookup`, proposes its templates and shows the package man
 * `BuildSystemCommandNamesTest` — the shipped `command_names`: Maven and Gradle carry the empty object, npm and
   pyproject carry the specification's ordered lists and no `prepare` or `mutation` name.
 * `CommandNameLookupTest` — npm's `test` and `check` propose `run check` and `run test` and no compile, the first
-* `CommandNameLookupTest` — npm's `test` and `check` propose `run check` and `run test` and no compile, the first
   name wins, a real pyproject descriptor gives its aliases' templates, an alias named `mutation` is proposed nothing,
   no enrolled `pw` means no Python proposal, Maven and Gradle propose nothing, and the lookup names pnpm and proposes
   nothing for its package.
