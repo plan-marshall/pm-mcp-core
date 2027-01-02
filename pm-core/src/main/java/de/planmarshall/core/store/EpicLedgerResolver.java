@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -230,15 +231,15 @@ public record EpicLedgerResolver(Path worktreeRoot) implements EpicLedgerResolve
         if (!Files.isDirectory(archivedRootPath)) {
             return new ArchivedDirectory.Indeterminate("", "the archived root is not a readable directory");
         }
-        final List<Path> directories;
+        final List<Path> entries;
         try {
-            directories = EpicLinkage.directories(archivedRootPath);
+            entries = archivedEntries(archivedRootPath);
         } catch (UncheckedIOException e) {
             return new ArchivedDirectory.Indeterminate("", "the archived root cannot be listed: " + e.getMessage());
         }
         ArchivedDirectory.Indeterminate indeterminate = null;
-        for (var directory : directories) {
-            var answer = lookupArchivedDirectory(directory, id);
+        for (var entry : entries) {
+            var answer = archivedEntry(entry, id);
             if (answer instanceof ArchivedDirectory.Found) {
                 return answer;
             }
@@ -247,6 +248,22 @@ public record EpicLedgerResolver(Path worktreeRoot) implements EpicLedgerResolve
             }
         }
         return indeterminate != null ? indeterminate : new ArchivedDirectory.Absent();
+    }
+
+    private List<Path> archivedEntries(Path root) {
+        try (var entries = Files.list(root)) {
+            return entries.sorted().toList();
+        } catch (IOException e) {
+            throw new UncheckedIOException("The archived epic root cannot be listed: " + root, e);
+        }
+    }
+
+    private ArchivedDirectory archivedEntry(Path entry, String id) {
+        if (Files.isSymbolicLink(entry) || !Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
+            return new ArchivedDirectory.Indeterminate(entry.getFileName().toString(),
+                    "the archived entry is a symbolic link or not a plain directory");
+        }
+        return lookupArchivedDirectory(entry, id);
     }
 
     private ArchivedDirectory lookupArchivedDirectory(Path directory, String id) {

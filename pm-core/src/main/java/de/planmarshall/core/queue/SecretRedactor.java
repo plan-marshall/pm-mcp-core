@@ -790,38 +790,40 @@ public class SecretRedactor {
     }
 
     private static List<Span> mapJoinedOperations(List<Span> operations, List<String> parts) {
+        var mapping = joinedToDisplayMap(parts);
         var mapped = new ArrayList<Span>(operations.size());
         for (var operation : operations) {
             if (operation.start() == operation.end()) {
-                var position = joinedToDisplayStart(parts, operation.start());
+                var position = mapping[operation.start()];
                 mapped.add(new Span(position, position));
             } else {
-                var start = joinedToDisplayStart(parts, operation.start());
-                var end = joinedToDisplayStart(parts, operation.end() - 1) + 1;
-                mapped.add(new Span(start, end));
+                mapped.add(new Span(mapping[operation.start()], mapping[operation.end() - 1] + 1));
             }
         }
         return mapped;
     }
 
-    private static int joinedToDisplayStart(List<String> parts, int index) {
+    private static int[] joinedToDisplayMap(List<String> parts) {
+        var length = 0;
+        for (var part : parts) {
+            length += part.length();
+        }
+        var mapping = new int[length + 1];
         var joined = 0;
         var display = 0;
         for (var partIndex = 0; partIndex < parts.size(); partIndex++) {
-            var length = parts.get(partIndex).length();
-            if (index < joined + length) {
-                return display + (index - joined);
+            var partLength = parts.get(partIndex).length();
+            for (var offset = 0; offset < partLength; offset++) {
+                mapping[joined + offset] = display + offset;
             }
-            if (index == joined + length && partIndex == parts.size() - 1) {
-                return display + length;
-            }
-            joined += length;
-            display += length;
+            joined += partLength;
+            display += partLength;
             if (partIndex < parts.size() - 1) {
                 display++;
             }
         }
-        return display;
+        mapping[length] = display;
+        return mapping;
     }
 
     private static String renderDisplayPrefix(String display, List<Span> operations, int cut) {
