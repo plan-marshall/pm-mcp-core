@@ -432,8 +432,8 @@ class FreshnessGateTest {
                 () -> assertEquals(Reason.MISSING_MODULE_BUILD, verdict.reason(),
                         "the reason is missing_module_build"),
                 () -> assertEquals(List.of(missing(MODULE_TESTS_CORE, "maven"), missing(MODULE_TESTS_CORE, "npm"),
-                        missing(QUALITY_GATE, "maven", mavenFirst, mavenSecond),
-                        missing(QUALITY_GATE, "npm", npmModule)), verdict.missingJobs(),
+                                missing(QUALITY_GATE, "maven", mavenFirst, mavenSecond),
+                                missing(QUALITY_GATE, "npm", npmModule)), verdict.missingJobs(),
                         "each missing job is named with its gate"));
     }
 
