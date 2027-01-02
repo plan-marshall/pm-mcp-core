@@ -14,10 +14,7 @@ The specification section named is the single statement of what the task builds.
 
 . *The commands a project names itself*: `command_names` in the record, its schema and validator, the lookup in the descriptor, the npm and pyproject records without a guessed name, the templates of standalone packages (`build.package_templates` of the enrolment) with their `prepare`, the wait of a language server for `prepare` and the refusal of another package manager: link:../specification/domain-extensions/08-catalogue-records.adoc#project-command-names[Domain Extensions § Commands a Project Names Itself]. **Built by PLAN-AR-37**: the record member, its schema and validator, the lookup and descriptor names, the npm and pyproject records without guessed names, the TOML reader for real descriptors, the refusal of another package manager by name and the wrapper test resource. **Leftovers fixed by PLAN-AR-41**: the check is confined to npm, bounded and reads `pnpm-workspace.yaml`; npm's preparation is left out where the root package is another manager's or cannot be checked; a module-scoped npm job at the root package runs without `--workspace`; the documents and tests say so. **Still open in this task, owned by PLAN-AR-40**: the templates of standalone packages (`build.package_templates`) with their `prepare`, and the wait of a language server for `prepare`.
 . *The readers of the planning tree*: the working directory of the planning jobs, the path checks and the module discovery, and the base ref of `sync-baseline` and of the baseline worktree in a project without a remote (`BaseStamp.baseRef`): link:../specification/filesystem-layout/01-repository-workspace.adoc#planning-tree[Filesystem Layout § Planning Tree].
-. *The CI start window*: link:../specification/timeouts/01-job-budgets-and-waits.adoc#ci-start-window[Timeouts § CI Start Window].
-. *A rate limit told by its text alone*: link:../specification/timeouts/03-retention-harness-config.adoc#provider-rate-limit-reset[Timeouts § Provider Rate-Limit Reset Instant].
 . *A usage limit of the harness*: the profile member with its schema, the hold with its probe, and an attempt end in the task queue that spends no re-offer: link:../specification/model-work/03-supervision-and-recycling.adoc#usage-limit-hold[Model Work § Usage-Limit Hold].
-. *A report unread again*: the event `unread` in the schema, the codec and the fold of the report journal: link:../specification/store-schemas/12-machine-stores.adoc#report-journal[Store Schemas § Report Journal].
 
 Owed outside, to the assembly: link:owed-outside.adoc[`owed-outside`], the rows with this package.
 
@@ -26,9 +23,9 @@ Owed outside, to the assembly: link:owed-outside.adoc[`owed-outside`], the rows 
 The starting set of the trace matrix of the project skill `traced-implementation` (link:../../../plan-marshall-documentation/doc/developer/project-setup.adoc#_planning_the_work[Planning the Work]).
 
 * Requirements: link:../../../plan-marshall-documentation/doc/requirements/06-execution.adoc#PM-EXEC-1[PM-EXEC-1]; link:../../../plan-marshall-documentation/doc/requirements/06-execution.adoc#PM-EXEC-4[PM-EXEC-4]; link:../../../plan-marshall-documentation/doc/requirements/01-architecture.adoc#PM-ARCH-5[PM-ARCH-5]; link:../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-8[PM-WF-8]; link:../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-9[PM-WF-9]
-* Watch: link:../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-51[PM-WATCH-EXT-51]; link:../implementation-watch/filesystem-layout.adoc#PM-WATCH-FS-7[PM-WATCH-FS-7]; link:../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-137[PM-WATCH-PHASE-137]; link:../implementation-watch/model-work.adoc#PM-WATCH-DISP-91[PM-WATCH-DISP-91]
+* Watch: link:../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-51[PM-WATCH-EXT-51]; link:../implementation-watch/filesystem-layout.adoc#PM-WATCH-FS-7[PM-WATCH-FS-7]; link:../implementation-watch/model-work.adoc#PM-WATCH-DISP-91[PM-WATCH-DISP-91]
 * Reason: link:../../../plan-marshall-documentation/doc/articles/t3-code-life-t3code-topics.adoc#functions[T3 Code, Topic by Topic]
 
 == Done When
 
-* Tests: the guards of the four watch items; a `403` with a missing permission stays one.
+* Tests: the guards of the watch items above.

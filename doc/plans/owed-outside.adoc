@@ -1877,9 +1877,15 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (`live-view-routes`)
 |none
 
+|The instants of the CI start window
+|link:worktree-build-and-wait-gaps.adoc[`worktree-build-and-wait-gaps`]
+|The composite job fills `CompositeWaitEvaluator.Input.readAt` with the instant of its CI read and `headPushedAt` with `WorkflowStatus.pushedAt(head)` of the head it watches, and with `null` once it has seen a run of that head. Without them an empty read stays a CI failure at once.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
 |A report unread again
 |link:worktree-build-and-wait-gaps.adoc[`worktree-build-and-wait-gaps`]
-|`POST /api/v1/reports/unread`, which appends the event `unread` of the report journal.
+|`POST /api/v1/reports/unread` over `ReportService.markUnread`, which appends the event `unread` of the report journal, and the event `report.unread` of the stream with the payload it answers (`Announcement.UNREAD_EVENT`).
 |`plan-marshall-mcp` (`live-view-routes`)
 |none
 
