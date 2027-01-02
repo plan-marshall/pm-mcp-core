@@ -5169,7 +5169,7 @@ link:../adr/core-store/121-the-review-draft-carries-the-watch-trigger-and-the-dr
 core-store/121]; the revision and the changed schema digests are in
 link:../adr/core-store/185-the-epic-drafts-carry-a-revision-and-refuse-a-stale-write.adoc[ADR core-store/185];
 the stored proposed change and its new schema digest are in
-link:../adr/core-store/186-the-review-draft-holds-the-proposed-change.adoc[ADR core-store/186].
+link:../adr/core-store/187-the-review-draft-holds-the-proposed-change.adoc[ADR core-store/187].
 
 == Plan Evidence Directory and Failure Envelopes
 

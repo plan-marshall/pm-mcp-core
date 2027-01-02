@@ -147,7 +147,7 @@ uncovers nothing: a second pass changes no text, or masks more of one with an un
 
 The masking runs pass by pass and each pass reports the places it masked, mapped through the working text, so the cost
 of masking grows with the length of the text and no place is worked out afterwards by comparing two texts (ADR
-`core-build/026`). `SecretRedactor.redactTextParts` runs the same passes over the joined text of ordered parts (whose
+`core-build/027`). `SecretRedactor.redactTextParts` runs the same passes over the joined text of ordered parts (whose
 key-block boundaries are the joined view's) and over the parts joined with a line end for the credential passes, maps
 both sets of masked places back to the parts and applies their union: a text in
 one part is answered as `redactText` answers the escape-stripped text when `open` is false, and with `open` true it masks

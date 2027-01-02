@@ -44,7 +44,7 @@ import de.planmarshall.core.testing.assertions.SchemaPins.Pin;
  * is added at version 1 by PLAN-AR-15 deliverable 2.</li>
  * <li>{@code de/planmarshall/core/store/review-draft.schema.json}: adds the member {@code proposed_change}
  * (the one proposed change waiting for the operator's answer) under {@code format_version: 1} per standing rule R13 —
- * decided by ADR {@code pm-core/doc/adr/core-store/186-the-review-draft-holds-the-proposed-change.adoc}, for
+ * decided by ADR {@code pm-core/doc/adr/core-store/187-the-review-draft-holds-the-proposed-change.adoc}, for
  * PLAN-CL-129 deliverable 6.</li>
  * <li>{@code de/planmarshall/core/store/review-draft.schema.json}: adds the disposition's {@code trigger} and the drafted
  * row's shape under {@code format_version: 1} per standing rule R13 — decided by ADR
@@ -433,7 +433,7 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/store/merge-queue.schema.json",
                 Pin.of("459e215be12db62bf8c22da288b2866ed31601f9e0b90cf33e6bc91493eafc47"));
         pins.put("de/planmarshall/core/store/review-draft.schema.json",
-                Pin.changed("pm-core/doc/adr/core-store/186-the-review-draft-holds-the-proposed-change.adoc",
+                Pin.changed("pm-core/doc/adr/core-store/187-the-review-draft-holds-the-proposed-change.adoc",
                         "c283045a522f43acd375b9b259c208b5d5f837b06d815a97ef900bf91df9c22f"));
         pins.put("de/planmarshall/core/store/sanity-dependencies.schema.json",
                 Pin.of("196ff69b16b928fa58e780a8e172017e8fa4451af2c4bf1e40c1e1699739134e"));

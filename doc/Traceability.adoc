@@ -2717,7 +2717,7 @@ link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigFileKindPinTest.
 
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_review_draft[Scope Stores Developer Guide § The Review Draft],
 link:../pm-core/doc/adr/core-store/185-the-epic-drafts-carry-a-revision-and-refuse-a-stale-write.adoc[ADR core-store/185],
-link:../pm-core/doc/adr/core-store/186-the-review-draft-holds-the-proposed-change.adoc[ADR core-store/186],
+link:../pm-core/doc/adr/core-store/187-the-review-draft-holds-the-proposed-change.adoc[ADR core-store/187],
 link:../pm-workflow/doc/adr/workflow-epic/021-the-decomposition-commit-reads-the-stored-draft-at-the-agreed-revision.adoc[ADR workflow-epic/021],
 link:../pm-workflow/doc/adr/workflow-primitive/003-the-refused-start-names-a-free-alternative.adoc[ADR workflow-primitive/003]
 
@@ -10391,5 +10391,5 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/ChatReplyTest.ja
 
 Documentation: link:../pm-core/doc/developer/core-queue.adoc[Task Queue Developer Guide],
 link:../pm-runtime/doc/developer/runtime-worker.adoc[Worker Supervision Developer Guide],
-link:../pm-core/doc/adr/core-build/026-the-masked-places-come-from-the-masking-passes.adoc[ADR core-build/026],
+link:../pm-core/doc/adr/core-build/027-the-masked-places-come-from-the-masking-passes.adoc[ADR core-build/027],
 link:../doc/specification/harness-profiles/01-profile-schema.adoc[Harness Profiles Specification § Events]
