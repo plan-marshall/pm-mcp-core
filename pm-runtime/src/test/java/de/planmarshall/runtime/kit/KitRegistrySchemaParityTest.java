@@ -177,7 +177,7 @@ class KitRegistrySchemaParityTest {
                 () -> assertTrue(KitSchemaCheck.strings(SCHEMA, "$defs", REGISTERED, "required")
                                 .contains("sends_confirmed"),
                         "sends_confirmed is a required item member"),
-                () -> assertEquals(java.util.Arrays.stream(LicenceReadFrom.values())
+                () -> assertEquals(Arrays.stream(LicenceReadFrom.values())
                                 .map(LicenceReadFrom::wireName).toList(),
                         KitSchemaCheck.strings(SCHEMA, "$defs", REGISTERED, "properties", "licence", "properties",
                                 "read_from", "enum"),
