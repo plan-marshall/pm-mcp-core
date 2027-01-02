@@ -18,6 +18,7 @@ import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -65,7 +66,7 @@ import de.planmarshall.workflow.testing.LockDoubles;
 
 /**
  * The read side of the report journal (PM-WF-21, Runtime &amp; Interaction Model § Reports to the Operator): the unread
- * list newest first and grouped, the paged list by cursor, the three ways of marking and the opening of a detail, each
+ * list newest first and grouped, the paged list by cursor, the three ways of marking, the taking back and the opening of a detail, each
  * of which calls the journal's one marking act once with the ids, the channel and the device it was given.
  * <p>
  * The wiring is proved over the real journal: the fixtures append their reports and read the events the service wrote
@@ -317,6 +318,59 @@ class ReportServiceTest {
                     () -> assertTrue(service.markAllShown(ReportChannel.CLI, null).isEmpty(),
                             "marking all shown with nothing unread appends nothing"),
                     () -> assertEquals(1, readEvents().size(), "only the first marking appended an event"));
+        }
+    }
+
+    @Nested
+    @DisplayName("Taking a read back")
+    class TakingBack {
+
+        @Test
+        @DisplayName("lists the named reports as unread again and answers the payload of the report.unread event")
+        void takesBack() {
+            var project = identifier("project");
+            var device = "dev-0123456789ab";
+            var taken = append(ReportKind.PROJECT_RELEASED, ReportFrom.project(project), null);
+            var left = append(ReportKind.PROJECT_RELEASED, ReportFrom.project(project), null);
+            service.markAllShown(ReportChannel.CLI, null);
+
+            var announcement = service.markUnread(List.of(taken.reportId(), ReportId.of(999)), ReportChannel.WEB,
+                    device).orElseThrow();
+
+            assertAll("the read taken back",
+                    // contract: the wire name of the event
+                    () -> assertEquals("report.unread", announcement.event(), "the payload is report.unread"),
+                    () -> assertEquals(List.of(taken.reportId()), announcement.ids(),
+                            "the payload names the report taken back alone"),
+                    () -> assertEquals(List.of(taken.reportId()),
+                            service.unread().reports().stream().map(ReportLinks::reportId).toList(),
+                            "the unread list shows it again"),
+                    () -> assertEquals(1, service.page(null, 10).unreadCount(), "the page counts it as unread"),
+                    () -> assertFalse(journal.fold().report(left.reportId()).orElseThrow().unread(),
+                            "the report not named stays read"));
+        }
+
+        @Test
+        @DisplayName("answers nothing for a report that is unread already, and refuses an act that names none")
+        void nothingToTakeBack() {
+            var report = append(ReportKind.PROJECT_RELEASED, ReportFrom.project(identifier("project")), null);
+            List<ReportId> none = List.of();
+
+            assertAll("nothing to take back",
+                    () -> assertTrue(service.markUnread(List.of(report.reportId()), ReportChannel.CLI, null).isEmpty(),
+                            "an unread report gives no event"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> service.markUnread(none, ReportChannel.CLI, null),
+                            "the act names at least one report"));
+        }
+
+        @Test
+        @DisplayName("refuses the payload of another event")
+        void payloadOfAnotherEvent() {
+            var report = append(ReportKind.PROJECT_RELEASED, ReportFrom.project(identifier("project")), null);
+
+            assertThrows(IllegalArgumentException.class, () -> ReportService.Announcement.unread(report),
+                    "a report event has no report.unread payload");
         }
     }
 

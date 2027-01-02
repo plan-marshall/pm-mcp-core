@@ -68,6 +68,8 @@ import de.planmarshall.core.role.RoleClass;
  *                           for a harness without such a document
  * @param helpers            the programs other than the harness executable that the harness starts itself
  * @param cacheHome          the per-worker cache home; {@code null} when the harness needs none
+ * @param usageLimit         the output line that reports a usage limit of the harness's account; {@code null} when the
+ *                           harness gives none
  * @since 0.1
  */
 @Builder
@@ -78,7 +80,8 @@ Map<String, String> modelTiers, Map<String, List<String>> modelEfforts, List<Str
 UpdateEvidence updateEvidence, SupportedVersions supportedVersions, List<String> versionProbeArgv,
 @Nullable String versionPattern, List<String> endpoints, List<String> writablePaths, List<String> readablePaths,
 Map<String, String> usagePointers, @Nullable ActivityEventMapping events,
-@Nullable JsonNode inlineSettings, List<Helper> helpers, @Nullable CacheHome cacheHome) {
+@Nullable JsonNode inlineSettings, List<Helper> helpers, @Nullable CacheHome cacheHome,
+@Nullable UsageLimit usageLimit) {
 
     /** Copies the collections. */
     public HeadlessBlock {
@@ -149,7 +152,8 @@ Map<String, String> usagePointers, @Nullable ActivityEventMapping events,
                 ActivityEventMapping.of(headless.member("events").orElse(JsonNode.nullValue())).orElse(null),
                 inlineSettings(headless.member("inline_settings").orElse(JsonNode.nullValue())),
                 helpers(headless.member("helpers").orElse(JsonNode.nullValue())),
-                cacheHome(headless.member("cache_home").orElse(JsonNode.nullValue())));
+                cacheHome(headless.member("cache_home").orElse(JsonNode.nullValue())),
+                usageLimit(headless.member("usage_limit").orElse(JsonNode.nullValue())).orElse(null));
     }
 
     /**
@@ -337,6 +341,20 @@ Map<String, String> usagePointers, @Nullable ActivityEventMapping events,
                 text(dataHome, "login_file").orElseThrow()));
     }
 
+    /** @return the usage-limit line, or empty when the harness gives none */
+    private static Optional<UsageLimit> usageLimit(JsonNode limit) {
+        if (limit.isNull()) {
+            return Optional.empty();
+        }
+        return Optional.of(UsageLimit.builder()
+                .matchPointer(text(limit, "match_pointer").orElseThrow())
+                .match(strings(limit.member("match").orElse(JsonNode.nullValue())))
+                .status(text(limit, "status").orElseThrow())
+                .refused(strings(limit.member("refused").orElse(JsonNode.nullValue())))
+                .resetsAt(text(limit, "resets_at").orElseThrow())
+                .build());
+    }
+
     private static SessionResidue residue(String name) {
         return switch (name) {
             case "ephemeral" -> SessionResidue.EPHEMERAL;
@@ -387,6 +405,31 @@ Map<String, String> usagePointers, @Nullable ActivityEventMapping events,
 
     private static Optional<String> text(JsonNode node, String member) {
         return node.member(member).flatMap(JsonNode::text);
+    }
+
+    /**
+     * The output line in which a harness reports a usage limit of its account (Harness Profiles § A Usage Limit). The
+     * pointers are JSON Pointers into the line.
+     *
+     * @param matchPointer the field that identifies the line
+     * @param match        the values of that field that identify it
+     * @param status       the field that carries the account's state
+     * @param refused      the states in which the account serves no further request
+     * @param resetsAt     the field that carries the reset time in whole seconds since the epoch
+     * @since 0.1
+     */
+    @Builder
+    public record UsageLimit(String matchPointer, List<String> match, String status, List<String> refused,
+    String resetsAt) {
+
+        /** Copies the lists. */
+        public UsageLimit {
+            Objects.requireNonNull(matchPointer, "matchPointer");
+            match = List.copyOf(Objects.requireNonNull(match, "match"));
+            Objects.requireNonNull(status, "status");
+            refused = List.copyOf(Objects.requireNonNull(refused, "refused"));
+            Objects.requireNonNull(resetsAt, "resetsAt");
+        }
     }
 
     /** How the composed agent reaches the harness. */

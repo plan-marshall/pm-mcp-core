@@ -25,6 +25,8 @@ import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.store.ReportEvent.Event;
 import de.planmarshall.core.testing.generators.CoreGenerators;
@@ -59,6 +61,10 @@ class ReportEventCodecTest {
                 .channel(ReportChannel.CLI)
                 .deviceId(null)
                 .build();
+    }
+
+    private static ReportEvent unread() {
+        return read().toBuilder().event(Event.UNREAD).channel(ReportChannel.WEB).deviceId("dev-0123456789ab").build();
     }
 
     private static ReportEvent deleted() {
@@ -105,6 +111,21 @@ class ReportEventCodecTest {
             var read = ReportEventCodec.read(FILE, ReportEventCodec.write(event));
 
             assertEquals(event, read, "the written read event reads back");
+        }
+
+        @Test
+        @DisplayName("an unread event reads back as the record it was written from, with a device and without one")
+        void unreadRoundTrips() {
+            var web = unread();
+            var cli = unread().toBuilder().channel(ReportChannel.CLI).deviceId(null).build();
+
+            assertAll("the unread events",
+                    () -> assertEquals(web, ReportEventCodec.read(FILE, ReportEventCodec.write(web)),
+                            "the written web event reads back"),
+                    () -> assertEquals(cli, ReportEventCodec.read(FILE, ReportEventCodec.write(cli)),
+                            "the written CLI event reads back"),
+                    // contract: the name of the event in the document
+                    () -> assertEquals("unread", membersOf(web).get("event"), "the event has its wire name"));
         }
 
         @Test
@@ -209,6 +230,18 @@ class ReportEventCodecTest {
 
             assertThrows(StoreRefusal.class, () -> ReportEventCodec.read(FILE, document(members)),
                     "a report event without a kind is refused");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"report_ids", "channel", "device_id"})
+        @DisplayName("an unread event without a member it requires is refused")
+        void unreadWithoutAMemberIsRefused(String member) {
+            var members = membersOf(unread());
+            members.remove(member);
+            var document = document(members);
+
+            assertThrows(StoreRefusal.class, () -> ReportEventCodec.read(FILE, document),
+                    "an unread event names reports, channel and device");
         }
 
         @Test

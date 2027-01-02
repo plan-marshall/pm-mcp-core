@@ -55,6 +55,9 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
     /** The category of the events of the stores and their locks. */
     public static final String CATEGORY_STORE = "store";
 
+    /** The category of the events of the jobs and of the workers. */
+    public static final String CATEGORY_JOB = "job";
+
     /** The category of a state transition and of the stall records that mirror one. */
     public static final String CATEGORY_TRANSITION = "transition";
 
@@ -278,6 +281,18 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
 
     /** The name of the event that records one counted worker start failure of a role on a harness. */
     public static final String WORKER_START_FAILED = "worker_start_failed";
+
+    /** The name of the event that records that repeated start failures stopped the starts of a role on a harness. */
+    public static final String WORKER_STARTS_STOPPED = "worker_starts_stopped";
+
+    /** The name of the event that records that a role is held at the usage limit of its harness's account. */
+    public static final String WORKER_STARTS_HELD = "worker_starts_held";
+
+    /** The detail of stopped worker starts that counts the consecutive failures. */
+    public static final String DETAIL_START_FAILURES = "start_failures";
+
+    /** The detail of held worker starts that names when the harness's account serves requests again. */
+    public static final String DETAIL_RESETS_AT = "resets_at";
 
     /** The detail of a worker start failure that names the role whose start failed. */
     public static final String DETAIL_ROLE = "role";
@@ -1102,6 +1117,44 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
                         Objects.requireNonNull(role, DETAIL_ROLE), DETAIL_HARNESS,
                         Objects.requireNonNull(harness, DETAIL_HARNESS), DETAIL_HARNESS_ERROR,
                         Objects.requireNonNull(detail, "detail")));
+    }
+
+    /**
+     * The record of a stop of a role's starts on a harness after repeated start failures (Store Schemas § Audit Log): a
+     * {@code job} record with the outcome {@link #OUTCOME_WARNING}. It is written once, where the stop begins; each
+     * failure has its own record ({@link #workerStartFailed}).
+     *
+     * @param role          the role whose starts are stopped
+     * @param harness       the harness they are stopped on
+     * @param startFailures the consecutive start failures that stopped them
+     * @param harnessError  the bounded, redacted error text of the last failed worker
+     * @return the record of the stop
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public static AuditEvent workerStartsStopped(String role, String harness, int startFailures, String harnessError) {
+        return new AuditEvent(WORKER_STARTS_STOPPED, CATEGORY_JOB, OUTCOME_WARNING,
+                Map.of(DETAIL_ROLE, Objects.requireNonNull(role, DETAIL_ROLE), DETAIL_HARNESS,
+                        Objects.requireNonNull(harness, DETAIL_HARNESS), DETAIL_START_FAILURES, startFailures,
+                        DETAIL_HARNESS_ERROR, Objects.requireNonNull(harnessError, DETAIL_HARNESS_ERROR)));
+    }
+
+    /**
+     * The record of a hold of a role at the usage limit of its harness's account, begun or renewed (Store Schemas §
+     * Audit Log): a {@code job} record with the outcome {@link #OUTCOME_WARNING}.
+     *
+     * @param role         the held role
+     * @param harness      the harness whose account is at its limit
+     * @param resetsAt     when the account serves requests again, as the harness reported it
+     * @param harnessError the bounded, redacted last lines of the worker that reported the limit
+     * @return the record of the hold
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public static AuditEvent workerStartsHeld(String role, String harness, Instant resetsAt, String harnessError) {
+        return new AuditEvent(WORKER_STARTS_HELD, CATEGORY_JOB, OUTCOME_WARNING,
+                Map.of(DETAIL_ROLE, Objects.requireNonNull(role, DETAIL_ROLE), DETAIL_HARNESS,
+                        Objects.requireNonNull(harness, DETAIL_HARNESS), DETAIL_RESETS_AT,
+                        Objects.requireNonNull(resetsAt, "resetsAt").toString(), DETAIL_HARNESS_ERROR,
+                        Objects.requireNonNull(harnessError, DETAIL_HARNESS_ERROR)));
     }
 
     /**

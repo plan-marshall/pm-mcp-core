@@ -73,6 +73,8 @@ import de.planmarshall.runtime.launch.SkillSource;
  * @param spacing         the machine-wide start spacing of one harness, shared by every supervisor of the runtime
  * @param egressActivity  where a destination the proxy refused becomes an egress activity entry of the generation; a
  *                        no-op when none is wired
+ * @param usageLimitHold  the holds of the roles at the usage limit of their harness's account; one of its own when none
+ *                        is given
  * @since 0.1
  */
 @Builder
@@ -81,7 +83,7 @@ Path runtimeHome, Path relaySocket, String shimParagraph, SkillSource skills, Lo
 HarnessVerifier harnessVerifier, LaunchComposer composer, WorkerStarter starter, WorkerStateWriter stateWriter,
 JobTokenStore jobTokens, ModelSlots slots, WorkerProtocol protocol, AuditSink audit, InstantSource clock, WorkerTimers timers,
 LockManager locks, StartGuard startGuard, EligibilityGate eligibilityGate, HarnessStartSpacing spacing,
-Consumer<ActivityEntry.Egress> egressActivity) {
+Consumer<ActivityEntry.Egress> egressActivity, UsageLimitHold usageLimitHold) {
 
     /**
      * @throws NullPointerException if a required component is {@code null}
@@ -112,6 +114,7 @@ Consumer<ActivityEntry.Egress> egressActivity) {
         Objects.requireNonNull(spacing, "spacing");
         egressActivity = egressActivity == null ? _ -> {
         } : egressActivity;
+        usageLimitHold = usageLimitHold == null ? new UsageLimitHold(audit, clock) : usageLimitHold;
     }
 
     /**
@@ -294,6 +297,19 @@ Consumer<ActivityEntry.Egress> egressActivity) {
          * @return whether the guard holds
          */
         boolean holds(String role, String harness);
+
+        /**
+         * Asks again for a start {@link #holds} admitted and that waited for its harness's turn since. The question
+         * admits no probe, and the probe admitted before is not held unless another start of the role failed since. The
+         * open guard never holds.
+         *
+         * @param role    the role
+         * @param harness the harness id of the harness
+         * @return whether the guard began to hold meanwhile
+         */
+        default boolean heldMeanwhile(String role, String harness) {
+            return false;
+        }
 
         /**
          * Clears the guard of one role on one harness, which the specification requires when the role's configuration

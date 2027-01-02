@@ -44,13 +44,19 @@ start lock is held, and no worker call takes it.
   registry monitor; the spacing's turn is awaited between that preparation and the registration, outside the registry
   monitor — the start lock is held, and the pending worker's first call never takes it; the spawn and the registry
   write run under the registry monitor again, and a start waiting there re-checks `admitting` under that monitor, so a
-  drain that begins during the wait starts and registers nothing (`stopped_admitting`). A start the runner refuses or
-  one that throws before its worker is spawned releases its turn in a `finally`; a throw after the spawn keeps the turn
-  with the live worker (link:../runtime-start/026-the-spacing-turn-of-a-spawned-worker-stays-after-a-registration-failure.adoc[ADR
+  drain that begins during the wait starts and registers nothing (`stopped_admitting`). The usage-limit hold and the
+  start-failure guard are asked again at that point for the same reason
+  (link:047-a-role-at-the-usage-limit-is-held-beside-the-start-failure-guard.adoc[ADR 047]). A start the
+  runner refuses or one that throws before its worker is spawned releases its turn in a `finally`; a throw after the
+  spawn keeps the turn with the live worker
+  (link:../runtime-start/026-the-spacing-turn-of-a-spawned-worker-stays-after-a-registration-failure.adoc[ADR
   `runtime-start/026`]).
-* The three release sites pass the generation id: `WorkerEnding.end` releases the turn of the generation it ends,
-  `SupervisorCalls.firstCall` releases the turn of the generation that called, and the supervisor's refused-spawn path
-  releases the turn of the generation it refused.
+* The release sites pass the generation id: `WorkerEnding.end` releases the turn of a generation whose end the runtime
+  instructs. A worker that died or was lost keeps it until the usage-limit hold and the guard were told of its end, so
+  the waiting start finds a hold that end began: the pass releases it after the guard, for every worker without a
+  first call before the first of these ends completes, and `WorkerEnding.exited` whatever a generation still owns.
+  `SupervisorCalls.firstCall` releases the turn of the generation that called, and the supervisor's
+  refused-spawn path releases the turn of the generation it refused.
 * The spacing's clock is injectable: the production constructors keep `System::nanoTime`, and the package-private
   `HarnessStartSpacing(Duration, LongSupplier)` lets a test advance time instead of waiting against the real bound. The
   wait re-reads the clock at most every 25 ms; the bound stays measured from the waiting start's entry. An interrupted

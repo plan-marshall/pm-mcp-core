@@ -23,8 +23,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * One event of the report journal {@code state/reports.jsonl} (PM-WF-21, Store Schemas § Report Journal): a report sent,
- * reports marked read, or read reports the cleanup deleted. A report's state, unread or read, is the fold of its events;
- * the journal is never rewritten.
+ * reports marked read, a reading taken back, or read reports the cleanup deleted. A report's state, unread or read, is
+ * the fold of its events; the journal is never rewritten.
  * <p>
  * Every member is the member of the schema file {@code de/planmarshall/core/store/report-event.schema.json} in that
  * file's order; {@code ReportEventSchemaParityTest} holds the record and the file together. Which members belong to
@@ -34,12 +34,14 @@ import org.jspecify.annotations.Nullable;
  * {@code null} where the report has none;</li>
  * <li>{@link Event#READ}: the ids marked read, the channel, and the device, which is {@code null} outside the web
  * channel;</li>
+ * <li>{@link Event#UNREAD}: the ids whose reading was taken back, with the channel and the device it was taken back in,
+ * under the rules of {@link Event#READ};</li>
  * <li>{@link Event#DELETED}: the ids deleted, the cleanup job and the highest id the journal ever allocated.</li>
  * </ul>
- * A member that belongs to one event only is refused on every other event, so a forged line cannot carry a state the
- * catalogue does not know. The two members the schema requires while allowing a {@code null} are the report's
- * {@code detail} and the read's {@code device_id}: they are written as {@code null} and are absent from every record of
- * the other events.
+ * A member is refused on every event it does not belong to, so a forged line cannot carry a state the catalogue does not
+ * know. The two members the schema requires while allowing a {@code null} are the report's {@code detail} and the
+ * {@code device_id} of a reading and of one taken back: they are written as {@code null} and are absent from every
+ * record of the other events.
  *
  * @param formatVersion the format version of the document; 1
  * @param event         the event of the report journal
@@ -54,10 +56,10 @@ import org.jspecify.annotations.Nullable;
  *                      events only
  * @param detail        the local-API path of the report's detail, {@code null} where it has none; {@code report} events
  *                      only
- * @param reportIds     the reports the event is about; {@code read} and {@code deleted} events
- * @param channel       the channel the reports were marked read in; {@code read} events only
+ * @param reportIds     the reports the event is about; {@code read}, {@code unread} and {@code deleted} events
+ * @param channel       the channel the reports were marked in; {@code read} and {@code unread} events only
  * @param deviceId      the paired web device, {@code dev-} and 12 hex digits, {@code null} outside the web channel;
- *                      {@code read} events only
+ *                      {@code read} and {@code unread} events only
  * @param jobId         the cleanup job that deleted the reports, {@code cln-} and digits; {@code deleted} events only
  * @param lastReportId  the highest id the journal ever allocated; {@code deleted} events only
  * @since 0.1
@@ -80,9 +82,9 @@ public record ReportEvent(int formatVersion, Event event, Instant at, @Nullable 
     static final Pattern JOB_ID = Pattern.compile("^cln-[0-9]{4,}$");
 
     private static final Set<Event> REPORT = Set.of(Event.REPORT);
-    private static final Set<Event> READ = Set.of(Event.READ);
+    private static final Set<Event> MARKINGS = Set.of(Event.READ, Event.UNREAD);
     private static final Set<Event> DELETED = Set.of(Event.DELETED);
-    private static final Set<Event> READ_OR_DELETED = Set.of(Event.READ, Event.DELETED);
+    private static final Set<Event> NAMES_REPORTS = Set.of(Event.READ, Event.UNREAD, Event.DELETED);
 
     /**
      * @throws NullPointerException     if the event or the instant is {@code null}
@@ -104,10 +106,9 @@ public record ReportEvent(int formatVersion, Event event, Instant at, @Nullable 
         requiredOn(event, REPORT, createdAt, "created_at");
         requiredOn(event, REPORT, sentAt, "sent_at");
         onlyOn(event, REPORT, detail, "detail");
-        onlyOn(event, READ_OR_DELETED, reportIds, "report_ids");
-        requiredOn(event, READ_OR_DELETED, reportIds, "report_ids");
-        requiredOn(event, READ, channel, "channel");
-        onlyOn(event, READ, deviceId, "device_id");
+        requiredOn(event, NAMES_REPORTS, reportIds, "report_ids");
+        requiredOn(event, MARKINGS, channel, "channel");
+        onlyOn(event, MARKINGS, deviceId, "device_id");
         requiredOn(event, DELETED, jobId, "job_id");
         requiredOn(event, DELETED, lastReportId, "last_report_id");
         if (reportIds != null) {
@@ -121,7 +122,7 @@ public record ReportEvent(int formatVersion, Event event, Instant at, @Nullable 
             reportIds = copied;
         }
         if (deviceId != null && (channel != ReportChannel.WEB || !DEVICE_ID.matcher(deviceId).matches())) {
-            throw new IllegalArgumentException("A device id belongs to a web read and carries its grammar: "
+            throw new IllegalArgumentException("A device id belongs to the web channel and carries its grammar: "
                     + deviceId);
         }
         if (jobId != null && !JOB_ID.matcher(jobId).matches()) {
@@ -140,6 +141,8 @@ public record ReportEvent(int formatVersion, Event event, Instant at, @Nullable 
         REPORT,
         /** Reports were marked read. */
         READ,
+        /** The reading of reports was taken back: they are unread again. */
+        UNREAD,
         /** Read reports were deleted by the cleanup. */
         DELETED;
 
@@ -184,6 +187,7 @@ public record ReportEvent(int formatVersion, Event event, Instant at, @Nullable 
 
     /** The two members the schema requires of their event while allowing a {@code null}: detail and device. */
     private static boolean allowsNull(Event event, String name) {
-        return event == Event.REPORT && "detail".equals(name) || event == Event.READ && "device_id".equals(name);
+        return event == Event.REPORT && "detail".equals(name)
+                || MARKINGS.contains(event) && "device_id".equals(name);
     }
 }

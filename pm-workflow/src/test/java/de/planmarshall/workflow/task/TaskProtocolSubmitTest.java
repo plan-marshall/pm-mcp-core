@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 
@@ -300,6 +301,38 @@ class TaskProtocolSubmitTest {
                         "the task closes with the lost outcome"),
                 () -> assertEquals(LostReason.ATTEMPTS_SPENT, reported.task().reason(),
                         "the loss is a spent budget"));
+    }
+
+    @Test
+    @DisplayName("an attempt that ended at the usage limit waits again and spends no re-offer, a budget of none included")
+    void usageLimitSpendsNothing(@TempDir Path base) {
+        var locks = new TestLocks();
+        var queue = QueueStore.ofProject(base, "project-a", locks);
+        queue.create(TaskFixtures.queued("qt-0000000000000001", TaskFixtures.ROLE).build());
+        var protocol = protocol(queue, locks);
+        var call = TaskFixtures.call(TaskFixtures.task(
+                protocol.wait(new WaitRequest(TaskFixtures.GENERATION, TaskFixtures.ROLE, TaskFixtures.DIGEST,
+                        TaskFixtures.DIGEST, 0), TaskFixtures.AT)));
+
+        var held = protocol.expire(call.queueTaskId(), TaskFixtures.AT.plusSeconds(1));
+        var reported = assertInstanceOf(CallResult.Accepted.class,
+                protocol.report(call, AttemptEnd.USAGE_LIMIT, 0, TaskFixtures.AT.plusSeconds(2)),
+                "the end at the usage limit is accepted").task();
+        var expired = protocol.expire(call.queueTaskId(), TaskFixtures.AT.plusSeconds(900)).orElseThrow();
+
+        assertAll(
+                () -> assertEquals(Optional.empty(), held, "a task a worker holds ends with its worker"),
+                () -> assertEquals(Status.QUEUED, reported.status(), "the task waits for the next worker"),
+                () -> assertEquals(0, reported.spentReOffers(), "the attempt spends no re-offer"),
+                () -> assertEquals(AttemptEnd.USAGE_LIMIT, reported.attempts().getFirst().end(),
+                        "the attempt names the usage limit"),
+                () -> assertEquals(Outcome.LOST, expired.outcome(), "the deadline ends the waiting vote"),
+                () -> assertEquals(LostReason.DEADLINE_EXPIRED, expired.reason(), "the deadline is the reason"),
+                () -> assertEquals(AttemptEnd.USAGE_LIMIT, expired.attempts().getFirst().end(),
+                        "the ended attempt keeps its end"),
+                () -> assertEquals(Status.CLOSED, queue.records().getFirst().status(), "the queue holds it closed"),
+                () -> assertEquals(Optional.empty(), protocol.expire(call.queueTaskId(),
+                        TaskFixtures.AT.plusSeconds(901)), "a closed task is not closed again"));
     }
 
     // The consultation id is the wire format; the answer, role and instants are the fixture's contract.

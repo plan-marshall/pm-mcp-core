@@ -1833,20 +1833,6 @@ until those land.
 Source:: Plan `PLAN-CL-66-process-designer-project-placing` (pm-mcp-core-closure), deliverable 5 (h); landing
 `PLAN-CL-82`, findings S8 to S11.
 
-[#PM-WATCH-PHASE-137]
-=== PM-WATCH-PHASE-137: A CI run that starts late is no CI failure
-
-Anchor:: link:../specification/hypermedia-format/03-composite-wait-and-encoder.adoc#short-circuit-matrix[Hypermedia Format § Short-Circuit Matrix],
-link:../specification/timeouts/01-job-budgets-and-waits.adoc#ci-start-window[Timeouts & Budgets § CI Start Window]
-Hazard:: A provider creates the runs of a push seconds to minutes after it. `CompositeWaitEvaluator` maps `NOT_TRIGGERED` to a
-CI failure at once, so the first read after a push that finds nothing yet starts a remediation of a defect that does not exist
-and cancels the review-bot wait beside it.
-Guard:: A table test on both sides of the window with a fixed clock: an empty read one second before its end settles nothing, the
-same read at its end settles `ci_failed` with the class `not_triggered`; a run that appears inside the window ends it; a second
-push inside the window starts a new one; a window that spans a runtime restart is counted from the push, not from the restart.
-Source:: Article analysis `t3-code-life-t3code-topics` of plan-marshall-documentation: T3 Code waits 15 minutes for the checks
-of a new head before it calls them missing.
-
 [#PM-WATCH-PHASE-138]
 === PM-WATCH-PHASE-138: A mutation run is judged by its report, never by the tool's exit or an earlier run
 

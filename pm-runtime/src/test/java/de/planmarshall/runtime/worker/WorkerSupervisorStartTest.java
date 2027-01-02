@@ -249,6 +249,7 @@ class WorkerSupervisorStartTest {
         var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 3);
         SupervisorEnvironment.StartGuard guard = createMock(SupervisorEnvironment.StartGuard.class);
         expect(guard.holds(anyString(), anyString())).andReturn(false).anyTimes();
+        expect(guard.heldMeanwhile(anyString(), anyString())).andReturn(false).anyTimes();
         guard.closeHeld(anyString(), anyString());
         expectLastCall().once();
         replay(guard);

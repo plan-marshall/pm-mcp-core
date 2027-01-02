@@ -56,6 +56,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * The shared HTTP client against the mock web server.
@@ -567,6 +568,104 @@ class HttpClientTest {
             assertAll("the unreadable reset",
                     () -> assertEquals(Outcome.RATE_LIMITED, response.outcome(), "the answer stays a rate limit"),
                     () -> assertNull(response.resetAt(), "an unreadable reset gives no instant"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        // contract: the two texts GitHub answers its secondary limit with, in any case of the letters
+        @ValueSource(strings = {
+                "You have exceeded a secondary rate limit. Please wait a few minutes before you try again.",
+                "You have exceeded a secondary RATE LIMIT. Please wait a few minutes before you try again.",
+                "You have triggered an abuse detection mechanism. Please wait a few minutes before you try again.",
+                "YOU HAVE TRIGGERED AN ABUSE DETECTION MECHANISM."})
+        @DisplayName("reports a 403 that names a limit in its text alone as rate limited for 60 seconds")
+        void limitByTextAlone(String message) {
+            String path = segment("t");
+            on("GET", "/" + path, Routing.response(403, error(message), Map.of()));
+
+            Response response = client.get("/" + path);
+
+            assertAll("the limit told by its text",
+                    () -> assertEquals(Outcome.RATE_LIMITED, response.outcome(), "the text names a rate limit"),
+                    () -> assertEquals(now.plusSeconds(60), response.resetAt(),
+                            "the reset is 60 seconds after the answer"),
+                    () -> assertEquals(403, response.status(), "the status stays the one of the answer"));
+        }
+
+        @Test
+        @DisplayName("takes the 60 seconds and not the reset header of a limit that still has requests left")
+        void limitByTextBesideAnotherLimitsReset() {
+            String path = segment("t");
+            on("GET", "/" + path, Routing.response(403, error("You have exceeded a secondary rate limit."),
+                    Map.of("x-ratelimit-remaining", String.valueOf(Generators.integers(1, 5_000).next()),
+                            "x-ratelimit-reset", String.valueOf(epochSeconds()))));
+
+            assertEquals(now.plusSeconds(60), client.get("/" + path).resetAt(),
+                    "the header speaks of another limit");
+        }
+
+        @Test
+        @DisplayName("takes the stated instant where the limit is told by a header and its text")
+        void limitByHeaderAndText() {
+            String path = segment("t");
+            int seconds = Generators.integers(61, 3600).next();
+            on("GET", "/" + path, Routing.response(403, error("You have exceeded a secondary rate limit."),
+                    Map.of("Retry-After", String.valueOf(seconds))));
+
+            assertEquals(now.plusSeconds(seconds), client.get("/" + path).resetAt(),
+                    "Retry-After is the stated instant");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        // wire shapes of an error that is no limit: GitHub's missing permission, no message, no text and no JSON
+        @ValueSource(strings = {
+                "{\"message\":\"Resource not accessible by personal access token\"}",
+                "{\"documentation_url\":\"https://docs.github.com/rest/rate limit\"}",
+                "{\"message\":{\"base\":\"rate limit\"}}",
+                "{\"message\":null}",
+                "[\"rate limit\"]",
+                "rate limit",
+                ""})
+        @DisplayName("keeps every other 403 an error")
+        void otherForbidden(String body) {
+            String path = segment("o");
+            on("GET", "/" + path, Routing.response(403, body, Map.of()));
+
+            Response response = client.get("/" + path);
+
+            assertAll("the other 403",
+                    () -> assertEquals(Outcome.HTTP_ERROR, response.outcome(), "the 403 is no rate limit"),
+                    () -> assertNull(response.resetAt(), "an error names no reset instant"));
+        }
+
+        @Test
+        @DisplayName("reads the words up to the bound of the message and not beyond it")
+        void wordsBeyondTheBound() {
+            String inside = segment("i");
+            String beyond = segment("b");
+            String words = "rate limit";
+            String filling = "x".repeat(HttpClient.ERROR_MESSAGE_LIMIT - words.length());
+            on("GET", "/" + inside, Routing.response(403, error(filling + words), Map.of()));
+            on("GET", "/" + beyond, Routing.response(403, error(filling + "x" + words), Map.of()));
+
+            assertAll("the bound of the message",
+                    () -> assertEquals(Outcome.RATE_LIMITED, client.get("/" + inside).outcome(),
+                            "words that end at the bound count"),
+                    () -> assertEquals(Outcome.HTTP_ERROR, client.get("/" + beyond).outcome(),
+                            "words that reach beyond it do not"));
+        }
+
+        @Test
+        @DisplayName("uses the text for a 403 alone")
+        void textOfAnotherStatus() {
+            String path = segment("s");
+            on("GET", "/" + path, Routing.response(404, error("You have exceeded a secondary rate limit."), Map.of()));
+
+            assertEquals(Outcome.HTTP_ERROR, client.get("/" + path).outcome(), "a 404 is no limit by its text");
+        }
+
+        /** @return an error body of the forge; the member name is the contract */
+        private static String error(String message) {
+            return Json.write(Map.of("message", message));
         }
 
         @Test
