@@ -41,7 +41,11 @@ import de.planmarshall.core.role.corpus.JsonValue.JsonObject;
 @UtilityClass
 public final class KitCallSends {
 
-    private static final Set<String> SCHEMA_TYPES = Set.of("null", "boolean", "object", "array", "number", "string",
+    private static final String TYPE = "type";
+    private static final String PROPERTIES = "properties";
+    private static final String REQUIRED = "required";
+    private static final String OBJECT = "object";
+    private static final Set<String> SCHEMA_TYPES = Set.of("null", "boolean", OBJECT, "array", "number", "string",
             "integer");
 
     /**
@@ -166,11 +170,11 @@ public final class KitCallSends {
         if (!appliesToObject(schema) && !malformedType(schema)) {
             return new ToolSends(tool.name(), List.of(), false);
         }
-        var malformedProperties = schema.get("properties").isPresent()
-                && !(schema.get("properties").get() instanceof JsonObject);
-        var malformedRequired = schema.get("required").isPresent()
-                && !isStringList(schema.get("required").get());
-        var properties = schema.get("properties").filter(JsonObject.class::isInstance).map(JsonObject.class::cast);
+        var propertiesMember = schema.get(PROPERTIES);
+        var malformedProperties = propertiesMember.isPresent() && !(propertiesMember.get() instanceof JsonObject);
+        var requiredMember = schema.get(REQUIRED);
+        var malformedRequired = requiredMember.isPresent() && !isStringList(requiredMember.get());
+        var properties = propertiesMember.filter(JsonObject.class::isInstance).map(JsonObject.class::cast);
         var required = malformedRequired ? List.<String>of() : requiredNames(schema);
         var parameters = new ArrayList<Parameter>();
         properties.ifPresent(object -> object.members().keySet()
@@ -192,7 +196,7 @@ public final class KitCallSends {
     }
 
     private static boolean appliesToObject(JsonObject schema) {
-        var type = schema.get("type");
+        var type = schema.get(TYPE);
         if (type.isEmpty()) {
             return true;
         }
@@ -200,28 +204,29 @@ public final class KitCallSends {
     }
 
     private static boolean malformedType(JsonObject schema) {
-        var type = schema.get("type");
+        var type = schema.get(TYPE);
         if (type.isEmpty()) {
             return false;
         }
-        if (type.get() instanceof JsonValue.JsonString text) {
-            return !SCHEMA_TYPES.contains(text.value());
+        if (type.get() instanceof JsonValue.JsonString(String value)) {
+            return !SCHEMA_TYPES.contains(value);
         }
-        if (type.get() instanceof JsonValue.JsonList list) {
-            return list.elements().isEmpty() || list.elements().stream()
-                    .anyMatch(element -> !(element instanceof JsonValue.JsonString text)
-                            || !SCHEMA_TYPES.contains(text.value()));
+        if (type.get() instanceof JsonValue.JsonList(var elements)) {
+            return elements.isEmpty() || elements.stream()
+                    .anyMatch(element -> !(element instanceof JsonValue.JsonString(String value))
+                            || !SCHEMA_TYPES.contains(value));
         }
         return true;
     }
 
     private static boolean objectType(JsonValue type) {
-        if (type instanceof JsonValue.JsonString text) {
-            return "object".equals(text.value());
+        if (type instanceof JsonValue.JsonString(String value)) {
+            return OBJECT.equals(value);
         }
-        if (type instanceof JsonValue.JsonList list) {
-            return list.elements().stream()
-                    .anyMatch(element -> element instanceof JsonValue.JsonString text && "object".equals(text.value()));
+        if (type instanceof JsonValue.JsonList(var elements)) {
+            return elements.stream()
+                    .anyMatch(element -> element instanceof JsonValue.JsonString(String value)
+                            && OBJECT.equals(value));
         }
         return false;
     }
@@ -231,18 +236,18 @@ public final class KitCallSends {
         if (additional.isEmpty()) {
             return false;
         }
-        return additional.get() instanceof JsonBoolean bool && !bool.value();
+        return additional.get() instanceof JsonBoolean(boolean value) && !value;
     }
 
     private static boolean isStringList(JsonValue value) {
-        if (!(value instanceof JsonValue.JsonList list)) {
+        if (!(value instanceof JsonValue.JsonList(var elements))) {
             return false;
         }
-        return list.elements().stream().allMatch(JsonValue.JsonString.class::isInstance);
+        return elements.stream().allMatch(JsonValue.JsonString.class::isInstance);
     }
 
     private static List<String> requiredNames(JsonObject schema) {
-        return schema.get("required")
+        return schema.get(REQUIRED)
                 .filter(JsonValue.JsonList.class::isInstance)
                 .map(JsonValue.JsonList.class::cast)
                 .map(list -> list.elements().stream()
