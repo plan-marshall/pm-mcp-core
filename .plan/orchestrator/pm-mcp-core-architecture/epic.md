@@ -17,7 +17,7 @@ Its code lives in `core.architecture`, `core.discovery`, `core.domain` and `core
 ## Queue annotations
 
 - **Runner and land:** since 2027-01-02 every emit is `/land-spec .plan/orchestrator/pm-mcp-core-architecture/plans/PLAN-AR-NN-<slug>.md` (operator: "emit next plans as land-specs"); the row keeps `lane: runbook`. It reads the main checkout first: a changed spec is landed before its hand-off, a new one is found in the ledger worktree. PLAN-AR-28 to PLAN-AR-36 ran with it too, PLAN-AR-37, -38, -39 and -41 with the runbook lane. `parallelization_scope` is 2.
-- **Shipped:** PLAN-AR-01 to PLAN-AR-39 and PLAN-AR-41, 40 plans; the pull request of each is in `history.md:634` (PLAN-AR-30: #1219, PLAN-AR-31: #1230, PLAN-AR-32: #1247, PLAN-AR-33: #1308, PLAN-AR-34: #1313, PLAN-AR-35: #1333, PLAN-AR-36: #1358, PLAN-AR-37: #1376, PLAN-AR-38: #1392, PLAN-AR-39: #1375, PLAN-AR-41: #1387) and its record in `landings/`. **Staged:** PLAN-AR-42 (four deliverables), emitted on 2027-01-02; PLAN-AR-43 (three), once #1389 has merged; then PLAN-AR-40 (five) after both. **Running:** none.
+- **Shipped:** PLAN-AR-01 to PLAN-AR-39 and PLAN-AR-41, 40 plans; the pull request of each is in `history.md:634` (PLAN-AR-30: #1219, PLAN-AR-31: #1230, PLAN-AR-32: #1247, PLAN-AR-33: #1308, PLAN-AR-34: #1313, PLAN-AR-35: #1333, PLAN-AR-36: #1358, PLAN-AR-37: #1376, PLAN-AR-38: #1392, PLAN-AR-39: #1375, PLAN-AR-41: #1387) and its record in `landings/`. **Staged:** PLAN-AR-43 (three deliverables), once #1389 has merged; then PLAN-AR-40 (five) after it and PLAN-AR-42. **Running:** PLAN-AR-42 (four deliverables) since 2027-01-02.
 - **Against the other epics (2027-01-02):** PLAN-AR-43 shares `ArgumentCheck`, `JobRequest` and a test with the running PLAN-CL-124 (#1389) and with the staged PLAN-CL-125, so it waits for #1389. PLAN-AR-42 shares one document with #1389 (`03-parsers-and-gates.adoc`) and `ChangeLedgerRowStep` with the staged PLAN-CL-127. PLAN-AR-40 and PLAN-AR-42 share `03-parsers-and-gates.adoc` with the staged PLAN-KIT-23.
 - **Closed, digested:** the waits outside this epic (R23), the edges of the grilling of 2026-12-11 and the gates of the closure epic's plans (`history.md:633`, `history.md:635`, `history.md:636`): every plan they name has landed, PLAN-PV-04 (#900) included.
 
@@ -223,7 +223,7 @@ Its code lives in `core.architecture`, `core.discovery`, `core.domain` and `core
 - **What the landings of PLAN-AR-35 and PLAN-AR-36 left:** closed by PLAN-AR-37 (#1376), PLAN-CL-122 (#1379, #1380) and PLAN-AR-39 (#1375).
   > ↪ Archived to history.md § "What the parsers and the scan missed, closed by PLAN-AR-39" — settled: the plans that carried it have landed
 - **What the landing of PLAN-AR-38 left (2027-01-02)** (`landings/PLAN-AR-38.md`): where the whole tree is required, a later red run of one module does not end the older green; the workflow passes over a failed row of another tree; and some sentences are wrong. Nothing calls these readers before the adapter of `plan-marshall-mcp`. Placed in PLAN-AR-42.
-  [keep: open_item — PLAN-AR-42 is staged and has not landed]
+  [keep: open_item — PLAN-AR-42 runs and has not landed]
 - **What the landing of PLAN-AR-41 left (2027-01-02)** (`landings/PLAN-AR-41.md`): a build job of a module in a subfolder passes an id Maven and npm do not know; a `pnpm-workspace.yaml` can still make every start of a tree fail; `npm@^10` is refused as another manager. Placed in PLAN-AR-43.
   [keep: open_item — PLAN-AR-43 is staged and has not landed]
 
