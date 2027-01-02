@@ -1,0 +1,41 @@
+= ADR core-config/022: `scan_toolchains` Is a Machine Onboarding Consent
+
+== Status
+
+Accepted.
+
+== Date
+
+2027-01-01.
+
+== Context
+
+Store Schemas § Consent Before Acting (`#consent`) and Kits § Ecosystems First name the consent kind
+`scan_toolchains`: looking for the toolchains of the release's ecosystems (a JDK with Maven or Gradle, Node.js with
+npm, Python) and running their version probes. The specification has the kind and the code had none. It is no consent
+to an update but one of the onboarding: remembered for the machine, accepted with a plain `yes` like `scan_harnesses`,
+and covered by `auto_run`. The state that asks it (`ecosystems.consent`) is not in this plan and is owed outside.
+
+== Decision
+
+* `ConsentKind` gains `SCAN_TOOLCHAINS` (`scan_toolchains`, `Remembered.MACHINE`). It is not standing, so
+  `ConsentGate` accepts a plain `yes` for it and `ConsentKind.listedByAutoRun()` lists it.
+* `consents.schema.json` gains the value in its `kind` enum in place under `format_version: 1` (R13). The digest of the
+  final file is `11f2ec7ed531516c86be8147dd186d8f8505921e0cbb5882f09470cb8757d361`, which `ConfigFileKindPinTest` pins
+  with this ADR; no line of `schema-first-digests.txt` changes.
+
+== Alternatives Considered
+
+1. *Ask it with a standing consent.* _Not taken_ — the specification states it takes a plain `yes`, like
+   `scan_harnesses`, and `auto_run` covers it.
+
+== Consequences
+
+* The state `ecosystems.consent` that asks the kind is recorded in `doc/plans/owed-outside.adoc` for
+  `plan-marshall-mcp`.
+
+== Source
+
+Plan PLAN-KIT-21 deliverable 5(a);
+link:../../../../doc/specification/store-schemas/12-machine-stores.adoc#consent[Store Schemas § Consent Before Acting];
+link:../../../../doc/specification/kits/03-labels-and-match.adoc#kit-ecosystems-first[Kits § Ecosystems First].

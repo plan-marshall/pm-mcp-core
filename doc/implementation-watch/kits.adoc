@@ -144,9 +144,10 @@ Remaining:: The archive half is built: the bounded HTTPS archive download `Archi
 into a temporary file and places it under its digest, never over an existing file, only on a matching SHA-256; refuses
 with a code of
 link:../../pm-runtime/src/main/java/de/planmarshall/runtime/kit/ArchiveFetchRefusal.java[`ArchiveFetchRefusal`] leaving
-nothing behind; sends only the request), the read-only
+nothing behind; sends only the request), the
 `ReleaseLookup` of a newer release of an archive or release-asset source on `kit check` (a failed lookup is
-`unreachable` or `malformed_response`, never "no newer release"; a git source is not looked up), the
+`unreachable` or `malformed_response`, never "no newer release"; a git source is not looked up; a newer release with a
+pin records `update_available` through `KitRegistryStore.changeStatus`), the
 origin rule `SourceCredential` over the recorded credential store (no new store; no credential sent to another origin,
 stripped at a cross-origin redirect), the caller guard `KitCallersArchTest` (only the kit package references the two
 fetchers) and the integration guard `KitFetchIT` against a recording fixture archive server are in `pm-runtime` package
@@ -156,8 +157,8 @@ steps, a plan's worker-ending request and a project's enrolment without a kit ac
 saw no request; its matched control runs one kit act inside the same section and the same two counters read one.
 The git half is open: `GitOperations.fetchCommit` of `pm-provider-git` fetches a commit into a bare cache, and the
 adapter that joins it to the intake's port `KitIntakePorts.GitFetch` is owed to `plan-marshall-mcp`; its destination
-class in the outbound-call guard and the recording fixture git host of the Guard are owed with it. The registry stores the fetched item is recorded in and the pure report of `kit check` are in
-`pm-runtime` package `runtime.kit`; they open no connection. The intake driver that calls the
+class in the outbound-call guard and the recording fixture git host of the Guard are owed with it. The registry stores the fetched item is recorded in and the report of `kit check` are in
+`pm-runtime` package `runtime.kit`; the report opens no connection. The intake driver that calls the
 fetchers is `KitIntake` in the same package: `KitIntakeSourcesTest` reads a directory and
 a checkout in place while its fixture server sees no request, and fetches an archive and a release asset from it;
 `KitIntakeCheckTest` shows that `kit check` asks only the release URL an item records, and none for an item recorded
@@ -186,8 +187,10 @@ dropped tool a project has switched on, an item a role assignment names, a `refu
 A second rest on the same pin starts no intake. The consent `update_kit_skill` updates no server and no project
 skill, `update_project_skill` of one project updates no skill of another, and a withdrawn consent makes the next
 update wait. Matched control: without a remembered consent the same clean update waits in `kit-intake.confirm`.
-Remaining:: Open: the unattended update, its consents, the lookup under `check_kit_updates`, the member `pin` of
-the release document and the report are not built.
+Remaining:: PLAN-KIT-21 built the five consents to updates (`ConsentKind`), the member `pin` of the release document
+with the `update_available` write of `kit check`, `read_from` of the licence, `sends_confirmed` and the rule
+`KitCallSends.namesUnchanged`. Open: the unattended update, the lookup under `check_kit_updates` and the report, which
+are PLAN-KIT-24, and the units of `plan-marshall-mcp`.
 Source:: design review.
 
 == Local Server Templates

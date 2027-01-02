@@ -338,6 +338,14 @@ module, an AsciiDoc tree, and all three) for every activity over a synthetic cat
 the recording changes in the same pull request. The modules state their evidence and are not crawled. The same check
 over the shipped catalogue belongs to the assembly's build.
 
+== What a Licence Was Read From
+
+`LicenceReadFrom` is the closed enum of what a stated licence was read from: `artefact` (the package, archive, file or
+executable the pin names) or `source_repository` (its source repository alone). `runtime.kit.KitLicence` carries it and
+shows a licence read from the source repository alone as not established for the artefact
+(link:../../../pm-runtime/doc/adr/runtime-kit/025-a-licence-states-what-it-was-read-from.adoc[ADR runtime-kit/025]).
+Tests: `LicenceReadFromTest`.
+
 == Build and Test
 
 * Tests: `python3 .plan/execute-script.py plan-marshall:build-maven:maven run --command-args "test -pl pm-core -am"`
@@ -346,7 +354,7 @@ over the shipped catalogue belongs to the assembly's build.
 
 The package's tests are `KitVocabularyTest`, `TaskLabelsTest`, `ProvidesCheckTest`,
 `TechnologyDetectorTest`, `FileAttributorTest`, `DetectedKitTest`, `DeliverableLabellerTest`, `TaskKitResolverTest`,
-`TaskKitBoundTest`, `BoundSetTest` and `KitFixtureProjectsTest` in `de.planmarshall.core.kit`,
+`TaskKitBoundTest`, `BoundSetTest`, `KitFixtureProjectsTest` and `LicenceReadFromTest` in `de.planmarshall.core.kit`,
 `ShippedLabelsCheckTest` in `de.planmarshall.core.domain` and `ModuleKitFactTest` in `de.planmarshall.core.discovery`.
 `ProjectKitTest` in `de.planmarshall.core.config` pins the kit item id and tool name patterns of
 `local-config.schema.json`, which admit no shipped form.

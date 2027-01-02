@@ -33,6 +33,7 @@ import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.kit.ItemLabels;
+import de.planmarshall.core.kit.LicenceReadFrom;
 import de.planmarshall.core.role.corpus.JsonValue;
 import de.planmarshall.core.role.corpus.JsonValue.JsonObject;
 import de.planmarshall.core.store.StrictJson;
@@ -47,8 +48,9 @@ import de.planmarshall.core.store.StrictJson;
 class KitItemReader {
 
     private static final String[] ITEM_MEMBERS = {KitFields.KIND, KitFields.ORIGIN, KitFields.SOURCE,
-            KitFields.RECORDED_AT, KitFields.LICENCE, KitFields.DIGESTS, KitFields.VERDICTS, KitFields.LABELS,
-            KitFields.PROVIDES, KitFields.REFINES, KitFields.USE, KitFields.STATUS, KitFields.SERVER};
+            KitFields.RECORDED_AT, KitFields.LICENCE, KitFields.SENDS_CONFIRMED, KitFields.DIGESTS, KitFields.VERDICTS,
+            KitFields.LABELS, KitFields.PROVIDES, KitFields.REFINES, KitFields.USE, KitFields.STATUS,
+            KitFields.SERVER};
 
     /** What an entry of either form holds beside the item's own members while it is read. */
     private static final class Entry {
@@ -93,6 +95,7 @@ class KitItemReader {
                 case KitFields.SOURCE -> item.source(source(parser, field));
                 case KitFields.RECORDED_AT -> item.recordedAt(instant(parser, field));
                 case KitFields.LICENCE -> item.licence(isNull(parser) ? null : licence(parser));
+                case KitFields.SENDS_CONFIRMED -> item.sendsConfirmed(nullableString(parser, field).orElse(null));
                 case KitFields.DIGESTS -> item.digests(map(parser, field, StrictJson::string));
                 case KitFields.VERDICTS -> item.verdicts(verdicts(parser));
                 case KitFields.LABELS -> item.labels(labels(parser));
@@ -154,13 +157,15 @@ class KitItemReader {
         var values = new HashMap<String, String>();
         KitJson.object(parser, KitFields.LICENCE, field -> {
             switch (field) {
-                case KitFields.NAME, KitFields.NOTICE, KitFields.RESERVED_NAME ->
+                case KitFields.NAME, KitFields.NOTICE, KitFields.RESERVED_NAME, KitFields.READ_FROM ->
                     values.put(field, nullableString(parser, field).orElse(null));
                 default -> throw undeclared(field);
             }
-        }, KitFields.NAME, KitFields.NOTICE, KitFields.RESERVED_NAME);
-        return new KitLicence(values.get(KitFields.NAME), values.get(KitFields.NOTICE),
-                values.get(KitFields.RESERVED_NAME));
+        }, KitFields.NAME, KitFields.NOTICE, KitFields.RESERVED_NAME, KitFields.READ_FROM);
+        var readFrom = LicenceReadFrom.of(String.valueOf(values.get(KitFields.READ_FROM)))
+                .orElseThrow(() -> unreadable("'read_from' has no value '" + values.get(KitFields.READ_FROM) + "'"));
+        return KitLicence.builder().name(values.get(KitFields.NAME)).notice(values.get(KitFields.NOTICE))
+                .reservedName(values.get(KitFields.RESERVED_NAME)).readFrom(readFrom).build();
     }
 
     private static KitVerdicts verdicts(JsonParser parser) throws IOException {

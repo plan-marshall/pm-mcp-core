@@ -1,0 +1,49 @@
+= ADR runtime-kit/025: A Licence States What It Was Read From
+
+== Status
+
+Accepted.
+
+== Date
+
+2027-01-01.
+
+== Context
+
+Kits § The Licence Is the Pinned Artefact's (`#kit-licence`) and Store Schemas § Kit Registry require a stated licence to
+name what it was read from, `artefact` or `source_repository`, and the confirmation to show a licence read from the
+source repository alone as not established for the artefact. `KitLicence` held name, notice and reserved name only.
+
+== Decision
+
+* `de.planmarshall.core.kit.LicenceReadFrom` in `pm-core` is the closed enum of the two wire values `artefact` and
+  `source_repository`; it lives in `core.kit` because the licence of a server template (PLAN-KIT-22 deliverable 5) uses
+  the same enum.
+* `KitLicence` has four components (`name`, `notice`, `reservedName`, `readFrom`) and carries `@Builder`. A stated
+  licence always names what it was read from; a missing `read_from` is refused by the constructor.
+* `KitLicence.establishedForArtefact()` answers whether it was read from the artefact itself, and
+  `confirmationText()` is the sentence the confirmation shows: a licence read from the source repository alone reads
+  "not established for the artefact". `KitIntakeCase.licence()` exposes the stated licence to the confirmation.
+* `kit-registry.schema.json` requires `read_from` on a stated licence with the closed enum, in place under
+  `format_version: 1` (R13); its digest is recorded by ADR runtime-kit/027, whose pin `ConfigFileKindPinTest` carries. A registry written before this change has no value and is unreadable; nothing migrates
+  it. `KitItemReader` and `KitItemWriter` read and write the member through `KitFields.READ_FROM`.
+* An update that states no licence keeps the recorded licence, including its `read_from`; a request that states another
+  `read_from` alone is a new statement and reaches the confirmation.
+
+== Alternatives Considered
+
+1. *Keep `read_from` in the intake request alone.* _Not taken_ — the registry and the confirmation must show what the
+   licence was read from, and an update without a licence keeps the recorded licence with its source.
+2. *A `String` member instead of an enum of `core.kit`.* _Not taken_ — the specification names closed values and
+   PLAN-KIT-22 uses the same enum.
+
+== Consequences
+
+* The display of `read_from` in both clients is owed to `pm-mcp-clients`.
+* A prerelease registry without `read_from` is refused by the codec and by the schema.
+
+== Source
+
+Plan PLAN-KIT-21 deliverable 3;
+link:../../../../doc/specification/kits/02-intake.adoc#kit-licence[Kits § Intake, The Licence Is the Pinned Artefact's];
+link:../../../../doc/specification/store-schemas/12-machine-stores.adoc#kit-registry[Store Schemas § Kit Registry].

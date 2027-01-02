@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -76,7 +77,8 @@ class KitItemRecordTest {
                 broken("a new pin of another kind", item -> item.status(KitStatus.updateAvailable(
                         skill(id("o"), KitSourceKind.ARCHIVE).source()))),
                 broken("a new source at the recorded pin", item -> item.status(
-                        KitStatus.updateAvailable(item.build().source()))));
+                        KitStatus.updateAvailable(item.build().source()))),
+                broken("sends_confirmed on a skill", item -> item.sendsConfirmed(digest())));
     }
 
     private static Arguments broken(String name, UnaryOperator<KitItemRecord.KitItemRecordBuilder> change) {
@@ -99,14 +101,60 @@ class KitItemRecordTest {
     void contentPins() {
         var directory = skill(id("a"), KitSourceKind.DIRECTORY).toBuilder()
                 .digests(KitItemFixtures.skillDigests());
+        var replacement = digest();
         var remote = server(id("s"), KitSourceKind.REMOTE).toBuilder()
-                .digests(Map.of(KitDigests.TOOL_LIST, digest()));
+                .digests(Map.of(KitDigests.TOOL_LIST, replacement)).sendsConfirmed(replacement);
 
         assertAll(
                 () -> assertThrows(KitRefusal.class, directory::build,
                         "another file set does not fit the pin"),
                 () -> assertThrows(KitRefusal.class, remote::build,
                         "another tool list does not fit the pin"));
+    }
+
+    @Test
+    @DisplayName("only a remote server has sends_confirmed, and a local server or skill with one is refused")
+    void sendsConfirmedOnlyForRemoteServer() {
+        var remote = server(id("r"), KitSourceKind.REMOTE);
+        var local = server(id("l"), KitSourceKind.TEMPLATE);
+        var localWithDigest = local.toBuilder().sendsConfirmed(digest());
+        var skillWithDigest = skill(id("a")).toBuilder().sendsConfirmed(digest());
+        var remoteWithOtherDigest = remote.toBuilder().sendsConfirmed(digest());
+
+        assertAll(
+                () -> assertEquals(remote.digests().get(KitDigests.TOOL_LIST), remote.sendsConfirmed(),
+                        "a remote server holds the digest of its tool list"),
+                () -> assertNull(local.sendsConfirmed(),
+                        "a local server has no sends_confirmed"),
+                () -> assertNull(skill(id("b")).sendsConfirmed(),
+                        "a skill has no sends_confirmed"),
+                () -> assertThrows(KitRefusal.class, localWithDigest::build,
+                        "a local server with sends_confirmed is refused"),
+                () -> assertThrows(KitRefusal.class, skillWithDigest::build,
+                        "a skill with sends_confirmed is refused"),
+                () -> assertThrows(KitRefusal.class, remoteWithOtherDigest::build,
+                        "sends_confirmed for another tool list is refused"));
+    }
+
+    @Test
+    @DisplayName("a server id has 2 to 16 characters")
+    void serverIdBounds() {
+        var shortest = "ab";
+        var longest = "a" + "b".repeat(15);
+
+        assertAll(
+                () -> assertFalse(KitGrammar.SERVER_ID.matcher("a").matches(),
+                        "the server_id grammar refuses one character"),
+                () -> assertTrue(KitGrammar.SERVER_ID.matcher(shortest).matches(),
+                        "the server_id grammar admits two characters"),
+                () -> assertTrue(KitGrammar.SERVER_ID.matcher(longest).matches(),
+                        "the server_id grammar admits sixteen characters"),
+                () -> assertThrows(KitRefusal.class, () -> server("a", KitSourceKind.TEMPLATE),
+                        "a server id of one character is refused"),
+                () -> assertEquals(shortest, server(shortest, KitSourceKind.TEMPLATE).id(),
+                        "an id of two characters passes"),
+                () -> assertEquals(longest, server(longest, KitSourceKind.TEMPLATE).id(),
+                        "an id of sixteen characters passes"));
     }
 
     @Test
