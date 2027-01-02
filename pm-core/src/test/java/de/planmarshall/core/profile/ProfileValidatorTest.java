@@ -1243,8 +1243,8 @@ class ProfileValidatorTest {
         }
 
         private static String pointerOf(byte[] document) {
-            return assertThrows(ProfileRefusal.class,
-                    () -> ProfileValidator.validate(document, DOCUMENT, ProfileRules.none()),
+            var rules = ProfileRules.none();
+            return assertThrows(ProfileRefusal.class, () -> ProfileValidator.validate(document, DOCUMENT, rules),
                     "the fixture profile is refused").pointer();
         }
     }

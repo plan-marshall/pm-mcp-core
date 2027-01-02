@@ -520,13 +520,18 @@ public class CompositeWaitEvaluator {
         }
         return switch (input.ciStatus()) {
             case FAILED -> ciFailed("failed");
-            case NOT_TRIGGERED -> input.withinStartWindow()
-                    ? keepWaiting()
-                    : ciFailed(input.noChecks() ? "no_checks" : "not_triggered");
+            case NOT_TRIGGERED -> noRun(input);
             case CANCELLED -> ciFailed("cancelled");
             case PASSED -> passedCi(input);
             case RUNNING -> keepWaiting();
         };
+    }
+
+    private static Decision noRun(Input input) {
+        if (input.withinStartWindow()) {
+            return keepWaiting();
+        }
+        return ciFailed(input.noChecks() ? "no_checks" : "not_triggered");
     }
 
     private static Decision passedCi(Input input) {
