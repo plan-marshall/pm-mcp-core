@@ -528,12 +528,12 @@ instance belongs to one supervisor and travels in `SupervisorEnvironment.usageLi
   is not told, and no task is closed.
 * *Key* — a hold belongs to the role, the harness and the configuration digest of the worker that reported the limit.
   Plans can run a role on different configurations at once, and none of them ends or settles the hold of another.
+  So a role moved to another model or harness starts at once, and `start` refuses a call that mixes configurations.
 * *Start* — `WorkerSupervisor` asks the hold before the guard and declines a held start `usage_limit_held`, for every
   worker class. From the reset on `holds` lets one start pass as the probe and holds the others until it ended. A start
   that brought no worker gives the probe back (`probeDeclined`).
 * *End of the hold* — the probe's first call (`firstCall`) or the accepted result of a worker that makes no call
-  (`submitted`); a configuration that is no longer in force, which the reload of the roles reports (`configured`), while
-  a role moved to another model or harness starts at once without it; a new enrolment of the harness
+  (`submitted`); a new enrolment of the harness
   (`harnessEnrolled`), after which a worker started before it reports no limit any more. A later reset than the last
   renews the hold, and every other end of the probe ends it and is counted like any end. While a probe runs, the end of
   another worker changes nothing.
@@ -542,8 +542,8 @@ instance belongs to one supervisor and travels in `SupervisorEnvironment.usageLi
 * *The job record* — the settlement knows nothing of the limit and keeps the end it writes for the exit: an exit before
   the first call reads `start_failure` there. The attempt's end and the audit log name the limit.
 * *Shown* — `inForce()` lists the holds with role, harness, configuration digest, reset time and the harness's own text,
-  bounded and redacted by `StartFailureReport`. Each hold begun or renewed is logged as `WORKER_STARTS_HELD` and recorded in the audit log as
-  `worker_starts_held`. No model sees any of it.
+  bounded and redacted by `StartFailureReport`; a reader leaves out a digest no role and no plan uses any more. Each hold
+  begun or renewed is logged as `WORKER_STARTS_HELD` and recorded in the audit log as `worker_starts_held`. No model sees any of it.
 
 Nothing is stored. After a restart of the daemon the next worker of the role finds the limit again.
 

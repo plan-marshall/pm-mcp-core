@@ -17,7 +17,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.function.BooleanSupplier;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
@@ -40,9 +39,9 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
  *       a worker that ran since before the hold neither ends nor settles it, and renews nothing while the probe
  *       runs.</li>
  *   <li><em>End</em>: the probe's first call ({@link #firstCall}), the submitted task of a worker that makes no call
- *       ({@link #submitted}), any end of the probe that reports no later reset, a configuration that is no longer in
- *       force ({@link #configured}) and a new enrolment of the harness ({@link #harnessEnrolled}). A later reset renews
- *       the hold instead.</li>
+ *       ({@link #submitted}), any end of the probe that reports no later reset, and a new enrolment of the harness
+ *       ({@link #harnessEnrolled}). A later reset renews the hold instead. A role moved to another model or harness
+ *       starts at once, because its new configuration has no hold.</li>
  * </ul>
  * The hold closes no task and counts nothing; the start-failure guard ({@link StartFailureGuard}) stays beside it and
  * counts the ends that are no usage limit. It is kept in memory alone: after a restart the next worker finds the limit
@@ -222,22 +221,6 @@ public final class UsageLimitHold {
     }
 
     /**
-     * Ends every hold of a role whose configuration is no longer in force, after the roles were read again. A role
-     * that was moved to another model or harness starts at once without this, since its new configuration has no hold;
-     * the old hold is no longer shown.
-     *
-     * @param role                 the role
-     * @param configurationDigests the digests of every configuration of the role in force, those a plan overrides and
-     *                             those of an escalation included
-     */
-    public synchronized void configured(String role, Set<String> configurationDigests) {
-        Objects.requireNonNull(role, ROLE_ARGUMENT);
-        Objects.requireNonNull(configurationDigests, "configurationDigests");
-        states.keySet().removeIf(key -> key.role().equals(role)
-                && !configurationDigests.contains(key.configurationDigest()));
-    }
-
-    /**
      * Ends the holds of every role on a harness that was enrolled again, and takes no report of a worker started before.
      *
      * @param harness the harness id of the enrolled harness
@@ -250,7 +233,9 @@ public final class UsageLimitHold {
 
     /**
      * The holds that keep a start back now, for the operator's clients and for the choice among roles. A hold whose
-     * reset time has passed and whose probe is not under way is left out, because the next task of the role starts.
+     * reset time has passed and whose probe is not under way is left out, because the next task of the role starts. A
+     * hold of a configuration that no role and no plan uses any more keeps nothing back; the reader leaves it out by its
+     * digest.
      *
      * @return the holds in force, by role, harness and reset time
      */

@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -387,6 +388,21 @@ class SupervisionPassUsageLimitTest {
                 () -> assertInstanceOf(WorkerSupervisor.StartOutcome.Started.class, other,
                         "another configuration is not held"),
                 () -> assertEquals(WorkerStartRefusal.USAGE_LIMIT_HELD, declined(), "the first one waits on"));
+    }
+
+    @Test
+    @DisplayName("one call with two configurations of the role is refused, so neither start passes the other's hold")
+    void twoConfigurationsInOneCall() {
+        exits(started(), refusal(RESET));
+        var held = fixture.freshRequest(role);
+        role = role.toBuilder().model(role.model() + "-other").build();
+        var requests = List.of(fixture.freshRequest(role), held);
+        var before = supervisor.generations().size();
+
+        assertThrows(IllegalArgumentException.class, () -> supervisor.start(requests),
+                "one start carries one configuration");
+
+        assertEquals(before, supervisor.generations().size(), "no worker of the call started");
     }
 
     @ParameterizedTest

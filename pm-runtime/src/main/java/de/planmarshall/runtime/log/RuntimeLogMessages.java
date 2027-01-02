@@ -1903,7 +1903,8 @@ public final class RuntimeLogMessages {
 
         /**
          * Logged when a worker ended at the usage limit of its harness's account, so no worker of the role starts on
-         * that harness until the reset time the harness reported, and when a later reset renews the hold.
+         * that harness with the same configuration until the reset time the harness reported, and when a later reset
+         * renews the hold.
          * <ul>
          *   <li>{@code %s} - the held role</li>
          *   <li>{@code %s} - the harness id of the harness</li>

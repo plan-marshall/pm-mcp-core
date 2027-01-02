@@ -26,7 +26,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -353,23 +352,6 @@ class UsageLimitHoldTest {
                 () -> assertFalse(firstProbe, "the other configuration has its own probe"),
                 () -> assertTrue(hold.holds(role, harness, first), "its probe is not settled by the call"),
                 () -> assertFalse(hold.holds(role, harness, digest), "the probe's own hold is over"));
-    }
-
-    @Test
-    @DisplayName("roles read again end the hold of a configuration no longer in force, and no other")
-    void aConfigurationNoLongerInForce() {
-        ended(worker(), RESET, output);
-        ended(worker(role + "-other"), RESET, output);
-        hold.configured(role, Set.of(digest, digest + "0"));
-        var whileInForce = hold.inForce().size();
-
-        hold.configured(role, Set.of(digest + "0"));
-
-        assertAll(
-                () -> assertEquals(2, whileInForce, "a configuration in force keeps its hold"),
-                () -> assertEquals(List.of(role + "-other"),
-                        hold.inForce().stream().map(UsageLimitHold.Hold::role).toList(),
-                        "only the hold of the other role is left"));
     }
 
     @Test

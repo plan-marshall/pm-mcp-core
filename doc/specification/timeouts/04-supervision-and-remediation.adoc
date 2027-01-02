@@ -162,7 +162,7 @@ The supervisor ends, recycles, and replaces workers by these values (link:../mod
 |Until the reset time the harness reported; at most `604800` (a week) ahead. A reset time further ahead begins no hold.
 |fixed
 |cap `604800`
-|worker starts per role and harness, of every class, on a harness whose profile declares `headless.usage_limit`
+|worker starts per role, harness and configuration, of every class, on a harness whose profile declares `headless.usage_limit`
 |The next task of the role starts one worker as the probe, whose end decides as the hold states.
 |link:../model-work/03-supervision-and-recycling.adoc#usage-limit-hold[Model Work, Usage-Limit Hold]
 

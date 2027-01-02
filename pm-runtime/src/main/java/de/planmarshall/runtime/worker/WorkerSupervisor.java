@@ -197,13 +197,14 @@ public final class WorkerSupervisor implements GradingWorkers {
      * Starts the workers these requests ask for, as far as the role's form, its {@code count}, the guard, the gate and
      * the model slots admit them.
      *
-     * @param requests the starts one caller asks for, all of one role
+     * @param requests the starts one caller asks for, all of one role with one configuration, since a plan can override the
+     *                 configuration of a role and the usage limit holds each configuration on its own
      * @return one outcome per request the role's bounds and the guard admitted, in request order; the requests beyond
      *         the role's count, and the requests left after the guard began to hold mid-batch, are not attempted and
      *         have no outcome; a request the gate no longer admits mid-batch is declined {@code harness_ineligible}.
      *         A call that begins after the drain, and a call with no request, return an empty list.
      * @throws NullPointerException     if the list or an element is {@code null}
-     * @throws IllegalArgumentException if the requests name different roles
+     * @throws IllegalArgumentException if the requests name different roles or configurations
      * @throws RuntimeException         whatever a start raises — the eligibility gate, the verification, the
      *                                  composition, the refusal write or the spawn; the probe the guard admitted is
      *                                  settled before it propagates, so a throwing start never leaves the guard held
@@ -233,7 +234,7 @@ public final class WorkerSupervisor implements GradingWorkers {
      * the model slots admit them. A generation the caller already asked to end holds no place of the role's
      * {@code count}: its replacement starts in the same call, instead of after the ended generation left the registry.
      *
-     * @param requests            the starts one caller asks for, all of one role
+     * @param requests            the starts one caller asks for, all of one role with one configuration
      * @param endedGenerationIds  the generations the caller already asked to end
      * @return one outcome per request the role's bounds and the guard admitted, in request order
      */
@@ -1155,6 +1156,10 @@ public final class WorkerSupervisor implements GradingWorkers {
         if (!expected.artifact().name().equals(actual.artifact().name())) {
             throw new IllegalArgumentException("One start asks for one role, not '%s' and '%s'"
                     .formatted(expected.artifact().name(), actual.artifact().name()));
+        }
+        if (!expected.configurationDigest().equals(actual.configurationDigest())) {
+            throw new IllegalArgumentException("One start asks for one configuration of the role '%s', not for two"
+                    .formatted(expected.artifact().name()));
         }
     }
 

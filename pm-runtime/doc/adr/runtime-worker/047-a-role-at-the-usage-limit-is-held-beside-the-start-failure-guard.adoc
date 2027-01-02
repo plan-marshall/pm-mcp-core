@@ -39,10 +39,11 @@ of its own beside `StartFailureGuard`, and the two are asked one after the other
 * *One hold per configuration.* A hold belongs to the role, the harness and the digest of the role's configuration.
   Plans can run one role on different configurations at once (an override, an escalation), and another model can have a
   limit of its own, so a start with one configuration neither asks nor ends the hold of another.
+  One call of `WorkerSupervisor.start` therefore carries one configuration, and a mixed one is refused.
 * *The early ends.* A role whose configuration changed, a move to another harness included, starts at once, because the
-  new configuration has no hold; the reload of the roles ends the holds of configurations no longer in force. A new
-  enrolment of the harness ends its holds, and a worker started before it reports nothing any more, since it speaks of
-  the old account.
+  new configuration has no hold. The old hold keeps nothing back, and a reader of `inForce()` leaves it out by its
+  digest. A new enrolment of the harness ends its holds, and a worker started before it reports nothing any more, since
+  it speaks of the old account.
 * *Seen from outside.* The audit record `worker_starts_held` and the log record `WORKER_STARTS_HELD` are written when a
   hold begins or is renewed. `inForce()` lists the holds with their reset time and the harness's own text, bounded and
   redacted as the guard's. Nothing is stored: after a restart the next worker finds the limit again.
@@ -64,6 +65,8 @@ wrote it.
 
 == Consequences
 
+* The audit and the log record keep the shape Store Schemas gives them and do not name the configuration, so two
+  configurations of a role at the limit of one account leave two records that read alike.
 * The assembly implements `endedAtUsageLimit`, shows `inForce()` in both clients and asks the hold beside the guard
   where a quorum needs its roles (link:../../../../doc/plans/owed-outside.adoc[`owed-outside`]).
 * The result of a `zero_tool` worker is judged by the caller of the start. It reports a valid one before the pass that
