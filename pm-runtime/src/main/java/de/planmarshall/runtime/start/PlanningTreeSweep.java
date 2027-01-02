@@ -34,6 +34,7 @@ import de.planmarshall.core.store.TransactionId;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.runtime.lock.StaleLeaseSweep.EmptyPopulation;
+import de.planmarshall.runtime.workspace.WorktreeRemovals;
 
 /**
  * The step {@link SweepStep.Name#PLANNING_TREES} of the periodic sweep: the planning tree
@@ -46,7 +47,8 @@ import de.planmarshall.runtime.lock.StaleLeaseSweep.EmptyPopulation;
  * <p>
  * The removal goes through {@link PlanWorktrees#discardDetached}, which refuses a tree that has a branch, is locked or
  * still holds a process; the tree is then named in the failure of the step and met again by the next pass. Its audit
- * record is written after the removal, because a refused one would otherwise be recorded as done at every pass.
+ * record is written after the removal, because a refused one would otherwise be recorded as done at every pass. Each
+ * removed tree is then reported to the {@link WorktreeRemovals}, and a tree that was kept is not.
  *
  * @since 0.1
  */
@@ -57,18 +59,22 @@ public final class PlanningTreeSweep implements SweepStep, ResidueLister {
 
     private final Path base;
     private final Function<String, PlanWorktrees> worktrees;
+    private final WorktreeRemovals removals;
     private final AuditSink auditSink;
     private final Clock clock;
 
     /**
      * @param base      the base directory of the runtime
      * @param worktrees the git worktrees of a project, by its id
+     * @param removals  where each removed tree is reported, so that what serves it ends with it
      * @param auditSink where the removal records are handed over
      * @param clock     the clock of the record ids
      */
-    public PlanningTreeSweep(Path base, Function<String, PlanWorktrees> worktrees, AuditSink auditSink, Clock clock) {
+    public PlanningTreeSweep(Path base, Function<String, PlanWorktrees> worktrees, WorktreeRemovals removals,
+            AuditSink auditSink, Clock clock) {
         this.base = Objects.requireNonNull(base, "base");
         this.worktrees = Objects.requireNonNull(worktrees, "worktrees");
+        this.removals = Objects.requireNonNull(removals, "removals");
         this.auditSink = Objects.requireNonNull(auditSink, "auditSink");
         this.clock = Objects.requireNonNull(clock, "clock");
     }
@@ -98,6 +104,7 @@ public final class PlanningTreeSweep implements SweepStep, ResidueLister {
                 case PlanWorktrees.Outcome.Done<Boolean>(var done) when done -> {
                     auditSink.append(AuditEvent.technicalResidueRemoved(PLANNING_TREE, candidate.id(),
                             candidate.evidence(), at, TransactionId.generate(clock).value()));
+                    removals.removed(root.get().resolve(candidate.id()));
                     removed.add(candidate.id());
                 }
                 case PlanWorktrees.Outcome.Done<Boolean> _ -> refused.add(candidate.id() + " (no worktree of git)");

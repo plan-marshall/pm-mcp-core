@@ -200,7 +200,9 @@ carry no provider type.
 
 It is called before the plan is locked, because it fetches. `stamp(scope, transaction, found)` writes the commit as
 `main_sha` once and answers the recorded one; a re-entered state never moves it. A base that was not fetched is said in
-`facts` as `base_not_fetched`. Every other step that compares with the base takes its commit from `baseRef` too.
+`facts` as `base_not_fetched`. No class of this repository calls `baseRef`:
+`init.classify` of the assembly does, and `sync-baseline` and the creation of the baseline worktree, which get their
+base commit handed in, still have to take it from there (`doc/plans/owed-outside.adoc`).
 `BaseStampTest` holds the table.
 
 == The Recipe Start

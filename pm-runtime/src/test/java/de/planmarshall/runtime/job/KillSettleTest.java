@@ -315,6 +315,29 @@ class KillSettleTest {
     }
 
     @Test
+    @DisplayName("a tree in which a job runs is occupied, by its real path and by a link, and no other tree is")
+    void treeOfARunningJob() throws Exception {
+        runner = runner(survivingGroup(() -> {
+        }));
+        var link = Files.createSymbolicLink(fixture.base.resolve("another-path"), fixture.worktree);
+        var before = runner.occupied(fixture.worktree);
+        var jobId = started(git(fixture.worktree, 600, "release"));
+
+        var during = runner.occupied(fixture.worktree);
+        var linked = runner.occupied(link);
+        var elsewhere = runner.occupied(fixture.root);
+        endTheProcess();
+        settled(jobId);
+
+        assertAll(
+                () -> assertFalse(before, "a tree nobody works in is free"),
+                () -> assertTrue(during, "the running job occupies its tree"),
+                () -> assertTrue(linked, "another path of the tree names it too"),
+                () -> assertFalse(elsewhere, "the checkout around the tree is free"),
+                () -> assertFalse(runner.occupied(fixture.worktree), "the tree is free after the job"));
+    }
+
+    @Test
     @DisplayName("a probe of the occupied checkout is refused without a record")
     void probeOfOccupiedTree() {
         runner = runner(survivingGroup(() -> {

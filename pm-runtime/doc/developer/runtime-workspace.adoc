@@ -147,10 +147,11 @@ link:{src}/WorktreeRemovals.java[`WorktreeRemovals`] is the one place a removal 
 * *Fixed listeners.* The seam is built with its listeners; `WorktreeRemovals.none()` has none. `removed(Path)` tells
   each of them the absolute, normalized path, in order.
 * *After the removal.* A site reports a worktree it has removed, never one it is about to remove or failed to remove.
-  `WorkerGradingHarness.release` of `runtime.worker`, the one removing site of this module, reports after
-  `ItemWorktrees.release` returned.
-* *The other modules.* `BaselineWorktrees`, `PlanWorktrees.removeDetached`, `JGitOperations.worktreeRemove`,
-  `ShortLandingGitPrimitive` and `EpicWorktree` lie in modules that may not depend on `pm-runtime`; the assembly calls
+  Two sites of this module remove worktrees: `WorkerGradingHarness.release` of `runtime.worker` reports after
+  `ItemWorktrees.release` returned, and `PlanningTreeSweep` of `runtime.start` reports each planning tree
+  `PlanWorktrees.discardDetached` removed.
+* *The other modules.* `BaselineWorktrees`, `PlanWorktrees.removeDetached`, `PlanWorktrees.discardDetached` when
+  another module calls it, `JGitOperations.worktreeRemove`, `ShortLandingGitPrimitive` and `EpicWorktree` lie in modules that may not depend on `pm-runtime`; the assembly calls
   the seam after it called them (`doc/plans/owed-outside.adoc`).
 * *A fault stays inside.* A runtime exception of a listener is logged as `PM_RUNTIME-183`
   (`WORKTREE_REMOVAL_LISTENER_FAILED`); the next listener is still told and the removing site sees nothing.

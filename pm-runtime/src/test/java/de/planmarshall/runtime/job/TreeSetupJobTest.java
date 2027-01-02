@@ -33,6 +33,7 @@ import de.cuioss.test.juli.LogAsserts;
 import de.cuioss.test.juli.TestLogLevel;
 import de.cuioss.test.juli.junit5.EnableTestLogger;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -73,6 +74,7 @@ import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.service.JobRunner;
+import de.planmarshall.core.spi.PlanWorktrees;
 import de.planmarshall.core.spi.TreeRenewalPort;
 import de.planmarshall.core.spi.TreeStatusPort;
 import de.planmarshall.core.spi.TreeStatusPort.TreeStatus;
@@ -833,6 +835,81 @@ class TreeSetupJobTest {
 
         assertInstanceOf(GitMetadataGuard.Unchanged.class, new GitMetadataGuard().verify(root, baseline),
                 "the baseline has the files of the new tree");
+    }
+
+    @Test
+    @DisplayName("a worktree this process creates and removes is no change of the git metadata, before or after it")
+    void changeInTheProcess() throws Exception {
+        var root = fixture.root.toRealPath();
+        var baseline = GitMetadataBaselineStore.of(new ProjectStore(fixture.base, fixture.project));
+        new GitMetadataGuard().rebaseline(root, baseline);
+        var planning = root.resolve(".marshall/local/worktrees/planning-plan");
+        var during = new AtomicReference<JobRunner.StartResult>();
+
+        var created = runner.changingWorktree(enrolment, planning, () -> {
+            createdTree(planning);
+            during.set(gitStatus());
+            return new PlanWorktrees.Outcome.Done<>(true);
+        });
+        var afterCreation = gitStatus();
+        var removed = runner.changingWorktree(enrolment, planning, () -> {
+            deletedTree(planning);
+            return new PlanWorktrees.Outcome.Done<>(true);
+        });
+        var afterRemoval = gitStatus();
+
+        assertAll(
+                () -> assertEquals(new PlanWorktrees.Outcome.Done<>(true), created, "the creation is carried out"),
+                () -> assertInstanceOf(JobRunner.StartResult.Started.class, during.get(), "a job beside it starts"),
+                () -> assertInstanceOf(JobRunner.StartResult.Started.class, afterCreation, "a job after it starts"),
+                () -> assertEquals(new PlanWorktrees.Outcome.Done<>(true), removed, "the removal is carried out"),
+                () -> assertInstanceOf(JobRunner.StartResult.Started.class, afterRemoval, "a job starts then as well"));
+    }
+
+    @Test
+    @DisplayName("a changed git metadata refuses the change of a worktree, and a failed change moves no baseline")
+    void changeInTheProcessRefused() throws Exception {
+        var root = fixture.root.toRealPath();
+        var baseline = GitMetadataBaselineStore.of(new ProjectStore(fixture.base, fixture.project));
+        new GitMetadataGuard().rebaseline(root, baseline);
+        var planning = root.resolve(".marshall/local/worktrees/planning-plan");
+        var reason = Generators.nonBlankStrings().next();
+        var calls = new AtomicInteger();
+
+        var failed = runner.changingWorktree(enrolment, planning, () -> {
+            createdTree(planning);
+            return new PlanWorktrees.Outcome.Failed<>(reason);
+        });
+        var refused = runner.changingWorktree(enrolment, planning,
+                () -> new PlanWorktrees.Outcome.Done<>(calls.incrementAndGet()));
+
+        assertAll(
+                () -> assertEquals(new PlanWorktrees.Outcome.Failed<>(reason), failed, "the failure is passed on"),
+                () -> assertEquals(new PlanWorktrees.Outcome.Failed<>("git_metadata_changed"), refused,
+                        "what the failure left is a difference"),
+                () -> assertEquals(0, calls.get(), "the refused change is not carried out"));
+    }
+
+    private JobRunner.StartResult gitStatus() {
+        return start(JobId.Kind.GIT, "git:status", fixture.root,
+                new JobRequest.HostToolCall(HostToolName.GIT, List.of("status")));
+    }
+
+    private void createdTree(Path directory) {
+        try {
+            createTree(directory);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private void deletedTree(Path directory) {
+        try {
+            delete(fixture.root.resolve(".git/worktrees").resolve(directory.getFileName()));
+            delete(directory);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     @Test

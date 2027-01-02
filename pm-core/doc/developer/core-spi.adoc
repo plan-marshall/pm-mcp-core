@@ -614,8 +614,8 @@ implements it. The capture in `pm-workflow` `finalize` consumes the port
 `pm-workflow` (link:../../../pm-workflow/doc/developer/workflow-execute.adoc#_the_worktree_port[Execute Phase Developer
 Guide § The Worktree Port]). `find(planId)` reads the plan's worktree at `.marshall/local/worktrees/<plan_id>/` with
 the branch it has checked out; a worktree git lists as prunable, because its directory is gone, is answered as empty,
-and `restore` clears that entry before it adds the worktree again. `branchExists(branch)` says whether the branch exists, `create(planId, branch, base)`
-makes the branch off its base with the worktree, and `restore(planId, branch)` makes the worktree again on the
+and `restore` clears that entry before it adds the worktree again. `branchExists(branch)` says whether the branch exists,
+`commitOf(ref)` names the commit of a ref, or nothing for a ref that is gone, `create(planId, branch, base)` makes the branch off its base with the worktree, and `restore(planId, branch)` makes the worktree again on the
 existing branch. `detachedAt(name, revision)` puts a job-private detached worktree at a commit and answers its path;
 `removeDetached(name)` removes it, never by force. `detached(name)` reads a detached worktree with its commit and whether
 it is clean, and `discardDetached(name)` removes one with what it holds, for a tree in which nothing is anybody's work

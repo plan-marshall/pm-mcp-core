@@ -26,6 +26,11 @@ class here.
 * `WorktreeInit` starts the branch at the recorded `main_sha`. Its input has no base any more. It says which start
   is meant, the base of the plan or the captured snapshot of a `land` plan, so a snapshot that is missing is a failure
   and never a branch at the base. A plan without a stamp ends with `base_not_stamped`.
+* The branch of the follow-up plan of a split has a start of its own: the commit its preserved ref names, read when the
+  branch is made (PLAN-CL-127). A ref that is gone ends with `preserved_ref_missing`. The rebase onto the base that the
+  queue row promises is not part of this step: it can conflict, and it belongs to the jobs of git the caller runs in the
+  new worktree before the first task.
+* A plan of the lane `adopt` has no start here. `finalize.adopt-pr` makes its worktree on the branch of the pull request.
 * Once the worktree is there, the run lets the planning tree go. A tree that cannot be removed is logged
   (`PM_WORKFLOW-115`) and left to the periodic sweep: the plan has what it needs.
 
@@ -34,16 +39,22 @@ class here.
 Starting at the present base:: Not taken. The integration of the base is a step of its own, with its checks; done at the
 start it would be silent.
 
+Passing the commit of a preserved ref as `AtSnapshot`:: Not taken. A snapshot says that the plan never had a planning
+tree, and the tree of the follow-up plan would stay until the sweep. Its caller would also have to read the ref itself.
+
 Failing the state for a tree that stays:: Not taken. Nothing reads the tree any more, and the plan would wait for a
 directory.
 
 == Consequences
 
-The adapter of `BaseRefPort` and the call of the stamp in `init.classify` are the assembly's. Every other step that
-compares with the base takes its ref from `BaseStamp.baseRef` too.
+The adapter of `BaseRefPort` and the call of the stamp in `init.classify` are the assembly's. `sync-baseline` and the
+creation of the baseline worktree compare with the base as well, and do not take it from `BaseStamp.baseRef` yet: their
+base commit is handed in from outside this repository, and the assembly has to read it there
+(`doc/plans/owed-outside.adoc`). Until then the two find no base in a project without a remote.
 
 == Source
 
-* PLAN-CL-120 deliverable 5
+* PLAN-CL-120 deliverable 5; PLAN-CL-127 deliverable 1
 * link:../../../../doc/specification/phase-workflows/01-planning-phases-1-2.adoc#base-ref[Phase Workflows § Initial Setup, Base Stamp]
-* `WorktreeInit.java`, `BaseStamp.java`, `BaseRefPort.java`, `WorktreeInitTest.java`, `BaseStampTest.java`
+* `WorktreeInit.java`, `BaseStamp.java`, `BaseRefPort.java`, `WorktreeInitTest.java`,
+  `WorktreeInitRepositoryTest.java`, `BaseStampTest.java`

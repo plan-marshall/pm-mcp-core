@@ -24,9 +24,10 @@ assembly.
 `runtime.workspace` owns the seam: `WorktreeRemovals` holds a fixed list of `WorktreeRemovalListener` and its one
 method `removed(Path)` tells each of them the absolute, normalized path of a worktree that was removed.
 
-* *The runtime's own site calls it.* `WorkerGradingHarness` takes a `WorktreeRemovals` (a new constructor; the
+* *The runtime's own sites call it.* `WorkerGradingHarness` takes a `WorktreeRemovals` (a new constructor; the
   existing one reports to `WorktreeRemovals.none()`) and calls it after `ItemWorktrees.release` returned. A release
-  that threw is no removal and is not reported.
+  that threw is no removal and is not reported. `PlanningTreeSweep`, which came later, takes one too and reports each
+  planning tree it removed (PLAN-CL-127).
 * *The assembly calls it for the other modules.* A removal in a module that cannot see `pm-runtime` is reported by the
   assembly, which calls that module and then the seam. The row of `doc/plans/owed-outside.adoc` lists the sites.
 * *A fault stays inside.* A runtime exception of a listener is logged as `PM_RUNTIME-183`
@@ -58,4 +59,5 @@ as a listener by the assembly (`registry::worktreeRemoved`), owed outside.
 
 * PLAN-KIT-14 deliverable 2
 * link:../../../../doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc#local-upstream-servers[Job Runtime § Local Upstream MCP Servers]
-* `WorktreeRemovals.java`, `WorktreeRemovalListener.java`, `WorkerGradingHarness.java`, `WorktreeRemovalsTest.java`
+* `WorktreeRemovals.java`, `WorktreeRemovalListener.java`, `WorkerGradingHarness.java`, `PlanningTreeSweep.java`,
+  `WorktreeRemovalsTest.java`, `PlanningTreeSweepTest.java`

@@ -29,7 +29,8 @@ writes.
   before the note looks again before it is recorded. Under the admission lock it compares the number of occupations and
   does not read the tree for it, since a directory that does not answer would stop every start there. A job, a probe and a worker in
   the tree, and a `git worktree` operation that removes, moves or creates it from elsewhere, is refused `tree_occupied`;
-  `SubprocessJobRunner.occupied(Path)` answers a removal in the same process. A removal whose target the parser cannot
+  `SubprocessJobRunner.occupied(Path)` answers a removal in the same process, for which a tree with a running job is
+  occupied too (PLAN-CL-127). A removal whose target the parser cannot
   place is refused while any tree of the project is occupied.
 * *The end of the occupation.* Every question probes the whole group. It ends when no member answers, or when the
   process of that id started at another instant: the kernel gives no id away while a group has it, so the old group is

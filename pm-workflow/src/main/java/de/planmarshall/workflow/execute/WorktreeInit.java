@@ -68,12 +68,18 @@ public class WorktreeInit {
     /** The reason of a plan without {@code main_sha}: its branch has no commit to start at. */
     public static final String BASE_NOT_STAMPED = "base_not_stamped";
 
+    /** The reason of a plan whose preserved ref is gone: at any other commit its branch would lack the change. */
+    public static final String PRESERVED_REF_MISSING = "preserved_ref_missing";
+
     /** Where the branch of a plan starts. */
-    public sealed interface Start permits AtBase, AtSnapshot {
+    public sealed interface Start permits AtBase, AtSnapshot, AtPreservedRef {
     }
 
     /**
-     * The branch starts at the {@code main_sha} of the plan. This is every plan but one of the lane {@code land}.
+     * The branch starts at the {@code main_sha} of the plan. This is every plan whose change does not exist yet: all but
+     * one of the lane {@code land} ({@link AtSnapshot}) and the follow-up plan of a split ({@link AtPreservedRef}). A plan
+     * of the lane {@code adopt} creates no branch: {@code finalize.adopt-pr} makes its worktree on the head branch of
+     * the pull request, and this state is not entered.
      *
      * @since 0.1
      */
@@ -92,6 +98,25 @@ public class WorktreeInit {
         /** @throws NullPointerException if the commit is {@code null} */
         public AtSnapshot {
             Objects.requireNonNull(commit, "commit");
+        }
+    }
+
+    /**
+     * The branch of the follow-up plan of a split starts at the commit its preserved ref names, which holds the moved
+     * deliverables. At the {@code main_sha} of the plan those commits would be missing, so a ref that is gone is a failure
+     * ({@value #PRESERVED_REF_MISSING}). The plan was made on its base like every other one, so its planning tree goes.
+     * <p>
+     * The branch is created where the ref stands and not rebased here. The rebase onto the base that the queue row
+     * promises is a job of git in the new worktree, which the caller runs after this step and before the first task.
+     *
+     * @param ref the full name of the ref, {@code refs/pm-mcp/splits/<plan_id>/<n>}
+     * @since 0.1
+     */
+    public record AtPreservedRef(String ref) implements Start {
+
+        /** @throws NullPointerException if the ref is {@code null} */
+        public AtPreservedRef {
+            Objects.requireNonNull(ref, "ref");
         }
     }
 
@@ -142,8 +167,8 @@ public class WorktreeInit {
     /**
      * The worktree could not be made to agree with its record; the status is as it was.
      *
-     * @param reason {@value #BRANCH_MISMATCH}, {@value #BRANCH_MISSING}, {@value #BASE_NOT_STAMPED} or the failure of
-     *               the port
+     * @param reason {@value #BRANCH_MISMATCH}, {@value #BRANCH_MISSING}, {@value #BASE_NOT_STAMPED},
+     *               {@value #PRESERVED_REF_MISSING} or the failure of the port
      * @since 0.1
      */
     public record Failed(String reason) implements Outcome {
@@ -168,7 +193,7 @@ public class WorktreeInit {
         var status = store.read(transaction)
                 .orElseThrow(() -> new IllegalStateException("The plan has no status: " + input.planId()));
         var outcome = reconciled(store, transaction, input, worktrees, status);
-        if (outcome instanceof Ready && input.start() instanceof AtBase) {
+        if (outcome instanceof Ready && !(input.start() instanceof AtSnapshot)) {
             letPlanningTreeGo(scope, input.planId(), worktrees);
         }
         return outcome;
@@ -223,14 +248,25 @@ public class WorktreeInit {
                 if (recorded != null) {
                     yield new Failed(BRANCH_MISSING);
                 }
-                var start = switch (input.start()) {
-                    case AtBase _ -> status.mainSha();
-                    case AtSnapshot(var commit) -> Optional.of(commit);
+                yield switch (input.start()) {
+                    case AtBase _ -> branched(store, transaction, input, worktrees, status.mainSha(), BASE_NOT_STAMPED);
+                    case AtSnapshot(var commit) ->
+                        branched(store, transaction, input, worktrees, Optional.of(commit), BASE_NOT_STAMPED);
+                    case AtPreservedRef(var ref) -> switch (worktrees.commitOf(ref)) {
+                        case PlanWorktrees.Outcome.Failed<?>(var reason) -> new Failed(reason);
+                        case PlanWorktrees.Outcome.Done<Optional<String>>(var commit) ->
+                            branched(store, transaction, input, worktrees, commit, PRESERVED_REF_MISSING);
+                    };
                 };
-                yield start.isEmpty() ? new Failed(BASE_NOT_STAMPED) : created(store, transaction,
-                        worktrees.create(input.planId(), input.branch(), start.get()), Action.CREATED);
             }
         };
+    }
+
+    private static Outcome branched(WorkflowStatusStore store, ScopeTransaction transaction, Input input,
+            PlanWorktrees worktrees, Optional<String> start, String missing) {
+        return start.map(commit -> created(store, transaction,
+                worktrees.create(input.planId(), input.branch(), commit), Action.CREATED))
+                .orElseGet(() -> new Failed(missing));
     }
 
     private static Outcome created(WorkflowStatusStore store, ScopeTransaction transaction,

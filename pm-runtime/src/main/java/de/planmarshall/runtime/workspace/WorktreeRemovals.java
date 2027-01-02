@@ -21,9 +21,10 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
  * site that removed a worktree reports it with {@link #removed(Path)}, and every listener is told, so what the worktree
  * owned — a local upstream MCP server of a {@code shared} template, for one — ends with it.
  * <p>
- * The runtime's own removal site, the release of a grading run's item worktree, reports here. The removals of the
- * other modules — the baseline worktrees, a plan worktree, a short landing, an epic worktree — lie in modules that
- * cannot see this one, so the assembly reports them to the same instance after the removal succeeded.
+ * The runtime's own removal sites report here: the release of a grading run's item worktree and the sweep of the
+ * planning trees. The removals of the other modules — the baseline worktrees, a plan worktree, a planning tree its plan
+ * no longer needs, a short landing, an epic worktree — lie in modules that cannot see this one, so the assembly reports
+ * them to the same instance after the removal succeeded.
  * <p>
  * A report is made after the removal, never before it, and for a removal that failed not at all. One listener's fault
  * is logged and does not keep the others from being told, and it never reaches the site that removed the worktree.

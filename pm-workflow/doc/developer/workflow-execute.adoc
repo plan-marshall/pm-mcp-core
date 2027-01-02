@@ -81,7 +81,7 @@ assembly's (link:../../../doc/plans/owed-outside.adoc[owed-outside register]).
 
 |no worktree, no branch
 |nothing
-|`CREATED`: `create` makes the branch at `main_sha` and the worktree, the path is recorded
+|`CREATED`: `create` makes the branch at its start and the worktree, the path is recorded
 
 |a worktree of another branch
 |anything
@@ -94,9 +94,14 @@ assembly's (link:../../../doc/plans/owed-outside.adoc[owed-outside register]).
 
 A new branch starts at the commit the plan was made on, the `main_sha` of its status, however far the base has moved
 since (`AtBase`). The branch of a `land` plan starts at its captured snapshot (`AtSnapshot`), which cannot be built
-without the commit, so a lost snapshot never becomes a branch at the base. A plan without `main_sha` ends with `base_not_stamped`
+without the commit, so a lost snapshot never becomes a branch at the base. The branch of the follow-up plan of a split
+starts at the commit its preserved ref names (`AtPreservedRef`, read through `PlanWorktrees.commitOf`): the moved
+deliverables are there and not at `main_sha`. A ref that is gone ends with `preserved_ref_missing` and creates nothing.
+The run does not rebase that branch; its caller does, with a job of git in the new worktree, before the first task. A
+plan of the lane `adopt` is never run here. A plan that starts `AtBase` without `main_sha` ends with `base_not_stamped`
 (link:../adr/workflow-execute/003-the-branch-starts-at-the-commit-the-plan-was-made-on.adoc[ADR workflow-execute/003]).
-When the worktree is there, the run lets the planning tree of the plan go through `discardDetached`; a tree that cannot
+When the worktree is there, the run lets the planning tree of the plan go through `discardDetached`, except for a `land`
+plan, which never had one; a tree that cannot
 be removed is logged (`WorkflowLogMessages.WARN.PLANNING_TREE_KEPT`) and left to the periodic sweep.
 
 The record is written in the caller's scope transaction, which the caller commits under the plan lock. That gives the

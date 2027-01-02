@@ -376,6 +376,10 @@ While the tree is occupied, these are refused with `tree_occupied`:
 |a removal in the same process |`SubprocessJobRunner.occupied(Path)` answers `true`; the caller must not remove the tree
 |===
 
+For a removal in the same process that one question also answers `true` while a job of the runner works in the tree; it refuses no other job there. A job that is queued or held occupies nothing. The path may be any that names the tree.
+
+`SubprocessJobRunner.changingWorktree(enrolment, tree, change)` carries out the creation or the removal of a worktree that runs in the process of the runtime. It compares the git metadata first and answers `git_metadata_changed` for a difference; after a change that was done it moves the baseline over the parts of that one worktree, as after a `git worktree` job. A job or a worker that starts or ends beside the change does not take its files for tampering. A failed change moves nothing.
+
 A tree that is created anew is occupied in the same way (<<_tree_setup>>). Each question probes the whole group again, so the tree is free as soon as its last member is gone. The trees are held in memory: a restart forgets them (ADR 042, _Consequences_).
 
 [#_descendants]
