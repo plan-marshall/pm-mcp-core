@@ -951,7 +951,7 @@ class ArgumentCheckTest {
 
             assertAll(
                     () -> assertEquals(List.of(fixture.root.resolve(JobEnrolmentFixture.MVNW).toString(), "verify",
-                            "-pl", module), job.argv(), "the argv is the wrapper and the template"),
+                            "-pl", fixture.modulePath), job.argv(), "the argv is the wrapper and the template"),
                     () -> assertEquals(TemplateSource.ENROLLED, job.templateSource(),
                             "the job records the enrolled template"));
         }

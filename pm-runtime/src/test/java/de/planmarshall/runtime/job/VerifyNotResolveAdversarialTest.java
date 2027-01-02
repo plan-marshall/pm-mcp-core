@@ -165,7 +165,7 @@ class VerifyNotResolveAdversarialTest {
 
             assertAll(
                     () -> assertEquals(List.of(fixture.root.resolve(MVNW).toString(), "verify", "-pl",
-                            fixture.module), job.argv(), "the argv is the wrapper and the template"),
+                            fixture.modulePath), job.argv(), "the argv is the wrapper and the template"),
                     () -> assertEquals(TemplateSource.RELEASE, job.templateSource(),
                             "the template source is release"));
         }
@@ -324,8 +324,8 @@ class VerifyNotResolveAdversarialTest {
         @Test
         @DisplayName("positive control: a discovered module in a build job is verified")
         void discoveredModule() {
-            assertEquals(List.of(fixture.root.resolve(MVNW).toString(), "verify", "-pl", fixture.module),
-                    verified(verify(maven(fixture.module))).argv(), "the discovered module enters the argv");
+            assertEquals(List.of(fixture.root.resolve(MVNW).toString(), "verify", "-pl", fixture.modulePath),
+                    verified(verify(maven(fixture.module))).argv(), "the path of the module enters the argv");
         }
 
         @Test
