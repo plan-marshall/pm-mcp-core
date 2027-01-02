@@ -607,8 +607,8 @@ class ReportJournalTest {
                     "a null report id is refused as an argument");
             Files.writeString(journal.file(), "{\"format_version\":1,\"event\":\"other\"}\n",
                     StandardOpenOption.APPEND);
-            assertThrows(IllegalStateException.class,
-                    () -> markUnread(List.of(written.reportId()), ReportChannel.CLI, null),
+            var read = List.of(written.reportId());
+            assertThrows(IllegalStateException.class, () -> markUnread(read, ReportChannel.CLI, null),
                     "no act is written over an unreadable line");
         }
 

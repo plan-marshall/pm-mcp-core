@@ -12,8 +12,9 @@ Accepted
 == Context
 
 A worker that ends because its harness's account is at the usage limit leaves its task without a result. The ends the
-queue task record knew (`worker_lost`, `exited_without_submit`, `start_failure`) all spend a re-offer, so a limit of some
-hours would use up the budget of a task that has no defect. `restart` and `drain` spend none, and say something untrue.
+queue task record knew for it (`worker_lost`, `exited_without_submit`) spend a re-offer, so a limit of some hours would
+use up the budget of a task that has no defect. `start_failure`, `restart` and `drain` spend none, and say something
+untrue.
 
 == Decision
 

@@ -43,6 +43,11 @@ public interface WorkerProtocol {
      * again after the reset and spends no re-offer, and it closes only by what bounds it otherwise, as a vote by its
      * deadline. Called right before {@link #fence(String)}, also for the task of a {@code zero_tool} worker. A
      * generation that leases no task changes nothing, so a repeated call is harmless.
+     * <p>
+     * After this call the protocol accepts no result of the worker. The caller of a {@code zero_tool} worker therefore
+     * judges its output and reports a valid result ({@link WorkerCalls#taskClosed}) before the supervision pass that
+     * settles the end; a result it reports later is refused like that of every ended attempt, and the task is offered
+     * again after the reset.
      *
      * @param generationId the worker's generation
      */

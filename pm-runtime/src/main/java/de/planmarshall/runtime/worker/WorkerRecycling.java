@@ -242,7 +242,7 @@ public final class WorkerRecycling {
         var configurationChanged = roleDigest != null && !roleDigest.equals(generation.configurationDigest());
         if (configurationChanged) {
             environment.startGuard().clear(generation.role(), generation.harness());
-            environment.usageLimitHold().configured(generation.role(), generation.harness(), roleDigest);
+            environment.usageLimitHold().configured(generation.role(), roleDigest);
         }
         var bounds = bounds(generation.role());
         if (bounds.isPresent() && bounds.get().tasksPerGeneration() != null

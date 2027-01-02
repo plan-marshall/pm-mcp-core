@@ -353,7 +353,7 @@ public final class WorkerSupervisor implements GradingWorkers {
                     if (!admitting) {
                         return List.of();
                     }
-                    usageLimit.configured(roleName, harness, role.configurationDigest());
+                    usageLimit.configured(roleName, role.configurationDigest());
                     if (usageLimit.holds(roleName, harness)) {
                         return declineAll(requests, WorkerStartRefusal.USAGE_LIMIT_HELD);
                     }

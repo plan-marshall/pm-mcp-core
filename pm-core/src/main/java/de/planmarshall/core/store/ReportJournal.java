@@ -63,8 +63,8 @@ import de.planmarshall.core.store.JsonlStoreFile.Refused;
  * <b>The owed report.</b> The durable window this class covers is a stop between the intent write and the journal
  * append. The writer writes the complete {@code report} event into the intent file beside the journal
  * ({@link ReportIntentFile}) before it appends the journal and removes the intent only after the append. A stop leaves
- * the intent, and {@link #recoverOwed(LockTransaction, AuditSink)} — which append, markRead and markUnread run first — writes the
- * owed reports once. A stop between the committed transition and the sink call writes no intent and is not covered
+ * the intent, and {@link #recoverOwed(LockTransaction, AuditSink)} — which append, markRead and markUnread run first —
+ * writes the owed reports once. A stop between the committed transition and the sink call writes no intent and is not covered
  * here; the caller-side durable record and the start hook that calls {@code recoverOwed} and {@code recoverRewrite}
  * are owed outside to {@code plan-marshall-mcp}. {@code created_at} is the sink-call instant (the journal's clock at the append);
  * {@code sent_at} is the instant the journal appended the report, so a report recovered after a stop carries the later
@@ -198,7 +198,8 @@ public final class ReportJournal {
 
     /**
      * Writes the reports whose transitions committed while the journal could not be appended, and removes the intent.
-     * Append, markRead and markUnread run this first, so a report a stopped writer left owed lands before the next report act.
+     * Append, markRead and markUnread run this first, so a report a stopped writer left owed lands before the next report
+     * act.
      *
      * @param transaction a transaction that holds the lock of the journal
      * @param auditSink   where the record of a tail repair is handed over
@@ -269,8 +270,8 @@ public final class ReportJournal {
     /**
      * Removes read reports from the journal by a journaled rewrite under the journal's leaf lock: the surviving events
      * — every report not named and every read and unread event filtered to the surviving ids — are written to a new
-     * file, one {@code deleted} event carrying the cleanup job and {@code last_report_id} is appended to the new content, the
-     * rewrite journal marks the operation, the journal is replaced atomically and the rewrite journal is removed. An
+     * file, one {@code deleted} event carrying the cleanup job and {@code last_report_id} is appended to the new content,
+     * the rewrite journal marks the operation, the journal is replaced atomically and the rewrite journal is removed. An
      * unread report is never removed: a requested id that is absent or still unread is skipped and no rewrite happens
      * when no report remains to remove.
      *

@@ -32,8 +32,9 @@ import de.planmarshall.core.store.ReportJournal;
  * <p>
  * The service owns no state: every read folds the journal as it is at that moment and every marking goes through the
  * journal's one marking act, {@link ReportJournal#markRead}, which owns the semantics of the act — once per machine,
- * only the reports still unread, never one that arrived since. Its counterpart is {@link ReportJournal#markUnread}. What is this service's is the paging, the grouping and
- * the set a "mark all shown" names: the unread reports the list shows at the moment of the call.
+ * only the reports still unread, never one that arrived since. Its counterpart is {@link ReportJournal#markUnread}. What
+ * is this service's is the paging, the grouping and the set a "mark all shown" names: the unread reports the list shows
+ * at the moment of the call.
  * <p>
  * The journal is the machine's, so each marking opens a transaction of the lock seam and takes the journal's leaf lock
  * for the write; the reads take no lock and fold the journal as it is at the moment of the read.
@@ -44,6 +45,10 @@ public final class ReportService {
 
     /** The most reports one page hands out. The journal is folded whole on every call; the bound is the answer's. */
     public static final int MAX_PAGE_SIZE = 200;
+
+    private static final String REPORT_IDS_ARGUMENT = "reportIds";
+
+    private static final String CHANNEL_ARGUMENT = "channel";
 
     /** The order of two reports: newest first, and by the identity where the instants are equal. */
     private static final Comparator<ReportJournal.Report> NEWEST_FIRST = Comparator
@@ -132,8 +137,8 @@ public final class ReportService {
      * @throws IllegalArgumentException if the list is empty or a named report is not in the journal
      */
     public Optional<Announcement> mark(List<ReportId> reportIds, ReportChannel channel, @Nullable String deviceId) {
-        Objects.requireNonNull(reportIds, "reportIds");
-        Objects.requireNonNull(channel, "channel");
+        Objects.requireNonNull(reportIds, REPORT_IDS_ARGUMENT);
+        Objects.requireNonNull(channel, CHANNEL_ARGUMENT);
         if (reportIds.isEmpty()) {
             throw new IllegalArgumentException("A marking names at least one report");
         }
@@ -186,8 +191,8 @@ public final class ReportService {
      */
     public Optional<Announcement> markUnread(List<ReportId> reportIds, ReportChannel channel,
             @Nullable String deviceId) {
-        Objects.requireNonNull(reportIds, "reportIds");
-        Objects.requireNonNull(channel, "channel");
+        Objects.requireNonNull(reportIds, REPORT_IDS_ARGUMENT);
+        Objects.requireNonNull(channel, CHANNEL_ARGUMENT);
         if (reportIds.isEmpty()) {
             throw new IllegalArgumentException("Taking a reading back names at least one report");
         }
@@ -209,7 +214,7 @@ public final class ReportService {
      */
     public Optional<ReportLinks> open(ReportId reportId, ReportChannel channel, @Nullable String deviceId) {
         Objects.requireNonNull(reportId, "reportId");
-        Objects.requireNonNull(channel, "channel");
+        Objects.requireNonNull(channel, CHANNEL_ARGUMENT);
         var report = journal.fold().report(reportId);
         if (report.isEmpty()) {
             return Optional.empty();
@@ -309,7 +314,7 @@ public final class ReportService {
             if (event.event() != ReportEvent.Event.READ) {
                 throw new IllegalArgumentException("Only a read event announces a marking");
             }
-            return new Announcement(READ_EVENT, Objects.requireNonNull(event.reportIds(), "reportIds"));
+            return new Announcement(READ_EVENT, Objects.requireNonNull(event.reportIds(), REPORT_IDS_ARGUMENT));
         }
 
         /**
@@ -322,7 +327,7 @@ public final class ReportService {
             if (event.event() != ReportEvent.Event.UNREAD) {
                 throw new IllegalArgumentException("Only an unread event announces a reading taken back");
             }
-            return new Announcement(UNREAD_EVENT, Objects.requireNonNull(event.reportIds(), "reportIds"));
+            return new Announcement(UNREAD_EVENT, Objects.requireNonNull(event.reportIds(), REPORT_IDS_ARGUMENT));
         }
     }
 }

@@ -108,6 +108,8 @@ class SupervisionPassUsageLimitTest {
 
     private SupervisionPass pass;
 
+    private WorkerEnding ending;
+
     @BeforeEach
     void setUp() throws IOException {
         fixture = new SupervisorTestFixture(base);
@@ -125,7 +127,7 @@ class SupervisionPassUsageLimitTest {
                 fixture.clock);
         environment = fixture.environment(guard, SupervisorEnvironment.EligibilityGate.open());
         supervisor = new WorkerSupervisor(environment);
-        var ending = new WorkerEnding(environment, () -> false, () -> {
+        ending = new WorkerEnding(environment, () -> false, () -> {
         });
         // Contract: the bounded wait and the silence grace of a harness profile, 270 s and 300 s
         var parameters = new WorkerParameters(true, 270, false, 600, 3, 300, false);
@@ -282,12 +284,73 @@ class SupervisionPassUsageLimitTest {
         var late = started();
         exits(late, refusal(RESET));
 
+        // the protocol refuses a result after the attempt ended; a call that reached it in time takes the hold back
         calls.taskClosed(late.generationId(), RuntimeGenerators.queueTaskIds().next());
 
         assertAll(
+                () -> assertFalse(fixture.endedAtUsageLimit.contains(early.generationId()),
+                        "the attempt of the early result is not ended"),
                 () -> assertEquals(List.of(), heldAfterTheEarlyResult, "a worker with a result met no limit"),
                 () -> assertEquals(List.of(), environment.usageLimitHold().inForce(),
                         "a result accepted later takes the hold back"));
+    }
+
+    @Test
+    @DisplayName("a worker the supervisor ended as lost is read for a limit too")
+    void aSilentWorkerAtTheLimit() {
+        var worker = running(Worker.HOLDING_ITS_TASK);
+        ending.end(worker, EndCause.LOST);
+
+        exits(worker, refusal(RESET));
+
+        assertAll(
+                () -> assertEquals(WorkerStartRefusal.USAGE_LIMIT_HELD, declined(), "the next start waits"),
+                () -> assertEquals(List.of(worker.generationId()), fixture.endedAtUsageLimit,
+                        "the attempt ends by the usage limit"));
+    }
+
+    @Test
+    @DisplayName("a probe that gets no model slot is given back, so the next start is the probe")
+    void aProbeWithoutASlot() {
+        exits(started(), refusal(RESET));
+        fixture.advance(Duration.ofHours(2));
+        fixture.grant = false;
+        var withoutASlot = declined();
+        fixture.grant = true;
+
+        var next = start().getFirst();
+
+        assertAll(
+                () -> assertEquals(WorkerStartRefusal.NO_MODEL_SLOT, withoutASlot, "the reset admits the start"),
+                () -> assertInstanceOf(WorkerSupervisor.StartOutcome.Started.class, next,
+                        "the next start is the probe"));
+    }
+
+    @Test
+    @DisplayName("a role on another model starts at once, before the reset")
+    void anotherModelStartsAtOnce() {
+        exits(started(), refusal(RESET));
+        role = role.toBuilder().model(role.model() + "-other").build();
+
+        assertInstanceOf(WorkerSupervisor.StartOutcome.Started.class, start().getFirst(),
+                "another configuration ends the hold");
+    }
+
+    @ParameterizedTest
+    @EnumSource(Worker.class)
+    @DisplayName("without a reset ahead every worker ends as it does without the line")
+    void everyEndWithoutAReset(Worker kind) {
+        var plain = running(kind);
+        exits(plain, refusal("null"));
+        // Contract: an exit before the first call is a start failure, every other one the loss of its attempt
+        var early = kind == Worker.BEFORE_ITS_FIRST_CALL;
+
+        assertAll(
+                () -> assertNothingHeld(plain),
+                () -> assertEquals(early ? WorkerLifecycle.START_FAILED : WorkerLifecycle.LOST, lifecycleOf(plain),
+                        "the worker ends by its own cause"),
+                () -> assertEquals(early ? List.of("worker_start_failed") : List.of(), audited(),
+                        "a start failure alone is counted"));
     }
 
     @ParameterizedTest

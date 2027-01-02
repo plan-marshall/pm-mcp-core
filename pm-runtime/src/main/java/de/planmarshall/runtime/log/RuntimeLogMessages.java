@@ -485,7 +485,7 @@ public final class RuntimeLogMessages {
         /**
          * Logged when a worker generation ended; names the generation, the role and the {@code EndCause} by its wire
          * name ({@code task_done}, {@code recycle}, {@code drain}, {@code pause_at_once}, {@code lost},
-         * {@code off_track} or {@code start_failure}).
+         * {@code off_track}, {@code start_failure} or {@code usage_limit}).
          * <p>
          * The component is {@code WorkerEnding}.
          */

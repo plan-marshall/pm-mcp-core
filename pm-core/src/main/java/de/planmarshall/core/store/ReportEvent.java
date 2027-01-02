@@ -23,8 +23,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * One event of the report journal {@code state/reports.jsonl} (PM-WF-21, Store Schemas § Report Journal): a report sent,
- * reports marked read, a reading taken back, or read reports the cleanup deleted. A report's state, unread or read, is the fold of its events;
- * the journal is never rewritten.
+ * reports marked read, a reading taken back, or read reports the cleanup deleted. A report's state, unread or read, is
+ * the fold of its events; the journal is never rewritten.
  * <p>
  * Every member is the member of the schema file {@code de/planmarshall/core/store/report-event.schema.json} in that
  * file's order; {@code ReportEventSchemaParityTest} holds the record and the file together. Which members belong to

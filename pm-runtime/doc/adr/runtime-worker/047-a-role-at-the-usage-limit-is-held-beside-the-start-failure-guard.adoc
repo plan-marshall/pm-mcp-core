@@ -21,8 +21,9 @@ when it goes on.
 `UsageLimitHold` of `runtime.worker` holds a role on a harness until the reset time the harness reported. It is a class
 of its own beside `StartFailureGuard`, and the two are asked one after the other.
 
-* *Evidence.* `SupervisionPass` reads the last usage-limit line of the output of a worker that exited by itself and left
-  no result, and only when nobody had instructed its end. `UsageLimitLine` finds the line the profile names (ADR
+* *Evidence.* `SupervisionPass` reads the last usage-limit line of the output of a worker that exited or was lost and
+  left no result, never of one whose end somebody instructed. It asks once more whether a result was accepted when the
+  hold begins, because one can be accepted while the output is read. `UsageLimitLine` finds the line the profile names (ADR
   `core-profile/032`). A reset that is missing, not ahead, or more than `604800` seconds ahead is no evidence, and the
   end stays what it is.
 * *The end.* The generation ends with the cause `usage_limit` and the lifecycle `LOST`. The task store is told by
@@ -32,9 +33,10 @@ of its own beside `StartFailureGuard`, and the two are asked one after the other
   `usage_limit_held`.
 * *The probe.* From the reset on one start passes. Its first call, or the accepted result of a `zero_tool` worker, ends
   the hold; a later reset than the last renews it; every other end ends it and is handled as it is, the same reset
-  reported again included. So a wrong line never holds a role for good, and no loop of starts runs without being
+  reported again included. While the probe runs, another worker's end changes nothing: the probe alone says how the
+  account stands. So a wrong line never holds a role for good, and no loop of starts runs without being
   counted.
-* *The early ends.* A changed configuration of the role and a new enrolment of the harness end the hold at once. A
+* *The early ends.* A changed configuration of the role, a move to another harness included, and a new enrolment of the harness end the hold at once. A
   worker started before that enrolment reports nothing any more, since it speaks of the old account.
 * *Seen from outside.* The audit record `worker_starts_held` and the log record `WORKER_STARTS_HELD` are written when a
   hold begins or is renewed. `inForce()` lists the holds with their reset time and the harness's own text, bounded and
@@ -57,8 +59,13 @@ wrote it.
 
 * The assembly implements `endedAtUsageLimit`, shows `inForce()` in both clients and asks the hold beside the guard
   where a quorum needs its roles (link:../../../../doc/plans/owed-outside.adoc[`owed-outside`]).
-* A `zero_tool` worker's result can be accepted after its end was seen. The accepted result then takes back the hold
-  that end began.
+* The result of a `zero_tool` worker is judged by the caller of the start. It reports a valid one before the pass that
+  settles the end: once the attempt has ended `usage_limit` the protocol refuses a result, as it does after every end.
+  The account can report a refusal and work on, so a caller that is late loses a valid result and the task waits for the
+  reset.
+* The job record of an exit before the first call keeps `end_reason: start_failure`, because the settlement writes it
+  from the exit alone and before the supervisor reads the output. The guard reads the lifecycle of the generation, which is
+  `LOST`; the attempt's end and the audit log name the limit.
 
 == Source
 

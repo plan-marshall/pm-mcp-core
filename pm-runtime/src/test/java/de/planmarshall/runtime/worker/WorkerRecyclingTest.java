@@ -338,7 +338,7 @@ class WorkerRecyclingTest {
         var closed = warm().withLifecycle(WorkerLifecycle.WAITING).withServedTasks(List.of(firstTask))
                 .withContextTokens(ContextTokens.NOT_MEASURED);
         var hold = environment.usageLimitHold();
-        hold.ended(closed, fixture.clock.instant().plus(UsageLimitHold.LONGEST_HOLD), "");
+        hold.ended(closed, fixture.clock.instant().plus(UsageLimitHold.LONGEST_HOLD), "", () -> true);
 
         recycling.afterTaskClosed(closed, closed.configurationDigest());
         var heldUnchanged = hold.inForce().size();

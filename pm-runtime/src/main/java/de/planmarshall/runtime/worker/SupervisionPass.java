@@ -72,7 +72,10 @@ public final class SupervisionPass {
 
     private static final CuiLogger LOGGER = new CuiLogger(SupervisionPass.class);
 
-    /** The ends no decision of the runtime caused; an end nobody requested is the empty one. */
+    /**
+     * The ends that are evidence of a limit: nobody instructed them. The worker exited, or it was lost, which includes one
+     * the supervisor ended for its silence or a missing acknowledgement. An end nobody requested is the empty one.
+     */
     private static final Set<Optional<EndCause>> DIED = Set.of(Optional.empty(), Optional.of(EndCause.LOST),
             Optional.of(EndCause.START_FAILURE));
 
@@ -529,7 +532,7 @@ public final class SupervisionPass {
         var line = claim.withoutResult() ? HeadlessBlock.of(environment.profile()).usageLimit() : null;
         var output = line == null ? "" : outputOf(generation);
         var resetsAt = line == null ? null : UsageLimitLine.refusedUntil(output, line).orElse(null);
-        if (!environment.usageLimitHold().ended(generation, resetsAt, output)) {
+        if (!environment.usageLimitHold().ended(generation, resetsAt, output, () -> resultOwed(generation))) {
             return claim;
         }
         ending.usageLimit(generation);
@@ -573,6 +576,15 @@ public final class SupervisionPass {
                     .unconnected(detection.awaitsFirstCall())
                     .withoutResult(DIED.contains(Optional.ofNullable(requested)) && resultOwed(generation, detection))
                     .build();
+        }
+    }
+
+    /**
+     * @return whether the worker owes a result now, asked with no monitor held
+     */
+    private boolean resultOwed(WorkerGeneration read) {
+        synchronized (calls) {
+            return resultOwed(read, calls.detection(read));
         }
     }
 
