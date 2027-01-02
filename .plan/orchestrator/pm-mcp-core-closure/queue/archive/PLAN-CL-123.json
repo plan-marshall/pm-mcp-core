@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-123",
+  "slug": "no-worker-can-replace-a-program",
+  "workstream": "WS-11",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-123-no-worker-can-replace-a-program",
+  "pr": "#1393",
+  "landing": "landings/PLAN-CL-123.md",
+  "seq": 123
+}

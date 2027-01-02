@@ -3,8 +3,9 @@
 epic: pm-mcp-core-closure
 workstream: WS-11-worker-and-job-runtime
 lane: runbook
+runner: land-spec
 
-> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief. A later leftover on a similar location is added here while it is staged, up to six deliverables (R22 item 3).
+> Staged plan spec, one shippable unit of work, ready for the `/land-spec` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief. A later leftover on a similar location is added here while it is staged, up to six deliverables (R22 item 3).
 
 ## First Instruction: Read The Standing Rules
 
@@ -58,7 +59,7 @@ Four waits decide too early or never. A CI run that has not started yet is taken
 
 ## Standing Constraints
 
-- **Runner (operator, 2026-12-30): the runbook lane** (`plan-marshall:runbook-lane`). "At outline" or "at refine" in this spec means before the code that builds on the point is written; "the first progress note" is the lane's progress file. One pull request; if the change would pass the 100 files a review covers, the lane asks the operator before it splits it. No deliverable is left out: where a "Done when" cannot be met as written, the lane asks the operator before the merge; "reported as not built" applies only after the operator's answer.
+- **Runner (operator, 2027-01-02): the project skill `land-spec`** (`.claude/skills/land-spec/SKILL.md`), started by the operator; it replaces the runbook lane for this plan. "The lane" in this spec means that run, "the first progress note" its progress file, and "at outline" or "at refine" before the code that builds on the point is written. One pull request, unless the 100-file limit of `land-spec` (Setup 1) forces a split. No deliverable is left out: where a "Done when" cannot be met as written, the run asks the operator before the merge; "reported as not built" applies only after the operator's answer.
 - **The failing run (Orchestrator, 2026-12-23):** where this spec asks that a test fails at an older commit, the failing run is made at the merge base of the branch with `origin/main`. A behaviour that is already there is reported as held, with the test that shows it. No old commit is built.
 - **Settled (Orchestrator, 2026-12-29):** the window is judged in the evaluator, from two instants handed in, so that a restart changes nothing (~80 %). Without a recorded push the read is judged as today, because an open window without a beginning would never end (~80 %). The message of the forge is read from the member `message` of its answer (~75 %), and for a limit told by its text the 60 seconds hold even beside a reset header, which then speaks of another limit (~65 %; the run may show otherwise from GitHub's documentation). The usage line is read once, from the output at the end of the worker, and not while it runs, because the line alone ends no worker (~80 %). An end at the limit is no start failure (~90 %). A report that is unknown is passed over and not refused, as the interface of the documentation has it (~90 %).
 - **Settled for deliverables 5 and 6 (Orchestrator, 2026-12-29):** the wire contract of the documentation is newer than our answer of 2026-12-27 to the clients (one line for several reviewers) and was decided by the operator, so it holds (~90 %). `finalize.concurrent-wait` keeps its one wait `ci`, because the contract splits the reviewers of `review_bot_window` alone (~85 %). The address stays what the engine knows; the path of a resource is made by the assembly (~80 %). The message `doc-review-2026-12-29-001` calls the wait without a group and the kinds of a subject undecided; both follow from the contract as #303 left it, which has a closed list of kinds and a group on every wait (~85 %). A condition the server remedies is left out and not given a group, because the contract gives an open wait to the three blocking holds alone (~80 %).
@@ -68,30 +69,30 @@ Four waits decide too early or never. A CI run that has not started yet is taken
 - **A schema that changes under its version:** its pin becomes `Pin.changed(adr, digest)` in the `ConfigFileKindPinTest` of its module, and that ADR names the new digest; no line of `schema-first-digests.txt` changes (`CLAUDE.md`, Code Standards). A new schema adds its line.
 - ADR rule: the next free number of each ADR directory at outline time (R11); never assume a number, and look at the open pull requests for one that takes it.
 - Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin. No `catch` of `Exception` or `RuntimeException` in production code beyond the sites ADR 035 records; a cited line that moves is derived again. No test writes below the real home of the machine it runs on, and no test opens a document R10 names.
-- Sonar issues are fixed in a pushed commit. The run dismisses none: a finding it holds to be wrong is put to the operator with its key and reason before the merge (for this plan this replaces the dismissal clause of R18).
-- Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit), `verify -Pcoverage` green. The builds of the gate run as the lane says (its section _Build gate_): a full `verify` outlasts the shell's bound on this host, so its split form is used where the bound expires. Targeted `-Dtest` and per-module runs serve the work before the gate and replace none of it.
+- Sonar issues are fixed in a pushed commit. The run dismisses none: a finding it holds to be wrong is put to the operator with its key and reason before the merge (`land-spec`, _Run on your own_; for this plan this replaces the dismissal clause of R18).
+- Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit), `verify -Pcoverage` green. The builds of the gates run as `land-spec` says (its _Builds_ and _Gates_ 1), which may make both one build. Targeted `-Dtest` and per-module runs serve the work between the gates and replace none.
 - **Sonar:** the open-finding read at the head (the pull request's open new-code findings, issues plus security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready.
 
 ## Claim Labels
 
 - OBSERVED: `CompositeWaitEvaluator.evaluate` turns `NOT_TRIGGERED` into a CI failure at once, and its `Input` carries no instant.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: CompositeWaitEvaluator.java:503
+  - verdict: corroborated | checked_at: 2db5405a4 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: CompositeWaitEvaluator.java:503
 - OBSERVED: `CompositeWaitEvaluator.passedCi` answers `NOT_CONFIGURED` with `all_green` and does not read the open findings there.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: CompositeWaitEvaluator.java:525
+  - verdict: corroborated | checked_at: 2db5405a4 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: CompositeWaitEvaluator.java:525
 - OBSERVED: `PlanTime.Now` holds the node, the instant of its entry and the waits, and is the same for a state that works and for one that waits for something unrecorded; `RunningWork.PlanEntry` takes the first wait from it alone.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: PlanTime.java:162; RunningWork.java:151, :293; PlanTimeReading.java:318-324
+  - verdict: corroborated | checked_at: 2db5405a4 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: PlanTime.java:162; RunningWork.java:151, :293; PlanTimeReading.java:318-324
 - OBSERVED: the address of a subject is an identifier, while the entries of `needs_operator` carry the path of the resource.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: PlanTimeReading.java:206-213, :275-289, :341-349; PlanNeedsOperator.java, StoredRecords.scopePath; HoldNeedsOperator.java:101
+  - verdict: corroborated | checked_at: 2db5405a4 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: PlanTimeReading.java:206-213, :275-289, :341-349; PlanNeedsOperator.java, StoredRecords.scopePath; HoldNeedsOperator.java:101
 - OBSERVED: `PlanTimeReading.holds` adds every other open hold behind the sorted waits, and the subjects carry the kinds `condition`, `waiver_request` and `node`, which the contract does not know.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: PlanTimeReading.java:159, :272-291, :330
+  - verdict: corroborated | checked_at: 2db5405a4 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: PlanTimeReading.java:159, :272-291, :330
 - HYPOTHESIS: the state of a plan or its review records name the reviewers a rate window is waited for; confirm at `ReviewParticipationRecord` and the state `finalize.review-window-wait`.
   - verdict: unverifiable | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: neither WorkflowStatus nor the plan package names them; read at outline
 - OBSERVED: `HttpClient.isRateLimited` reads the status and two headers and never the body.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: HttpClient.java:283
+  - verdict: corroborated | checked_at: 2db5405a4 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: HttpClient.java:283
 - OBSERVED: `usage_limit` occurs in no main source and no schema, and `AttemptEnd` has thirteen values, none of them for it.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: no usage_limit in pm-*/src/main; StartFailureGuard.java:51 names the gap
+  - verdict: corroborated | checked_at: 2db5405a4 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: no usage_limit in pm-*/src/main; StartFailureGuard.java:51 names the gap
 - OBSERVED: `report-event.schema.json` admits `report`, `read` and `deleted`, and `ReportJournal.markRead` refuses an unknown id.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: report-event.schema.json:14
+  - verdict: corroborated | checked_at: 2db5405a4 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: report-event.schema.json:14
 - HYPOTHESIS: the output of a worker is still readable at its end for the last usage line, after its bound; confirm at the job log and `WorkerEnding`.
   - verdict: unverifiable | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: needs the worker output path; read at outline
 
@@ -174,12 +175,12 @@ Four waits decide too early or never. A CI run that has not started yet is taken
 
 - Depends on: PLAN-CL-118
 - Waits outside this epic: none.
-- Overlaps: `WorkflowStatus` was changed by PLAN-CL-122, which has landed (#1380): the kinds of `active_jobs` hold `probe`, and the job references read the schema; `HeadlessBlock` with its test, the profile schema, `core-profile.adoc` and `WorkerSupervisor` with PLAN-CL-123, so not beside it: one after the other, in any order. PLAN-CL-126 has landed (#1377) and changed the profile schema, its validator and `SupervisionPass` (the end of a pass and the off-track reports): read them again. `WorkerActivityPump`, which `SupervisionPass` drives, with PLAN-CL-129: the later one reads it again; Store Schemas 12 with PLAN-CL-125; `report-event.schema.json` with its tests and `AuditEvent` with PLAN-KIT-24 of `pm-mcp-core-kit`, `AuditEvent` was changed by PLAN-KIT-20, which has landed (#1374): the later one reads them again; `RuntimeLogMessages`, `WorkflowStatusCodecTest`, Store Schemas 12 and the package document with PLAN-CL-127.
+- Overlaps: `WorkflowStatus` was changed by PLAN-CL-122, which has landed (#1380): the kinds of `active_jobs` hold `probe`, and the job references read the schema; `HeadlessBlock` with its test, the profile schema, `core-profile.adoc`, `runtime-launch.adoc` and `WorkerSupervisor` were changed by PLAN-CL-123, which has landed (#1393): the profile has `headless.helpers` and `cache_home`, and a start is refused `helper_writable` before it is composed, which counts as a start failure; read them again. PLAN-CL-126 has landed (#1377) and changed the profile schema, its validator and `SupervisionPass` (the end of a pass and the off-track reports): read them again. `WorkerActivityPump`, which `SupervisionPass` drives, `SupervisionPass` itself and `RuntimeLogMessages` were changed by PLAN-CL-129, which has landed (#1394): read them again. `WorkerSupervisor`, `HeadlessBlock` and `runtime-worker.adoc` with PLAN-CL-130, which comes after this plan; Store Schemas 12 with PLAN-CL-125; `report-event.schema.json` with its tests and `AuditEvent` with PLAN-KIT-24 of `pm-mcp-core-kit`, `AuditEvent` was changed by PLAN-KIT-20, which has landed (#1374): the later one reads them again; `RuntimeLogMessages`, `WorkflowStatusCodecTest`, Store Schemas 12 and the package document with PLAN-CL-127, in other sections: it may run beside this plan, and the later one merges `main`. The finalize and report guides, the register and the pins with PLAN-CL-124, `workflow-plan.adoc` with PLAN-SE-10 of `pm-mcp-core-shared-engine` and the register with PLAN-KIT-21 of `pm-mcp-core-kit`, which run: bookkeeping.
 
 ## Hand-Off Command
 
 ```text
-/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-121-waits-that-know-their-limit.md
+/land-spec .plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-121-waits-that-know-their-limit.md
 ```
 
 ## Write-Boundary
