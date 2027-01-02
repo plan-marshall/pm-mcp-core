@@ -189,7 +189,7 @@ class PlanUnitVerifierTest {
         var resource = "verify/passing/every-construct.pmwf";
         var text = UnitFiles.read(resource);
         var definition = assertInstanceOf(ParseResult.Parsed.class,
-                PlanUnitReader.read(resource, text, UnitOrigin.PROJECT), "the fixture is read").definition();
+                PlanUnitReader.read(resource, text, UnitOrigin.PROJECT), "the fixture is read by the parser").definition();
         var catalog = new LinkedHashMap<String, WorkflowDefinition>();
         TestPrimitives.catalog().definitions().forEach(unit -> catalog.put(unit.id(), unit));
         var sources = new LinkedHashMap<String, String>();
