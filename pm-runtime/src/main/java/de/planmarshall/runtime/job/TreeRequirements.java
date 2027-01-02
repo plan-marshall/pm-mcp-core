@@ -107,7 +107,8 @@ final class TreeRequirements {
      */
     Optional<Needs> of(ProjectEnrolment enrolment, Path root, Path tree, @Nullable BuildSystem own,
             JobRecordStore store) {
-        var ownNeeds = own == null ? List.<Need>of() : install(enrolment, tree, own);
+        var ownNeeds = own == null ? List.<Need>of()
+                : isOperators(root, tree) ? lacking(enrolment, tree, own) : install(enrolment, tree, own);
         if (!isCreatedByTheProduct(root, tree)) {
             return Optional.of(new Needs(ownNeeds, List.of(), null));
         }
@@ -165,6 +166,11 @@ final class TreeRequirements {
     static boolean isCreatedByTheProduct(Path root, Path tree) {
         return root.resolve(OccupiedTrees.WORKTREES).equals(tree.getParent())
                 && !tree.getFileName().toString().startsWith("_");
+    }
+
+    /** @return whether the tree is the checkout or a worktree the operator added outside the directory of the worktrees */
+    private static boolean isOperators(Path root, Path tree) {
+        return !root.resolve(OccupiedTrees.WORKTREES).equals(tree.getParent());
     }
 
     /**
@@ -307,6 +313,21 @@ final class TreeRequirements {
             return List.of();
         }
         return TreePreparation.needOf(tree, buildSystem).stream().toList();
+    }
+
+    /**
+     * What a build needs in a tree of the operator. {@code npm ci} deletes {@code node_modules}, and with it what the
+     * operator linked there by hand, so it runs only where the installation does not fit the lockfile.
+     */
+    private List<Need> lacking(ProjectEnrolment enrolment, Path tree, BuildSystem buildSystem) {
+        var needs = install(enrolment, tree, buildSystem);
+        if (buildSystem != BuildSystem.NPM || needs.isEmpty()) {
+            return needs;
+        }
+        var difference = InstalledPackages.difference(tree);
+        difference.ifPresent(found -> LOGGER.debug("The installation in %s is made anew: %s", tree, found));
+        return difference.map(found -> needs.stream().map(need -> need.toBuilder().lack(found).build()).toList())
+                .orElseGet(List::of);
     }
 
     /** @return whether the project enrolled what runs the build system: a descriptor alone is no build of the project */

@@ -44,14 +44,15 @@ import de.planmarshall.core.store.ProjectEnrolment.ProjectScript;
  * What is done in a working tree before a job starts there (PM-EXEC-4). A new worktree holds only what git tracks, so
  * npm finds no {@code node_modules} there: before the first build of such a build system in a tree, and again once the
  * descriptor or the lockfile changed, the runner runs the verb {@value #VERB} as a job of its own. The project script
- * that sets a new tree up follows, and a tree it failed in is created anew ({@link Step}).
+ * that sets a new tree up follows, and a tree it failed in is created anew ({@link Step}). In a tree of the operator the
+ * verb runs only for an installation that does not fit ({@link InstalledPackages}).
  * <p>
- * What a tree was prepared for is held in memory, so a start of the runtime prepares each tree once more. A tree that
- * was removed and created again at the same path is another tree.
+ * What a tree was prepared for is held in memory, so a start of the runtime prepares each worktree of the product once
+ * more. A tree that was removed and created again at the same path is another tree.
  * <p>
  * The runner calls every method that decides or ends a run while it holds its admission lock, so a job is never queued
- * behind a run that has ended already. None of them reads a file; {@link #forgetGoneTrees()} does and is called without
- * that lock.
+ * behind a run that has ended already. None of them reads a file; {@link #forgetGoneTrees()} and {@link #compare(JobId)}
+ * do and are called without that lock.
  *
  * @since 0.1
  */
@@ -113,9 +114,15 @@ final class TreePreparation {
      * @param step     what is done there
      * @param identity the tree as it is now
      * @param inputs   the files by which the step is due again
+     * @param lack     what an installation lacks in a tree of the operator, by which it is due again as well;
+     *                 {@code null} for every other need
      */
-    @Builder
-    record Need(Path tree, Step step, String identity, List<FileDigest.Result> inputs) {
+    @Builder(toBuilder = true)
+    record Need(Path tree, Step step, String identity, List<FileDigest.Result> inputs, @Nullable String lack) {
+
+        Need(Path tree, Step step, String identity, List<FileDigest.Result> inputs) {
+            this(tree, step, identity, inputs, null);
+        }
 
         private Place place() {
             return new Place(tree, step);
@@ -135,6 +142,7 @@ final class TreePreparation {
         private final AtomicReference<@Nullable JobRecord> ended = new AtomicReference<>();
         private final AtomicReference<@Nullable String> refusal = new AtomicReference<>();
         private final AtomicBoolean forWorker = new AtomicBoolean();
+        private final AtomicReference<@Nullable String> left = new AtomicReference<>();
 
         private Run(Need need) {
             this.need = need;
@@ -142,6 +150,11 @@ final class TreePreparation {
 
         Need need() {
             return need;
+        }
+
+        /** @return the need that counts as met now: what the installation could not change is not asked for again */
+        private Need met() {
+            return need.lack() == null ? need : need.toBuilder().lack(left.get()).build();
         }
 
         /** @return the settled record of a run that did not succeed */
@@ -391,6 +404,20 @@ final class TreePreparation {
         return Optional.ofNullable(byJob.get(jobId)).map(Run::need).filter(need -> need.step() instanceof Step.Install);
     }
 
+    /**
+     * Notes what an installation in a tree of the operator did not change. It reads the tree, so it is asked before the
+     * end of the run is noted under the admission lock.
+     *
+     * @param jobId the job that installed
+     */
+    void compare(JobId jobId) {
+        Optional<Run> ended;
+        synchronized (this) {
+            ended = Optional.ofNullable(byJob.get(jobId)).filter(run -> run.need().lack() != null);
+        }
+        ended.ifPresent(run -> run.left.set(InstalledPackages.difference(run.need().tree()).orElse(null)));
+    }
+
     /** @return whether nobody else may work in the tree: it is created anew, or its script runs there */
     synchronized boolean isTaken(Path tree) {
         return active.keySet().stream().anyMatch(place -> place.tree().equals(tree)
@@ -460,7 +487,7 @@ final class TreePreparation {
         }
         var succeeded = job.fate() == Fate.SUCCEEDED;
         if (succeeded) {
-            prepared.put(run.need().place(), run.need());
+            prepared.put(run.need().place(), run.met());
             failedForWorker.remove(run.need().tree());
         }
         if (run.need().step() instanceof Step.Setup) {

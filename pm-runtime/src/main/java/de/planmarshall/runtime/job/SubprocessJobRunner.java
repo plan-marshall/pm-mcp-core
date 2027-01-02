@@ -2433,6 +2433,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         if (preparation.prepares(settled.jobId())) {
             try {
                 preparation.installedBy(settled.jobId()).ifPresent(requirements::installed);
+                preparation.compare(settled.jobId());
             } finally {
                 // whatever git cannot say of the tree, the jobs that wait for the run learn its end
                 underAdmission(() -> preparation.settled(settled, draining));

@@ -78,11 +78,42 @@ preparation.
   `verb_not_supported` before anything starts. The check is asked at each start, so a tree whose package becomes npm's
   gets its preparation and one that stops being npm's holds nobody up.
 
+== Amendment of 2027-01-02 (PLAN-CL-127)
+
+`npm ci` deletes `node_modules` before it installs. In the operator's checkout this also deleted a package they had
+linked there by hand (`npm link`), at the first build after every start of the runtime.
+
+* *What makes it due in a tree of the operator.* The checkout and a worktree the operator added outside
+  `.marshall/local/worktrees/` are prepared only when `node_modules` is missing or does not fit the lockfile
+  (`InstalledPackages`). In a worktree of the product nothing changes.
+* *What fits.* The package at each place has the name and the version the lockfile names there. A symbolic link fits as
+  long as it leads somewhere. Where the lockfile names a link, a copy with the name and the version of its target fits
+  too, because npm 9.0 to 9.3 copies such a package. An optional package that is missing fits, since npm leaves out those of other platforms.
+  Without a lockfile every `node_modules` fits. What cannot be read or compared does not fit: a needless installation is
+  the smaller harm than a build without its dependencies.
+* *The folders are read*, not `node_modules/.package-lock.json`. npm writes that file, and somebody who changes a folder
+  does not. The reading happens before the admission lock is taken.
+* *A difference the installation leaves* is compared once after it and counts as met from then on. Otherwise a package
+  whose script changes `node_modules` would be installed before every build.
+
+The costs:
+
+* Only names and versions are compared. A `node_modules` whose files were changed or lost still fits, and the operator
+  deletes it by hand.
+* A package the lockfile does not name, put there by `npm install --no-save`, is a difference, because it can hide the
+  one the lockfile names further up. The installation removes it.
+* Each npm build in a tree of the operator reads the descriptor of every installed package.
+
+Not taken: a switch in the enrolment that turns the preparation of the checkout off. The operator would have to know of
+it before the first loss.
+
 == Source
 
 * PLAN-CL-120 deliverable 3
 * PLAN-AR-41 deliverable 1 of the epic `pm-mcp-core-architecture`
+* PLAN-CL-127 deliverable 3
 * link:../../../../doc/specification/job-runtime/02-confinement-and-environment.adoc#prepare-verb[Job Runtime §
   Server-Only `prepare` Verb]
 * `TreePreparation.java`, `PreparationBudget.java`, `SubprocessJobRunner.java`, `ArgumentCheck.java`,
-  `PreparedBuildTest.java`, `TreePreparationTest.java`, `PreparationBudgetTest.java`, `TreePreparationIT.java`
+  `InstalledPackages.java`, `PreparedBuildTest.java`, `InstalledPackagesTest.java`, `TreePreparationTest.java`,
+  `PreparationBudgetTest.java`, `TreePreparationIT.java`

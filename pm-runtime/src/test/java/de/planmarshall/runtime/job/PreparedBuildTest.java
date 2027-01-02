@@ -37,6 +37,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -48,10 +49,13 @@ import java.util.function.Consumer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import de.planmarshall.core.build.NpmErrorParser;
 import de.planmarshall.core.service.JobRunner;
@@ -102,7 +106,9 @@ class PreparedBuildTest {
                   echo "npm ERR! 404 Not Found - GET https://registry.invalid/gone"
                   exit 1
                 fi
+                case " $* " in *" ci "*) rm -rf node_modules ;; esac
                 mkdir -p node_modules
+                if [ -d registry ]; then cp -R registry/. node_modules/; fi
                 if [ -e rewrites ]; then echo " " >> package.json; fi
                 echo "added 1 package, and audited 2 packages in 83ms"
                 exit 0 ;;
@@ -134,7 +140,7 @@ class PreparedBuildTest {
     @BeforeEach
     void setUp() throws IOException {
         fixture = new JobEnrolmentFixture();
-        tree = fixture.worktree;
+        tree = linked(fixture.root.resolve(".marshall/local/worktrees/plan"));
         Files.writeString(fixture.tools.get(HostToolName.NPM), NPM_SCRIPT);
         Files.writeString(fixture.root.resolve(JobEnrolmentFixture.MVNW), MAVEN_SCRIPT);
         for (var file : List.of(JobEnrolmentFixture.MVNW, JobEnrolmentFixture.WRAPPER_PROPERTIES)) {
@@ -160,7 +166,21 @@ class PreparedBuildTest {
             return null;
         }).anyTimes();
         replay(supervision);
-        runner = SubprocessJobRunner.builder().base(fixture.base).lockManager(fixture.locks)
+        runner = runner(supervision);
+    }
+
+    /** A linked worktree, as the plain files git writes for one. */
+    private Path linked(Path directory) throws IOException {
+        var metadata = Files.createDirectories(fixture.root.resolve(".git/worktrees").resolve(directory.getFileName()));
+        Files.writeString(metadata.resolve("commondir"), "../..\n");
+        Files.writeString(metadata.resolve("gitdir"), directory.resolve(".git") + "\n");
+        Files.createDirectories(directory);
+        Files.writeString(directory.resolve(".git"), "gitdir: " + metadata + "\n");
+        return directory;
+    }
+
+    private SubprocessJobRunner runner(Supervision supervision) throws IOException {
+        return SubprocessJobRunner.builder().base(fixture.base).lockManager(fixture.locks)
                 .pipeline(fixture.pipeline(new RecordDefaultTemplates()))
                 .launcher(new PmExecLauncher(FakePmExec.install(fixture.base.resolve("home"), FakePmExec.Mode.REPORT)))
                 .termination(new TerminationProtocol(ProcessGroupSignals.system()))
@@ -188,7 +208,8 @@ class PreparedBuildTest {
     private JobRunner.StartResult start(String budgetKey, JobRequest.Target target) {
         return runner.start(new JobRunner.StartRequest<>(JobId.Kind.BUILD, WORKSPACE, budgetKey, 60,
                 new BudgetDerivation(BudgetDerivation.Kind.FLOOR_DEFAULT, null),
-                fixture.request(tree.toString(), target), null));
+                new JobRequest(fixture.project, tree.toString(), Set.copyOf(List.of(fixture.worktree, tree)),
+                        Set.of(fixture.module), target), null));
     }
 
     private JobId npm() {
@@ -579,5 +600,161 @@ class PreparedBuildTest {
         assertAll(
                 () -> assertEquals(Fate.SUCCEEDED, build.fate(), "the build found its dependencies"),
                 () -> assertTrue(runs().getFirst().startsWith("install --no-package-lock "), "no lockfile is written"));
+    }
+
+    /**
+     * The checkout and a worktree the operator added keep what the operator installed there: {@code npm ci} deletes
+     * {@code node_modules}, and a package linked by hand with it. What counts as fitting is the matter of
+     * {@code InstalledPackagesTest}.
+     */
+    @Nested
+    @DisplayName("in a tree of the operator")
+    class OperatorsTree {
+
+        private static final String LOCKFILE = """
+                {"name":"app","lockfileVersion":3,"packages":{"":{"name":"app"},
+                 "node_modules/dep":{"version":"2.0.0"},"node_modules/linked":{"version":"1.0.0"}}}
+                """;
+
+        private Path byHand;
+
+        /** What makes the installation of a tree due. */
+        enum Lack {
+            FOLDER {
+                @Override
+                void leave(Path tree) throws IOException {
+                    for (var file : List.of("dep/package.json", "dep", "linked", "")) {
+                        Files.delete(tree.resolve("node_modules").resolve(file));
+                    }
+                }
+            },
+            VERSION {
+                @Override
+                void leave(Path tree) throws IOException {
+                    install(tree.resolve("node_modules/dep"), "1.9.9");
+                }
+            },
+            READABLE {
+                @Override
+                void leave(Path tree) throws IOException {
+                    Files.writeString(tree.resolve("node_modules/dep/package.json"), "{\"name\":");
+                }
+            },
+            READABLE_LOCKFILE {
+                @Override
+                void leave(Path tree) throws IOException {
+                    Files.writeString(tree.resolve("package-lock.json"), "<<<<<<< HEAD");
+                }
+            };
+
+            abstract void leave(Path tree) throws IOException;
+        }
+
+        private static void install(Path folder, String version) throws IOException {
+            Files.createDirectories(folder);
+            Files.writeString(folder.resolve("package.json"),
+                    "{\"name\":\"%s\",\"version\":\"%s\"}".formatted(folder.getFileName(), version));
+        }
+
+        private void installed(Path directory) throws IOException {
+            tree = directory;
+            Files.writeString(tree.resolve("package.json"), "{\"name\":\"app\"}");
+            Files.writeString(tree.resolve("package-lock.json"), LOCKFILE);
+            byHand = fixture.beside.resolve("linked");
+            install(byHand, "7.0.0");
+            install(tree.resolve("node_modules/dep"), "2.0.0");
+            Files.createSymbolicLink(tree.resolve("node_modules/linked"), byHand);
+            install(tree.resolve("registry/dep"), "2.0.0");
+            install(tree.resolve("registry/linked"), "1.0.0");
+        }
+
+        private void assertKept(JobRecord build) {
+            assertAll(
+                    () -> assertEquals(Fate.SUCCEEDED, build.fate(), "the build found its dependencies"),
+                    () -> assertEquals(List.of(), preparations(), "no job prepared the tree"),
+                    () -> assertEquals(List.of(), runs(), "npm installed nothing there"),
+                    () -> assertTrue(Files.isSymbolicLink(tree.resolve("node_modules/linked")),
+                            "the linked package is still a link"));
+        }
+
+        @Test
+        @DisplayName("the first build after a start of the runtime installs nothing in a checkout that fits its lockfile")
+        void checkoutThatFits() throws Exception {
+            installed(fixture.root);
+
+            assertKept(settled(npm()));
+        }
+
+        @Test
+        @DisplayName("neither does one in a worktree the operator added elsewhere")
+        void worktreeThatFits() throws Exception {
+            installed(fixture.worktree);
+
+            assertKept(settled(npm()));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(Lack.class)
+        @DisplayName("one that does not fit, or cannot be read, is installed once")
+        void checkoutThatDoesNotFit(Lack lack) throws Exception {
+            installed(fixture.root);
+            lack.leave(tree);
+
+            var first = settled(npm());
+            var second = settled(npm());
+
+            assertAll(
+                    () -> assertEquals(Fate.SUCCEEDED, first.fate(), "the first build found its dependencies"),
+                    () -> assertEquals(Fate.SUCCEEDED, second.fate(), "the second build found them as well"),
+                    () -> assertEquals(1, preparations().size(), "one job prepared the checkout"),
+                    () -> assertTrue(runs().getFirst().startsWith("ci "), "the lockfile was installed"));
+        }
+
+        @Test
+        @DisplayName("an installation somebody removed after it had been made is made again")
+        void removedAgain() throws Exception {
+            installed(fixture.root);
+            Lack.FOLDER.leave(tree);
+            settled(npm());
+            Files.delete(tree.resolve("node_modules/linked/package.json"));
+            Files.delete(tree.resolve("node_modules/linked"));
+            Files.delete(tree.resolve("node_modules/dep/package.json"));
+            Files.delete(tree.resolve("node_modules/dep"));
+            Files.delete(tree.resolve("node_modules"));
+
+            var build = settled(npm());
+
+            assertAll(
+                    () -> assertEquals(Fate.SUCCEEDED, build.fate(), "the build found its dependencies"),
+                    () -> assertEquals(2, preparations().size(), "the checkout was prepared again"));
+        }
+
+        @Test
+        @DisplayName("without a lockfile it is installed only where there is no installation")
+        void withoutLockfile() throws Exception {
+            installed(fixture.root);
+            Files.delete(tree.resolve("package-lock.json"));
+            var kept = settled(npm());
+            var before = preparations().size();
+            Lack.FOLDER.leave(tree);
+
+            var build = settled(npm());
+
+            assertAll(
+                    () -> assertEquals(Fate.SUCCEEDED, kept.fate(), "the build ran with what was there"),
+                    () -> assertEquals(0, before, "an installation without a lockfile is kept"),
+                    () -> assertEquals(Fate.SUCCEEDED, build.fate(), "the build found its dependencies"),
+                    () -> assertEquals(1, preparations().size(), "a missing installation is made"));
+        }
+
+        @Test
+        @DisplayName("a worktree of the product is installed before its first build, whatever lies there")
+        void worktreeOfTheProduct() throws Exception {
+            installed(tree);
+
+            settled(npm());
+
+            assertEquals(1, preparations().size(), "one job prepared the worktree");
+        }
     }
 }

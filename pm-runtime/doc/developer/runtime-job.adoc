@@ -215,11 +215,32 @@ The runner takes the `DiskSpace` as the optional builder parameter `diskSpace`; 
 [#_preparation]
 === The Preparation of a Tree
 
-npm keeps its dependencies inside the tree, and a new worktree has none. The runner therefore runs the verb `prepare` before the first `build` job of such a build system in a tree, in a worktree and in the checkout alike (link:../adr/runtime-job/045-the-runner-prepares-a-tree-before-its-first-build.adoc[ADR 045]).
+npm keeps its dependencies inside the tree, and a new worktree has none. The runner therefore runs the verb `prepare` before the first `build` job of such a build system in a tree (link:../adr/runtime-job/045-the-runner-prepares-a-tree-before-its-first-build.adoc[ADR 045]).
 
 * *Who needs it*: a build system with a template for `prepare` in its record or in the enrolment, and with a descriptor at the root of the tree. Of the shipped records npm's alone has the template. Maven and Gradle keep their dependencies outside the tree, and `pw` sets up its environment on every call. npm's preparation is left out at each start where the package at the root of the tree belongs to another manager or cannot be checked (`OtherPackageManager.inspect(tree)` is not `Npm`): no step is due for npm before the setup script or before an npm build, so the setup script, the builds of the other build systems and the workers start as if npm were not enrolled, while an npm job is still refused `verb_not_supported`.
-* *When it is due*: at the first build, and when the descriptor, a lockfile or the directory itself is another one. link:{src}/TreePreparation.java[`TreePreparation`] holds the digests in memory, so a restart repeats it once per tree.
+* *When it is due in a worktree of the product*, one directly below `.marshall/local/worktrees/`: at the first build, and when the descriptor, a lockfile or the directory itself is another one. link:{src}/TreePreparation.java[`TreePreparation`] holds the digests in memory, so a restart repeats it once per tree.
+* *When it is due in a tree of the operator*, the checkout or a worktree they added elsewhere: only when `node_modules` is missing or does not fit the lockfile, also at the first build after a start of the runtime. `npm ci` deletes `node_modules` before it installs, and with it a package the operator linked there by hand. link:{src}/InstalledPackages.java[`InstalledPackages`] compares the folders with the lockfile outside the admission lock.
 * *What it is*: a `build` job with the budget key `<build_system>:prepare`. link:{src}/PreparationBudget.java[`PreparationBudget`] takes the escalated, the operator's or the learned budget, else the floor. Its log is read as that of `install`.
+
+[cols="2,3"]
+|===
+|What is in `node_modules` |Whether it fits the lockfile
+
+|a package with the name and the version the lockfile names at its place |yes
+|a symbolic link that leads somewhere |yes, whatever it leads to
+|a copy where the lockfile names a link |yes, with the name and the version of the link's target: npm 9.0 to 9.3 copies such a package
+|an optional package that is missing |yes: npm leaves out those of other platforms
+|another missing package, another version, a package the lockfile does not name |no
+|a file that cannot be read, or a lockfile without places (written by npm before version 7) |no
+|anything, and the package has no lockfile |yes
+|===
+
+[IMPORTANT]
+====
+Only the name and the version of a package are compared, not its files. A `node_modules` in which files were changed or lost still fits. The operator deletes the directory by hand, and the next build installs it again.
+====
+
+A difference an installation does not remove is not asked for again until another one appears or the runtime starts.
 
 [cols="2,3"]
 |===

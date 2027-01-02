@@ -89,15 +89,20 @@ class TreePreparationIT {
         fixture.enrol(enrolment.toBuilder().hostTools(enrolment.hostTools().stream()
                 .map(tool -> tools.containsKey(tool.name()) ? new HostTool(tool.name(), tools.get(tool.name()).toString(),
                         JobEnrolmentFixture.sha256(tools.get(tool.name())), null, null) : tool).toList()).build());
-        runner = SubprocessJobRunner.builder().base(fixture.base).lockManager(fixture.locks)
+        runner = startedRunner();
+        tree = fixture.root.resolve(".marshall/local/worktrees/plan");
+        settled(JobId.Kind.GIT, "git:worktree-add", fixture.root, new JobRequest.HostToolCall(HostToolName.GIT,
+                List.of("worktree", "add", "-b", "plan", tree.toString())));
+    }
+
+    private SubprocessJobRunner startedRunner() throws IOException {
+        var home = fixture.beside.resolve("home");
+        return SubprocessJobRunner.builder().base(fixture.base).lockManager(fixture.locks)
                 .pipeline(fixture.pipeline(new RecordDefaultTemplates()))
                 .launcher(new PmExecLauncher(FakePmExec.install(home, FakePmExec.Mode.REPORT)))
                 .termination(new TerminationProtocol(ProcessGroupSignals.system()))
                 .environment((job, jobId) -> environment).probeEnvironment((candidate, jobId) -> environment)
                 .parser(new BuildOutputParser()).primitives(request -> Optional.empty()).build();
-        tree = fixture.root.resolve(".marshall/local/worktrees/plan");
-        settled(JobId.Kind.GIT, "git:worktree-add", fixture.root, new JobRequest.HostToolCall(HostToolName.GIT,
-                List.of("worktree", "add", "-b", "plan", tree.toString())));
     }
 
     @AfterEach
@@ -171,7 +176,11 @@ class TreePreparationIT {
     }
 
     private JobRecord build() {
-        return settled(JobId.Kind.BUILD, "npm:module-tests", tree, new JobRequest.HostToolBuild("module-tests", null));
+        return buildIn(tree);
+    }
+
+    private JobRecord buildIn(Path directory) {
+        return settled(JobId.Kind.BUILD, "npm:module-tests", directory, new JobRequest.HostToolBuild("module-tests", null));
     }
 
     private JobRecordStore store() {
@@ -200,6 +209,24 @@ class TreePreparationIT {
                         List.of(first.fate(), second.fate(), third.fate()), "every build found its dependency"),
                 () -> assertEquals(List.of(Fate.SUCCEEDED), afterUnchanged, "one preparation served two builds"),
                 () -> assertEquals(2, preparations().size(), "the changed lockfile prepared the tree once more"));
+    }
+
+    @Test
+    @DisplayName("the checkout is prepared when it has no installation, and what npm installed fits after a start")
+    void buildsInTheCheckout() throws Exception {
+        var first = buildIn(fixture.root);
+        var afterFirst = preparations();
+        var mark = Files.writeString(fixture.root.resolve("node_modules/.kept"), "");
+        runner = startedRunner();
+
+        var second = buildIn(fixture.root);
+
+        assertAll(
+                () -> assertEquals(List.of(Fate.SUCCEEDED, Fate.SUCCEEDED), List.of(first.fate(), second.fate()),
+                        "both builds found their dependency"),
+                () -> assertEquals(List.of(Fate.SUCCEEDED), afterFirst, "the missing installation was made"),
+                () -> assertEquals(1, preparations().size(), "the new runtime installs nothing"),
+                () -> assertTrue(Files.exists(mark), "the directory is the one of before"));
     }
 
     @Test
