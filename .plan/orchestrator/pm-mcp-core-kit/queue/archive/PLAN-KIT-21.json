@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-KIT-21",
+  "slug": "updates-under-a-remembered-consent",
+  "workstream": "WS-08",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "kit-21-updates-under-a-remembered-consent",
+  "pr": "1391",
+  "landing": "landings/PLAN-KIT-21.md",
+  "seq": 21
+}
