@@ -397,13 +397,14 @@ link:../../../pm-runtime/doc/adr/runtime-job/016-the-npm-passing-summary-is-the-
   as `F401` or with a name and its colon, as `invalid-syntax: …` for a syntax error and the rule name ruff prints under
   `preview = true` (`unused-import: [*] …`), which can be a single word. A severity word is no rule name (`error`,
   `warning`, `note`, `info`, `hint`, `help`, `fatal`), so `src/app.py:3:5: warning: …` is no row of ruff. A place is
-  read in a `.py` file, a `.pyi` stub and `pyproject.toml`, in both forms. A line that quotes text is no row of ruff or
-  mypy, whatever it quotes: a source excerpt (`12 | …`), a changed line below ruff's `help:` (`1 + …`, `2 - …`,
-  `  - …`), a line of a pytest traceback (`E   …`, `>   …`) or of its short summary (`FAILED …`, `ERROR …`), every
-  indented line, and one whose path holds the place of another message (`pytest --tb=line`). A `-->` place whose title
-  the parser does not know takes the completeness evidence away (`everyFailureFiled` is `false`), because `ruff -q`
-  prints no count that would show the gap. The two forms can differ in the message: `F811` names the second place in the
-  concise form alone. The full-form place is parsed in linear time, so a hostile line of `-->` and blanks answers inside
+  read in a `.py` file, a `.pyi` stub and `pyproject.toml`, in both forms. A line that quotes text is no concise row of
+  ruff and no row of mypy, whatever it quotes: a source excerpt (`12 | …`), a changed line below ruff's `help:` (`1 +
+  …`, `2 - …`, `  - …`), a line of a pytest traceback (`E   …`, `>   …`) or of its short summary (`FAILED …`, `ERROR
+  …`), every indented line, and one whose path holds the place of another message (`pytest --tb=line`). A `-->` place
+  whose title the parser does not know takes the completeness evidence away (`everyFailureFiled` is `false`), because
+  `ruff -q` prints no count that would show the gap. The two forms can differ in the message: `F811` names the second
+  place in the concise form alone. The full-form place is parsed in linear time, so a hostile line of `-->` and blanks
+  answers inside
   the bound
   (link:../adr/core-build/026-a-gate-may-consist-of-several-jobs.adoc[ADR `core-build/026`]). A pytest failure or error
   resolves its `FAILURES` or `ERRORS` block by the node id the summary line names, takes the deepest `path.py:NN` frame

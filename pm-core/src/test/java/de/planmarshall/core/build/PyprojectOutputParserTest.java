@@ -534,6 +534,21 @@ class PyprojectOutputParserTest extends ParsedBuildPortedTest {
         assertNothingRead(PyprojectOutputParser.parse(line + "\n"));
     }
 
+    // Contract: folders whose names start like the mark of a pytest traceback, which three blanks follow there.
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"E package/app.py", "> package/app.py"})
+    @DisplayName("a row of a path that starts like a mark of pytest is a row")
+    void pathThatStartsLikeAMarkIsARow(String path) {
+        ParsedBuild ruff = PyprojectOutputParser.parse(path + ":3:5: F401 `os` imported but unused\n");
+        ParsedBuild mypy = PyprojectOutputParser.parse(path + ":3: error: Incompatible types\n");
+
+        assertAll("the path of the row",
+                () -> assertEquals(List.of(path), ruff.diagnostics().stream().map(Diagnostic::file).toList(),
+                        "the row of ruff is filed under its path"),
+                () -> assertEquals(List.of(path), mypy.diagnostics().stream().map(Diagnostic::file).toList(),
+                        "the row of mypy is filed under its path"));
+    }
+
     // Contract: the two lines of pytest's short summary, which repeat the start of the exception.
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {

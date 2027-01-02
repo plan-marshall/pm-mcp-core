@@ -109,11 +109,11 @@ public class PyprojectOutputParser {
 
     /**
      * How a line starts that quotes text and is no row of ruff or mypy, whatever it quotes: the exception and the
-     * failing line in a traceback of pytest, the two lines of its short summary, and a changed line below ruff's
-     * {@code help:}.
+     * failing line in a traceback of pytest, each behind its mark and three blanks, the two lines of its short summary,
+     * and a changed line below ruff's {@code help:}.
      */
     private static final List<String> QUOTING_PREFIXES =
-            List.of("E ", "E\t", "> ", FAILED_PREFIX, ERROR_LINE_PREFIX, "+ ", "- ");
+            List.of("E   ", ">   ", FAILED_PREFIX, ERROR_LINE_PREFIX, "+ ", "- ");
 
     /** A numbered line below a finding of ruff: the source excerpt {@code 12 | …}, the changes {@code 1 + …}. */
     private static final Pattern NUMBERED_LINE = Pattern.compile("^\\d+(?:\\s*\\||\\s+[+-]\\s)");

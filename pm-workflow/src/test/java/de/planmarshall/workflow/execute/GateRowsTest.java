@@ -17,7 +17,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -70,8 +69,8 @@ class GateRowsTest {
                 .recordedAt(AT).build();
     }
 
-    private static List<ChangeLedgerRecord> deciding(Optional<List<FreshnessGate.CoveringRows>> found) {
-        return found.stream().flatMap(List::stream).flatMap(part -> part.all().stream()).distinct().toList();
+    private static List<ChangeLedgerRecord> deciding(List<FreshnessGate.CoveringRows> found) {
+        return found.stream().flatMap(part -> part.all().stream()).distinct().toList();
     }
 
     @Test
@@ -88,7 +87,7 @@ class GateRowsTest {
         assertAll("the two parts of the gate",
                 () -> assertEquals(Set.of(mavenRow, npmRow),
                         Set.copyOf(deciding(GateRows.latestRows(List.of(mavenRow, npmRow), GATE, sha, required,
-                                systems))), "both rows together are returned"),
+                                systems).orElseThrow())), "both rows together are returned"),
                 () -> assertFalse(GateRows.latestRows(List.of(mavenRow), GATE, sha, required, systems)
                         .isPresent(), "the maven row alone does not cover the npm module"),
                 () -> assertFalse(GateRows.latestRows(List.of(npmRow), GATE, sha, required, systems)
@@ -106,7 +105,7 @@ class GateRowsTest {
         var npmRow = row("npm", Outcome.FAILED, List.of(mavenModule), sha);
 
         var found = deciding(GateRows.latestRows(List.of(mavenRow, newerOther, npmRow), GATE, sha,
-                List.of(new RequiredModule(mavenModule, "maven")), Set.of("maven")));
+                List.of(new RequiredModule(mavenModule, "maven")), Set.of("maven")).orElseThrow());
 
         assertAll("the latest covering row",
                 () -> assertEquals(1, found.size(), "one covering row is found"),
@@ -158,68 +157,66 @@ class GateRowsTest {
         return proof("maven", List.of(modules), tree);
     }
 
-    /** The tables whose every part has a proof; where a green row stands beside a proof, a step is not excused. */
-    private static final Set<String> EVERY_PART_PROVEN = Set.of("a proven whole tree",
-            "a proven whole tree, then a run that was to be red", "two proven modules");
-
+    // the last argument: whether every part has a proof of its own, so that a step is excused
     static Stream<Arguments> tablesOfRows() {
         var other = ExecuteTestData.worktreeSha();
         var whole = List.<String>of();
         var both = List.of(FIRST, SECOND);
         return Stream.of(
-                Arguments.of("no row", whole, List.of(), Answer.NOT_COVERED),
-                Arguments.of("a green whole tree", whole, List.of(green(TREE)), Answer.GREEN),
+                Arguments.of("no row", whole, List.of(), Answer.NOT_COVERED, false),
+                Arguments.of("a green whole tree", whole, List.of(green(TREE)), Answer.GREEN, false),
                 Arguments.of("a green whole tree, then a red module", whole,
-                        List.of(green(TREE), red(TREE, FIRST)), Answer.NOT_COVERED),
+                        List.of(green(TREE), red(TREE, FIRST)), Answer.NOT_COVERED, false),
                 Arguments.of("a green whole tree, then a red module of another tree", whole,
-                        List.of(green(TREE), red(other, FIRST)), Answer.NOT_COVERED),
+                        List.of(green(TREE), red(other, FIRST)), Answer.NOT_COVERED, false),
                 Arguments.of("a green whole tree, a red module, then the module green", whole,
-                        List.of(green(TREE), red(TREE, FIRST), green(TREE, FIRST)), Answer.GREEN),
+                        List.of(green(TREE), red(TREE, FIRST), green(TREE, FIRST)), Answer.GREEN, false),
                 Arguments.of("a green whole tree, a red module, then the module proven", whole,
-                        List.of(green(TREE), red(TREE, FIRST), proven(TREE, FIRST)), Answer.PROVEN),
+                        List.of(green(TREE), red(TREE, FIRST), proven(TREE, FIRST)), Answer.PROVEN, false),
                 Arguments.of("a green whole tree, a red module, then another module green", whole,
-                        List.of(green(TREE), red(TREE, FIRST), green(TREE, SECOND)), Answer.NOT_COVERED),
+                        List.of(green(TREE), red(TREE, FIRST), green(TREE, SECOND)), Answer.NOT_COVERED, false),
                 Arguments.of("a green whole tree, two red modules, then one of them green", whole,
-                        List.of(green(TREE), red(TREE, FIRST, SECOND), green(TREE, FIRST)), Answer.NOT_COVERED),
+                        List.of(green(TREE), red(TREE, FIRST, SECOND), green(TREE, FIRST)), Answer.NOT_COVERED, false),
                 Arguments.of("a green whole tree, a red module, then the module green at another tree", whole,
-                        List.of(green(TREE), red(TREE, FIRST), green(other, FIRST)), Answer.NOT_COVERED),
+                        List.of(green(TREE), red(TREE, FIRST), green(other, FIRST)), Answer.NOT_COVERED, false),
                 Arguments.of("a green whole tree, then a green module of another tree", whole,
-                        List.of(green(TREE), green(other, FIRST)), Answer.GREEN),
-                Arguments.of("a green module alone", whole, List.of(green(TREE, FIRST)), Answer.NOT_COVERED),
-                Arguments.of("a proven whole tree", whole, List.of(proven(TREE)), Answer.PROVEN),
+                        List.of(green(TREE), green(other, FIRST)), Answer.GREEN, false),
+                Arguments.of("a green module alone", whole, List.of(green(TREE, FIRST)), Answer.NOT_COVERED, false),
+                Arguments.of("a proven whole tree", whole, List.of(proven(TREE)), Answer.PROVEN, true),
                 Arguments.of("a proven whole tree, then a red module", whole,
-                        List.of(proven(TREE), red(TREE, FIRST)), Answer.NOT_COVERED),
+                        List.of(proven(TREE), red(TREE, FIRST)), Answer.NOT_COVERED, false),
                 Arguments.of("a proven whole tree, then a red one of another tree", whole,
-                        List.of(proven(TREE), red(other)), Answer.NOT_COVERED),
+                        List.of(proven(TREE), red(other)), Answer.NOT_COVERED, false),
                 Arguments.of("a proven whole tree, then a red one of an unmeasured tree", whole,
-                        List.of(proven(TREE), ExecuteTestData.unmeasured(red(TREE))), Answer.NOT_COVERED),
+                        List.of(proven(TREE), ExecuteTestData.unmeasured(red(TREE))), Answer.NOT_COVERED, false),
                 Arguments.of("a proven whole tree, then a run that was to be red", whole,
-                        List.of(proven(TREE), red(TREE).toBuilder().expect(Expect.RED).build()), Answer.PROVEN),
+                        List.of(proven(TREE), red(TREE).toBuilder().expect(Expect.RED).build()), Answer.PROVEN, true),
                 Arguments.of("two green modules", both, List.of(green(TREE, FIRST), green(TREE, SECOND)),
-                        Answer.GREEN),
+                        Answer.GREEN, false),
                 Arguments.of("two proven modules", both, List.of(proven(TREE, FIRST), proven(TREE, SECOND)),
-                        Answer.PROVEN),
+                        Answer.PROVEN, true),
                 Arguments.of("a green module beside a proven one", both,
-                        List.of(green(TREE, FIRST), proven(TREE, SECOND)), Answer.PROVEN),
+                        List.of(green(TREE, FIRST), proven(TREE, SECOND)), Answer.PROVEN, false),
                 Arguments.of("a green whole tree, then one required module red", both,
-                        List.of(green(TREE), red(TREE, SECOND)), Answer.NOT_COVERED),
+                        List.of(green(TREE), red(TREE, SECOND)), Answer.NOT_COVERED, false),
                 Arguments.of("a proven module, then a red run of it at another tree", List.of(FIRST),
-                        List.of(proven(TREE, FIRST), red(other, FIRST)), Answer.NOT_COVERED),
+                        List.of(proven(TREE, FIRST), red(other, FIRST)), Answer.NOT_COVERED, false),
                 Arguments.of("a green module, then a red run of one that is not required", List.of(FIRST),
-                        List.of(green(TREE, FIRST), red(TREE, SECOND)), Answer.GREEN));
+                        List.of(green(TREE, FIRST), red(TREE, SECOND)), Answer.GREEN, false));
     }
 
     @ParameterizedTest(name = "{0} is {3}")
     @MethodSource("tablesOfRows")
     @DisplayName("the gate and the workflow give one answer to one table of rows")
-    void bothReadersAgree(String name, List<String> modules, List<ChangeLedgerRecord> rows, Answer expected) {
+    void bothReadersAgree(String name, List<String> modules, List<ChangeLedgerRecord> rows, Answer expected,
+            boolean excused) {
         var required = modules.stream().map(module -> new RequiredModule(module, "maven")).toList();
 
         assertAll(name,
                 () -> assertEquals(expected, answerOfTheGate(rows, required), "the gate gives the named answer"),
                 () -> assertEquals(expected, answerOfTheWorkflow(rows, required),
                         "the workflow gives the named answer"),
-                () -> assertEquals(EVERY_PART_PROVEN.contains(name),
+                () -> assertEquals(excused,
                         GateRows.allBaselineRed(rows, GATE, TREE, modules, "maven"),
                         "a step is excused where every part has a proof"));
     }
@@ -239,7 +236,7 @@ class GateRowsTest {
     }
 
     private static Answer answerOfTheWorkflow(List<ChangeLedgerRecord> rows, List<RequiredModule> required) {
-        var found = deciding(GateRows.latestRows(rows, GATE, TREE, required, Set.of("maven")));
+        var found = deciding(GateRows.latestRows(rows, GATE, TREE, required, Set.of("maven")).orElse(List.of()));
         if (found.isEmpty() || found.stream()
                 .anyMatch(row -> row.kind() == Kind.BUILD && row.outcome() != Outcome.SUCCEEDED)) {
             return Answer.NOT_COVERED;

@@ -56,10 +56,11 @@ freshness gate read the latest row of a notation alone, whatever build system wr
 * The ruff parser change of deliverable 6 rides in this plan: rule-name titles (`invalid-syntax:`, a preview rule name
   such as `unused-import:`), `.pyi` and `pyproject.toml` places, no source-excerpt line as a concise row, and an unknown
   full-form title drops the completeness evidence. Since 2027-01-02 a severity word (`warning:`, `help:` and the like)
-  is no rule name, and a line that quotes text is no row of ruff or mypy, whatever it quotes: a line of a pytest
-  traceback or of its short summary, a changed line below ruff's `help:`, every indented line, and one whose path holds
-  the place of another message (`pytest --tb=line`). The full-form place parser is linear, and its two polynomial
-  patterns and their `java:S8786` suppressions are gone.
+  is no rule name, and a line that quotes text is no concise row of ruff and no row of mypy, whatever it quotes: a line
+  of a pytest traceback or of its short summary, a changed line below ruff's `help:`, every indented line, and one whose
+  path holds the place of another message (`pytest --tb=line`). The full form is read as before, because ruff indents
+  its place itself. The full-form place parser is linear, and its two polynomial patterns and their `java:S8786`
+  suppressions are gone.
 
 == Alternatives Considered
 

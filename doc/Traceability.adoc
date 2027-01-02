@@ -6114,8 +6114,8 @@ deduplication dropped an error with other words, the Gradle parser
 by counting the evidence of each failed task in `GradleFailureEvidence` (the other parsers: the next entry); the step
 asks `TestScopeDivergence.detectExclusion` with the selection of the invocation before it writes a row of a gate that
 claims tests, and where the footprint has no module of the run's own build system a filter or a skip property alone
-withholds the row, and so does a run that may have ended before it reached every module
-(`ParsedBuild.mayHaveStoppedEarly`, PLAN-AR-42 deliverable 2); `GateFacts.derive` names a dimension that could have run and was not attempted as degraded; a module
+withholds the fresh row and the proof, and a red run that may have ended before it reached every module
+(`ParsedBuild.mayHaveStoppedEarly`) gets a failed `build` row and no proof (PLAN-AR-42 deliverable 2); `GateFacts.derive` names a dimension that could have run and was not attempted as degraded; a module
 whose dependency tree or report was not read completely is `reported: false` with its diagnostics, so its edges are
 `NOT_RUN`; the key of a discovery job covers `buildSrc/`, the included builds, every Gradle script and the files of
 `.mvn/`; the `GateInputs` adapter that supplies the selection
