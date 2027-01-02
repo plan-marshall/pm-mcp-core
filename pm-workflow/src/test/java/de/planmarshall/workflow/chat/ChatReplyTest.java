@@ -216,8 +216,9 @@ class ChatReplyTest {
         var completed = new ArrayList<ChatTurn>();
         var events = capturingEvents(deltas, new ArrayList<>(), completed);
         var reply = new ChatReply(store, chat, events, createNiceMock(ChatReplyStopPort.class), false, OFFERED);
-        var token = "ghp_" + CoreGenerators.lowerCaseWords(4, 8).next().replace("-", "");
-        var first = token.substring(0, Math.min(token.length(), 12));
+        var token = "ghp_" + CoreGenerators.lowerCaseWords(6, 12).next().replace("-", "")
+                + CoreGenerators.lowerCaseWords(6, 12).next().replace("-", "");
+        var first = token.substring(0, 12);
         var second = token.substring(first.length());
         reply.begin();
 
