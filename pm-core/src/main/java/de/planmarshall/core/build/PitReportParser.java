@@ -12,6 +12,7 @@ package de.planmarshall.core.build;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.io.StringReader;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayDeque;
@@ -59,6 +60,8 @@ public class PitReportParser {
     private static final String MUTATIONS = "mutations";
 
     private static final String MUTATION = "mutation";
+
+    private static final String REPORT_FILE = "mutations.xml";
 
     /** The accepted child elements of a mutation, their wire names and the single assignment dispatch. */
     private enum CapturedField {
@@ -112,28 +115,35 @@ public class PitReportParser {
     }
 
     /**
-     * Parses a PIT XML report from a file, streaming it within the bound of {@link CoverageReportStream} and refusing a
-     * file older than the job's start or missing. The read takes no exit code.
+     * Parses a PIT XML report from a file or from a job's report directory. A directory is read recursively for every
+     * {@code mutations.xml} PIT wrote in its per-module timestamped subdirectories and the reports are combined before
+     * classification, so a Maven reactor's modules never overwrite one another's survivors. Each file is streamed
+     * within the bound of {@link CoverageReportStream}; a file older than the job's start, a report that is missing, a
+     * directory with no report, or any refused report refuses the read. The read takes no exit code.
      *
-     * @param reportFile the report file
+     * @param reportFile the report file or the report directory
      * @param jobStart   the start of the job the report belongs to
-     * @return the parsed report, or a refusal naming the format and the reason; a file that cannot be read is refused
-     *         naming its file name only
+     * @return the parsed or combined report, or a refusal naming the format and the reason; a file that cannot be read
+     *         is refused naming its file name only
      */
     public static MutationParseResult parse(Path reportFile, Instant jobStart) {
         return parse(reportFile, CoverageReportStream.MAX_BYTES, jobStart);
     }
 
     /**
-     * Parses a PIT XML report from a file, streaming it within the given bound; the seam through which a test proves
-     * that the file is read through {@link CoverageReportStream}.
+     * Parses a PIT XML report from a file or directory with the given byte bound; the seam through which a test proves
+     * that each file is read through {@link CoverageReportStream}.
      *
-     * @param reportFile the report file
-     * @param limit      the most bytes of the report that are read
+     * @param reportFile the report file or the report directory
+     * @param limit      the most bytes of each report that are read
      * @param jobStart   the start of the job the report belongs to
-     * @return the parsed report, or a refusal naming the format and the reason
+     * @return the parsed or combined report, or a refusal naming the format and the reason
      */
     static MutationParseResult parse(Path reportFile, long limit, Instant jobStart) {
+        if (Files.isDirectory(reportFile)) {
+            return MutationReportRead.readAll(reportFile, limit, jobStart, FORMAT, REPORT_FILE,
+                    PitReportParser::parse);
+        }
         return MutationReportRead.read(reportFile, limit, jobStart, FORMAT, PitReportParser::parse);
     }
 

@@ -157,9 +157,10 @@ Step). `MutationStep` is a pure step decision over recorded values:
   the report gives class and line only, `DerivedMembers` holds the `ChangedMember`s, each carrying its file path, and
   `MethodRun`s classify the changed methods; `ChangedMember` and `MethodRun` carry an optional declaration signature so
   overloads sharing a name match their own method run, and when either side names no signature, class and method name
-  match. At the PIT conversion boundary the signature is the JVM descriptor PIT reports in `methodDescription` (for
-  example `(II)I`); `MutationStep.fromReport` compares it literally against `MethodRun.signature` and
-  `ChangedMember.signature`, so a changed-member derivation feeding a PIT report must supply that descriptor. The not-mutated classes are `no_mutant`, `no_viable_mutant`, `timed_out` (never counted as killed; the parser
+  match. At the PIT conversion boundary the signature is normally the JVM descriptor PIT reports in
+  `methodDescription` (for example `(II)I`); `MutationStep.fromReport` normalizes both a JVM descriptor and a Java
+  source declaration (for example `add(int, int)`) to their parameter types before comparing, so a changed-member
+  derivation may supply either notation. The not-mutated classes are `no_mutant`, `no_viable_mutant`, `timed_out` (never counted as killed; the parser
   reports the tool's killed figure including timed-out mutants and the step subtracts them) and `excluded`, which names
   its `setting`, its `comment`, or neither (the status alone); an `Exclusion` carries an optional file path, and a
   range exclusion matches its target against the range's file path or its `<path>:<start>-<end>` entry form. Known

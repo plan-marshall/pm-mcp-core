@@ -22,7 +22,7 @@
         "mutation": ["test-compile", "org.pitest:pitest-maven:mutationCoverage",
           ["-DtargetClasses={changed_classes}"],
           "-DmutationThreshold=0", "-DcoverageThreshold=0", "-DtestStrengthThreshold=0",
-          "-DfailWhenNoMutations=false", "-DwithHistory=false", "-DtimestampedReports=false",
+          "-DfailWhenNoMutations=false", "-DwithHistory=false", "-DtimestampedReports=true",
           "-DoutputFormats=XML", "-DreportsDirectory={job_dir}/pit-reports", "-Dthreads={workers}"]
       },
       "command_names": {},

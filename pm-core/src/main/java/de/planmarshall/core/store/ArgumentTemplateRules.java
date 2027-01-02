@@ -9,14 +9,20 @@
  */
 package de.planmarshall.core.store;
 
+import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.profile.JsonDocument;
+import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.store.ProjectEnrolment.Argv;
 
 /**
@@ -58,15 +64,52 @@ public final class ArgumentTemplateRules {
     /** The change placeholders a change group carries exactly one of. */
     public static final Set<String> CHANGE_PLACEHOLDERS = Set.of(CHANGED_CLASSES, CHANGED_RANGES, CHANGED_FILES);
 
-    /** The verbs only the runtime itself runs; a worker and pm_build.command cannot ask for them. */
-    public static final Set<String> SERVER_ONLY_VERBS = Set.of("prepare", MUTATION_VERB);
+    /**
+     * The verbs only the runtime itself runs; a worker and pm_build.command cannot ask for them. Derived at run time
+     * from the exclusion of {@code command_names} in {@code build-system-v1.schema.json}, so the schema is the one
+     * authoritative list and the Java users cannot drift from it.
+     */
+    public static final Set<String> SERVER_ONLY_VERBS = readServerOnlyVerbs();
 
     /** The refusal message when a vector carries more than one module-argument group. */
     public static final String MULTIPLE_MODULE_GROUPS = "An argument vector has at most one module-argument group";
 
+    private static final String BUILD_SYSTEM_SCHEMA =
+            "/de/planmarshall/core/buildsystem/build-system-v1.schema.json";
+
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{[^{}]*}");
 
     private static final Set<String> JOB_PLACEHOLDERS = Set.of(JOB_DIR_PLACEHOLDER, WORKERS_PLACEHOLDER);
+
+    private static Set<String> readServerOnlyVerbs() {
+        try (var stream = ArgumentTemplateRules.class.getResourceAsStream(BUILD_SYSTEM_SCHEMA)) {
+            if (stream == null) {
+                throw new IllegalStateException("the build-system schema resource is absent");
+            }
+            var schema = JsonDocument.parse(stream.readAllBytes(), "build-system-v1.schema.json");
+            var commandNames = schema.member("properties")
+                    .flatMap(properties -> properties.member("command_names"))
+                    .orElseThrow(() -> new IllegalStateException("the schema names no command_names"));
+            var propertyNames = commandNames.member("propertyNames")
+                    .orElseThrow(() -> new IllegalStateException("command_names names no propertyNames"));
+            var exclusion = propertyNames.member("allOf")
+                    .flatMap(allOf -> allOf.elements().stream()
+                            .map(rule -> rule.member("not").flatMap(not -> not.member("enum")))
+                            .flatMap(Optional::stream).findFirst())
+                    .orElseThrow(() -> new IllegalStateException("command_names names no excluded verb enum"));
+            var verbs = new TreeSet<String>();
+            for (var element : exclusion.elements()) {
+                verbs.add(element.text()
+                        .orElseThrow(() -> new IllegalStateException("a server-only verb is not text")));
+            }
+            if (verbs.isEmpty()) {
+                throw new IllegalStateException("the schema excludes no server-only verb");
+            }
+            return Collections.unmodifiableSet(verbs);
+        } catch (IOException e) {
+            throw new IllegalStateException("the build-system schema could not be read", e);
+        }
+    }
 
     /**
      * One rule violation of a template.

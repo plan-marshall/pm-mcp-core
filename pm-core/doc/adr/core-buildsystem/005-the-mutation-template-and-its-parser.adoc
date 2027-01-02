@@ -45,13 +45,16 @@ command `mutation`, from which the command-name lookup would propose a template 
 * *The Maven record ships the mutation template.* The shipped Maven record names `mutation_parser: pit-xml` and carries
   `test-compile`, `org.pitest:pitest-maven:mutationCoverage`, the change group `["-DtargetClasses={changed_classes}"]`,
   `-DmutationThreshold=0`, `-DcoverageThreshold=0`, `-DtestStrengthThreshold=0`, `-DfailWhenNoMutations=false`,
-  `-DwithHistory=false`, `-DtimestampedReports=false`, `-DoutputFormats=XML`, `-DreportsDirectory={job_dir}/pit-reports`
+  `-DwithHistory=false`, `-DtimestampedReports=true`, `-DoutputFormats=XML`, `-DreportsDirectory={job_dir}/pit-reports`
   and `-Dthreads={workers}`. Every option is a documented PIT Maven plugin parameter: the three score thresholds are
   zero, a run without mutants does not fail, PIT's temporary history is off (`withHistory=false`) so earlier results
   are not reused unless the project sets an explicit `historyInputFile` or `historyInputLocation`, which the template
-  does not clear (a documented limitation; a project that sets one can still reuse earlier outcomes), reports are not
-  timestamped, only XML is written below the job's own directory, and the worker count comes from `{workers}`. PIT is
-  class-scoped, so the
+  does not clear (a documented limitation; a project that sets one can still reuse earlier outcomes), each PIT run
+  writes a timestamped subdirectory below the job's own report directory so Maven reactor modules do not overwrite one
+  another's `mutations.xml`, only XML is written below the job's own directory, and the worker count comes from
+  `{workers}`. `PitReportParser.parse(Path, Instant)` accepts that report directory, reads every `mutations.xml`
+  below it in path order and combines the mutants and killed counts before conversion, so a multi-module run's
+  survivors are all classified. PIT is class-scoped, so the
   change group carries `{changed_classes}` into `targetClasses`. The shipped Gradle, npm and pyproject records carry
   neither a `mutation` template nor a `mutation_parser`: their call has a name only the project knows, so a project
   enrols its own template.
@@ -61,9 +64,11 @@ command `mutation`, from which the command-name lookup would propose a template 
   operator's declaration of the tool's own options, and Maven passes PIT's parameters only as `-D` properties.
 * *Server-only verb.* `mutation` joins `prepare` in `ArgumentTemplateRules.SERVER_ONLY_VERBS`: the job's argument check
   refuses it for every caller (a worker's `pm_build` request included) with `verb_not_supported`, and only the
-  runtime's own check renders it. `command_names` admits no server-only verb; the validator and the schema refuse a
-  `mutation` key, and `CommandNameLookup` proposes no template for a project alias of that name. The pyproject record
-  drops its `mutation` name.
+  runtime's own check renders it. The set is read at run time from the `command_names` exclusion enum of
+  `build-system-v1.schema.json`, so the schema is its one definition and the Java users cannot drift from it.
+  `command_names` admits no server-only verb; the validator and the schema refuse a `mutation` key, and
+  `CommandNameLookup` proposes no template for a project alias of that name. The pyproject record drops its `mutation`
+  name.
 
 The schema shape changes in place; it declares no `format_version`. Its digest is
 `2901ca7066088f41d614ff5fd9ef0cb636a1dd285cc056856831c21aba0c15d7`, and `ConfigFileKindPinTest` names this ADR beside

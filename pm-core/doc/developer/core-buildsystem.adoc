@@ -66,7 +66,10 @@ step; of the shipped records npm's alone has a template for `prepare`, and a pro
 deliverables (ADR `core-config/020`). The template maps keep `TreeMap` key order behind an unmodifiable view, so a
 rendering never depends on `Map.copyOf` iteration order.
 
-`command_names` is required: per canonical verb all verbs but the server-only `prepare` and `mutation`, the names a
+The server-only set `prepare` and `mutation` is read at run time from the `command_names` exclusion enum of
+`build-system-v1.schema.json`, so the schema is its one definition and the validator, command-name lookup and
+argument check cannot drift from it. `command_names` is required: per canonical verb all verbs but the server-only
+`prepare` and `mutation`, the names a
 project may give it in lookup order. A verb outside the closed set, an empty list, a repeated name and a name starting
 with `-` (which npm or `pw` would read as an option) are refused. `COMMAND_NAME_VERBS` is the single compiled source of
 the allowed verbs, and `BuildSystemRecordValidatorTest` ties it to the schema's enumeration. The map keeps `TreeMap`
@@ -141,12 +144,14 @@ object. A record that carries a `mutation` template names its `mutation_parser`.
 The Maven record is the only shipped record with a `mutation` template; it names `mutation_parser: pit-xml` and
 carries `test-compile`, `org.pitest:pitest-maven:mutationCoverage`, the change group `["-DtargetClasses={changed_classes}"]`,
 `-DmutationThreshold=0`, `-DcoverageThreshold=0`, `-DtestStrengthThreshold=0`, `-DfailWhenNoMutations=false`,
-`-DwithHistory=false`, `-DtimestampedReports=false`, `-DoutputFormats=XML`, `-DreportsDirectory={job_dir}/pit-reports`
+`-DwithHistory=false`, `-DtimestampedReports=true`, `-DoutputFormats=XML`, `-DreportsDirectory={job_dir}/pit-reports`
 and `-Dthreads={workers}`. The flags settle what Job Runtime § Server-only `mutation` verb lists: no score
 threshold, no failure when no mutant is generated, PIT's temporary history off (`-DwithHistory=false`, so earlier
 results are not reused unless the project sets an explicit `historyInputFile` or `historyInputLocation`, which the
 template does not clear and which can still reuse earlier outcomes; a documented limitation), the job's workers and
-its XML report under the job's own directory. npm, pyproject and Gradle ship neither a `mutation` template nor a
+its XML report under the job's own directory. `-DtimestampedReports=true` gives each PIT module run its own
+timestamped subdirectory below `pit-reports`, and `PitReportParser` reads every `mutations.xml` below the directory
+and combines them before classification. npm, pyproject and Gradle ship neither a `mutation` template nor a
 `mutation_parser`:
 their mutation call has a name only the project knows, so a project enrols one (ADR `core-buildsystem/005`). The ruff
 parser reads the concise form (`src/main.py:1:8: F401 … `) and the default full form, as recorded with ruff

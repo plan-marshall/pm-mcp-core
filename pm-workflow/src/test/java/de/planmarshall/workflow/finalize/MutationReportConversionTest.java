@@ -23,6 +23,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -54,6 +55,9 @@ import de.planmarshall.workflow.finalize.MutationStep.RunStatus;
 @EnableGeneratorController
 @DisplayName("Mutation report conversion")
 class MutationReportConversionTest {
+
+    @TempDir
+    java.nio.file.Path directory;
 
     private static final String XML_HEADER = """
             <?xml version="1.0" encoding="UTF-8"?>
@@ -761,6 +765,85 @@ class MutationReportConversionTest {
                         "Compatible overload counts aggregate in report order"),
                 () -> assertTrue(reversedResult.notMutated().isEmpty(),
                         "Compatible overload counts aggregate in reverse order"));
+    }
+
+    @Test
+    @DisplayName("normalizes a source declaration signature against the PIT JVM descriptor")
+    void normalizesSourceDeclarationSignatureAgainstDescriptor() {
+        String xml = XML_HEADER + """
+                <mutation status="KILLED">
+                  <sourceFile>src/main/java/com/example/A.java</sourceFile>
+                  <mutatedClass>com.example.A</mutatedClass>
+                  <mutatedMethod>add</mutatedMethod>
+                  <methodDescription>(II)I</methodDescription>
+                  <lineNumber>5</lineNumber>
+                  <mutator>MathMutator</mutator>
+                </mutation>
+                </mutations>
+                """;
+        String filePath = "src/main/java/com/example/A.java";
+        MutationReport report = parsed(PitReportParser.parse(xml));
+        MutationRun run = MutationStep.fromReport(report, new DerivedMembers(List.of(
+                new ChangedMember(filePath, "com.example.A", "add", 1, 10, "add(int, int)"),
+                new ChangedMember(filePath, "com.example.A", "add", 11, 20, "add(long, long)"))));
+        var filed = new ArrayList<Finding>();
+
+        Result result = complete(run, filed);
+
+        assertAll(
+                () -> assertTrue(result.notMutated().stream().noneMatch(entry ->
+                                "add(int, int)".equals(entry.signature())),
+                        "The source declaration matches the JVM descriptor"),
+                () -> assertTrue(result.notMutated().stream().anyMatch(entry ->
+                                entry.kind() == NotMutatedKind.NO_MUTANT
+                                        && "add(long, long)".equals(entry.signature())),
+                        "The other overload remains no_mutant"));
+    }
+
+    @Test
+    @DisplayName("combines per-module PIT reports before classifying changed modules")
+    void combinesPerModuleReportsBeforeClassification() throws Exception {
+        java.nio.file.Path first = directory.resolve("pit-reports/202601011200/module-a/mutations.xml");
+        java.nio.file.Path second = directory.resolve("pit-reports/202601011201/module-b/mutations.xml");
+        java.nio.file.Files.createDirectories(first.getParent());
+        java.nio.file.Files.createDirectories(second.getParent());
+        java.nio.file.Files.writeString(first, XML_HEADER + """
+                <mutation status="KILLED">
+                  <sourceFile>src/main/java/com/example/A.java</sourceFile>
+                  <mutatedClass>com.example.A</mutatedClass>
+                  <mutatedMethod>add</mutatedMethod>
+                  <methodDescription>(II)I</methodDescription>
+                  <lineNumber>5</lineNumber>
+                  <mutator>MathMutator</mutator>
+                </mutation>
+                </mutations>
+                """);
+        java.nio.file.Files.writeString(second, XML_HEADER + """
+                <mutation status="SURVIVED">
+                  <sourceFile>src/main/java/com/example/B.java</sourceFile>
+                  <mutatedClass>com.example.B</mutatedClass>
+                  <mutatedMethod>run</mutatedMethod>
+                  <methodDescription>()V</methodDescription>
+                  <lineNumber>7</lineNumber>
+                  <mutator>CallMutator</mutator>
+                </mutation>
+                </mutations>
+                """);
+        MutationReport report = parsed(PitReportParser.parse(directory.resolve("pit-reports"), Instant.EPOCH));
+        MutationRun run = MutationStep.fromReport(report, new DerivedMembers(List.of(
+                new ChangedMember("src/main/java/com/example/A.java", "com.example.A", "add", 1, 10, "(II)I"),
+                new ChangedMember("src/main/java/com/example/B.java", "com.example.B", "run", 1, 10, "()V"))));
+        var filed = new ArrayList<Finding>();
+
+        Result result = complete(run, filed);
+
+        assertAll(
+                () -> assertEquals(2, report.mutants().size(), "Both module reports were read"),
+                () -> assertEquals("src/main/java/com/example/B.java",
+                        run.survivingMutants().getFirst().filePath(),
+                        "The survivor of the second module is kept"),
+                () -> assertTrue(result.notMutated().isEmpty(),
+                        "Neither changed module is called no_mutant after combining"));
     }
 
     @Test

@@ -349,8 +349,8 @@ public final class MutationStep {
      * @param methodName the name of the method
      * @param startLine  the first line of the method's range, at least 1
      * @param endLine    the last line of the method's range, at least {@code startLine}
-     * @param signature  the declaration signature when known, so overloads sharing a name stay distinct; {@code null}
-     *                   otherwise
+     * @param signature  the declaration signature or JVM descriptor when known, so overloads sharing a name stay
+     *                   distinct; {@code null} otherwise
      * @since 0.1
      */
     @Builder
@@ -759,7 +759,10 @@ public final class MutationStep {
      * exclusion is the matching {@link ChangedMember#filePath()} when the report locates a mutant by class, method and
      * signature, falling back to the report's {@code sourceFile} when no member matches or when several distinct
      * member paths match ambiguously, so a PIT basename such as {@code Calculator.java} resolves through the changed
-     * member and an unresolvable basename stays as the report names it. Mutants that compiled and ran to an outcome —
+     * member and an unresolvable basename stays as the report names it. Signatures match by their normalized parameter
+     * types whether they are JVM descriptors such as {@code (II)I} or source declarations such as {@code add(int,int)},
+     * so a changed-member derivation may supply either and a PIT mutant is never called {@code no_mutant} because the
+     * two notations differ. Mutants that compiled and ran to an outcome —
      * killed, survived, no coverage and timed out — count as viable; non-viable and ignored mutants count as generated
      * but not viable for the unit the report locates a mutant by: a {@link MethodRun} per class, method and signature
      * for a class-and-line report, or a {@link RangeRun} per changed range of {@link RangeMembers} for a line-range
@@ -1348,7 +1351,141 @@ public final class MutationStep {
     }
 
     private static boolean signatureMatches(@Nullable String memberSignature, @Nullable String runSignature) {
-        return memberSignature == null || runSignature == null || memberSignature.equals(runSignature);
+        if (memberSignature == null || runSignature == null || memberSignature.equals(runSignature)) {
+            return true;
+        }
+        var memberKey = parameterKey(memberSignature);
+        var runKey = parameterKey(runSignature);
+        return memberKey != null && memberKey.equals(runKey);
+    }
+
+    /**
+     * The parameter type key of a method signature, whether it is a JVM descriptor such as {@code (II)I} or a source
+     * declaration such as {@code add(int, int)}. The return type and method name are not part of the key, because an
+     * overload is decided by its parameters. {@code null} when the text is not a readable signature.
+     */
+    private static @Nullable String parameterKey(String signature) {
+        var trimmed = signature.strip();
+        if (trimmed.startsWith("(")) {
+            var close = trimmed.indexOf(')');
+            return close < 0 ? null : descriptorKey(trimmed.substring(1, close));
+        }
+        var open = trimmed.indexOf('(');
+        var close = trimmed.lastIndexOf(')');
+        if (open < 0 || close <= open) {
+            return null;
+        }
+        var parameters = trimmed.substring(open + 1, close).strip();
+        if (parameters.isEmpty()) {
+            return "";
+        }
+        var keys = new ArrayList<String>();
+        for (var parameter : splitParameters(parameters)) {
+            var key = sourceTypeDescriptor(parameter);
+            if (key == null) {
+                return null;
+            }
+            keys.add(key);
+        }
+        return String.join(",", keys);
+    }
+
+    private static @Nullable String descriptorKey(String descriptor) {
+        var keys = new ArrayList<String>();
+        var index = 0;
+        while (index < descriptor.length()) {
+            var start = index;
+            while (index < descriptor.length() && descriptor.charAt(index) == '[') {
+                index++;
+            }
+            if (index >= descriptor.length()) {
+                return null;
+            }
+            var type = descriptor.charAt(index);
+            if (type == 'L') {
+                var end = descriptor.indexOf(';', index);
+                if (end <= index + 1) {
+                    return null;
+                }
+                index = end + 1;
+            } else if ("ZBCSIJFD".indexOf(type) >= 0 && index == start) {
+                index++;
+            } else {
+                return null;
+            }
+            keys.add(descriptor.substring(start, index));
+        }
+        return String.join(",", keys);
+    }
+
+    private static List<String> splitParameters(String parameters) {
+        var parts = new ArrayList<String>();
+        var depth = 0;
+        var start = 0;
+        for (var index = 0; index < parameters.length(); index++) {
+            var character = parameters.charAt(index);
+            if (character == '<') {
+                depth++;
+            } else if (character == '>' && depth > 0) {
+                depth--;
+            } else if (character == ',' && depth == 0) {
+                parts.add(parameters.substring(start, index));
+                start = index + 1;
+            }
+        }
+        parts.add(parameters.substring(start));
+        return parts;
+    }
+
+    private static @Nullable String sourceTypeDescriptor(String rawType) {
+        var type = rawType.strip();
+        if (type.startsWith("final ")) {
+            type = type.substring("final ".length()).strip();
+        }
+        var arrays = 0;
+        while (type.endsWith("[]") || type.endsWith("...")) {
+            arrays++;
+            type = type.endsWith("[]") ? type.substring(0, type.length() - 2).strip()
+                    : type.substring(0, type.length() - 3).strip();
+        }
+        type = stripGenerics(type).strip();
+        if (type.isEmpty()) {
+            return null;
+        }
+        String base;
+        if (type.startsWith("[") || type.startsWith("L") && type.endsWith(";")) {
+            base = type;
+        } else {
+            base = switch (type) {
+                case "void" -> "V";
+                case "boolean" -> "Z";
+                case "byte" -> "B";
+                case "char" -> "C";
+                case "short" -> "S";
+                case "int" -> "I";
+                case "long" -> "J";
+                case "float" -> "F";
+                case "double" -> "D";
+                default -> "L" + type.replace('.', '/') + ";";
+            };
+        }
+        return "[".repeat(arrays) + base;
+    }
+
+    private static String stripGenerics(String type) {
+        var stripped = new StringBuilder();
+        var depth = 0;
+        for (var index = 0; index < type.length(); index++) {
+            var character = type.charAt(index);
+            if (character == '<') {
+                depth++;
+            } else if (character == '>' && depth > 0) {
+                depth--;
+            } else if (depth == 0) {
+                stripped.append(character);
+            }
+        }
+        return stripped.toString();
     }
 
     private static String survivorSummary(SurvivingMutant mutant) {

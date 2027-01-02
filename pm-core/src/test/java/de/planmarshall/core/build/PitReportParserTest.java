@@ -333,6 +333,92 @@ class PitReportParserTest {
                         "A report at its size is parsed"));
     }
 
+    @Test
+    @DisplayName("combines every per-module mutations.xml below a report directory in path order")
+    void combinesPerModuleReportsBelowDirectory() throws Exception {
+        Path reports = directory.resolve("pit-reports");
+        Path first = reports.resolve("202601011200/module-a/mutations.xml");
+        Path second = reports.resolve("202601011201/module-b/mutations.xml");
+        Files.createDirectories(first.getParent());
+        Files.createDirectories(second.getParent());
+        Files.writeString(first, XML_HEADER + """
+                <mutation status="KILLED">
+                  <sourceFile>src/main/java/com/example/A.java</sourceFile>
+                  <mutatedClass>com.example.A</mutatedClass>
+                  <mutatedMethod>add</mutatedMethod>
+                  <methodDescription>(II)I</methodDescription>
+                  <lineNumber>5</lineNumber>
+                  <mutator>MathMutator</mutator>
+                </mutation>
+                </mutations>
+                """);
+        Files.writeString(second, XML_HEADER + """
+                <mutation status="SURVIVED">
+                  <sourceFile>src/main/java/com/example/B.java</sourceFile>
+                  <mutatedClass>com.example.B</mutatedClass>
+                  <mutatedMethod>run</mutatedMethod>
+                  <methodDescription>()V</methodDescription>
+                  <lineNumber>7</lineNumber>
+                  <mutator>CallMutator</mutator>
+                </mutation>
+                </mutations>
+                """);
+
+        MutationReport report = MutationReportFixtures.reportOf(PitReportParser.parse(reports, Instant.EPOCH));
+
+        assertAll(
+                () -> assertEquals(2, report.mutants().size(), "Both module reports contribute their mutants"),
+                () -> assertEquals("com.example.A", report.mutants().get(0).className(),
+                        "Reports are combined in path order"),
+                () -> assertEquals("com.example.B", report.mutants().get(1).className(),
+                        "The second module report follows the first"),
+                () -> assertEquals(1, report.killedMutants(), "Killed counts from every module are summed"));
+    }
+
+    @Test
+    @DisplayName("refuses an empty report directory naming the format")
+    void refusesEmptyReportDirectory() throws Exception {
+        Path empty = Files.createDirectories(directory.resolve("empty-pit-reports"));
+
+        MutationParseResult.Refused refused = refused(PitReportParser.parse(empty, Instant.EPOCH));
+
+        assertAll(
+                () -> assertEquals(MutationFormat.PIT_XML, refused.format(), "The empty directory names pit-xml"),
+                () -> assertTrue(refused.reason().contains("no mutations.xml report found"),
+                        "The refusal names the missing report file"));
+    }
+
+    @Test
+    @DisplayName("refuses a report directory when any per-module report is stale, cut or refused")
+    void refusesDirectoryWithOneBadReport() throws Exception {
+        Path reports = directory.resolve("bad-pit-reports");
+        Path good = reports.resolve("a-good/mutations.xml");
+        Path stale = reports.resolve("b-stale/mutations.xml");
+        Path cut = reports.resolve("c-cut/mutations.xml");
+        Files.createDirectories(good.getParent());
+        Files.createDirectories(stale.getParent());
+        Files.createDirectories(cut.getParent());
+        String fixture = Files.readString(MutationReportFixtures.path("pit-mutations.xml"));
+        Files.writeString(good, fixture);
+        Files.writeString(stale, fixture);
+        Files.writeString(cut, fixture.substring(0, fixture.length() / 2));
+        Instant jobStart = Instant.parse("2026-12-31T12:00:00Z");
+        Files.setLastModifiedTime(good, FileTime.from(jobStart.plusSeconds(5)));
+        Files.setLastModifiedTime(stale, FileTime.from(jobStart.minusSeconds(1)));
+        Files.setLastModifiedTime(cut, FileTime.from(jobStart.plusSeconds(5)));
+
+        MutationParseResult.Refused staleRefusal = refused(PitReportParser.parse(reports, jobStart));
+
+        Files.setLastModifiedTime(stale, FileTime.from(jobStart.plusSeconds(5)));
+        MutationParseResult.Refused cutRefusal = refused(PitReportParser.parse(reports, jobStart));
+
+        assertAll(
+                () -> assertTrue(staleRefusal.reason().contains("older than the job's start"),
+                        "A stale module report refuses the directory"),
+                () -> assertTrue(cutRefusal.reason().contains("pit-xml"),
+                        "A cut module report refuses the directory"));
+    }
+
     @ParameterizedTest(name = "{0}")
     @MethodSource("malformedDocuments")
     @DisplayName("refuses an unknown, missing or malformed status and mutant field")

@@ -773,7 +773,7 @@ class ArgumentCheckTest {
             var expected = List.of("test-compile", "org.pitest:pitest-maven:mutationCoverage",
                     "-DtargetClasses=com.example.First,com.example.Second", "-DmutationThreshold=0",
                     "-DcoverageThreshold=0", "-DtestStrengthThreshold=0", "-DfailWhenNoMutations=false",
-                    "-DwithHistory=false", "-DtimestampedReports=false", "-DoutputFormats=XML",
+                    "-DwithHistory=false", "-DtimestampedReports=true", "-DoutputFormats=XML",
                     "-DreportsDirectory=/tmp/job-9/pit-reports", "-Dthreads=4");
 
             assertAll("The shipped Maven mutation vector matches element by element",
