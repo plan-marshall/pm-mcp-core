@@ -62,7 +62,7 @@ class KitCheckReportTest {
         var item = skill(id("a"), KitSourceKind.ARCHIVE);
         var release = "v" + word();
 
-        var entry = only(item, Map.of(item.id(), new Result.Newer(release, age)));
+        var entry = only(item, Map.of(item.id(), new Result.Newer(release, age, null)));
 
         assertAll(
                 () -> assertEquals(KitCheckReport.Outcome.NEWER, entry.finding().outcome(), "a newer one is reported"),
@@ -77,7 +77,7 @@ class KitCheckReportTest {
         var item = skill(id("a"));
         var commit = KitItemFixtures.commit();
 
-        assertEquals(commit, only(item, Map.of(item.id(), new Result.Newer(commit, age))).finding().newer(),
+        assertEquals(commit, only(item, Map.of(item.id(), new Result.Newer(commit, age, null))).finding().newer(),
                 "the newer commit is named");
     }
 

@@ -1,0 +1,51 @@
+= ADR core-config/021: The Update Consents Are Standing Consents of Their Own
+
+== Status
+
+Accepted.
+
+== Date
+
+2027-01-01.
+
+== Context
+
+Store Schemas § Consents to Updates (`#update-consents`) names five consent kinds that let the runtime act later on an
+update without the operator's confirmation: `update_kit_skill`, `update_kit_server`, `update_project_skill`,
+`install_release` and `check_kit_updates`. Each is offered with `yes_remember` and `no` only, never asked by
+`auto_run`, and `update_project_skill` is remembered for the project it belongs to. `ConsentKind` and
+`consents.schema.json` held none of them.
+
+== Decision
+
+* `ConsentKind` gains `UPDATE_KIT_SKILL`, `UPDATE_KIT_SERVER`, `UPDATE_PROJECT_SKILL`, `INSTALL_RELEASE` and
+  `CHECK_KIT_UPDATES`, at the wire names the specification names. Only `UPDATE_PROJECT_SKILL` is remembered for a
+  project (`Remembered.PROJECT`); the others are remembered for the machine.
+* All five are _standing_: `ConsentKind.standing()` names them beside the transcription kinds and
+  `ACCEPT_UNENFORCED_EGRESS`. `ConsentGate` therefore refuses a plain `yes` for each, and
+  `ConsentKind.listedByAutoRun()` excludes them, so no automatic onboarding run lists one.
+* `install_release` is the consent record alone; its use belongs to the package `runtime-update`.
+* `consents.schema.json` gains the five values in its `kind` enum and `update_project_skill` in the `project_id` rule,
+  in place under `format_version: 1` (R13). The digest of the final file is recorded by ADR core-config/022, whose pin
+  `ConfigFileKindPinTest` carries; no line of `schema-first-digests.txt` changes.
+
+== Alternatives Considered
+
+1. *A separate consent store for updates.* _Not taken_ — the store of Store Schemas § Consent Before Acting holds every
+   remembered consent in one transaction and audits grant and withdrawal in one place.
+2. *One kind for every update.* _Not taken_ — the specification states that no kind covers another and that a project's
+   skill is consented per project.
+
+== Consequences
+
+* The states that ask the consents, the `confirm_remember` link of the confirmation, the member `remember` of the
+  upgrade and the scheduled use of `check_kit_updates` are owed to `plan-marshall-mcp` (PLAN-KIT-24 for the daily lookup
+  and the unattended update).
+* A reader of `consents.json` older than this change refuses the new values as it refuses every value outside its closed
+  list.
+
+== Source
+
+Plan PLAN-KIT-21 deliverable 1; link:../../../../doc/specification/store-schemas/12-machine-stores.adoc#update-consents[Store
+Schemas § Consents to Updates]; link:../../../../doc/specification/store-schemas/12-machine-stores.adoc#consent[Store
+Schemas § Consent Before Acting].

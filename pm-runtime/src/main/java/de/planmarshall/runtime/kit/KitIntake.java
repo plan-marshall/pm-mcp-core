@@ -14,6 +14,7 @@ import java.io.UncheckedIOException;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -26,6 +27,7 @@ import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.config.ProjectKit;
+import de.planmarshall.core.config.SettingsConflict;
 import de.planmarshall.runtime.credentials.CredentialAccount;
 import de.planmarshall.runtime.credentials.SecretStoreException;
 import de.planmarshall.runtime.kit.KitIntakePorts.Fetch;
@@ -68,6 +70,7 @@ public final class KitIntake {
 
     private static final Pattern ITEM_ID = Pattern.compile(ProjectKit.ITEM_ID_PATTERN);
     private static final String PLACEHOLDER_PIN = "0".repeat(64);
+    private static final int STATUS_WRITE_ATTEMPTS = 3;
     private static final KitLevelOneReport NO_FINDINGS = new KitLevelOneReport(List.of());
 
     private final KitIntakePorts ports;
@@ -192,16 +195,60 @@ public final class KitIntake {
     /**
      * Looks every registered item's releases up, {@code kit check}: at the release URL the registry records for it, and
      * at no address that is derived. An item recorded with no release URL is not looked up and reads
-     * {@code no_release_source} in the report.
+     * {@code no_release_source} in the report; a newer release without a pin is reported only, and a pin on another
+     * host or no HTTPS address is {@code malformed_response} and writes nothing. A newer release whose answer carries
+     * a valid pin records the item's status {@code update_available} with that pin through
+     * {@link KitRegistryStore#changeStatus}, re-reading the registry for a bounded number of attempts where it moved
+     * meanwhile and writing only while the entry is the same active item of the source that was looked up; no other
+     * status is written and no update is applied.
      *
      * @return the report of the check
      */
     public KitCheckReport check() {
         var registry = ports.registry().read();
         var results = new HashMap<String, ReleaseLookup.Result>();
-        registry.registered().forEach((id, item) -> item.source().releaseUrlValue().ifPresent(url -> results.put(id,
-                ports.releases().lookup(new ReleaseLookup.Request(url, item.recordedAt())))));
-        return KitCheckReport.of(registry, results, ports.clock().instant());
+        var lookedUp = new HashMap<String, KitItemRecord>();
+        registry.registered().forEach((id, item) -> item.source().releaseUrlValue().ifPresent(url -> {
+            var result = ports.releases().lookup(new ReleaseLookup.Request(url, item.recordedAt(),
+                    URI.create(item.source().location())));
+            results.put(id, result);
+            lookedUp.put(id, item);
+            if (result instanceof ReleaseLookup.Result.Newer(_, _, var pin) && pin != null) {
+                recordUpdate(id, item.kind(), item.source(), item.recordedAt(), pin);
+            }
+        }));
+        var current = ports.registry().read();
+        results.keySet().removeIf(id -> {
+            var before = lookedUp.get(id);
+            var now = current.registered().get(id);
+            return before == null || now == null || now.kind() != before.kind()
+                    || !now.source().equals(before.source()) || !now.recordedAt().equals(before.recordedAt());
+        });
+        return KitCheckReport.of(current, results, ports.clock().instant());
+    }
+
+    /** Records {@code update_available} with the pin for the source the lookup asked, over a few attempts. */
+    private void recordUpdate(String id, KitItemKind kind, KitSource lookedUp, Instant recordedAt,
+            ReleaseLookup.Pin pin) {
+        for (var attempt = 0; attempt < STATUS_WRITE_ATTEMPTS; attempt++) {
+            var registry = ports.registry().read();
+            var current = registry.registered().get(id);
+            if (current == null || current.kind() != kind || !current.source().equals(lookedUp)
+                    || !current.recordedAt().equals(recordedAt)
+                    || current.status().state() != KitStatus.State.ACTIVE
+                    || current.source().pin().equals(pin.sha256())) {
+                return;
+            }
+            var newSource = new KitSource(current.source().kind(), pin.url().toString(), current.source().subpath(),
+                    pin.sha256(), current.source().releaseUrl());
+            var status = KitStatus.updateAvailable(newSource);
+            try {
+                ports.registry().changeStatus(id, status, registry.revision());
+                return;
+            } catch (SettingsConflict | KitRefusal _) {
+                // another writer moved or replaced the entry meanwhile: read it as it stands again
+            }
+        }
     }
 
     private KitIntakeStep run(KitIntakeRequest request, @Nullable KitItemRecord recorded) {
@@ -468,7 +515,7 @@ public final class KitIntake {
         return digests;
     }
 
-    private static Map<String, String> toolListDigest(KitLevelOne.Checked checked) {
+    static Map<String, String> toolListDigest(KitLevelOne.Checked checked) {
         var digests = new TreeMap<String, String>();
         checked.cleaned().forEach((tool, text) -> digests.put(tool, KitVerdictCache.digest(text)));
         return Map.of(KitDigests.TOOL_LIST, KitDigests.treeDigest(digests));

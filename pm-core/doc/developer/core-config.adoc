@@ -79,11 +79,12 @@ of the (kind, project) it changes, increments `revision` and writes the document
 |`verify_harness_profile`, `auto_run`
 |===
 
-Three machine kinds are _standing_ (`ConsentKind.standing()`): `transcribe_browser`, `transcribe_provider` and
-`accept_unenforced_egress`. A standing kind allows no action of a state but what the runtime does later, for as long as
-its entry is stored. `ConsentGate.answer` refuses a plain `yes` for it, because it is offered with `yes_remember` and
-`no` only, and `ConsentKind.listedByAutoRun()` leaves it out of what an automatic onboarding run may list, with the
-kinds of a project and `auto_run` itself.
+The _standing_ kinds (`ConsentKind.standing()`) are `transcribe_browser`, `transcribe_provider`,
+`accept_unenforced_egress`, `update_kit_skill`, `update_kit_server`, `update_project_skill`, `install_release` and
+`check_kit_updates`. A standing kind allows no action of a state but what the runtime does later, for as long as its
+entry is stored. `ConsentGate.answer` refuses a plain `yes` for it, because it is offered with `yes_remember` and `no`
+only, and `ConsentKind.listedByAutoRun()` leaves it out of what an automatic onboarding run may list, with the kinds of
+a project and `auto_run` itself.
 
 `accept_unenforced_egress` is the operator's acceptance that a worker's shell and a build reach every host on a machine
 that cannot enforce egress (Job Runtime § Worker Egress). `UnenforcedEgressAcceptance` reads it from the store every time
@@ -531,6 +532,18 @@ glyph of a mark are not unique.
 
 Tests: `ProjectMarkProposalTest`, `EpicMarkProposalTest`, `IdentityMarkRulesTest`; design decision
 link:../adr/core-config/018-the-identity-mark-proposal-and-its-closed-sets.adoc[ADR core-config/018].
+
+== Consents to Updates and the Toolchain Scan
+
+`ConsentKind` holds the five consents to updates — `update_kit_skill`, `update_kit_server`, `update_project_skill`,
+`install_release` and `check_kit_updates` — beside the onboarding consent `scan_toolchains`. The five update kinds are
+standing: `ConsentGate` offers them with `yes_remember` and `no` only and `listedByAutoRun()` excludes them, and
+`update_project_skill` is remembered for a project. `scan_toolchains` takes a plain `yes`, is remembered for the
+machine and is listed by `auto_run`. The schema `consents.schema.json` carries all six values and the `project_id`
+rule of `update_project_skill`; link:../adr/core-config/021-the-update-consents-are-standing-consents-of-their-own.adoc[ADR
+core-config/021] and
+link:../adr/core-config/022-scan-toolchains-is-a-machine-onboarding-consent.adoc[ADR core-config/022] record the
+decisions.
 
 == The Null Contract of This Package
 

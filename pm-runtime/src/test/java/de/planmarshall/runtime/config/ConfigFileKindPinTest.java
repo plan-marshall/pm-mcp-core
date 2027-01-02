@@ -66,8 +66,8 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/runtime/kit/kit-epic-selection.schema.json",
                 Pin.of("85b25dacf0958a8a3dee062b514d2f3a9cb5b5f8c501c27708be8e4d58ecb386"));
         pins.put("de/planmarshall/runtime/kit/kit-registry.schema.json",
-                Pin.changed("pm-runtime/doc/adr/runtime-kit/001-the-registry-is-one-closed-file-under-a-shipped-overlay.adoc",
-                        "e97fb1596c9b13c19954b1bd24481f6932631d1361c1cadcd8609d3380333eaa"));
+                Pin.changed("pm-runtime/doc/adr/runtime-kit/027-a-server-id-has-two-to-sixteen-characters.adoc",
+                        "2c333f965ed58a5506c1c1387d700809f0a7d6271b0951fd44f551bb93e4f386"));
         pins.put("de/planmarshall/runtime/kit/kit-vocabulary.schema.json",
                 Pin.changed("pm-runtime/doc/adr/runtime-kit/003-a-compiled-label-stands-over-the-operators-vocabulary.adoc",
                         "ff6008ebac96ffff056a43df379ce842b17e37bbc1e497d3ddb4d2270840b5cb"));

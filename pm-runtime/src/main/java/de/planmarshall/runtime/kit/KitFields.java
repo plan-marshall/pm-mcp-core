@@ -32,6 +32,8 @@ class KitFields {
     static final String NAME = "name";
     static final String NOTICE = "notice";
     static final String RESERVED_NAME = "reserved_name";
+    static final String READ_FROM = "read_from";
+    static final String SENDS_CONFIRMED = "sends_confirmed";
     static final String DIGESTS = "digests";
     static final String VERDICTS = "verdicts";
     static final String LEVEL_1 = "level_1";

@@ -151,7 +151,7 @@ public record KitCheckReport(List<Entry> entries) {
 
     private static Duration age(Result result, KitItemRecord item, Instant checkedAt) {
         return switch (result) {
-            case Result.Newer(_, var recordedPinAge) -> recordedPinAge;
+            case Result.Newer(_, var recordedPinAge, _) -> recordedPinAge;
             case Result.None(var recordedPinAge) -> recordedPinAge;
             case Result.Failed _ -> age(item, checkedAt);
         };
