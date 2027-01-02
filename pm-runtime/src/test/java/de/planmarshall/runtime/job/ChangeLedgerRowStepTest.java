@@ -3388,9 +3388,9 @@ class ChangeLedgerRowStepTest {
     @DisplayName("a Maven quality gate scoped to a module over npm modules alone gets no row that hides the scope")
     void foreignRunOfAnUnstatedScopeStampsNoRow() {
         budgetKey = "maven:quality-gate";
-        var scope = wholeTree().moduleScope(MODIFIED_MODULE).build();
-        var hidden = npmFootprint(passingBuild()).selection(scope).build();
-        var stated = npmFootprint(passingBuild()).selection(scope).derived(derivedOf(MODIFIED_MODULE)).build();
+        var oneModule = wholeTree().moduleScope(MODIFIED_MODULE).build();
+        var hidden = npmFootprint(passingBuild()).selection(oneModule).build();
+        var stated = npmFootprint(passingBuild()).selection(oneModule).derived(derivedOf(MODIFIED_MODULE)).build();
 
         var outcome = settle(step(hidden), Fate.SUCCEEDED);
         var rowsOfTheHiddenScope = rows();
