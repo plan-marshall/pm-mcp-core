@@ -23,8 +23,8 @@ import org.jspecify.annotations.Nullable;
  * {@link Status#STALE}, or {@link Status#UNDECIDABLE}. A fresh verdict names its {@link Basis}
  * ({@link Basis#WORKTREE_SHA_MATCH}, {@link Basis#BUILD_NEUTRAL_SINCE_BUILD} or {@link Basis#BASELINE_RED}); a stale or
  * undecidable verdict names its {@link Reason}. {@link Reason#TREE_MODIFIED_SINCE_BUILD} always names the
- * non-build-neutral paths that invalidated the latest succeeded build row, and {@link Reason#MISSING_MODULE_BUILD} names
- * every job without a row.
+ * non-build-neutral paths that invalidated the latest succeeded build row, and {@link Reason#MISSING_MODULE_BUILD}
+ * names every job without a row.
  *
  * @param status         the closed freshness status
  * @param basis          how freshness was established when {@link Status#FRESH}, or {@code null} otherwise
@@ -240,11 +240,11 @@ List<MissingJob> missingJobs) {
     public enum Reason {
         /** At least one non-build-neutral path changed since the latest succeeded build row. */
         TREE_MODIFIED_SINCE_BUILD("tree_modified_since_build"),
-        /** The latest build row for a required notation did not succeed. */
+        /** A run that decides a required module, or the whole tree, did not succeed. */
         LAST_BUILD_FAILED("last_build_failed"),
         /** No successful build row exists in the ledger. */
         NO_SUCCESSFUL_BUILD("no_successful_build"),
-        /** Another build succeeded, but no build row exists for a required notation. */
+        /** Another build succeeded, but no row of a required gate covers a required module, or the whole tree. */
         MISSING_MODULE_BUILD("missing_module_build"),
         /** At least one build row in the ledger names a notation outside the project's registered set. */
         UNRECOGNIZED_BUILD_NOTATION("unrecognized_build_notation"),

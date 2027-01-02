@@ -168,8 +168,8 @@ public class FreshnessGate {
      *
      * @param latest the latest row that covers the part
      * @param later  for a whole tree whose latest row is green or a proof, the rows after it that decide as well, in
-     *               ledger order: each red run of single modules, or in its place the latest row after it that is green
-     *               or a proof and covers all of its modules; empty in every other case
+     *               ledger order: each red run and each proof of single modules, or in its place the latest row after
+     *               it that is green or a proof and covers all of its modules; empty in every other case
      * @since 0.1
      */
     public record CoveringRows(ChangeLedgerRecord latest, List<ChangeLedgerRecord> later) {

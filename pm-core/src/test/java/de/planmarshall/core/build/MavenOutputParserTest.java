@@ -391,6 +391,28 @@ class MavenOutputParserTest extends ParsedBuildPortedTest {
         assertEquals(stoppedEarly, build.mayHaveStoppedEarly(), "only a skipped project is an early end");
     }
 
+    // Contract: Maven fills a row with dots up to a fixed width, so a long project name leaves none.
+    @Test
+    @DisplayName("a skipped project is read without dots, and a line before the summary is no row of it")
+    void skippedProjectIsReadFromTheSummaryAlone() {
+        var longName = MavenOutputParser.parse("""
+                [INFO] Reactor Summary for Engine 1.0-SNAPSHOT:
+                [INFO] pm-core ............................................ FAILURE [  1.2 s]
+                [INFO] Plan Marshall Provider For Continuous Integration Systems SKIPPED
+                [INFO] BUILD FAILURE
+                """);
+        var plugin = MavenOutputParser.parse("""
+                [INFO] licence check ...................................... SKIPPED
+                [INFO] Reactor Summary for Engine 1.0-SNAPSHOT:
+                [INFO] pm-core ............................................ SUCCESS [  1.2 s]
+                [INFO] BUILD SUCCESS
+                """);
+
+        assertAll(
+                () -> assertTrue(longName.mayHaveStoppedEarly(), "the long name is a skipped project"),
+                () -> assertFalse(plugin.mayHaveStoppedEarly(), "a line of a plugin is no skipped project"));
+    }
+
     static Stream<Arguments> noExecutionEvidenceCases() {
         return Stream.of(
                 Arguments.of("no-sources compile and No tests to run", """

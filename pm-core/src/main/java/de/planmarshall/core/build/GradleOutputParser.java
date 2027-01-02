@@ -37,8 +37,8 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * Because a line of no category is not filed, a failure can be missing from the diagnostics. Whether one is, is read from
  * what Gradle and its tasks state about their failures ({@link GradleFailureEvidence}) and kept as
- * {@link ParsedBuild#everyFailureFiled()}. A failed build may have ended at its first failed task, which the log does not
- * say, so it is one that may have stopped early ({@link ParsedBuild#mayHaveStoppedEarly()}).
+ * {@link ParsedBuild#everyFailureFiled()}. A failed build may have ended at its first failed task, which the log does
+ * not say, so it is one that may have stopped early ({@link ParsedBuild#mayHaveStoppedEarly()}).
  * <p>
  * Every line is cut at {@link BuildLogText#MAX_LINE_LENGTH} characters by {@link BuildLogText#boundLines(String)} before
  * any pattern sees it, at the one entry both {@code parse} overloads share (ADR {@code core-build/007}).

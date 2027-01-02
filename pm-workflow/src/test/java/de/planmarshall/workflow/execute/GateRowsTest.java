@@ -212,7 +212,10 @@ class GateRowsTest {
         assertAll(name,
                 () -> assertEquals(expected, answerOfTheGate(rows, required), "the gate gives the named answer"),
                 () -> assertEquals(expected, answerOfTheWorkflow(rows, required),
-                        "the workflow gives the named answer"));
+                        "the workflow gives the named answer"),
+                () -> assertTrue(expected == Answer.PROVEN
+                        || !GateRows.allBaselineRed(rows, GATE, TREE, modules, "maven"),
+                        "no step is excused where the gate has no proof"));
     }
 
     private static Answer answerOfTheGate(List<ChangeLedgerRecord> rows, List<RequiredModule> required) {

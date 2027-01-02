@@ -966,8 +966,10 @@ is the one of those modules, `npm` for modules that are all of the npm family an
 the Python family: a command that names no module covers them all, and one scoped to a module covers that module, and
 only where the row states that scope. A run whose build system has no module in the footprint gets its row where its log
 names an examined module, or for a gate without tests of npm or Python by the scope of its command, and only where the
-run reached every module. `ParsedBuild.mayHaveStoppedEarly` says where it may not have: a Maven reactor that lists a
-module as `SKIPPED`, and every failed Gradle build. Such a red gets a failed `build` row and no `baseline_red` one (ADR
+run reached every module. A scope its row does not state withholds the row, and so does an early end:
+`ParsedBuild.mayHaveStoppedEarly` says where the run may not have reached every module, which is a Maven reactor that
+lists a module as `SKIPPED`, a pytest run that says it ended early, and every failed Gradle build. Such a red gets a
+failed `build` row and no `baseline_red` one (ADR
 link:../../../pm-core/doc/adr/core-build/019-the-examined-population-and-the-artifact-pattern-table.adoc[`core-build/019`],
 amendments of 2026-12-27, 2026-12-28, 2027-01-01 and 2027-01-02). The step writes the build system of the job in the row of a
 canonical gate and matches an already present row on it, so two jobs of one gate at one tree each keep their row (ADR

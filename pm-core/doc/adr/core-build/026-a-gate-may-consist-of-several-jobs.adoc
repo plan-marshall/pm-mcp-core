@@ -37,7 +37,8 @@ freshness gate read the latest row of a notation alone, whatever build system wr
   any module after it makes the gate stale with `last_build_failed`, for whatever tree it was recorded, until one later
   row that is green or a proof covers all modules of that run; that row is then checked against the live tree like any
   other. Two later rows that cover the modules only together do not end it. A later green row of single modules changes
-  nothing.
+  nothing, unless it stands in the place of such a red run or of a proof of its modules: then it is the latest word on
+  them, and one recorded for another tree leaves the gate stale until the modules are built again.
 * A build row with `expect: red` is no row of a gate for either reader: that run was to fail. A `baseline_red` row keeps
   the same mark and stays a row.
 * `FreshnessGate.coveringRows` is the one function that picks these rows, by their position in the ledger alone. The
@@ -55,8 +56,8 @@ freshness gate read the latest row of a notation alone, whatever build system wr
 * The ruff parser change of deliverable 6 rides in this plan: rule-name titles (`invalid-syntax:`, a preview rule name
   such as `unused-import:`), `.pyi` and `pyproject.toml` places, no source-excerpt line as a concise row, and an unknown
   full-form title drops the completeness evidence. Since 2027-01-02 a severity word (`warning:`, `help:` and the like) is
-  no rule name, and a line of a pytest traceback or of a changed line below ruff's `help:` is no row of ruff or mypy,
-  whatever it quotes. The full-form place parser is linear, and its two polynomial
+  no rule name, and a line that quotes text is no row of ruff or mypy, whatever it quotes: a line of a pytest traceback or
+  of its short summary, a changed line below ruff's `help:`, and every indented line. The full-form place parser is linear, and its two polynomial
   patterns and their `java:S8786` suppressions are gone.
 
 == Alternatives Considered

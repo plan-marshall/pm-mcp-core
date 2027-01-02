@@ -244,9 +244,9 @@ answers `exempt` for a footprint that requires no build
 A constituent that ended without a verdict is red and charged to the plan; it is never green and never an
 interaction. A constituent that failed with a verdict is charged to nobody when its failures are the baseline's. The
 proof enters through the port `BaselineRedSource` (`BASELINE_ONLY`, `PLAN_CAUSED`, `NOT_PROVEN`); without a source, and
-for `NOT_PROVEN`, the ledger decides: for each required module the latest row of the gate and build system
-(`Constituent.buildSystem`) that covers it must be a `baseline_red` row of the same measured `worktree_sha`
-(`Constituent.modules`, empty for the whole tree of that build system). A build row recorded after the proof ends it,
+for `NOT_PROVEN`, the ledger decides: for each required module (`Constituent.modules`, empty for the whole tree of the
+build system) the latest row of the gate and build system (`Constituent.buildSystem`) that covers it must be a
+`baseline_red` row of the same measured `worktree_sha`. A build row recorded after the proof ends it,
 also one of another tree or of a tree that could not be hashed; behind a proof of the whole tree that is a row of the
 whole tree or a red row of any module, until that module has a later row that is green or a proof. The per-deliverable
 build reads its rows by the same rule (`GateRows`), and

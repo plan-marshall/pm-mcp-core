@@ -448,35 +448,47 @@ public final class ChangeLedgerRowStep implements SettlementStep {
      * ({@link FootprintLabels#isCommandScoped(String, Collection)}): a command without a module covers every module of
      * the footprint, and one scoped to a module covers that module, and only where the row states that scope. A command
      * of another build system looked at no such module, so its log is asked, and one that names none withholds the row.
-     * Where the footprint has no module of the run's own build system, no module of it can be missing in the log, so a
-     * run that may have ended before it reached every module ({@link ParsedBuild#mayHaveStoppedEarly()}) withholds the
-     * row as well: nothing else says that the row would claim modules the run never looked at.
+     * For the rest of it see {@link #uncoveredPopulation(GateInput, String, List)}.
      */
     private @Nullable String populationProblem(JobRecord job, GateInput input, boolean testEvidenceRequired) {
         var buildSystem = BuildOutputParser.buildSystem(job);
         var modules = modulesOf(input.footprintModules(), buildSystem);
-        boolean byCommand = !TEST_GATES.contains(input.gateKind())
-                && (FootprintLabels.isCommandScoped(buildSystem, modules)
-                || modules.isEmpty() && FootprintLabels.isCommandScopedBuildSystem(buildSystem));
-        var moduleScope = input.selection().moduleScope();
-        if (modules.isEmpty() && input.parsedBuild().mayHaveStoppedEarly()) {
-            return "the run may have ended before it reached every module";
-        }
-        if (byCommand && moduleScope != null && !input.derived().modules().equals(List.of(moduleScope))) {
-            return scopeNotStated(moduleScope);
-        }
-        if (!(byCommand && modules.isEmpty())) {
-            var population = byCommand
-                    ? FootprintLabels.evaluateCommandScope(buildSystem, moduleScope, modules)
-                    : populationEvaluator.evaluate(input.parsedBuild().examinedPopulation(), modules);
-            if (!population.passed()) {
-                return "population " + population.verdict();
-            }
+        var uncovered = uncoveredPopulation(input, buildSystem, modules);
+        if (uncovered.isPresent()) {
+            return uncovered.get();
         }
         boolean testEvidence = !testEvidenceRequired || !CanonicalBuildVerb.MODULE_TESTS.wire().equals(input.gateKind())
                 || (input.parsedBuild().testCounts() instanceof TestCounts.Measured
                 && !input.parsedBuild().noTestsRan());
         return testEvidence ? null : "no measured test execution";
+    }
+
+    /**
+     * What the run did not cover, by the scope of its command or by its log. Where the footprint has no module of the
+     * run's own build system, no module of it can be missing in the log, so the row is withheld for what else says that
+     * it would claim modules the run never looked at: a run that may have ended before it reached every module
+     * ({@link ParsedBuild#mayHaveStoppedEarly()}), and one scoped to a module its row does not state.
+     */
+    private Optional<String> uncoveredPopulation(GateInput input, String buildSystem,
+            List<FootprintLabels.ModuleInput> modules) {
+        boolean foreign = modules.isEmpty();
+        if (foreign && input.parsedBuild().mayHaveStoppedEarly()) {
+            return Optional.of("the run may have ended before it reached every module");
+        }
+        boolean byCommand = !TEST_GATES.contains(input.gateKind())
+                && (foreign ? FootprintLabels.isCommandScopedBuildSystem(buildSystem)
+                : FootprintLabels.isCommandScoped(buildSystem, modules));
+        var moduleScope = input.selection().moduleScope();
+        if ((foreign || byCommand) && moduleScope != null && !input.derived().modules().equals(List.of(moduleScope))) {
+            return Optional.of(scopeNotStated(moduleScope));
+        }
+        if (foreign && byCommand) {
+            return Optional.empty();
+        }
+        var population = byCommand
+                ? FootprintLabels.evaluateCommandScope(buildSystem, moduleScope, modules)
+                : populationEvaluator.evaluate(input.parsedBuild().examinedPopulation(), modules);
+        return population.passed() ? Optional.empty() : Optional.of("population " + population.verdict());
     }
 
     /** The footprint modules of the run's own build system. */

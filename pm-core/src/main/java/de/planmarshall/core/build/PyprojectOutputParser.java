@@ -74,6 +74,8 @@ public class PyprojectOutputParser {
 
     private static final String ERROR_LINE_PREFIX = "ERROR ";
 
+    private static final String FAILED_PREFIX = "FAILED ";
+
     private static final String NODE_SEPARATOR = "::";
 
     private static final String MESSAGE_DELIMITER = " - ";
@@ -106,12 +108,14 @@ public class PyprojectOutputParser {
             Set.of("error", "warning", "note", "info", "hint", "help", "fatal");
 
     /**
-     * A line that quotes text and is no row of a tool, whatever it quotes: the source excerpt ruff prints below a finding
-     * ({@code 12 | …}), a changed line below its {@code help:} ({@code 1 + …}, {@code 2 - …}, {@code   - …}), and a line
-     * of the exception in a traceback of pytest ({@code E   …}).
+     * How a line starts that quotes text and is no row of ruff or mypy, whatever it quotes: the exception and the failing
+     * line in a traceback of pytest, the two lines of its short summary, and a changed line below ruff's {@code help:}.
      */
-    private static final Pattern QUOTED_LINE =
-            Pattern.compile("^(?:\\s*\\d+\\s*\\||\\s*(?:\\d+\\s+)?[+-]\\s|E[ \\t])");
+    private static final List<String> QUOTING_PREFIXES =
+            List.of("E ", "E\t", "> ", FAILED_PREFIX, ERROR_LINE_PREFIX, "+ ", "- ");
+
+    /** A numbered line below a finding of ruff: the source excerpt {@code 12 | …}, the changes {@code 1 + …}. */
+    private static final Pattern NUMBERED_LINE = Pattern.compile("^\\d+(?:\\s*\\||\\s+[+-]\\s)");
 
     @SuppressWarnings("java:S8786") // ported pattern; the fixtures pin its behaviour, a rewrite risks a silent change
     private static final Pattern MYPY = Pattern.compile("^(.+\\.pyi?):(\\d+)(?::\\d+)?: error: (.+)$");
@@ -119,8 +123,6 @@ public class PyprojectOutputParser {
     @SuppressWarnings("java:S8786") // ported pattern; the fixtures pin its behaviour, a rewrite risks a silent change
     private static final Pattern RUFF = Pattern.compile(
             "^(" + RUFF_PATH + "):(\\d+):(\\d+): (" + RUFF_TITLE_TOKEN + ") (.+)$");
-
-    private static final String FAILED_PREFIX = "FAILED ";
 
     private static final Pattern FAILURES_BANNER_LINE = Pattern.compile("^=+ FAILURES =+\\s*$");
 
@@ -398,6 +400,7 @@ public class PyprojectOutputParser {
                 .examinedPopulation(ExaminedPopulation.of(examined))
                 .everyFailureFiled(!cut && !ruffScan.unrecognizedPlace() && PythonFailureEvidence.isComplete(lines,
                         new PythonFailureEvidence.Filed(mypy, ruff, pytest)))
+                .mayHaveStoppedEarly(PythonFailureEvidence.endedEarly(lines))
                 .build();
     }
 
@@ -465,7 +468,7 @@ public class PyprojectOutputParser {
     }
 
     /**
-     * Reads a concise ruff row, or {@code null} for every other line. A line that quotes text ({@link #QUOTED_LINE}) is
+     * Reads a concise ruff row, or {@code null} for every other line. A line that quotes text ({@link #isQuoted}) is
      * never a concise row, and a place is a Python file, a stub file or {@code pyproject.toml}.
      */
     private static @Nullable RuffConcise conciseRuffFields(String line) {
@@ -484,8 +487,10 @@ public class PyprojectOutputParser {
         return new RuffConcise(matcher.group(1), lineNumber, column, matcher.group(4) + " " + matcher.group(5));
     }
 
+    /** Whether a line quotes text. Ruff and mypy start a row with its path, so an indented line is no row either. */
     private static boolean isQuoted(String line) {
-        return QUOTED_LINE.matcher(line).find();
+        return !line.isEmpty() && Character.isWhitespace(line.charAt(0))
+                || QUOTING_PREFIXES.stream().anyMatch(line::startsWith) || NUMBERED_LINE.matcher(line).find();
     }
 
     /**

@@ -3324,6 +3324,46 @@ class ChangeLedgerRowStepTest {
                 () -> assertFailedRowWithoutProof(outcome, STOPPED_EARLY));
     }
 
+    // Contract: what pytest prints for a file it could not collect; it runs no test then.
+    @Test
+    @DisplayName("an old pytest red over npm modules alone that ended at the collection is no proof")
+    void foreignRedOfAnInterruptedPytestIsNoBaselineRed() {
+        gateKind = "module-tests";
+        budgetKey = "pyproject:module-tests";
+        var parsed = PyprojectOutputParser.parse("""
+                ERROR test/test_api.py
+                !!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+                1 error in 0.12s
+                """);
+        var input = npmFootprint(parsed).baseDiagnostics(parsed.diagnostics()).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        assertAll("the red of an interrupted run",
+                () -> assertTrue(parsed.everyFailureFiled(), "the log files the error it states"),
+                () -> assertFailedRowWithoutProof(outcome, STOPPED_EARLY));
+    }
+
+    @Test
+    @DisplayName("a Maven quality gate scoped to a module over npm modules alone gets no row that hides the scope")
+    void foreignRunOfAnUnstatedScopeStampsNoRow() {
+        budgetKey = "maven:quality-gate";
+        var scope = wholeTree().moduleScope(MODIFIED_MODULE).build();
+        var hidden = npmFootprint(passingBuild()).selection(scope).build();
+        var stated = npmFootprint(passingBuild()).selection(scope).derived(derivedOf(MODIFIED_MODULE)).build();
+
+        var outcome = settle(step(hidden), Fate.SUCCEEDED);
+        var rowsOfTheHiddenScope = rows();
+        step(stated).run(new SettlementStep.Settled(settled(Fate.SUCCEEDED), null));
+
+        assertAll("the scope of a run without a module in the footprint",
+                () -> assertTrue(rowsOfTheHiddenScope.isEmpty(), "no row claims the whole tree for one module"),
+                () -> assertTrue(report(outcome).contains(MODIFIED_MODULE), "the report names the scope of the run"),
+                () -> assertEquals(List.of(List.of(MODIFIED_MODULE)),
+                        rows().stream().map(ChangeLedgerRecord::modules).toList(),
+                        "the run whose row states the scope gets it"));
+    }
+
     @Test
     @DisplayName("an old red of a stopped reactor that examined the footprint module keeps its baseline_red row")
     void stoppedReactorThatExaminedTheFootprintIsBaselineRed() {

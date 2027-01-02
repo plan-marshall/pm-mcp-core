@@ -398,8 +398,9 @@ link:../../../pm-runtime/doc/adr/runtime-job/016-the-npm-passing-summary-is-the-
   `preview = true` (`unused-import: [*] …`), which can be a single word. A severity word is no rule name (`error`,
   `warning`, `note`, `info`, `hint`, `help`, `fatal`), so `src/app.py:3:5: warning: …` is no row of ruff. A place is read
   in a `.py` file, a `.pyi` stub and `pyproject.toml`, in both forms. A line that quotes text is no row of ruff or mypy,
-  whatever it quotes: a source excerpt (`12 | …`), a changed line below ruff's `help:` (`1 + …`, `2 - …`, `  - …`) and a
-  line of the exception in a traceback of pytest (`E   …`). A `-->` place whose title the parser does not
+  whatever it quotes: a source excerpt (`12 | …`), a changed line below ruff's `help:` (`1 + …`, `2 - …`, `  - …`), a line
+  of a pytest traceback (`E   …`, `>   …`) or of its short summary (`FAILED …`, `ERROR …`), and every indented line. A
+  `-->` place whose title the parser does not
   know takes the completeness evidence away (`everyFailureFiled` is `false`), because `ruff -q` prints no count that
   would show the gap. The two forms can differ in the message: `F811` names the second place in the concise form alone.
   The full-form place is parsed in linear time, so a hostile line of `-->` and blanks answers inside the bound
@@ -737,9 +738,9 @@ five- and six-member constructors default to `Unknown`, whereas the seven-member
 builder refuse a `null` `examinedPopulation` (matching `@NullMarked`).
 
 The population says what the log names, not that nothing was left out. `ParsedBuild.mayHaveStoppedEarly` says where a
-run ended, or may have ended, before it reached every module: a Maven reactor that lists a project as `SKIPPED`, and
-every failed Gradle build, because Gradle ends at its first failed task and the log does not say whether `--continue`
-was given. The settlement step reads it where the footprint has no module of the run's own build system, since no
+run ended, or may have ended, before it reached every module: a Maven reactor that lists a project as `SKIPPED`, a
+pytest run with the banner of an early end, and every failed Gradle build, because Gradle ends at its first failed task
+and the log does not say whether `--continue` was given. The settlement step reads it where the footprint has no module of the run's own build system, since no
 module can then be missing in the log (ADR `core-build/019`, amendment of 2027-01-02).
 
 Each parser reads examined modules only from evidence that compilation or test execution occurred: Maven's lifecycle
@@ -1047,7 +1048,7 @@ and build system that covers it (a module-scoped row covers its modules, a whole
 system); a later red row that covers it wins, and a row of another build system or another module changes nothing for
 it. For a required whole tree it reads the latest whole-tree row and the runs of single modules after it: a red one makes
 the gate `last_build_failed` until one later row, green or a proof, covers all of its modules, and a green one changes
-nothing. `FreshnessGate.coveringRows` picks these rows for the gate and for `GateRows` of `workflow.execute`, so the two
+nothing unless it stands in the place of such a red run or of a proof. `FreshnessGate.coveringRows` picks these rows for the gate and for `GateRows` of `workflow.execute`, so the two
 readers cannot drift apart. The gate is fresh when every required part is, and each row is checked against the live tree
 by itself. When `worktree_sha` matches live, a module is `FRESH` (`worktree_sha_match`); on mismatch it stays `FRESH`
 (`build_neutral_since_build`) only when every path across `diffPathsSinceHead ∪ dirtyPathsNow ∪ latest.dirtyPaths()`

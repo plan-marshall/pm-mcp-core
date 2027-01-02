@@ -517,16 +517,53 @@ class PyprojectOutputParserTest extends ParsedBuildPortedTest {
             "E       src/app.py:3:5: F401 `os` imported but unused",
             "E   src/app.py:3:5: unused-import: `os` imported but unused",
             "E       src/app.py:3:5: error: Incompatible types",
-            "E       pyproject.toml:3:5: RUF200 Failed to parse",
+            "E       conf/pyproject.toml:3:5: RUF200 Failed to parse",
+            "  E   src/app.py:3:5: F401 `os` imported but unused",
+            ">       raise AssertionError('src/app.py:3:5: F401 `os` imported but unused')",
+            "    message = 'src/app.py:3:5: F401 `os` imported but unused'",
             "1 + src/app.py:3:5: F401 `os` imported but unused",
             "2 - src/app.py:3:5: F401 `os` imported but unused",
             "  - src/app.py:3:5: F401 `os` imported but unused",
             "  - src/app.py:3:5: error: Incompatible types",
             "12 + # src/app.py:3:5: print: `print` found",
-            " 9 - pyproject.toml:3:5: RUF200 Failed to parse"})
+            " 9 - conf/pyproject.toml:3:5: RUF200 Failed to parse"})
     @DisplayName("a line of a traceback or of a proposed change is no row, whatever it quotes")
     void quotedRowIsNoRow(String line) {
         assertNothingRead(PyprojectOutputParser.parse(line + "\n"));
+    }
+
+    // Contract: the two lines of pytest's short summary, which repeat the start of the exception.
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "FAILED tests/test_lint.py::test_clean - AssertionError: src/app.py:3:5: F401 `os` imported",
+            "FAILED tests/test_lint.py::test_clean - AssertionError: src/app.py:3: error: Incompatible",
+            "ERROR tests/test_lint.py::test_clean - AssertionError: src/app.py:3:5: F401 `os` imported"})
+    @DisplayName("a summary line of pytest that quotes a row is the failure of its test alone")
+    void summaryLineThatQuotesARowIsNoRow(String line) {
+        ParsedBuild build = PyprojectOutputParser.parse(line + "\n1 failed in 0.12s\n");
+
+        assertAll("the quoted row",
+                () -> assertEquals(List.of("tests/test_lint.py"),
+                        build.diagnostics().stream().map(Diagnostic::file).toList(),
+                        "pytest's own failure is the one diagnostic"),
+                () -> assertEquals(ExaminedPopulation.of(List.of("tests")), build.examinedPopulation(),
+                        "the folder of the test is the one module"));
+    }
+
+    // Contract: the banners of pytest for a run that ended before its last test.
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!",
+            "!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!"})
+    @DisplayName("a pytest run that says it ended early stopped early, and one without that banner did not")
+    void pytestBannerOfAnEarlyEndIsRead(String banner) {
+        var summary = "ERROR test/test_api.py\n" + banner + "\n1 error in 0.12s\n";
+
+        assertAll("the early end",
+                () -> assertTrue(PyprojectOutputParser.parse(summary).mayHaveStoppedEarly(),
+                        "the banner says that tests did not run"),
+                () -> assertFalse(PyprojectOutputParser.parse(summary.replace(banner + "\n", ""))
+                        .mayHaveStoppedEarly(), "a run without the banner ran to its end"));
     }
 
     private static void assertNothingRead(ParsedBuild build) {
