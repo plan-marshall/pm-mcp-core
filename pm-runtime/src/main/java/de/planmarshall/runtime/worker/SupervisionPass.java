@@ -532,7 +532,8 @@ public final class SupervisionPass {
         var line = claim.withoutResult() ? HeadlessBlock.of(environment.profile()).usageLimit() : null;
         var output = line == null ? "" : outputOf(generation);
         var resetsAt = line == null ? null : UsageLimitLine.refusedUntil(output, line).orElse(null);
-        if (!environment.usageLimitHold().ended(generation, resetsAt, output, () -> resultOwed(generation))) {
+        if (!environment.usageLimitHold().ended(generation, resetsAt, output,
+                () -> tasksServed(generation) > claim.tasksServed())) {
             return claim;
         }
         ending.usageLimit(generation);
@@ -575,16 +576,17 @@ public final class SupervisionPass {
             return Claim.builder().cause(requested).loss(loss).recorded(recorded)
                     .unconnected(detection.awaitsFirstCall())
                     .withoutResult(DIED.contains(Optional.ofNullable(requested)) && resultOwed(generation, detection))
+                    .tasksServed(tasksServed(generation))
                     .build();
         }
     }
 
     /**
-     * @return whether the worker owes a result now, asked with no monitor held
+     * @return how many results of the worker were accepted until now
      */
-    private boolean resultOwed(WorkerGeneration read) {
+    private int tasksServed(WorkerGeneration read) {
         synchronized (calls) {
-            return resultOwed(read, calls.detection(read));
+            return supervisor.generation(read.generationId()).orElse(read).servedTasks().size();
         }
     }
 
@@ -724,10 +726,11 @@ public final class SupervisionPass {
      * @param recorded      the end reason the settled record carries; {@code null} when it carries none
      * @param unconnected   whether the worker, of a role with a connection, made no call
      * @param withoutResult whether the worker ended by itself or as lost while it still owed a result
+     * @param tasksServed   how many results of the worker were accepted until the claim
      */
     @Builder
     private record Claim(@With @Nullable EndCause cause, @Nullable LossSignal loss, @Nullable EndReason recorded,
-    boolean unconnected, boolean withoutResult) {
+    boolean unconnected, boolean withoutResult, int tasksServed) {
 
         /** @return whether the worker died or was lost before its first call, for no reason of the runtime's */
         private boolean startFailed() {

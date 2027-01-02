@@ -26,6 +26,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -93,15 +94,15 @@ class UsageLimitHoldTest {
 
     private WorkerGeneration probe() {
         now.set(RESET);
-        assertFalse(hold.holds(role, harness), "the reset admits the probe");
+        assertFalse(hold.holds(role, harness, digest), "the reset admits the probe");
         var probe = worker();
-        hold.started(role, harness, probe.generationId());
+        hold.started(probe);
         return probe;
     }
 
     /** Reports the end of a worker that left no result. */
     private boolean ended(WorkerGeneration worker, @Nullable Instant resetsAt, String text) {
-        return hold.ended(worker, resetsAt, text, () -> true);
+        return hold.ended(worker, resetsAt, text, () -> false);
     }
 
     private boolean held() {
@@ -115,10 +116,10 @@ class UsageLimitHoldTest {
 
         assertAll(
                 () -> assertTrue(limited, "the worker ended at the usage limit"),
-                () -> assertTrue(hold.holds(role, harness), "the role is held on the harness"),
-                () -> assertFalse(hold.holds(role + "-other", harness), "another role learns it from its own"),
-                () -> assertFalse(hold.holds(role, harness + "-other"), "another harness is not held"),
-                () -> assertEquals(List.of(new UsageLimitHold.Hold(role, harness, RESET, output)), hold.inForce(),
+                () -> assertTrue(hold.holds(role, harness, digest), "the role is held on the harness"),
+                () -> assertFalse(hold.holds(role + "-other", harness, digest), "another role learns it from its own"),
+                () -> assertFalse(hold.holds(role, harness + "-other", digest), "another harness is not held"),
+                () -> assertEquals(List.of(new UsageLimitHold.Hold(role, harness, digest, RESET, output)), hold.inForce(),
                         "the clients read the reset and the text"),
                 () -> assertEquals(List.of(new AuditEvent("worker_starts_held", "job", "warning", Map.of("role", role,
                         "harness", harness, "resets_at", RESET.toString(), "harness_error", output))), audits,
@@ -132,13 +133,13 @@ class UsageLimitHoldTest {
     void oneProbeAtTheReset() {
         ended(worker(), RESET, output);
         now.set(RESET.minusSeconds(1));
-        var before = hold.holds(role, harness);
+        var before = hold.holds(role, harness, digest);
 
         probe();
 
         assertAll(
                 () -> assertTrue(before, "the hold lasts until the reset"),
-                () -> assertTrue(hold.holds(role, harness), "a second start waits for the probe"),
+                () -> assertTrue(hold.holds(role, harness, digest), "a second start waits for the probe"),
                 () -> assertTrue(held(), "the hold is shown while its probe runs"));
     }
 
@@ -157,11 +158,11 @@ class UsageLimitHoldTest {
     void aDeclinedProbe() {
         ended(worker(), RESET, output);
         now.set(RESET);
-        hold.holds(role, harness);
+        hold.holds(role, harness, digest);
 
-        hold.probeDeclined(role, harness);
+        hold.probeDeclined(role, harness, digest);
 
-        assertFalse(hold.holds(role, harness), "the next start is the probe");
+        assertFalse(hold.holds(role, harness, digest), "the next start is the probe");
     }
 
     @Test
@@ -170,9 +171,9 @@ class UsageLimitHoldTest {
         ended(worker(), RESET, output);
         probe();
 
-        hold.probeDeclined(role, harness);
+        hold.probeDeclined(role, harness, digest);
 
-        assertTrue(hold.holds(role, harness), "the running probe keeps the hold");
+        assertTrue(hold.holds(role, harness, digest), "the running probe keeps the hold");
     }
 
     @Test
@@ -181,13 +182,13 @@ class UsageLimitHoldTest {
         ended(worker(), RESET, output);
         var probe = probe();
         hold.firstCall(worker().generationId());
-        var afterAnother = hold.holds(role, harness);
+        var afterAnother = hold.holds(role, harness, digest);
 
         hold.firstCall(probe.generationId());
 
         assertAll(
                 () -> assertTrue(afterAnother, "another worker's call proves nothing"),
-                () -> assertFalse(hold.holds(role, harness), "the probe's first call ends the hold"));
+                () -> assertFalse(hold.holds(role, harness, digest), "the probe's first call ends the hold"));
     }
 
     @Test
@@ -198,7 +199,7 @@ class UsageLimitHoldTest {
 
         hold.submitted(probe.generationId());
 
-        assertFalse(hold.holds(role, harness), "the probe's result ends the hold");
+        assertFalse(hold.holds(role, harness, digest), "the probe's result ends the hold");
     }
 
     @Test
@@ -209,7 +210,7 @@ class UsageLimitHoldTest {
 
         hold.submitted(worker.generationId());
 
-        assertFalse(hold.holds(role, harness), "a worker with a result holds nothing");
+        assertFalse(hold.holds(role, harness, digest), "a worker with a result holds nothing");
     }
 
     @Test
@@ -220,13 +221,13 @@ class UsageLimitHoldTest {
         var later = RESET.plus(Duration.ofHours(5));
 
         var limited = ended(probe, later, output);
-        var heldBefore = hold.holds(role, harness);
+        var heldBefore = hold.holds(role, harness, digest);
         now.set(later);
 
         assertAll(
                 () -> assertTrue(limited, "the probe ended at the usage limit"),
                 () -> assertTrue(heldBefore, "the renewed hold keeps the role back"),
-                () -> assertFalse(hold.holds(role, harness), "the later reset admits the next probe"),
+                () -> assertFalse(hold.holds(role, harness, digest), "the later reset admits the next probe"),
                 () -> assertEquals(2, audits.size(), "the renewal is recorded as well"));
     }
 
@@ -235,7 +236,7 @@ class UsageLimitHoldTest {
     void aProbeWithoutALaterReset() {
         ended(worker(), RESET, output);
         var same = ended(probe(), RESET, output);
-        var afterTheSame = hold.holds(role, harness);
+        var afterTheSame = hold.holds(role, harness, digest);
         now.set(NOW);
         ended(worker(), RESET, output);
         var none = ended(probe(), null, output);
@@ -244,7 +245,7 @@ class UsageLimitHoldTest {
                 () -> assertFalse(same, "the same reset is no evidence again"),
                 () -> assertFalse(afterTheSame, "the hold is over after it"),
                 () -> assertFalse(none, "a probe without a line proves no limit"),
-                () -> assertFalse(hold.holds(role, harness), "the hold is over after that one too"));
+                () -> assertFalse(hold.holds(role, harness, digest), "the hold is over after that one too"));
     }
 
     @Test
@@ -270,7 +271,7 @@ class UsageLimitHoldTest {
 
         assertAll(
                 () -> assertFalse(limited, "an end without a line is no limit's end"),
-                () -> assertTrue(hold.holds(role, harness), "the probe still runs"));
+                () -> assertTrue(hold.holds(role, harness, digest), "the probe still runs"));
     }
 
     @Test
@@ -296,7 +297,7 @@ class UsageLimitHoldTest {
     void aResultAcceptedMeanwhile() {
         var worker = worker();
 
-        var limited = hold.ended(worker, RESET, output, () -> false);
+        var limited = hold.ended(worker, RESET, output, () -> true);
 
         assertAll(
                 () -> assertFalse(limited, "a worker with a result met no limit"),
@@ -313,7 +314,7 @@ class UsageLimitHoldTest {
 
         assertAll(
                 () -> assertFalse(limited, "the end is handled as every other"),
-                () -> assertFalse(hold.holds(role, harness), "the role is not held for it"),
+                () -> assertFalse(hold.holds(role, harness, digest), "the role is not held for it"),
                 () -> assertEquals(List.of(), audits, "nothing is recorded as held"));
     }
 
@@ -324,30 +325,51 @@ class UsageLimitHoldTest {
     }
 
     @Test
-    @DisplayName("another configuration of the role ends its hold, the same one does not")
-    void anotherConfiguration() {
+    @DisplayName("another configuration of the role starts at once and leaves the hold of the first alone")
+    void anotherConfigurationBesideIt() {
         ended(worker(), RESET, output);
-        hold.configured(role, digest);
-        var afterTheSame = hold.holds(role, harness);
 
-        hold.configured(role, "0" + digest);
+        var other = hold.holds(role, harness, digest + "0");
 
         assertAll(
-                () -> assertTrue(afterTheSame, "an unchanged configuration keeps the hold"),
-                () -> assertFalse(hold.holds(role, harness), "a changed configuration ends the hold"));
+                () -> assertFalse(other, "another configuration is not held"),
+                () -> assertTrue(hold.holds(role, harness, digest), "the first configuration stays held"));
     }
 
     @Test
-    @DisplayName("a role moved to another harness leaves no hold on the one before, and other roles keep theirs")
-    void aRoleOnAnotherHarness() {
+    @DisplayName("two configurations of one role are held apart, each with its own probe")
+    void twoConfigurationsAtTheLimit() {
+        var first = digest;
+        ended(worker(), RESET, output);
+        digest = first + "0";
+        ended(worker(), RESET, output);
+        var probe = probe();
+        var firstProbe = hold.holds(role, harness, first);
+
+        hold.firstCall(probe.generationId());
+
+        assertAll(
+                () -> assertEquals(2, audits.size(), "each hold is recorded once"),
+                () -> assertFalse(firstProbe, "the other configuration has its own probe"),
+                () -> assertTrue(hold.holds(role, harness, first), "its probe is not settled by the call"),
+                () -> assertFalse(hold.holds(role, harness, digest), "the probe's own hold is over"));
+    }
+
+    @Test
+    @DisplayName("roles read again end the hold of a configuration no longer in force, and no other")
+    void aConfigurationNoLongerInForce() {
         ended(worker(), RESET, output);
         ended(worker(role + "-other"), RESET, output);
+        hold.configured(role, Set.of(digest, digest + "0"));
+        var whileInForce = hold.inForce().size();
 
-        // the harness is part of the configuration, so the digest is another one
-        hold.configured(role, "0" + digest);
+        hold.configured(role, Set.of(digest + "0"));
 
-        assertEquals(List.of(role + "-other"), hold.inForce().stream().map(UsageLimitHold.Hold::role).toList(),
-                "only the hold of the other role is left");
+        assertAll(
+                () -> assertEquals(2, whileInForce, "a configuration in force keeps its hold"),
+                () -> assertEquals(List.of(role + "-other"),
+                        hold.inForce().stream().map(UsageLimitHold.Hold::role).toList(),
+                        "only the hold of the other role is left"));
     }
 
     @Test
@@ -378,11 +400,11 @@ class UsageLimitHoldTest {
         }, now::get);
         var worker = worker();
 
-        assertThrows(IllegalStateException.class, () -> refusing.ended(worker, RESET, output, () -> true),
+        assertThrows(IllegalStateException.class, () -> refusing.ended(worker, RESET, output, () -> false),
                 "the failure of the sink is passed on");
 
         assertAll(
-                () -> assertTrue(refusing.holds(role, harness), "the role is held all the same"),
-                () -> assertTrue(refusing.ended(worker, RESET, output, () -> true), "the repeated end is the limit's"));
+                () -> assertTrue(refusing.holds(role, harness, digest), "the role is held all the same"),
+                () -> assertTrue(refusing.ended(worker, RESET, output, () -> false), "the repeated end is the limit's"));
     }
 }

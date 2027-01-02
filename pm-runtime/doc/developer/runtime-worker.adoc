@@ -90,8 +90,8 @@ A start is one ordered decision, and each step can decline it. The order is the 
 
 . The supervisor's drain state — a call that begins after the drain returns no outcomes at all, because none of its
   requests is attempted.
-. `UsageLimitHold.holds(role, harness)` — a role at the usage limit of its harness's account declines every request of
-  the call with `USAGE_LIMIT_HELD` (<<_the_usage_limit_hold>>).
+. `UsageLimitHold.holds(role, harness, configurationDigest)` — a role at the usage limit of its harness's account
+  declines every request of the call with `USAGE_LIMIT_HELD` (<<_the_usage_limit_hold>>).
 . `StartGuard.holds(role, harness)` — a held guard declines every request of the call with `ROLE_GUARD_HELD`.
 . `EligibilityGate.admits(role, harness)` — a harness whose verification record does not establish the role's claims
   declines every request with `HARNESS_INELIGIBLE`.
@@ -517,19 +517,23 @@ the reset time the harness reported
 instance belongs to one supervisor and travels in `SupervisorEnvironment.usageLimitHold`.
 
 * *Evidence* — when `SupervisionPass` claims the end of a worker that exited or was lost (an end for its silence or a
-  missing acknowledgement included) and left no result, it reads the tail of its output with link:{src}/UsageLimitLine.java[`UsageLimitLine`], which finds the last line the profile's
-  `headless.usage_limit` names and answers its reset time when the line reports a refusal. `UsageLimitHold.ended`
+  missing acknowledgement included) and left no result, it reads the tail of its output with
+  link:{src}/UsageLimitLine.java[`UsageLimitLine`], which finds the last line the profile's `headless.usage_limit` names
+  and answers its reset time when the line reports a refusal. `UsageLimitHold.ended`
   decides: a reset that is missing, not ahead, or more than `LONGEST_HOLD` (604,800 seconds) ahead holds nothing. An end
   somebody instructed (a drain, a pause, a recycle, a cancellation) is never read for a limit. Whether a result was
   accepted is asked again when the hold begins, since one can be accepted while the output is read.
 * *End of the worker* — the cause is `EndCause.USAGE_LIMIT`, the lifecycle `LOST`. `WorkerProtocol.endedAtUsageLimit`
   is called before `fence`, so the task's attempt ends `usage_limit`, which spends no re-offer. The start-failure guard
   is not told, and no task is closed.
+* *Key* — a hold belongs to the role, the harness and the configuration digest of the worker that reported the limit.
+  Plans can run a role on different configurations at once, and none of them ends or settles the hold of another.
 * *Start* — `WorkerSupervisor` asks the hold before the guard and declines a held start `usage_limit_held`, for every
   worker class. From the reset on `holds` lets one start pass as the probe and holds the others until it ended. A start
   that brought no worker gives the probe back (`probeDeclined`).
 * *End of the hold* — the probe's first call (`firstCall`) or the accepted result of a worker that makes no call
-  (`submitted`); a changed configuration of the role (`configured`), a move to another harness included; a new enrolment of the harness
+  (`submitted`); a configuration that is no longer in force, which the reload of the roles reports (`configured`), while
+  a role moved to another model or harness starts at once without it; a new enrolment of the harness
   (`harnessEnrolled`), after which a worker started before it reports no limit any more. A later reset than the last
   renews the hold, and every other end of the probe ends it and is counted like any end. While a probe runs, the end of
   another worker changes nothing.
@@ -537,7 +541,7 @@ instance belongs to one supervisor and travels in `SupervisorEnvironment.usageLi
   pass that settles its end. Once `endedAtUsageLimit` ended the attempt, the protocol refuses a result.
 * *The job record* — the settlement knows nothing of the limit and keeps the end it writes for the exit: an exit before
   the first call reads `start_failure` there. The attempt's end and the audit log name the limit.
-* *Shown* — `inForce()` lists the holds with role, harness, reset time and the harness's own text, bounded and redacted
+* *Shown* — `inForce()` lists the holds with role, harness, configuration digest, reset time and the harness's own text, bounded and redacted
   by `StartFailureReport`. Each hold begun or renewed is logged as `WORKER_STARTS_HELD` and recorded in the audit log as
   `worker_starts_held`. No model sees any of it.
 

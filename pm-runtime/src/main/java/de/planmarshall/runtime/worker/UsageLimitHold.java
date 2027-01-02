@@ -17,6 +17,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
@@ -29,7 +30,8 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 /**
  * The holds of one supervisor's roles at the usage limit of their harness's account (PM-WORK-3, Usage-Limit Hold): a
  * worker that ended without a result and whose output reports the limit with its reset time holds its role on that
- * harness until then, because the work that waits has no defect an attempt could repair.
+ * harness until then, because the work that waits has no defect an attempt could repair. A hold belongs to one
+ * configuration of the role: plans can run a role on different ones at once, and another model has a limit of its own.
  * <ul>
  *   <li><em>Begin</em>: {@link #ended} is told of every ended worker, with the reset time its output reported. It holds
  *       for a time that lies ahead by at most {@link #LONGEST_HOLD}; every other time holds nothing, and the end is
@@ -38,9 +40,9 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
  *       a worker that ran since before the hold neither ends nor settles it, and renews nothing while the probe
  *       runs.</li>
  *   <li><em>End</em>: the probe's first call ({@link #firstCall}), the submitted task of a worker that makes no call
- *       ({@link #submitted}), any end of the probe that reports no later reset, a role started with another
- *       configuration ({@link #configured}) and a new enrolment of the harness ({@link #harnessEnrolled}). A later
- *       reset renews the hold instead.</li>
+ *       ({@link #submitted}), any end of the probe that reports no later reset, a configuration that is no longer in
+ *       force ({@link #configured}) and a new enrolment of the harness ({@link #harnessEnrolled}). A later reset renews
+ *       the hold instead.</li>
  * </ul>
  * The hold closes no task and counts nothing; the start-failure guard ({@link StartFailureGuard}) stays beside it and
  * counts the ends that are no usage limit. It is kept in memory alone: after a restart the next worker finds the limit
@@ -61,6 +63,8 @@ public final class UsageLimitHold {
     private static final String ROLE_ARGUMENT = "role";
 
     private static final String HARNESS_ARGUMENT = "harness";
+
+    private static final String CONFIGURATION_DIGEST_ARGUMENT = "configurationDigest";
 
     private static final String GENERATION_ID_ARGUMENT = "generationId";
 
@@ -86,12 +90,13 @@ public final class UsageLimitHold {
      * admits that start as the probe; every later one is held until the probe is settled. A caller that is admitted and
      * starts no worker says so ({@link #probeDeclined}).
      *
-     * @param role    the role
-     * @param harness the harness id of the harness
-     * @return whether no worker of the role may start on the harness now
+     * @param role                the role
+     * @param harness             the harness id of the harness
+     * @param configurationDigest the digest of the configuration the worker would start with
+     * @return whether no worker of the role may start on the harness with that configuration now
      */
-    public synchronized boolean holds(String role, String harness) {
-        var key = new Key(role, harness);
+    public synchronized boolean holds(String role, String harness, String configurationDigest) {
+        var key = new Key(role, harness, configurationDigest);
         var state = states.get(key);
         if (state == null) {
             return false;
@@ -106,13 +111,11 @@ public final class UsageLimitHold {
     /**
      * Names the worker of the admitted probe. Told before the worker's first call can be recorded.
      *
-     * @param role         the role
-     * @param harness      the harness id of the harness
-     * @param generationId the started worker's generation
+     * @param generation the started worker
      */
-    synchronized void started(String role, String harness, String generationId) {
-        Objects.requireNonNull(generationId, GENERATION_ID_ARGUMENT);
-        states.computeIfPresent(new Key(role, harness),
+    synchronized void started(WorkerGeneration generation) {
+        var generationId = generation.generationId();
+        states.computeIfPresent(Key.of(generation),
                 (_, state) -> state.awaitsItsProbe() ? state.probed(generationId) : state);
     }
 
@@ -120,11 +123,12 @@ public final class UsageLimitHold {
      * Takes an admitted probe back whose start brought no worker, so the next start is the probe. A probe that runs is
      * left alone.
      *
-     * @param role    the role
-     * @param harness the harness id of the harness
+     * @param role                the role
+     * @param harness             the harness id of the harness
+     * @param configurationDigest the digest of the configuration of the declined start
      */
-    synchronized void probeDeclined(String role, String harness) {
-        states.computeIfPresent(new Key(role, harness),
+    synchronized void probeDeclined(String role, String harness, String configurationDigest) {
+        states.computeIfPresent(new Key(role, harness, configurationDigest),
                 (_, state) -> state.awaitsItsProbe() ? state.waiting() : state);
     }
 
@@ -159,21 +163,22 @@ public final class UsageLimitHold {
      * alone says how the account stands. For every other end the answer is {@code false}, and the hold the worker was
      * the probe of is over.
      * <p>
-     * Whether the worker still owes its result is asked once more, with the hold begun and no monitor held, because its
-     * result can be accepted while its output is read: {@link #submitted} either finds the hold or came before that
-     * question. A worker whose result was accepted holds nothing.
+     * Whether a result of the worker was accepted is asked with the hold begun and no monitor held, because it can be
+     * accepted while the output is read: {@link #submitted} either finds the hold or came before that question. A
+     * worker whose result was accepted holds nothing. The hold it renewed goes with it, which costs one start that finds the
+     * limit again.
      *
-     * @param generation the ended worker
-     * @param resetsAt   the reset time of the refusal the worker's output reported last; {@code null} when it reported
-     *                   none, or when the worker did not end without a result
-     * @param output     what the worker wrote, whose bounded and redacted tail is shown to the operator
-     * @param resultOwed whether no result of the worker was accepted, asked again at the call
+     * @param generation     the ended worker
+     * @param resetsAt       the reset time of the refusal the worker's output reported last; {@code null} when it
+     *                       reported none, or when the worker did not end without a result
+     * @param output         what the worker wrote, whose bounded and redacted tail is shown to the operator
+     * @param resultAccepted whether a result of the worker was accepted since its end was found to be without one
      * @return whether the worker ended at the usage limit, so its end counts nowhere
      */
     boolean ended(WorkerGeneration generation, @Nullable Instant resetsAt, String output,
-            BooleanSupplier resultOwed) {
+            BooleanSupplier resultAccepted) {
         var reported = reported(generation, resetsAt, output);
-        if (reported.atTheLimit() && !resultOwed.getAsBoolean()) {
+        if (reported.atTheLimit() && resultAccepted.getAsBoolean()) {
             submitted(generation.generationId());
             return false;
         }
@@ -188,7 +193,7 @@ public final class UsageLimitHold {
     }
 
     private synchronized Reported reported(WorkerGeneration generation, @Nullable Instant resetsAt, String output) {
-        var key = new Key(generation.role(), generation.harness());
+        var key = Key.of(generation);
         var state = states.get(key);
         var probe = state != null && generation.generationId().equals(state.probe());
         if (resetsAt == null || !credible(generation, resetsAt)
@@ -201,9 +206,10 @@ public final class UsageLimitHold {
         if (state != null && !probe && (state.probing() || !resetsAt.isAfter(state.hold().resetsAt()))) {
             return new Reported(true, null);
         }
-        var hold = Hold.builder().role(generation.role()).harness(generation.harness()).resetsAt(resetsAt)
+        var hold = Hold.builder().role(generation.role()).harness(generation.harness())
+                .configurationDigest(generation.configurationDigest()).resetsAt(resetsAt)
                 .harnessError(StartFailureReport.of(generation.role(), generation.harness(), output).detail()).build();
-        states.put(key, new State(hold, generation.configurationDigest(), generation.generationId(), false, null));
+        states.put(key, new State(hold, generation.generationId(), false, null));
         return new Reported(true, hold);
     }
 
@@ -216,17 +222,19 @@ public final class UsageLimitHold {
     }
 
     /**
-     * Ends every hold of a role whose configuration is another one than that of the worker that reported the limit: the
-     * operator may have moved the role to another model, or to another harness, where the old hold keeps nothing back.
+     * Ends every hold of a role whose configuration is no longer in force, after the roles were read again. A role
+     * that was moved to another model or harness starts at once without this, since its new configuration has no hold;
+     * the old hold is no longer shown.
      *
-     * @param role                the role
-     * @param configurationDigest the role's configuration digest in force
+     * @param role                 the role
+     * @param configurationDigests the digests of every configuration of the role in force, those a plan overrides and
+     *                             those of an escalation included
      */
-    public synchronized void configured(String role, String configurationDigest) {
+    public synchronized void configured(String role, Set<String> configurationDigests) {
         Objects.requireNonNull(role, ROLE_ARGUMENT);
-        Objects.requireNonNull(configurationDigest, "configurationDigest");
-        states.entrySet().removeIf(entry -> entry.getKey().role().equals(role)
-                && !entry.getValue().configurationDigest().equals(configurationDigest));
+        Objects.requireNonNull(configurationDigests, "configurationDigests");
+        states.keySet().removeIf(key -> key.role().equals(role)
+                && !configurationDigests.contains(key.configurationDigest()));
     }
 
     /**
@@ -244,44 +252,52 @@ public final class UsageLimitHold {
      * The holds that keep a start back now, for the operator's clients and for the choice among roles. A hold whose
      * reset time has passed and whose probe is not under way is left out, because the next task of the role starts.
      *
-     * @return the holds in force, by role and harness
+     * @return the holds in force, by role, harness and reset time
      */
     public synchronized List<Hold> inForce() {
         var now = clock.instant();
         return states.values().stream()
                 .filter(state -> state.probing() || now.isBefore(state.hold().resetsAt()))
                 .map(State::hold)
-                .sorted(Comparator.comparing(Hold::role).thenComparing(Hold::harness))
+                .sorted(Comparator.comparing(Hold::role).thenComparing(Hold::harness).thenComparing(Hold::resetsAt))
                 .toList();
     }
 
     /**
      * One role held at the usage limit of its harness's account. Operator and audit data, never rendered to a model.
      *
-     * @param role         the role
-     * @param harness      the harness id of the harness
-     * @param resetsAt     when the account serves requests again, as the harness reported it
-     * @param harnessError the last lines of the worker that reported it, bounded and redacted
+     * @param role                the role
+     * @param harness             the harness id of the harness
+     * @param configurationDigest the digest of the configuration of the worker that reported the limit
+     * @param resetsAt            when the account serves requests again, as the harness reported it
+     * @param harnessError        the last lines of the worker that reported it, bounded and redacted
      * @since 0.1
      */
     @Builder
-    public record Hold(String role, String harness, Instant resetsAt, String harnessError) {
+    public record Hold(String role, String harness, String configurationDigest, Instant resetsAt,
+    String harnessError) {
 
         /** @throws NullPointerException if a value is {@code null} */
         public Hold {
             Objects.requireNonNull(role, ROLE_ARGUMENT);
             Objects.requireNonNull(harness, HARNESS_ARGUMENT);
+            Objects.requireNonNull(configurationDigest, CONFIGURATION_DIGEST_ARGUMENT);
             Objects.requireNonNull(resetsAt, "resetsAt");
             Objects.requireNonNull(harnessError, "harnessError");
         }
     }
 
-    /** The role and the harness a hold belongs to. */
-    private record Key(String role, String harness) {
+    /** The role, the harness and the configuration a hold belongs to. */
+    private record Key(String role, String harness, String configurationDigest) {
 
         private Key {
             Objects.requireNonNull(role, ROLE_ARGUMENT);
             Objects.requireNonNull(harness, HARNESS_ARGUMENT);
+            Objects.requireNonNull(configurationDigest, CONFIGURATION_DIGEST_ARGUMENT);
+        }
+
+        private static Key of(WorkerGeneration generation) {
+            return new Key(generation.role(), generation.harness(), generation.configurationDigest());
         }
     }
 
@@ -292,26 +308,24 @@ public final class UsageLimitHold {
     /**
      * A hold and its probe.
      *
-     * @param hold                the hold
-     * @param configurationDigest the configuration the reporting worker was started with
-     * @param reportedBy          the generation that reported the reset time
-     * @param probing             whether a probe was admitted and is not settled
-     * @param probe               the probe's generation; {@code null} until its worker started
+     * @param hold       the hold
+     * @param reportedBy the generation that reported the reset time
+     * @param probing    whether a probe was admitted and is not settled
+     * @param probe      the probe's generation; {@code null} until its worker started
      */
     @Builder
-    private record State(Hold hold, String configurationDigest, String reportedBy, boolean probing,
-    @Nullable String probe) {
+    private record State(Hold hold, String reportedBy, boolean probing, @Nullable String probe) {
 
         private boolean awaitsItsProbe() {
             return probing && probe == null;
         }
 
         private State probed(@Nullable String generationId) {
-            return new State(hold, configurationDigest, reportedBy, true, generationId);
+            return new State(hold, reportedBy, true, generationId);
         }
 
         private State waiting() {
-            return new State(hold, configurationDigest, reportedBy, false, null);
+            return new State(hold, reportedBy, false, null);
         }
     }
 }

@@ -353,8 +353,7 @@ public final class WorkerSupervisor implements GradingWorkers {
                     if (!admitting) {
                         return List.of();
                     }
-                    usageLimit.configured(roleName, role.configurationDigest());
-                    if (usageLimit.holds(roleName, harness)) {
+                    if (usageLimit.holds(roleName, harness, role.configurationDigest())) {
                         return declineAll(requests, WorkerStartRefusal.USAGE_LIMIT_HELD);
                     }
                     if (environment.startGuard().holds(roleName, harness)) {
@@ -370,7 +369,8 @@ public final class WorkerSupervisor implements GradingWorkers {
                 for (var request : startable(role, requests, endedGenerationIds)) {
                     // the gate is asked at each start: an acceptance withdrawn mid-batch declines the later requests
                     outcomes.add(startOne(request, !outcomes.isEmpty()));
-                    if (usageLimit.holds(roleName, harness) || environment.startGuard().holds(roleName, harness)) {
+                    if (usageLimit.holds(roleName, harness, role.configurationDigest())
+                            || environment.startGuard().holds(roleName, harness)) {
                         // the guard filled mid-batch, or the one probe of a usage limit is out: the remaining requests
                         // are not attempted and count nothing
                         break;
@@ -379,7 +379,7 @@ public final class WorkerSupervisor implements GradingWorkers {
                 return List.copyOf(outcomes);
             } finally {
                 // without effect on a probe whose worker started; the hold keeps every other start back meanwhile
-                usageLimit.probeDeclined(roleName, harness);
+                usageLimit.probeDeclined(roleName, harness, role.configurationDigest());
                 if (probeAdmitted) {
                     settleProbeUnlessStarted(role, outcomes);
                 }
@@ -926,7 +926,7 @@ public final class WorkerSupervisor implements GradingWorkers {
                 .build();
         generations.put(generation.generationId(), generation);
         // under this monitor, which the worker's first call waits for: the probe is known before that call can end it
-        environment.usageLimitHold().started(generation.role(), generation.harness(), generation.generationId());
+        environment.usageLimitHold().started(generation);
         return generation;
     }
 

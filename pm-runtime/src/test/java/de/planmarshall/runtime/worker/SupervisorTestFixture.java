@@ -165,6 +165,10 @@ final class SupervisorTestFixture {
     /** The generations whose slot was withdrawn, in order. */
     final List<String> withdrawn = new CopyOnWriteArrayList<>();
 
+    /** The usage-limit hold of the environment; {@code null} for one of its own. */
+    @Nullable
+    UsageLimitHold usageLimitHold;
+
     /** Whether the admission grants a slot; a test turns it off for the refused path. */
     boolean grant = true;
 
@@ -364,7 +368,7 @@ final class SupervisorTestFixture {
                 starter, stateWriter, jobTokens, slots, protocol, eventSink, clockSource(), timers,
                 new FileLockManager(event -> {
                 }), guard, gate, spacing, _ -> {
-                }, null);
+                }, usageLimitHold);
     }
 
     /**

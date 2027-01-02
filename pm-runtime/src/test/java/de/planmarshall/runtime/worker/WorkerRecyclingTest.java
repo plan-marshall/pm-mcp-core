@@ -333,23 +333,6 @@ class WorkerRecyclingTest {
     }
 
     @Test
-    @DisplayName("a changed configuration digest ends the hold at the usage limit, an unchanged one keeps it")
-    void changedConfigurationEndsTheUsageLimitHold() {
-        var closed = warm().withLifecycle(WorkerLifecycle.WAITING).withServedTasks(List.of(firstTask))
-                .withContextTokens(ContextTokens.NOT_MEASURED);
-        var hold = environment.usageLimitHold();
-        hold.ended(closed, fixture.clock.instant().plus(UsageLimitHold.LONGEST_HOLD), "", () -> true);
-
-        recycling.afterTaskClosed(closed, closed.configurationDigest());
-        var heldUnchanged = hold.inForce().size();
-        recycling.afterTaskClosed(closed, changedDigest);
-
-        assertAll(
-                () -> assertEquals(1, heldUnchanged, "an unchanged digest keeps the hold"),
-                () -> assertEquals(List.of(), hold.inForce(), "a changed digest ends the hold"));
-    }
-
-    @Test
     @DisplayName("a generation that closed the role's tasks per generation is recycled")
     void tasksPerGenerationRecycles() {
         recycling = recycling(new RoleArtifact.Recycling(null, TOKEN_BUDGET, 1));

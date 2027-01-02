@@ -36,8 +36,13 @@ of its own beside `StartFailureGuard`, and the two are asked one after the other
   reported again included. While the probe runs, another worker's end changes nothing: the probe alone says how the
   account stands. So a wrong line never holds a role for good, and no loop of starts runs without being
   counted.
-* *The early ends.* A changed configuration of the role, a move to another harness included, and a new enrolment of the harness end the hold at once. A
-  worker started before that enrolment reports nothing any more, since it speaks of the old account.
+* *One hold per configuration.* A hold belongs to the role, the harness and the digest of the role's configuration.
+  Plans can run one role on different configurations at once (an override, an escalation), and another model can have a
+  limit of its own, so a start with one configuration neither asks nor ends the hold of another.
+* *The early ends.* A role whose configuration changed, a move to another harness included, starts at once, because the
+  new configuration has no hold; the reload of the roles ends the holds of configurations no longer in force. A new
+  enrolment of the harness ends its holds, and a worker started before it reports nothing any more, since it speaks of
+  the old account.
 * *Seen from outside.* The audit record `worker_starts_held` and the log record `WORKER_STARTS_HELD` are written when a
   hold begins or is renewed. `inForce()` lists the holds with their reset time and the harness's own text, bounded and
   redacted as the guard's. Nothing is stored: after a restart the next worker finds the limit again.
@@ -52,6 +57,8 @@ wrote it.
 * *End a running worker when the line appears.* Rejected: an account with paid overage reports the line and works on.
 * *Hold every role of the harness at once.* Rejected: an account can be limited per model, and another role's model may
   still be served.
+* *One hold per role and harness, ended by a start with another configuration.* Rejected: two plans with different
+  configurations would end each other's hold in turn, in a loop of starts nothing counts.
 * *Store the hold.* Rejected: a stored reset would outlive a change of the account made while the daemon was down, and
   finding the limit again costs one worker.
 

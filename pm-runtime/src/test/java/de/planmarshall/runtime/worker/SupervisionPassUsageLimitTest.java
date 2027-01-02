@@ -30,6 +30,7 @@ import java.time.InstantSource;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -110,6 +111,9 @@ class SupervisionPassUsageLimitTest {
 
     private WorkerEnding ending;
 
+    /** What happens at the next read of the hold's clock, which stands between the claim of an end and its hold. */
+    private final AtomicReference<Runnable> meanwhile = new AtomicReference<>();
+
     @BeforeEach
     void setUp() throws IOException {
         fixture = new SupervisorTestFixture(base);
@@ -140,6 +144,18 @@ class SupervisionPassUsageLimitTest {
         pass = new SupervisionPass(supervisor, calls, ending, recycling, _ -> Optional.empty(),
                 new AgentStartedDetector(environment, _ -> new ProcessExecutables.Absent(), List::of, ending),
                 _ -> new WorkerActivityPump(new ActivityEventMapper(null, Map.of()), recorder));
+    }
+
+    /** Composes the supervisor over a hold whose clock runs the step a test sets. */
+    private void withAStepMeanwhile() {
+        fixture.usageLimitHold = new UsageLimitHold(fixture.eventSink, () -> {
+            var step = meanwhile.getAndSet(null);
+            if (step != null) {
+                step.run();
+            }
+            return fixture.clock.instant();
+        });
+        compose(roleClass);
     }
 
     /** @return the line in which {@code claude} reports the limit, between the lines of a worker that ended by it */
@@ -295,6 +311,38 @@ class SupervisionPassUsageLimitTest {
                         "a result accepted later takes the hold back"));
     }
 
+    /** Lets the worker exit at the limit and does the given step between the claim of its end and its hold. */
+    private void exitsMeanwhile(WorkerGeneration worker, Runnable step) {
+        meanwhile.set(step);
+        exits(worker, refusal(RESET));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Worker.class, names = {"HOLDING_ITS_TASK", "ZERO_TOOL"})
+    @DisplayName("a result accepted while the output is read holds nothing")
+    void aResultWhileTheOutputIsRead(Worker kind) {
+        withAStepMeanwhile();
+        var worker = running(kind);
+
+        exitsMeanwhile(worker,
+                () -> calls.taskClosed(worker.generationId(), RuntimeGenerators.queueTaskIds().next()));
+
+        assertNothingHeld(worker);
+    }
+
+    @Test
+    @DisplayName("a first call recorded while the output is read is no result, so the limit stays the cause")
+    void aFirstCallWhileTheOutputIsRead() {
+        withAStepMeanwhile();
+        var worker = started();
+
+        exitsMeanwhile(worker, () -> calls.callHeartbeat(worker.generationId(), fixture.clock.instant()));
+
+        assertAll(
+                () -> assertEquals(WorkerStartRefusal.USAGE_LIMIT_HELD, declined(), "the next start waits"),
+                () -> assertEquals(List.of("worker_starts_held"), audited(), "the end counts as no failed start"));
+    }
+
     @Test
     @DisplayName("a worker the supervisor ended as lost is read for a limit too")
     void aSilentWorkerAtTheLimit() {
@@ -327,13 +375,18 @@ class SupervisionPassUsageLimitTest {
     }
 
     @Test
-    @DisplayName("a role on another model starts at once, before the reset")
+    @DisplayName("a role on another model starts at once, and the model at the limit stays held")
     void anotherModelStartsAtOnce() {
         exits(started(), refusal(RESET));
+        var atTheLimit = role;
         role = role.toBuilder().model(role.model() + "-other").build();
+        var other = start().getFirst();
+        role = atTheLimit;
 
-        assertInstanceOf(WorkerSupervisor.StartOutcome.Started.class, start().getFirst(),
-                "another configuration ends the hold");
+        assertAll(
+                () -> assertInstanceOf(WorkerSupervisor.StartOutcome.Started.class, other,
+                        "another configuration is not held"),
+                () -> assertEquals(WorkerStartRefusal.USAGE_LIMIT_HELD, declined(), "the first one waits on"));
     }
 
     @ParameterizedTest
