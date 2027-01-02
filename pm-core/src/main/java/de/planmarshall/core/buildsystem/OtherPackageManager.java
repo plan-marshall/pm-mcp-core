@@ -16,9 +16,10 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
@@ -55,6 +56,41 @@ public class OtherPackageManager {
     private static final String PACKAGE_JSON = "package.json";
 
     private static final String PNPM_WORKSPACE = "pnpm-workspace.yaml";
+
+    private static final String WORKSPACE_ROOT = "workspaceRoot";
+
+    private static final String PACKAGES = "packages";
+
+    private static final String NOT_VALID_JSON = "package.json is not valid JSON";
+
+    private static final String OTHER_MANAGER = "another package manager";
+
+    private static final int MAX_MANAGER_FIELD_LENGTH = 512;
+
+    private static final int MAX_PACKAGE_NAME_LENGTH = 214;
+
+    private static final int MAX_VERSION_LENGTH = 256;
+
+    private static final Pattern PACKAGE_NAME =
+            Pattern.compile("(@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*");
+
+    private static final Pattern VERSION = Pattern.compile("[0-9A-Za-z][0-9A-Za-z.+_/=-]*");
+
+    private static final int MAX_WORKSPACE_PATTERN_LENGTH = 1024;
+
+    private static final int MAX_BRACE_GROUPS = 16;
+
+    private static final int MAX_PATTERN_EXPANSIONS = 256;
+
+    private static final int MAX_TOTAL_PATTERN_EXPANSIONS = 512;
+
+    private static final int MAX_WORKSPACE_PATTERNS = 64;
+
+    private static final int MAX_REASON_TEXT = 64;
+
+    private enum WorkspaceMatch {
+        MATCHED, NOT_MATCHED, UNKNOWN_FORM, TOO_LARGE
+    }
 
     private static final List<Map.Entry<String, String>> LOCKFILES = List.of(
             Map.entry("pnpm-lock.yaml", PNPM),
@@ -154,11 +190,18 @@ public class OtherPackageManager {
      */
     public static Inspection inspect(Path packageDirectory, Path workspaceRoot) {
         Objects.requireNonNull(packageDirectory, "packageDirectory");
-        Objects.requireNonNull(workspaceRoot, "workspaceRoot");
+        Objects.requireNonNull(workspaceRoot, WORKSPACE_ROOT);
         for (var lockfile : LOCKFILES) {
             var candidate = packageDirectory.resolve(lockfile.getKey());
             if (present(candidate) && !Files.isDirectory(candidate, LinkOption.NOFOLLOW_LINKS)) {
                 return new Inspection.Other(lockfile.getValue());
+            }
+        }
+        var pnpmWorkspace = packageDirectory.resolve(PNPM_WORKSPACE);
+        if (present(pnpmWorkspace)) {
+            var workspace = pnpmWorkspaceInspection(pnpmWorkspace, workspaceRoot);
+            if (workspace.isPresent()) {
+                return workspace.get();
             }
         }
         return switch (readPackageJson(packageDirectory, workspaceRoot)) {
@@ -166,6 +209,56 @@ public class OtherPackageManager {
             case DescriptorRead.Unchecked(String reason) -> new Inspection.Unchecked(reason);
             case DescriptorRead.Read(var descriptor) -> declaredManager(descriptor);
         };
+    }
+
+    private static Optional<Inspection> pnpmWorkspaceInspection(Path workspaceFile, Path boundary) {
+        try {
+            if (!Files.isRegularFile(workspaceFile)) {
+                return Optional.of(new Inspection.Unchecked("pnpm-workspace.yaml is not a regular file"));
+            }
+            var real = workspaceFile.toRealPath();
+            var root = boundary.toAbsolutePath().normalize().toRealPath();
+            if (!real.startsWith(root)) {
+                return Optional.of(new Inspection.Unchecked("pnpm-workspace.yaml resolves outside the workspace"));
+            }
+            var bytes = readBounded(real);
+            if (bytes.length > MAX_PACKAGE_JSON_BYTES) {
+                return Optional.of(new Inspection.Unchecked("pnpm-workspace.yaml is larger than 1 MiB"));
+            }
+            var yaml = new String(bytes, StandardCharsets.UTF_8);
+            if (yaml.isBlank()) {
+                return Optional.empty();
+            }
+            var loaded = new Yaml(new SafeConstructor(yamlOptions())).load(yaml);
+            if (!(loaded instanceof Map<?, ?> mapping)) {
+                return Optional.of(new Inspection.Unchecked("pnpm-workspace.yaml is not a mapping"));
+            }
+            if (mapping.containsKey(PACKAGES)
+                    && (!(mapping.get(PACKAGES) instanceof List<?> packages)
+                    || !packages.stream().allMatch(String.class::isInstance))) {
+                return Optional.of(new Inspection.Unchecked("pnpm-workspace.yaml packages is not a list of strings"));
+            }
+            return Optional.of(new Inspection.Other(PNPM));
+        } catch (IOException _) {
+            return Optional.of(new Inspection.Unchecked("pnpm-workspace.yaml cannot be read"));
+        } catch (YAMLException | IllegalArgumentException _) {
+            return Optional.of(new Inspection.Unchecked("pnpm-workspace.yaml is not valid YAML"));
+        }
+    }
+
+    private static byte[] readBounded(Path file) throws IOException {
+        try (var stream = Files.newInputStream(file)) {
+            return stream.readNBytes((int) MAX_PACKAGE_JSON_BYTES + 1);
+        }
+    }
+
+    private static LoaderOptions yamlOptions() {
+        var options = new LoaderOptions();
+        options.setAllowDuplicateKeys(false);
+        options.setMaxAliasesForCollections(0);
+        options.setAllowRecursiveKeys(false);
+        options.setCodePointLimit((int) MAX_PACKAGE_JSON_BYTES);
+        return options;
     }
 
     /**
@@ -180,18 +273,37 @@ public class OtherPackageManager {
      */
     public static Inspection inspectInWorkspace(Path workingDirectory, Path workspaceRoot) {
         Objects.requireNonNull(workingDirectory, "workingDirectory");
-        Objects.requireNonNull(workspaceRoot, "workspaceRoot");
+        Objects.requireNonNull(workspaceRoot, WORKSPACE_ROOT);
         var directory = realOrNormalized(workingDirectory);
         var boundary = realOrNormalized(workspaceRoot);
         while (true) {
             if (hasPackageIndicator(directory)) {
-                return inspectPackage(directory, boundary);
+                var inspection = inspectPackage(directory, boundary);
+                if (!(inspection instanceof Inspection.Npm) || present(directory.resolve(PACKAGE_JSON))) {
+                    return inspection;
+                }
             }
             if (directory.equals(boundary) || directory.getParent() == null || !directory.startsWith(boundary)) {
                 return new Inspection.Npm();
             }
             directory = directory.getParent();
         }
+    }
+
+    /**
+     * Answers the package name the descriptor of a package directory declares.
+     *
+     * @param packageDirectory the directory of the package
+     * @param workspaceRoot    the root the descriptor's real path must lie in
+     * @return the declared name, possibly blank; empty where the descriptor is missing, unreadable or declares none
+     */
+    public static Optional<String> packageName(Path packageDirectory, Path workspaceRoot) {
+        Objects.requireNonNull(packageDirectory, "packageDirectory");
+        Objects.requireNonNull(workspaceRoot, WORKSPACE_ROOT);
+        return switch (readPackageJson(packageDirectory, workspaceRoot)) {
+            case DescriptorRead.Read(var descriptor) -> Optional.ofNullable(descriptor.name());
+            default -> Optional.empty();
+        };
     }
 
     private static Inspection inspectPackage(Path directory, Path boundary) {
@@ -227,9 +339,17 @@ public class OtherPackageManager {
         return switch (readPackageJson(owner, boundary)) {
             case DescriptorRead.Missing _ -> new Owner.Missing();
             case DescriptorRead.Unchecked(String reason) -> new Owner.Unchecked(reason);
-            case DescriptorRead.Read(var descriptor) -> matchesWorkspace(member, owner, descriptor.workspaces())
-                    ? new Owner.Found(owner)
-                    : new Owner.Missing();
+            case DescriptorRead.Read(var descriptor) -> switch (
+                    matchesWorkspace(member, owner, descriptor.workspaces())) {
+                case MATCHED -> new Owner.Found(owner);
+                case NOT_MATCHED -> new Owner.Missing();
+                case UNKNOWN_FORM -> switch (inspect(owner, boundary)) {
+                    case Inspection.Npm _ -> new Owner.Missing();
+                    case Inspection.Other _ -> new Owner.Unchecked("package.json workspace pattern cannot be checked");
+                    case Inspection.Unchecked(var reason) -> new Owner.Unchecked(reason);
+                };
+                case TOO_LARGE -> new Owner.Unchecked("package.json workspace pattern is too complex to check");
+            };
         };
     }
 
@@ -247,23 +367,19 @@ public class OtherPackageManager {
             if (!real.startsWith(root)) {
                 return new Owner.Unchecked("pnpm-workspace.yaml resolves outside the workspace");
             }
-            if (Files.size(real) > MAX_PACKAGE_JSON_BYTES) {
+            var bytes = readBounded(real);
+            if (bytes.length > MAX_PACKAGE_JSON_BYTES) {
                 return new Owner.Unchecked("pnpm-workspace.yaml is larger than 1 MiB");
             }
-            var options = new LoaderOptions();
-            options.setAllowDuplicateKeys(false);
-            options.setMaxAliasesForCollections(0);
-            options.setAllowRecursiveKeys(false);
-            options.setCodePointLimit((int) MAX_PACKAGE_JSON_BYTES);
-            var yaml = new String(Files.readAllBytes(real), StandardCharsets.UTF_8);
+            var yaml = new String(bytes, StandardCharsets.UTF_8);
             if (yaml.isBlank()) {
                 return new Owner.Missing();
             }
-            var loaded = new Yaml(new SafeConstructor(options)).load(yaml);
+            var loaded = new Yaml(new SafeConstructor(yamlOptions())).load(yaml);
             return pnpmOwner(loaded, member, owner);
         } catch (IOException _) {
             return new Owner.Unchecked("pnpm-workspace.yaml cannot be read");
-        } catch (YAMLException _) {
+        } catch (YAMLException | IllegalArgumentException _) {
             return new Owner.Unchecked("pnpm-workspace.yaml is not valid YAML");
         }
     }
@@ -272,14 +388,19 @@ public class OtherPackageManager {
         if (!(loaded instanceof Map<?, ?> mapping)) {
             return new Owner.Unchecked("pnpm-workspace.yaml is not a mapping");
         }
-        if (!mapping.containsKey("packages")) {
+        if (!mapping.containsKey(PACKAGES)) {
             return new Owner.Missing();
         }
-        if (!(mapping.get("packages") instanceof List<?> list) || !list.stream().allMatch(String.class::isInstance)) {
+        if (!(mapping.get(PACKAGES) instanceof List<?> list) || !list.stream().allMatch(String.class::isInstance)) {
             return new Owner.Unchecked("pnpm-workspace.yaml packages is not a list of strings");
         }
         var packages = list.stream().map(String.class::cast).toList();
-        return matchesWorkspace(member, owner, packages) ? new Owner.Pnpm() : new Owner.Missing();
+        return switch (matchesWorkspace(member, owner, packages)) {
+            case MATCHED -> new Owner.Pnpm();
+            case NOT_MATCHED -> new Owner.Missing();
+            case UNKNOWN_FORM -> new Owner.Unchecked("pnpm-workspace.yaml workspace pattern cannot be checked");
+            case TOO_LARGE -> new Owner.Unchecked("pnpm-workspace.yaml workspace pattern is too complex to check");
+        };
     }
 
     private static DescriptorRead readPackageJson(Path directory, Path boundary) {
@@ -296,15 +417,68 @@ public class OtherPackageManager {
             if (!real.startsWith(root)) {
                 return new DescriptorRead.Unchecked("package.json resolves outside the workspace");
             }
-            if (Files.size(real) > MAX_PACKAGE_JSON_BYTES) {
+            var bytes = readBounded(real);
+            if (bytes.length > MAX_PACKAGE_JSON_BYTES) {
                 return new DescriptorRead.Unchecked("package.json is larger than 1 MiB");
             }
-            return new DescriptorRead.Read(PackageJsonParser.parse(Files.readAllBytes(real), PACKAGE_JSON));
+            return new DescriptorRead.Read(PackageJsonParser.parse(bytes, PACKAGE_JSON));
         } catch (IOException _) {
             return new DescriptorRead.Unchecked("package.json cannot be read");
-        } catch (DescriptorParseException _) {
-            return new DescriptorRead.Unchecked("package.json is not valid JSON");
+        } catch (DescriptorParseException e) {
+            return new DescriptorRead.Unchecked(descriptorReason(e));
+        } catch (IllegalArgumentException _) {
+            return new DescriptorRead.Unchecked(NOT_VALID_JSON);
         }
+    }
+
+    private static String descriptorReason(DescriptorParseException exception) {
+        var prefix = PACKAGE_JSON + ": ";
+        var message = exception.getMessage();
+        if (message == null || !message.startsWith(prefix)) {
+            return NOT_VALID_JSON;
+        }
+        var detail = message.substring(prefix.length());
+        var duplicatePrefix = "member '";
+        var duplicateSuffix = "' occurs twice";
+        if (detail.startsWith(duplicatePrefix) && detail.endsWith(duplicateSuffix)) {
+            var name = detail.substring(duplicatePrefix.length(), detail.length() - duplicateSuffix.length());
+            return "package.json: member '" + boundedText(name) + "' occurs twice";
+        }
+        if (detail.startsWith("not JSON")) {
+            return NOT_VALID_JSON;
+        }
+        if ("the document is not a JSON object".equals(detail)) {
+            return "package.json is not a JSON object";
+        }
+        if ("the document is empty".equals(detail)) {
+            return "package.json is empty";
+        }
+        if ("content after the document".equals(detail)) {
+            return "package.json has content after the document";
+        }
+        if (detail.startsWith("nested deeper than")) {
+            return "package.json is nested too deeply";
+        }
+        return NOT_VALID_JSON;
+    }
+
+    private static String boundedText(String text) {
+        var limit = Math.min(text.length(), MAX_REASON_TEXT);
+        var bounded = new StringBuilder(limit + 3);
+        for (var index = 0; index < limit; index++) {
+            var character = text.charAt(index);
+            bounded.append(unsafeReasonCharacter(character) ? '?' : character);
+        }
+        if (text.length() > MAX_REASON_TEXT) {
+            bounded.append("...");
+        }
+        return bounded.toString();
+    }
+
+    private static boolean unsafeReasonCharacter(char character) {
+        var type = Character.getType(character);
+        return Character.isISOControl(character) || type == Character.FORMAT || type == Character.LINE_SEPARATOR
+                || type == Character.PARAGRAPH_SEPARATOR;
     }
 
     private static Inspection declaredManager(PackageJsonDescriptor descriptor) {
@@ -313,33 +487,101 @@ public class OtherPackageManager {
             return new Inspection.Npm();
         }
         var declared = field.trim();
-        var separator = declared.indexOf('@');
-        var name = (separator >= 0 ? declared.substring(0, separator) : declared).trim().toLowerCase(Locale.ROOT);
-        return name.isEmpty() || NPM.equals(name) ? new Inspection.Npm() : new Inspection.Other(name);
+        if (declared.length() > MAX_MANAGER_FIELD_LENGTH) {
+            return new Inspection.Other(OTHER_MANAGER);
+        }
+        var separator = declared.startsWith("@") ? declared.indexOf('@', 1) : declared.indexOf('@');
+        var name = separator < 0 ? declared : declared.substring(0, separator);
+        var version = separator < 0 ? null : declared.substring(separator + 1);
+        if (!validManagerName(name) || version != null && !validVersion(version)) {
+            return new Inspection.Other(OTHER_MANAGER);
+        }
+        return NPM.equals(name) ? new Inspection.Npm() : new Inspection.Other(name);
     }
 
-    private static boolean matchesWorkspace(Path member, Path owner, List<String> globs) {
+    private static boolean validManagerName(String name) {
+        return !name.isEmpty() && name.length() <= MAX_PACKAGE_NAME_LENGTH
+                && PACKAGE_NAME.matcher(name).matches();
+    }
+
+    private static boolean validVersion(String version) {
+        return !version.isEmpty() && version.length() <= MAX_VERSION_LENGTH && VERSION.matcher(version).matches();
+    }
+
+    private static WorkspaceMatch matchesWorkspace(Path member, Path owner, List<String> globs) {
         var relative = owner.relativize(member);
-        if (relative.getNameCount() == 0) {
-            return false;
+        if (globs.size() > MAX_WORKSPACE_PATTERNS) {
+            return WorkspaceMatch.TOO_LARGE;
         }
         var path = new ArrayList<String>();
         relative.forEach(part -> path.add(part.toString()));
         var matched = false;
+        var expansionBudget = new int[]{MAX_TOTAL_PATTERN_EXPANSIONS};
         for (var raw : globs) {
-            if (raw != null && !raw.isBlank()) {
-                var pattern = raw.strip();
-                var excluded = pattern.startsWith("!");
-                if (excluded) {
-                    pattern = pattern.substring(1);
-                }
-                var normalized = normalizeGlob(pattern);
-                if (!normalized.isEmpty() && matchesPattern(normalized, path)) {
-                    matched = !excluded;
+            if (raw == null || raw.isBlank()) {
+                continue;
+            }
+            var pattern = raw.strip();
+            var excluded = pattern.startsWith("!");
+            if (excluded) {
+                pattern = pattern.substring(1);
+            }
+            var outcome = matchPattern(pattern, path, expansionBudget);
+            if (outcome == WorkspaceMatch.UNKNOWN_FORM || outcome == WorkspaceMatch.TOO_LARGE) {
+                return outcome;
+            }
+            if (outcome == WorkspaceMatch.MATCHED) {
+                matched = !excluded;
+            }
+        }
+        return matched ? WorkspaceMatch.MATCHED : WorkspaceMatch.NOT_MATCHED;
+    }
+
+    private static WorkspaceMatch matchPattern(String pattern, List<String> path, int[] expansionBudget) {
+        if (pattern.length() > MAX_WORKSPACE_PATTERN_LENGTH) {
+            return WorkspaceMatch.TOO_LARGE;
+        }
+        var normalized = normalizeGlob(pattern);
+        if (normalized.isEmpty()) {
+            return WorkspaceMatch.NOT_MATCHED;
+        }
+        if (braceGroups(normalized) > MAX_BRACE_GROUPS) {
+            return WorkspaceMatch.TOO_LARGE;
+        }
+        if (hasUnknownForm(normalized)) {
+            return WorkspaceMatch.UNKNOWN_FORM;
+        }
+        return matchesPattern(normalized, path, expansionBudget);
+    }
+
+    private static int braceGroups(String pattern) {
+        var count = 0;
+        for (var index = 0; index < pattern.length(); index++) {
+            if (pattern.charAt(index) == '{') {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private static boolean hasUnknownForm(String pattern) {
+        for (var index = 0; index < pattern.length(); index++) {
+            var character = pattern.charAt(index);
+            if (character == '[' || character == ']' || character == '(' || character == ')'
+                    || character == '|') {
+                return true;
+            }
+            if (character == '{') {
+                var close = pattern.indexOf('}', index + 1);
+                if (close > index + 1) {
+                    var body = pattern.substring(index + 1, close);
+                    if (!body.contains(",") && body.contains("..")) {
+                        return true;
+                    }
                 }
             }
         }
-        return matched;
+        return false;
     }
 
     private static String normalizeGlob(String raw) {
@@ -353,13 +595,22 @@ public class OtherPackageManager {
         return normalized;
     }
 
-    private static boolean matchesPattern(String pattern, List<String> path) {
-        for (var expanded : expandBraces(pattern)) {
+    private static WorkspaceMatch matchesPattern(String pattern, List<String> path, int[] expansionBudget) {
+        if (expansionBudget[0] <= 0) {
+            return WorkspaceMatch.TOO_LARGE;
+        }
+        var limit = Math.min(MAX_PATTERN_EXPANSIONS, expansionBudget[0]);
+        var expansions = expandBraces(pattern, limit);
+        if (expansions.isEmpty()) {
+            return WorkspaceMatch.TOO_LARGE;
+        }
+        expansionBudget[0] -= expansions.get().size();
+        for (var expanded : expansions.get()) {
             if (matchesSegments(expanded.split("/", -1), path)) {
-                return true;
+                return WorkspaceMatch.MATCHED;
             }
         }
-        return false;
+        return WorkspaceMatch.NOT_MATCHED;
     }
 
     private static boolean matchesSegments(String[] pattern, List<String> path) {
@@ -405,30 +656,20 @@ public class OtherPackageManager {
         }
     }
 
-    private static List<String> expandBraces(String pattern) {
+    private static Optional<List<String>> expandBraces(String pattern, int limit) {
+        var result = new ArrayList<String>();
+        return expand(pattern, result, limit) ? Optional.of(result) : Optional.empty();
+    }
+
+    private static boolean expand(String pattern, List<String> result, int limit) {
         var open = pattern.indexOf('{');
         if (open < 0) {
-            return List.of(pattern);
+            return addWithinLimit(pattern, result, limit);
         }
-        var depth = 0;
-        var close = -1;
         var separators = new ArrayList<Integer>();
-        for (var index = open; index < pattern.length(); index++) {
-            var character = pattern.charAt(index);
-            if (character == '{') {
-                depth++;
-            } else if (character == '}') {
-                depth--;
-                if (depth == 0) {
-                    close = index;
-                    break;
-                }
-            } else if (character == ',' && depth == 1) {
-                separators.add(index);
-            }
-        }
+        var close = braceEnd(pattern, open, separators);
         if (close < 0) {
-            return List.of(pattern);
+            return addWithinLimit(pattern, result, limit);
         }
         var starts = new ArrayList<Integer>();
         starts.add(open);
@@ -436,16 +677,46 @@ public class OtherPackageManager {
         var ends = new ArrayList<Integer>();
         ends.addAll(separators);
         ends.add(close);
-        var result = new ArrayList<String>();
         for (var index = 0; index < starts.size(); index++) {
             var option = pattern.substring(starts.get(index) + 1, ends.get(index));
-            result.addAll(expandBraces(pattern.substring(0, open) + option + pattern.substring(close + 1)));
+            if (!expand(pattern.substring(0, open) + option + pattern.substring(close + 1), result, limit)) {
+                return false;
+            }
         }
-        return result;
+        return true;
+    }
+
+    private static int braceEnd(String pattern, int open, List<Integer> separators) {
+        var depth = 0;
+        for (var index = open; index < pattern.length(); index++) {
+            var character = pattern.charAt(index);
+            if (character == '{') {
+                depth++;
+            } else if (character == '}') {
+                depth--;
+                if (depth == 0) {
+                    return index;
+                }
+            } else if (character == ',' && depth == 1) {
+                separators.add(index);
+            }
+        }
+        return -1;
+    }
+
+    private static boolean addWithinLimit(String pattern, List<String> result, int limit) {
+        if (result.size() >= limit) {
+            return false;
+        }
+        result.add(pattern);
+        return true;
     }
 
     private static boolean hasPackageIndicator(Path directory) {
         if (present(directory.resolve(PACKAGE_JSON))) {
+            return true;
+        }
+        if (present(directory.resolve(PNPM_WORKSPACE))) {
             return true;
         }
         for (var lockfile : LOCKFILES) {

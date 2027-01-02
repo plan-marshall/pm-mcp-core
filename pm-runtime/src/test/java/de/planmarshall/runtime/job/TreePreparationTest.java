@@ -220,11 +220,15 @@ class TreePreparationTest {
 
         write("npm-shrinkwrap.json", "{}");
         var with = templates.template(BuildSystem.NPM, TreePreparation.VERB).orElseThrow();
+        var install = templates.template(BuildSystem.NPM, "install").orElseThrow();
 
         assertAll(
                 () -> assertEquals(Argv.of("install", "--no-package-lock"), without.template(), "no lockfile is written"),
                 () -> assertEquals(JobRecord.TemplateSource.RELEASE, without.source(), "the level is the record's"),
                 () -> assertEquals(Argv.of("ci"), with.template(), "the lockfile is installed"),
+                () -> assertEquals(Argv.of("install"), install.template(), "another npm template stays unchanged"),
+                () -> assertEquals(JobRecord.TemplateSource.RELEASE, install.source(),
+                        "the other template keeps its level"),
                 () -> assertTrue(verify.isEmpty(), "no shipped npm verify default remains"));
     }
 
