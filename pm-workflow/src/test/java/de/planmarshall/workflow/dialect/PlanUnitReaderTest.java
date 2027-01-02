@@ -306,7 +306,7 @@ class PlanUnitReaderTest {
             assertAll(texts.stream().map(text -> () -> {
                 var printed = PlanUnitReader.print(text[0], text[1]);
                 if (printed.isPresent()) {
-                    var reparsed = assertInstanceOf(Parsed.Ready.class,
+                    assertInstanceOf(Parsed.Ready.class,
                             UnitParser.parse(text[0], printed.get(), PlanDialect.create()),
                             "the printed text is read by the core");
                     assertEquals(printed, PlanUnitReader.print(text[0], printed.get()),
@@ -336,10 +336,19 @@ class PlanUnitReaderTest {
     class RefusedText {
 
         private static final String DESCRIPTION_PREFIX = "---\nname: Demo\ndescription: ab";
-        private static final String DESCRIPTION_SUFFIX = "cd\ntype: workflow\nicon: workflow.default\n"
-                + "modification_date: 2026-01-15\nversion: 0.1.0\nauthor: plan-marshall\n---\n"
-                + "workflow demo version 1 format 1\nscope plan\nstart demo.end\n"
-                + "state demo.end terminal done success\n";
+        private static final String DESCRIPTION_SUFFIX = """
+                cd
+                type: workflow
+                icon: workflow.default
+                modification_date: 2026-01-15
+                version: 0.1.0
+                author: plan-marshall
+                ---
+                workflow demo version 1 format 1
+                scope plan
+                start demo.end
+                state demo.end terminal done success
+                """;
         private static final String COMMENT_SUFFIX = "\n# ab";
 
         static Stream<Arguments> hiddenCharacters() {

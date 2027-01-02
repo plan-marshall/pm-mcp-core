@@ -23,6 +23,7 @@ import lombok.experimental.UtilityClass;
 
 import de.cuioss.workflow.dsl.Parsed;
 import de.cuioss.workflow.dsl.UnitParser;
+import de.cuioss.workflow.model.State;
 import de.cuioss.workflow.model.StateBody;
 import de.cuioss.workflow.model.Unit;
 import de.cuioss.workflow.spi.Finding;
@@ -112,7 +113,7 @@ public class PlanUnitVerifier {
         for (var unit : units) {
             var waitStates = unit.states().stream()
                     .filter(state -> state.body() instanceof StateBody.Wait)
-                    .map(state -> state.id()).collect(Collectors.toSet());
+                    .map(State::id).collect(Collectors.toSet());
             if (!waitStates.isEmpty()) {
                 waits.put(unit.ref().id(), waitStates);
             }

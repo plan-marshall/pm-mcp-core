@@ -2150,23 +2150,14 @@ class PlanInstanceComposerTest {
         void versionAfterStartComposes(Lane lane) {
             var facts = facts().lane(lane).build();
             var composer = PlanFixtures.routedComposer();
-            var startResult = composer.compose(PlanFixtures.routedRequest(CompositionEvent.START, facts, null,
+            var started = assertInstanceOf(CompositionResult.Composed.class,
+                    composer.compose(PlanFixtures.routedRequest(CompositionEvent.START, facts, null, AT_INIT)),
+                    "the start version composes").instance();
+            var after = composer.compose(PlanFixtures.routedRequest(CompositionEvent.OUTLINE, facts, started,
                     AT_INIT));
-            var started = switch (startResult) {
-                case CompositionResult.Composed composed -> composed.instance();
-                case CompositionResult.Refused refused -> throw new AssertionError("START refused: "
-                        + refused.refusal() + " " + refused.violations());
-            };
 
-            var after = composer.compose(PlanFixtures.routedRequest(CompositionEvent.OUTLINE, facts, started, AT_INIT));
-
-            switch (after) {
-                case CompositionResult.Composed _ -> {
-                    // the version after START composes
-                }
-                case CompositionResult.Refused refused -> throw new AssertionError("after START refused in "
-                        + lane.wireName() + ": " + refused.refusal() + " " + refused.violations());
-            }
+            assertInstanceOf(CompositionResult.Composed.class, after,
+                    "the version after START composes");
         }
     }
 }
