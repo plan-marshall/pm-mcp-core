@@ -1624,7 +1624,7 @@ class WorkerActivityPumpTest {
         var piece = pieces.getValues().getFirst();
         assertAll("the reply text with blocks kept apart",
                 () -> assertEquals("done\npassword=" + SecretRedactor.REDACTED, piece,
-                        "the blocks are kept apart in the reply text and the label is masked"),
+                        "the reply keeps the blocks apart and masks the label"),
                 () -> EasyMock.verify(reply));
     }
 

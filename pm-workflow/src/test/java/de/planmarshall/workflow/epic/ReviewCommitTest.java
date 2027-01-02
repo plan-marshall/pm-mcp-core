@@ -749,7 +749,7 @@ class ReviewCommitTest {
         var refusal = assertThrows(SettingsConflict.class,
                 () -> new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false)
                         .commit(written, view),
-                "a stale all-undecided deleted-draft commit is refused conflict");
+                "a stale all-undecided deleted draft is refused");
 
         assertAll("the stale all-undecided deleted draft refusal",
                 () -> assertEquals(written.revision(), refusal.expectedRevision(),

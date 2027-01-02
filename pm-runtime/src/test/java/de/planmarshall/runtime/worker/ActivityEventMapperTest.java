@@ -662,7 +662,7 @@ class ActivityEventMapperTest {
 
         assertAll("the blocks kept apart",
                 () -> assertEquals("password=" + SecretRedactor.REDACTED, mapped.get(1).text(),
-                        "the label at the start of the second block masks its value in the entry"),
+                        "the second block masks its value at the start"),
                 () -> assertEquals(Optional.of("done\npassword=" + SecretRedactor.REDACTED), reply,
                         "the reply text keeps the line end and masks the value"));
     }
@@ -683,7 +683,7 @@ class ActivityEventMapperTest {
                 () -> assertEquals("word=" + SecretRedactor.REDACTED, mapped.get(1).text(),
                         "the split value is masked in its block"),
                 () -> assertEquals(Optional.of("pass\nword=" + SecretRedactor.REDACTED), reply,
-                        "the reply text masks the split value before adding the line end"),
+                        "the reply masks the split value before the line end"),
                 () -> assertFalse(reply.orElseThrow().contains(secret), "the reply text carries no secret"));
     }
 

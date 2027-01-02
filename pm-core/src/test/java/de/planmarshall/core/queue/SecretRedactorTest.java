@@ -902,7 +902,7 @@ class SecretRedactorTest {
 
         assertAll("the boundary of two parts",
                 () -> assertEquals(List.of("done", "password=" + SecretRedactor.REDACTED), labelAtStart,
-                        "a label at the start of a part is masked although the part before ends in a letter"),
+                        "the label at the start of a part is masked"),
                 () -> assertEquals(List.of("pass", "word=" + SecretRedactor.REDACTED), labelSplit,
                         "a label split across the parts masks its value"));
     }
