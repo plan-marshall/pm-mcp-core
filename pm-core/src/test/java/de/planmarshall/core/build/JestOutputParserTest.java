@@ -480,6 +480,23 @@ class JestOutputParserTest extends ParsedBuildPortedTest {
 
                         Tests:       1 failed, 1 total
                         """, ExaminedPopulation.of(List.of("src"))),
+                Arguments.of("a suite whose test failed and whose afterAll then threw names no module", """
+                        FAIL src/after.test.js
+                          ● adds
+
+                            expect(received).toBe(expected)
+
+                              at Object.toBe (src/after.test.js:2:29)
+
+                          ● Test suite failed to run
+
+                            afterAll failed
+
+                              at Object.afterAll (src/after.test.js:5:13)
+
+                        Test Suites: 1 failed, 1 total
+                        Tests:       1 failed, 1 total
+                        """, ExaminedPopulation.Unknown.INSTANCE),
                 Arguments.of("console output before a suite that failed to run names no module", """
                         FAIL src/console.test.js
                           ● Console

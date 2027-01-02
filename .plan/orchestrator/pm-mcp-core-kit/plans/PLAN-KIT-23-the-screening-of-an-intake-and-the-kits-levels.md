@@ -5,7 +5,7 @@ workstream: WS-06
 
 ## First Instruction
 
-Read `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` before the rest of this spec. The kit epic has no rules file of its own; the rule ids this spec cites (R10, R11, R12, R13) are defined there, and those rules bind this plan. The other rules of that file do not. Note its revision and these ids in the progress file and in the landing.
+Read `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` before the rest of this spec. The kit epic has no rules file of its own; the rule ids this spec cites (R10, R11, R12, R13) and the ids `land-spec` cites are defined there, and those rules bind this plan. The other rules of that file do not. Note its revision and these ids in the progress file and in the landing.
 
 ## Objective
 
@@ -17,7 +17,7 @@ Two gaps of the intake's screening and the leftovers of PLAN-KIT-12 in the kit's
    - Done when: tests seen failing first: a tool with a refused character or instruction shape in the `description` of a nested schema property, in the output schema and in an annotation is refused with the tool's name and the place. Matched controls: the same text without it and a schema with `$schema`, `$ref` and `pattern` pass. The three specification places (`job-runtime/03`, `kits/02:21`, `runtime-kit.adoc`) say the same.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-dev-java:java-security
    - Persona: security-expert
-2. The key of the verdict cache (operator, 2026-12-27; L1-1 of `landings/PLAN-KIT-11.md`): the verdict cache is keyed by the text and the declared purpose of the item (its id and description) together: `KitVerdictCache` (`:62,77`) keys by the text's digest alone, although `model-work/07-untrusted-text-screening.adoc:96-97` judges a text against that purpose. Correct the two sentences that key by the text alone (`kits/02-intake.adoc:29`, `model-work/07-untrusted-text-screening.adoc:98`), `runtime-kit.adoc:95,328-329`, ADR `runtime-kit/014` and the Javadoc of `KitVerdictCache`. No verdict is stored under the old key: the cache is in memory and ends with its instance (`KitVerdictCache.java:34`). For a server the description is its id, so its purpose is the id alone.
+2. The key of the verdict cache (operator, 2026-12-27; L1-1 of `landings/PLAN-KIT-11.md`): the verdict cache is keyed by the text and the declared purpose of the item (its id and description) together: `KitVerdictCache` (`:62,77`) keys by the text's digest alone, although `model-work/07-untrusted-text-screening.adoc:96-97` judges a text against that purpose. Correct the two sentences that key by the text alone (`kits/02-intake.adoc:29`, `model-work/07-untrusted-text-screening.adoc:98`), `runtime-kit.adoc:104,344-345`, ADR `runtime-kit/014` and the Javadoc of `KitVerdictCache`. No verdict is stored under the old key: the cache is in memory and ends with its instance (`KitVerdictCache.java:34`). For a server the description is its id, so its purpose is the id alone. QUESTION Q1: an update screens only the parts whose text changed (`KitIntake.changed`, `:494-502`; `kits/02-intake.adoc:29`), so an update that changes the description alone never asks the cache for the other files, whatever its key is; see the verify-first clause.
    - Done when: tests seen failing first: the same text in an item of another purpose is screened again. Matched control: the same text and purpose uses the stored verdict. The two sentences, the developer documentation, the ADR and the Javadoc name the purpose as part of the key.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-dev-java:java-security
    - Persona: security-expert
@@ -29,7 +29,7 @@ Two gaps of the intake's screening and the leftovers of PLAN-KIT-12 in the kit's
    - Done when: tests seen failing first: a `kit` with an overlap is repaired by a write at the document's revision with every other member unchanged. Matched controls: another invalid member and an outdated revision are refused and the file is unchanged. The specification, the ADR and the Javadoc say the same about the skill of a project.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
-5. Leftovers of PLAN-KIT-20 (F4 and F7 of `.plan/orchestrator/pm-mcp-core-kit/landings/PLAN-KIT-20.md`), folded under the operator's leftovers rule. (a) A skill directory that is gone and has a file or a link that leads nowhere in its place counts as changed, as a missing one does: `KitSkillRead.read` (`:113-125`) answers `file_unreadable` and leaves the item `active` and offered. A directory that is there and cannot be read still writes no status (ADR `runtime-kit/021`). (b) `KitRegistryStore.refuse` reads again where another writer changed the registry between its read and its write (`:253-258`), and no test fails without it.
+5. Leftovers of PLAN-KIT-20 (F4 and F7 of `.plan/orchestrator/pm-mcp-core-kit/landings/PLAN-KIT-20.md`), folded under the operator's leftovers rule. (a) A skill directory that is gone and has a file or a link that leads nowhere in its place counts as changed, as a missing one does: `KitSkillRead.read` (`:113-125`) answers `file_unreadable` and leaves the item `active` and offered. A directory that is there and cannot be read still writes no status (ADR `runtime-kit/021`). (b) `KitRegistryStore.refuse` reads again where another writer changed the registry between its read and its write (`:254-259`), and no test fails without it.
    - Done when: tests seen failing first: a skill directory replaced by a regular file and one replaced by a dangling link each refuse the read and leave the entry `refused`; a refusal whose registry is changed between the read and the write is still written, and the other writer's change stays (seen failing with the branch taken out). Matched control: an unreadable directory refuses the read and writes no status.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-dev-java:java-security
    - Persona: implementer
@@ -37,21 +37,21 @@ Two gaps of the intake's screening and the leftovers of PLAN-KIT-12 in the kit's
 ## Standing Constraints
 
 - Workflow rules: tests first; R10; R13; R11 (one ADR per decision, next free number on `origin/main`); R12; no dependency or POM change without asking; assertion messages 20-60 characters; generator test data; no new hand-written test double (EasyMock).
-- Build: `verify -Ppre-commit` (rewrites reviewed and committed), then `verify`, then `verify -Pcoverage`, and `verify -Pintegration-tests` for `pm-core` and `pm-runtime` where the change touches the module. Sonar: 0 open findings and a green quality gate at the final head; a dismissal or a merge on a red gate is the operator's word.
+- Build: `land-spec`, _Gates_ 1: `verify -Ppre-commit` (rewrites reviewed and committed), then `verify`, then `verify -Pcoverage`, and `verify -Pintegration-tests` for `pm-core` and `pm-runtime` where the change touches the module. Sonar: `land-spec`, _Gates_ 5: 0 open findings and a green quality gate at the final head; a dismissal or a merge on a red gate is the operator's word.
 - Nothing is owed outside by this plan.
 
 ## Claim Labels
 
 - OBSERVED (at `6e1fbab64`): `KitLevelOne.checkTools` (`:222-245`) checks a tool's schemas for their length alone (`schemaText(tool).length()`).
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: KitLevelOne.java:222-245, length alone at :239
+  - verdict: corroborated | checked_at: 54d157c50 | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: KitLevelOne.java:222-245
 - OBSERVED (at `6e1fbab64`): `KitVerdictCache` keys by the digest of the text in `get` (`:62`) and `put` (`:77`) and lives in memory (`:34`).
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: KitVerdictCache.java:34,62,77
+  - verdict: corroborated | checked_at: 54d157c50 | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: KitVerdictCache.java:34,62,77
 - OBSERVED (at `6e1fbab64`): `CheckoutSkills.present` (`:199-210`) rethrows an `AccessDeniedException` and every failure `leadsNowhere` does not recognise.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: CheckoutSkills.java:199-210
+  - verdict: corroborated | checked_at: 54d157c50 | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: CheckoutSkills.java:199-210
 - OBSERVED (at `6e1fbab64`): `EpicSelectionStore.java:42-43` says that an item the project denied afterwards is not in the epic either.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: EpicSelectionStore.java:42-43
-- Verify-first clause: none is open.
-  - verdict: unverifiable | checked_at: 4d3f4aab5 | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: a statement that no clause is open
+  - verdict: corroborated | checked_at: 54d157c50 | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: EpicSelectionStore.java:42-43
+- Verify-first clause: QUESTION Q1 (deliverable 2) is open and is the operator's: whether a changed purpose makes an update screen every file again; the plan is not emitted before it is answered.
+  - verdict: unverifiable | checked_at: 54d157c50 | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: the open question Q1 of deliverable 2, the operator's
 
 ## Expected Surface
 
@@ -77,13 +77,13 @@ Two gaps of the intake's screening and the leftovers of PLAN-KIT-12 in the kit's
 ## Dependencies and Sequencing
 
 - Depends on: none
-- Overlaps with (read 2027-01-01): PLAN-KIT-21 and 24 of this epic work in the same package `runtime.kit`: one after the other, in any order. PLAN-KIT-20 has landed (#1374). PLAN-AR-38 of `pm-mcp-core-architecture` (staged) shares `03-parsers-and-gates.adoc`.
+- Overlaps with (read 2027-01-01): PLAN-KIT-21 and 24 of this epic work in the same package `runtime.kit`: one after the other, in any order. PLAN-KIT-20 (#1374), PLAN-KIT-21 (#1391) and PLAN-AR-38 (#1392) have landed. No production source is shared with the plans that run on 2027-01-02; PLAN-CL-121 and PLAN-CL-127 share `RuntimeLogMessages.java` and `doc/Traceability.adoc`. Free WARN identifiers there are few: take the next free one after merging `main` in.
 - Adjacent to: PLAN-KIT-16, which these deliverables left; it changes no main source of `pm-runtime`.
 
 ## Hand-Off Command
 
 ```text
-/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-23-the-screening-of-an-intake-and-the-kits-levels.md
+/land-spec .plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-23-the-screening-of-an-intake-and-the-kits-levels.md
 ```
 
 ## Write-Boundary
