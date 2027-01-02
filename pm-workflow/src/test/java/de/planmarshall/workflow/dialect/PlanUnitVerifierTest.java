@@ -12,8 +12,10 @@ package de.planmarshall.workflow.dialect;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayDeque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,6 +25,11 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.planmarshall.workflow.ast.StateBehavior;
+import de.planmarshall.workflow.ast.StateNode;
+import de.planmarshall.workflow.ast.UnitOrigin;
+import de.planmarshall.workflow.ast.WorkflowDefinition;
+import de.planmarshall.workflow.dsl.ParseResult;
 import de.planmarshall.workflow.dsl.WorkflowPrinter;
 import de.planmarshall.workflow.unit.VerificationContext;
 import de.planmarshall.workflow.verify.InvariantFixtures;
@@ -179,16 +186,45 @@ class PlanUnitVerifierTest {
     void everyConstructBindsBothParameterForms() {
         var context = new VerificationContext(TestPrimitives.registry(), TestPrimitives.entityKinds(),
                 QuestionClassRegistry.defaults(), SchemaRegistry.defaults(), List.of(InvariantFixtures.entityUnit()));
-        var sources = new LinkedHashMap<String, String>();
         var resource = "verify/passing/every-construct.pmwf";
-        sources.put(resource, UnitFiles.read(resource));
-        TestPrimitives.catalog().definitions().stream()
-                .filter(unit -> Set.of("remediation.test-waiver", "git.commit_and_push").contains(unit.id()))
-                .forEach(unit -> sources.put(unit.id(), WorkflowPrinter.print(unit)));
+        var text = UnitFiles.read(resource);
+        var definition = assertInstanceOf(ParseResult.Parsed.class,
+                PlanUnitReader.read(resource, text, UnitOrigin.PROJECT), "the fixture is read").definition();
+        var catalog = new LinkedHashMap<String, WorkflowDefinition>();
+        TestPrimitives.catalog().definitions().forEach(unit -> catalog.put(unit.id(), unit));
+        var sources = new LinkedHashMap<String, String>();
+        sources.put(resource, text);
+        addReachableSubUnits(definition, catalog, sources);
 
         var findings = PlanUnitVerifier.verify(sources, context);
 
         assertEquals(List.of(), findings, "every-construct.pmwf has no finding");
+    }
+
+    private static void addReachableSubUnits(WorkflowDefinition root, Map<String, WorkflowDefinition> catalog,
+            Map<String, String> sources) {
+        var pending = new ArrayDeque<String>();
+        enqueueCalls(root, pending);
+        while (!pending.isEmpty()) {
+            var id = pending.poll();
+            if (sources.containsKey(id)) {
+                continue;
+            }
+            var unit = catalog.get(id);
+            if (unit == null) {
+                continue;
+            }
+            sources.put(id, WorkflowPrinter.print(unit));
+            enqueueCalls(unit, pending);
+        }
+    }
+
+    private static void enqueueCalls(WorkflowDefinition unit, ArrayDeque<String> pending) {
+        unit.states().values().stream()
+                .map(StateNode::behavior)
+                .filter(StateBehavior.SubWorkflowCall.class::isInstance)
+                .map(call -> ((StateBehavior.SubWorkflowCall) call).subWorkflowId())
+                .forEach(pending::add);
     }
 
     @Test
