@@ -573,9 +573,13 @@ final class KitIntakeRecorder {
     private KitItemRecord item(KitIntakeCase intake, KitConfirmation confirmation, @Nullable KitItemRecord previous) {
         var request = intake.request();
         var licence = request.licence() == null && previous != null ? previous.licence() : request.licence();
+        var sendsConfirmed = request.kind() == KitItemKind.SERVER && intake.source().kind() == KitSourceKind.REMOTE
+                ? intake.digests().get(KitDigests.TOOL_LIST)
+                : null;
         return KitItemRecord.builder().id(request.itemId()).kind(request.kind()).origin(request.origin())
                 .source(intake.source()).recordedAt(ports.clock().instant()).licence(licence)
-                .digests(intake.digests()).verdicts(intake.verdicts()).labels(confirmation.labels())
+                .sendsConfirmed(sendsConfirmed).digests(intake.digests()).verdicts(intake.verdicts())
+                .labels(confirmation.labels())
                 .provides(confirmation.provides()).refines(confirmation.refines())
                 .reference(confirmation.reference()).status(KitStatus.active()).server(server(intake, previous))
                 .build();

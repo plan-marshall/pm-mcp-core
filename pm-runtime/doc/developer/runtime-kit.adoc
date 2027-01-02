@@ -48,11 +48,14 @@ when the source's origin has a credential entry, its `Authorization`, and no bod
 |`ArchiveFetchRefusal` |The typed refusals of the download: `digest_mismatch`, `too_large`, `timed_out`,
 `redirect_refused`, `unreachable` and `time_bound_invalid`. Each leaves nothing behind in the destination directory.
 
-|`ReleaseLookup` |The lookup on `kit check`: read-only, one request to the source's host with a same-origin redirect followed at most once and no request to another host (a cross-origin redirect is refused), sending only the transfer and writing nothing. It serves the release of an archive or
+|`ReleaseLookup` |The lookup on `kit check`: one request to the source's host with a same-origin redirect followed at most once and no request to another host (a cross-origin redirect is refused), sending only the transfer and writing nothing itself. It serves the release of an archive or
 release-asset source only; the lookup of a commit of a git source is a bounded operation of kind `git` and belongs to
 the providers epic. It reports a newer release, one published after the recorded pin, or none, with the age of the
-recorded pin; a failed lookup is `unreachable`, `malformed_response` or `time_bound_invalid`, never "no newer release"
-(ADR-019).
+recorded pin and the optional `pin` (`url` on the host of the recorded source and `sha256`, otherwise
+`malformed_response`); a failed lookup is `unreachable`, `malformed_response` or `time_bound_invalid`, never "no newer
+release" (ADR-019). `KitIntake.check()` records `update_available` with the pin of a newer release through
+`KitRegistryStore.changeStatus`, re-reads where the registry moved meanwhile and leaves a `refused` item as it is
+(ADR runtime-kit/024).
 
 |`SourceCredential` |The origin rule over the existing `runtime.credentials` `SecretStore`: a target URL carries the
 credential of the entry whose origin equals the target's origin, and no credential otherwise. The secret is read from
@@ -63,8 +66,14 @@ the plan adds no new store. A store that fails is the outcome `Lookup.StoreFaile
 as the JVM's default: an `https` address goes through `https_proxy` unless its host is one of `no_proxy`. It opens no
 connection.
 
-|`KitItemRecord` |One item of the registry with its `KitSource`, `KitOrigin`, `KitLicence`, `KitVerdicts`, `KitStatus` and,
-for a server, `KitServer`. It refuses members that contradict each other with a `KitRefusal`.
+|`KitItemRecord` |One item of the registry with its `KitSource`, `KitOrigin`, `KitLicence`, `KitVerdicts`, `KitStatus`,
+for a remote server its `sends_confirmed` digest and, for a server, `KitServer`. It refuses members that contradict each
+other with a `KitRefusal`. The licence states `read_from` (`LicenceReadFrom` in `core.kit`); a `server_id` has two to
+sixteen characters (ADRs runtime-kit/025 to 027).
+
+|`KitCallSends` |What a call to a remote server sends: the host of its URL and, per tool, the names of the parameters of
+its input schema with the required ones marked, derived from the schemas alone; `admitsUnnamed` marks a schema that
+admits members it does not name. `namesUnchanged` is the pure rule of an unattended update (ADR runtime-kit/026).
 
 |`KitRegistryStore` |The store of `kit/registry.json`. It answers and returns a `KitRegistry`: the recorded items under the
 items of the release.
@@ -234,17 +243,22 @@ time bound covers the redirect chain and an active deadline closes a stalled bod
 
 == The Release Lookup
 
-`ReleaseLookup.lookup(Request)` takes `Request(URI releaseUrl, Instant recordedAt)` and answers
-a `Result`: `Newer(release, recordedPinAge)`, `None(recordedPinAge)` or `Failed(reasonCode, detail)`. The release
+`ReleaseLookup.lookup(Request)` takes `Request(URI releaseUrl, Instant recordedAt, URI sourceLocation)` and answers
+a `Result`: `Newer(release, recordedPinAge, pin)`, `None(recordedPinAge)` or `Failed(reasonCode, detail)`. The release
 document is a JSON object with two required string members: `latest_release` names the source's latest release, and
-`published` is the instant of its publication in ISO 8601. The release is `Newer` only if `published` is after
+`published` is the instant of its publication in ISO 8601; it may carry the optional member `pin` with `url` and
+`sha256`, where the address is an HTTPS address with the same origin (host and effective port) as `sourceLocation`
+and the SHA-256 is the release's pin, and any other pin (including a `null` pin) is `malformed_response`. The release is `Newer` only if `published` is after
 `recordedAt`; one published before the pin or at its instant is `None`, whatever its name, and no two names are compared
 (link:../adr/runtime-kit/011-a-release-is-newer-only-if-published-after-the-pin.adoc[ADR runtime-kit/011]). A body that
 is no such document is `malformed_response`, an unreachable source or an unsuccessful status is `unreachable`, and a
 read time bound above one day is `time_bound_invalid` before any request
 (link:../adr/runtime-kit/012-the-release-lookup-takes-the-time-bound-of-a-download.adoc[ADR runtime-kit/012]).
 The URL is the one the registry records for the item (`KitSource.releaseUrl`); `KitIntake.check()` looks up only items
-that record one, and nothing derives an address from an item's location. The answer body is
+that record one, and nothing derives an address from an item's location. A newer release with a pin records the item's
+status `update_available` with it through `KitRegistryStore.changeStatus`, re-reading where the registry moved
+meanwhile and leaving a refused item as it is (link:../adr/runtime-kit/024-a-release-pin-is-read-and-the-check-records-update-available.adoc[ADR
+runtime-kit/024]). The answer body is
 read bounded to `JsonDocument.MAX_BYTES` with an active read deadline, so an oversized or stalled answer is a failure
 rather than a heap or wait risk. The age of the recorded pin is measured against the lookup's clock.
 
@@ -275,7 +289,9 @@ what is recorded and installed.
 
 |`check(Path)` |Level 1 on a directory that is not registered, with the report an intake gives. Writes nothing.
 
-|`check()` |The release lookup of every registered item that records a release URL, as a `KitCheckReport`.
+|`check()` |The release lookup of every registered item that records a release URL, as a `KitCheckReport`; a
+newer release with a pin records `update_available` with it through `KitRegistryStore.changeStatus` and writes nothing
+else.
 |===
 
 === Fetch and Digests

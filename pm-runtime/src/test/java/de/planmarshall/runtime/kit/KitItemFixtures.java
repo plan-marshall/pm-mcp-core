@@ -23,6 +23,7 @@ import lombok.experimental.UtilityClass;
 import de.planmarshall.core.domain.WhenPredicate;
 import de.planmarshall.core.kit.ItemLabels;
 import de.planmarshall.core.kit.KitItem;
+import de.planmarshall.core.kit.LicenceReadFrom;
 import de.planmarshall.core.role.corpus.JsonValue;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
@@ -97,7 +98,7 @@ class KitItemFixtures {
         var digests = skillDigests();
         return KitItemRecord.builder().id(id).kind(KitItemKind.SKILL).origin(KitOrigin.MACHINE)
                 .source(source(kind, digests)).recordedAt(instant())
-                .licence(new KitLicence("Apache-2.0", "Copyright " + word(), null))
+                .licence(new KitLicence("Apache-2.0", "Copyright " + word(), null, LicenceReadFrom.ARTEFACT))
                 .digests(digests).verdicts(KitVerdicts.clean()).labels(QUARKUS_LABELS)
                 .provides("standards:" + word()).refines(null).reference(false)
                 .status(KitStatus.active()).server(null).build();
@@ -112,6 +113,7 @@ class KitItemFixtures {
         var digests = Map.of(KitDigests.TOOL_LIST, digest());
         return KitItemRecord.builder().id(id).kind(KitItemKind.SERVER).origin(KitOrigin.MACHINE)
                 .source(source(kind, digests)).recordedAt(instant()).licence(null)
+                .sendsConfirmed(kind == KitSourceKind.REMOTE ? digests.get(KitDigests.TOOL_LIST) : null)
                 .digests(digests).verdicts(KitVerdicts.clean())
                 .labels(new ItemLabels("general", Set.of(), Set.of("ui"), Set.of()))
                 .provides("browser:" + word()).refines(null).reference(false)
