@@ -729,8 +729,15 @@ _Requirements:_ link:{docs}/Requirements.adoc#PM-EXEC-6[PM-EXEC-6]
 cover the modules the plan's realized footprint maps to (Job Runtime § Gate Honesty Verification, item 1; ADR
 `core-build/019`). The value is a measurement or an answered unknown: `Measured` carries a canonical (trimmed,
 de-duplicated, sorted) module list and refuses an empty one, and `Unknown` is the state of a log that named no module,
-so an absent population is never read as an empty, harmless one. `ParsedBuild` carries it beside the skipped tests; the five- and six-member constructors default to `Unknown`, whereas
-the seven-member canonical constructor and builder refuse a `null` `examinedPopulation` (matching `@NullMarked`).
+so an absent population is never read as an empty, harmless one. `ParsedBuild` carries it beside the skipped tests; the
+five- and six-member constructors default to `Unknown`, whereas the seven-member one, the canonical constructor and the
+builder refuse a `null` `examinedPopulation` (matching `@NullMarked`).
+
+The population says what the log names, not that nothing was left out. `ParsedBuild.mayHaveStoppedEarly` says where a
+run ended, or may have ended, before it reached every module: a Maven reactor that lists a project as `SKIPPED`, and
+every failed Gradle build, because Gradle ends at its first failed task and the log does not say whether `--continue`
+was given. The settlement step reads it where the footprint has no module of the run's own build system, since no
+module can then be missing in the log (ADR `core-build/019`, amendment of 2027-01-02).
 
 Each parser reads examined modules only from evidence that compilation or test execution occurred: Maven's lifecycle
 lines and non-`SKIPPED` reactor summary rows when the log carries compiler or surefire/failsafe execution evidence (so

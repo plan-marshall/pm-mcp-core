@@ -448,6 +448,9 @@ public final class ChangeLedgerRowStep implements SettlementStep {
      * ({@link FootprintLabels#isCommandScoped(String, Collection)}): a command without a module covers every module of
      * the footprint, and one scoped to a module covers that module, and only where the row states that scope. A command
      * of another build system looked at no such module, so its log is asked, and one that names none withholds the row.
+     * Where the footprint has no module of the run's own build system, no module of it can be missing in the log, so a
+     * run that may have ended before it reached every module ({@link ParsedBuild#mayHaveStoppedEarly()}) withholds the
+     * row as well: nothing else says that the row would claim modules the run never looked at.
      */
     private @Nullable String populationProblem(JobRecord job, GateInput input, boolean testEvidenceRequired) {
         var buildSystem = BuildOutputParser.buildSystem(job);
@@ -456,6 +459,9 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                 && (FootprintLabels.isCommandScoped(buildSystem, modules)
                 || modules.isEmpty() && FootprintLabels.isCommandScopedBuildSystem(buildSystem));
         var moduleScope = input.selection().moduleScope();
+        if (modules.isEmpty() && input.parsedBuild().mayHaveStoppedEarly()) {
+            return "the run may have ended before it reached every module";
+        }
         if (byCommand && moduleScope != null && !input.derived().modules().equals(List.of(moduleScope))) {
             return scopeNotStated(moduleScope);
         }
@@ -544,6 +550,9 @@ public final class ChangeLedgerRowStep implements SettlementStep {
      * scope, and the freshness gate reads it there. The scope is then left out of the question, while a filter and a
      * skip property are still asked for, because no member of the row states them. A scope the row does not state is a
      * divergence in every case, because the row would claim modules the run did not cover.
+     * <p>
+     * A footprint without a module of the run's own build system names no module whose tests could be missing. The row
+     * of such a run still claims the tests of the gate, so a filter or a skip property alone withholds it.
      */
     private static Optional<String> leftOutTests(JobRecord job, GateInput input) {
         if (!TEST_GATES.contains(input.gateKind())) {
@@ -557,8 +566,19 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                 .collect(Collectors.toUnmodifiableSet());
         var asked = scopeStated ? new TestScopeDivergence.Selection(null, selection.testFilters(),
                 selection.skipTests(), selection.skipTestCompilation()) : selection;
-        var exclusion = Optional.ofNullable(TestScopeDivergence.detectExclusion(modifiedModules, asked).reason());
+        var exclusion = modifiedModules.isEmpty() ? restrictedRun(asked)
+                : Optional.ofNullable(TestScopeDivergence.detectExclusion(modifiedModules, asked).reason());
         return scopeStated ? exclusion : exclusion.or(() -> Optional.of(scopeNotStated(moduleScope)));
+    }
+
+    /** Why a selection left tests out where no module of the footprint is asked for, or empty where it did not. */
+    private static Optional<String> restrictedRun(TestScopeDivergence.Selection selection) {
+        if (selection.skipTests() || selection.skipTestCompilation()) {
+            return Optional.of("a skipped-test property excluded the tests the gate claims");
+        }
+        return selection.testFilters().isEmpty() ? Optional.empty()
+                : Optional.of("the test filter(s) " + String.join(", ", selection.testFilters())
+                + " excluded tests the gate claims");
     }
 
     private static String scopeNotStated(String moduleScope) {

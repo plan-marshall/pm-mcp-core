@@ -22,6 +22,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
@@ -372,6 +373,22 @@ class MavenOutputParserTest extends ParsedBuildPortedTest {
         assertEquals(PopulationCheck.Verdict.PASS,
                 PopulationCheck.evaluate(build.examinedPopulation(), List.of("pm-core")).verdict(),
                 "reactor row covers module alone");
+    }
+
+    // Contract: the outcomes of a reactor row, and whether one of them says that Maven did not build the project.
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"SUCCESS [  1.2 s], false", "FAILURE [  1.2 s], false", "SKIPPED, true"})
+    @DisplayName("a reactor that lists a project as SKIPPED may have stopped early")
+    void skippedReactorRowIsAnEarlyEnd(String outcome, boolean stoppedEarly) {
+        var build = MavenOutputParser.parse("""
+                [INFO] Tests run: 2, Failures: 1, Errors: 0, Skipped: 0
+                [INFO] Reactor Summary:
+                [INFO] pm-core ............................................ FAILURE [  1.2 s]
+                [INFO] pm-runtime ......................................... %s
+                [INFO] BUILD FAILURE
+                """.formatted(outcome));
+
+        assertEquals(stoppedEarly, build.mayHaveStoppedEarly(), "only a skipped project is an early end");
     }
 
     static Stream<Arguments> noExecutionEvidenceCases() {

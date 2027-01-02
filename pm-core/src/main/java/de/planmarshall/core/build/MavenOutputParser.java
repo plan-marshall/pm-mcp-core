@@ -86,7 +86,7 @@ public class MavenOutputParser {
     /** The reactor index Maven 3 and 4 append to a lifecycle line, {@code [2/4]}. */
     private static final Pattern REACTOR_INDEX = Pattern.compile("\\s+\\[\\d+/\\d+]$");
 
-    /** The outcome of a reactor row Maven did not build: a resumed reactor ({@code -rf}) lists it. */
+    /** The outcome of a project Maven did not build, behind a failure or in a resumed reactor ({@code -rf}). */
     private static final String SKIPPED_OUTCOME = "SKIPPED";
 
     /** The prefixes of a reactor summary row: {@code [INFO]} carries the built rows, {@code [ERROR]} Maven 4's failed. */
@@ -302,7 +302,9 @@ public class MavenOutputParser {
         // log does not hold the tests of one of them
         return new ParsedBuild(diagnostics, status, successMarker, testCounts, noTestsRan, List.of(),
                 ExaminedPopulation.of(examinedModules(lines)),
-                !cut && !collected.errorLost() && MavenFailureEvidence.everyFailingRunIsPrinted(lines));
+                !cut && !collected.errorLost() && MavenFailureEvidence.everyFailingRunIsPrinted(lines),
+                lines.stream().map(String::strip).map(MavenOutputParser::reactorRow).flatMap(Optional::stream)
+                        .anyMatch(ReactorRow::skipped));
     }
 
     /**
@@ -330,7 +332,7 @@ public class MavenOutputParser {
                 modules.add(built.get());
                 continue;
             }
-            reactorModule(stripped).ifPresent(modules::add);
+            reactorRow(stripped).filter(row -> !row.skipped()).map(ReactorRow::project).ifPresent(modules::add);
         }
         return List.copyOf(modules);
     }
@@ -419,17 +421,30 @@ public class MavenOutputParser {
     }
 
     /**
-     * The project name a reactor summary row names, or empty for every other line.
+     * One row of the reactor summary.
+     *
+     * @param project the project name as Maven printed it
+     * @param outcome the word after the dots
+     */
+    private record ReactorRow(String project, String outcome) {
+
+        /** Whether Maven did not build the project: the reactor ended before it, or was resumed behind it. */
+        boolean skipped() {
+            return SKIPPED_OUTCOME.equals(outcome);
+        }
+    }
+
+    /**
+     * Reads a row of the reactor summary, or nothing from every other line.
      * <p>
      * The row is {@code [INFO] <name> ........ <OUTCOME> [ 1.2 s]} or, on Maven 4, {@code [ERROR] <name> … <OUTCOME>} for a
      * failed project. The scan is linear in the line's length: the first run of three or more dots that whitespace
-     * precedes separates the name, and the first token after it is the outcome. A row whose outcome is {@code SKIPPED} is
-     * no examined module, because a resumed reactor lists the modules it did not build that way.
+     * precedes separates the name, and the first token after it is the outcome.
      *
      * @param line the stripped line to inspect
-     * @return the project name, or empty
+     * @return the row, or empty
      */
-    private static Optional<String> reactorModule(String line) {
+    private static Optional<ReactorRow> reactorRow(String line) {
         String prefix = reactorPrefix(line);
         if (prefix.isEmpty()) {
             return Optional.empty();
@@ -458,9 +473,7 @@ public class MavenOutputParser {
         while (outcomeEnd < length && !Character.isWhitespace(line.charAt(outcomeEnd))) {
             outcomeEnd++;
         }
-        return SKIPPED_OUTCOME.equals(line.substring(outcomeStart, outcomeEnd))
-                ? Optional.empty()
-                : Optional.of(name);
+        return Optional.of(new ReactorRow(name, line.substring(outcomeStart, outcomeEnd)));
     }
 
     private static String reactorPrefix(String line) {

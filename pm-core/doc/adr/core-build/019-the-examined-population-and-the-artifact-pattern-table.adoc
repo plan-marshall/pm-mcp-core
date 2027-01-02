@@ -266,3 +266,31 @@ No format version changes.
 * Developer guide: link:../../developer/core-build.adoc[`core.build` § The examined population and § The untracked side state]
 * Work package: the closed `build-parsers-and-gate-honesty` package, task 1
 * Git contract: `GitOperations.status` with its `ignored` set and `WorktreeStatusReader` of `provider-git` (PLAN-PV-01)
+
+== Amendment of 2027-01-02
+
+The amendment of 2027-01-01 gave a run whose build system has no module in the footprint its row of the whole tree where
+its log names any examined module. Two kinds of run got one although they had not run the whole gate (PLAN-AR-42
+deliverable 2):
+
+* A run started with `-DskipTests` or a test filter. The test-scope divergence asks for the tests of the modified
+  modules, and there was none to ask for. For a gate that claims tests the filter, the skipped-test property or the
+  switched-off test compilation alone now withholds the row; a failing run gets a failed `build` row.
+* A red run that stopped early. Maven does not build the modules behind a failed one and lists them as `SKIPPED`, and
+  Gradle ends at its first failed task unless it was started with `--continue`, which its log does not say. An old
+  failure could so get a `baseline_red` row for modules nobody had looked at. `ParsedBuild.mayHaveStoppedEarly` holds
+  what the log says about this, and such a run gets a failed `build` row.
+
+A run with a footprint module of its own build system is asked for that module as before, and an early end behind it
+changes nothing.
+
+The runs of the npm tools and of pytest that stopped early were refused before, because their parsers do not claim
+there that every failure is filed.
+
+Accepted: a Gradle red over a footprint without a Gradle module gets no `baseline_red` row at all, also where it was
+started with `--continue`. Not taken: to compare the modules the log names with the modules discovery knows. A Gradle
+log names a module as soon as it was compiled, also where its tests did not run any more, and a Maven log names the
+parents discovery does not know. The limit that stays: a script of a Python project that chains several tools and stops
+at the first red one leaves no trace of the others in the log.
+
+No format version changes.

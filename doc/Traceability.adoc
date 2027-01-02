@@ -6084,7 +6084,9 @@ diagnostic for every failure the log states; the Maven parser sets the member un
 deduplication dropped an error with other words, the Gradle parser
 by counting the evidence of each failed task in `GradleFailureEvidence` (the other parsers: the next entry); the step
 asks `TestScopeDivergence.detectExclusion` with the selection of the invocation before it writes a row of a gate that
-claims tests, and `GateFacts.derive` names a dimension that could have run and was not attempted as degraded; a module
+claims tests, and where the footprint has no module of the run's own build system a filter or a skip property alone
+withholds the row, and so does a run that may have ended before it reached every module
+(`ParsedBuild.mayHaveStoppedEarly`, PLAN-AR-42 deliverable 2); `GateFacts.derive` names a dimension that could have run and was not attempted as degraded; a module
 whose dependency tree or report was not read completely is `reported: false` with its diagnostics, so its edges are
 `NOT_RUN`; the key of a discovery job covers `buildSrc/`, the included builds, every Gradle script and the files of
 `.mvn/`; the `GateInputs` adapter that supplies the selection
@@ -6110,7 +6112,8 @@ both sides, an old located compile error beside a new one the parser does not fi
 `--continue` over two, and an old failing test beside a failing task whose findings are not filed, all a failed `build`
 row; the controls that keep their `baseline_red` row, the recorded Maven and Gradle logs among them; the evidence of
 a Gradle test task, a compile task and any other task; a passing and a failing run with a test filter, a skipped-test
-property and a switched-off test compilation, the scope the row states and the one it does not; the dimension that was
+property and a switched-off test compilation, the same over npm modules alone, a stopped Maven reactor and a failed
+Gradle build there, the scope the row states and the one it does not; the dimension that was
 not attempted; the download and warning lines before the root of a Maven tree, the missing, cut-off and unreadable
 tree and report, through the resolver and through the stored form; one test per rule of the key, and the `README.md`
 that leaves it unchanged; the catch table of ADR 035):

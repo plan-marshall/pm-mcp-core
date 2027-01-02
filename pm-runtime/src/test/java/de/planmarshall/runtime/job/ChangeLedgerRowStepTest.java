@@ -1816,6 +1816,7 @@ class ChangeLedgerRowStepTest {
     }
 
     private ChangeLedgerRowStep.GateInput.GateInputBuilder gradleInputBuilder(ParsedBuild parsed) {
+        budgetKey = "gradle:verify";
         return inputBuilder(parsed).footprintModules(List.of(ModuleInput.gradle(":")))
                 .discoveredModules(List.of(discoveredModule(".", "gradle", "build.gradle")));
     }
@@ -3162,6 +3163,9 @@ class ChangeLedgerRowStepTest {
         assertBaselineRedRow();
     }
 
+    /** Contract: the words of the report for a run that may not have reached every module. */
+    private static final String STOPPED_EARLY = "may have ended before it reached every module";
+
     /** Contract: the module of the footprint, as the selection and the row name it. */
     private static final String MODIFIED_MODULE = "mod/core";
 
@@ -3219,6 +3223,118 @@ class ChangeLedgerRowStepTest {
         var outcome = settle(step(input), Fate.FAILED);
 
         assertFailedRowWithoutProof(outcome, reason);
+    }
+
+    private static ParsedBuild measuredPassingBuild() {
+        return new ParsedBuild(List.of(), BuildStatus.SUCCESS, true, new TestCounts.Measured(2, 0, 0, 2, null), false,
+                List.of(), ExaminedPopulation.of(List.of("Core Engine")));
+    }
+
+    private ChangeLedgerRowStep.GateInput.GateInputBuilder npmFootprint(ParsedBuild parsed) {
+        return inputBuilder(parsed).footprintModules(List.of(ModuleInput.jest("web", "src/app.test.ts")))
+                .discoveredModules(List.of(discoveredModule("web", "npm", "web/package.json")));
+    }
+
+    @ParameterizedTest(name = "{0} with {1}")
+    @MethodSource("selectionsThatLeaveTestsOut")
+    @DisplayName("a passing Maven run over npm modules alone gets a row only where no selection left tests out")
+    void passingForeignRunWithoutItsTestsStampsNoRow(String gate, String name, TestScopeDivergence.Selection selection,
+            String reason) {
+        gateKind = gate;
+        budgetKey = "maven:" + gate;
+        var parsed = measuredPassingBuild();
+        var leftOut = npmFootprint(parsed).selection(selection).build();
+        var whole = npmFootprint(parsed).build();
+
+        var outcome = settle(step(leftOut), Fate.SUCCEEDED);
+        var rowsOfTheRestrictedRun = rows();
+        step(whole).run(new SettlementStep.Settled(settled(Fate.SUCCEEDED), null));
+
+        assertAll(name,
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
+                () -> assertTrue(rowsOfTheRestrictedRun.isEmpty(), "no row claims the tests that did not run"),
+                () -> assertTrue(report(outcome).contains(reason), "the report names what left the tests out"),
+                () -> assertEquals(1, rows().size(), "the same run without the selection leaves its row"));
+    }
+
+    @ParameterizedTest(name = "{0} with {1}")
+    @MethodSource("selectionsThatLeaveTestsOut")
+    @DisplayName("a failing Maven run over npm modules alone whose selection left tests out gets no proof")
+    void failingForeignRunWithoutItsTestsIsNoBaselineRed(String gate, String name,
+            TestScopeDivergence.Selection selection, String reason) {
+        gateKind = gate;
+        budgetKey = "maven:" + gate;
+        var failure = diagnostic();
+        var input = npmFootprint(failingBuild(List.of(failure))).baseDiagnostics(List.of(failure))
+                .selection(selection).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        assertFailedRowWithoutProof(outcome, reason);
+    }
+
+    /** Contract: the reactor of a Maven build with one located compile error, and the row of the module behind it. */
+    private static ParsedBuild redReactor(String outcomeOfTheLastModule) {
+        return MavenOutputParser.parse("""
+                [INFO] Building Core Engine 1.0-SNAPSHOT                                  [1/2]
+                [INFO] --- compiler:3.14.0:compile (default-compile) @ core-engine ---
+                [INFO] Compiling 3 source files with javac
+                [ERROR] COMPILATION ERROR :
+                [ERROR] /src/App.java:[10,5] cannot find symbol
+                [INFO] Reactor Summary for Engine 1.0-SNAPSHOT:
+                [INFO]
+                [INFO] Core Engine ........................................ FAILURE [  1.212 s]
+                [INFO] Runtime ............................................ %s
+                [INFO] BUILD FAILURE
+                """.formatted(outcomeOfTheLastModule));
+    }
+
+    @Test
+    @DisplayName("an old Maven red over npm modules alone is a proof only where the reactor reached every module")
+    void foreignRedOfAStoppedReactorIsNoBaselineRed() {
+        budgetKey = "maven:quality-gate";
+        var stopped = redReactor("SKIPPED");
+        var whole = redReactor("SUCCESS [  2.001 s]");
+
+        var outcome = settle(step(npmFootprint(stopped).baseDiagnostics(stopped.diagnostics()).build()), Fate.FAILED);
+        var rowsOfTheStoppedRun = rows();
+        step(npmFootprint(whole).baseDiagnostics(whole.diagnostics()).build())
+                .run(new SettlementStep.Settled(settled(Fate.FAILED), null));
+
+        assertAll("the red of a build system without a module in the footprint",
+                () -> assertTrue(stopped.everyFailureFiled(), "the log of the stopped reactor files its failure"),
+                () -> assertEquals(List.of(Kind.BUILD),
+                        rowsOfTheStoppedRun.stream().map(ChangeLedgerRecord::kind).toList(),
+                        "the stopped run gets a failed row and no proof"),
+                () -> assertTrue(report(outcome).contains(STOPPED_EARLY), "the report names the early end"),
+                () -> assertEquals(Kind.BASELINE_RED, rows().getLast().kind(),
+                        "the run that reached every module gets its proof"));
+    }
+
+    @Test
+    @DisplayName("an old Gradle red over npm modules alone is no proof, because Gradle ends at its first failed task")
+    void foreignRedOfGradleIsNoBaselineRed() {
+        budgetKey = "gradle:quality-gate";
+        var parsed = failingGradleTasks(tasks(":app:compileJava", OLD_COMPILE_ERROR + "1 error\n"));
+        var input = npmFootprint(parsed).baseDiagnostics(parsed.diagnostics()).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        assertAll("the red of a Gradle build",
+                () -> assertTrue(parsed.everyFailureFiled(), "the log files the failure of its one failed task"),
+                () -> assertFailedRowWithoutProof(outcome, STOPPED_EARLY));
+    }
+
+    @Test
+    @DisplayName("an old red of a stopped reactor that examined the footprint module keeps its baseline_red row")
+    void stoppedReactorThatExaminedTheFootprintIsBaselineRed() {
+        budgetKey = "maven:quality-gate";
+        var parsed = redReactor("SKIPPED");
+        var input = inputBuilder(parsed).baseDiagnostics(parsed.diagnostics()).build();
+
+        settle(step(input), Fate.FAILED);
+
+        assertBaselineRedRow();
     }
 
     @Test
