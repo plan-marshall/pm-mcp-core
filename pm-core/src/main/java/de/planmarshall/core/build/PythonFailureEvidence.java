@@ -134,7 +134,7 @@ class PythonFailureEvidence {
 
     /**
      * @param lines the bounded log lines
-     * @return whether pytest says that a run ended before its last test, for whatever reason
+     * @return whether a line reads like pytest's banner of an early end, whoever printed it
      */
     static boolean endedEarly(List<String> lines) {
         return lines.stream().anyMatch(line -> STOPPED.matcher(line).find());

@@ -3471,7 +3471,7 @@ class ChangeLedgerRowStepTest {
                 Arguments.of("a row of another module", gate, derivedOf(MODIFIED_MODULE), "mod/other")));
     }
 
-    @ParameterizedTest(name = "{0}")
+    @ParameterizedTest(name = "{1}: {0}")
     @MethodSource("unstatedScopes")
     @DisplayName("a run scoped to one module is not stamped under a row that does not state that scope")
     void scopeTheRowDoesNotStateIsADivergence(String name, String gate, BuildRowMembers.Derived derived,

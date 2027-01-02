@@ -297,6 +297,7 @@ The limits that stay: an early end that leaves no trace in the log is not seen. 
 that chains several tools and stops at the first red one, and a chain of npm scripts whose command lines the log does
 not show (`npm --silent`, a `pretest` script, `run-s`). A chain of npm commands that `NpmCommandChain` recognises as
 stopped is one whose failures are not all filed, and its red has no proof. A Maven reactor resumed with `-rf` leaves the
-modules in front of its first one out of the log without a word, so it gets the row of a run without them.
+modules in front of its first one out of the log without a word, so over a footprint without a Maven module it gets a
+row of the whole tree that those modules did not earn.
 
 No format version changes.
