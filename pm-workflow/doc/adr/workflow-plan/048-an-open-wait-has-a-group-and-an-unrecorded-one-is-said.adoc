@@ -26,8 +26,9 @@ Model, Where the Time Went) settled all of this.
 * *The subject.* `Subject.Kind` is the closed list of the contract. `address` is a path of the local API or a link, and
   the record refuses anything else; it is absent where neither applies. `label` is a name to show.
   ** A hold and a waiver request have the paths `needs_operator` gives them, a task that of its activity. `PlanAddresses`
-     holds them for this module. The id of an integrity hold is told by the breach; that of a condition hold and of a
-     stall comes with the open holds handed in, and without it the subject has no address.
+     holds them for this module. The id of an integrity hold is told by the breach; that of a condition hold
+     comes with the open holds handed in, and without it the subject has no address. A stall is known from there alone,
+     so one that is not handed in is no wait.
   ** A wait for a decision that is no waiver request has the state as its subject: the status does not name the open
      question, which the question log holds. `needs_operator` links it.
   ** A job and a state have no resource, so they have no address.
