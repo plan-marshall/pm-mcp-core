@@ -218,7 +218,10 @@ class SupervisionPassUsageLimitTest {
         workers.forEach(worker -> exits(worker, refusal(RESET)));
         fixture.advance(Duration.ofHours(2));
 
-        assertInstanceOf(WorkerSupervisor.StartOutcome.Started.class, start().getFirst(), "the probe starts at the reset");
+        assertAll(
+                () -> assertEquals(List.of("worker_starts_held"), audited(), "no start failure is counted or recorded"),
+                () -> assertInstanceOf(WorkerSupervisor.StartOutcome.Started.class, start().getFirst(),
+                        "the probe starts at the reset"));
     }
 
     @Test
