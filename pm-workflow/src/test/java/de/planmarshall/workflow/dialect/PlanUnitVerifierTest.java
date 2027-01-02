@@ -129,6 +129,19 @@ class PlanUnitVerifierTest {
     }
 
     @Test
+    @DisplayName("does not hand the settled outcomes of a job llm state to the core")
+    void settledOutcomesOfAJobLlmStateAreNotLifted() {
+        var source = UnitFiles.read("unit-fixtures/defaults/remediation-merge-conflict.pmwf");
+        var findings = PlanUnitVerifier.verify(
+                Map.of("remediation-merge-conflict.pmwf", source), PlanDialectTest.context(),
+                Map.of("remediation.merge-conflict", Map.of("remediation-merge.choose",
+                        Set.of("loop_back", "request_waiver"))));
+
+        assertEquals(2, findings.stream().filter(finding -> "verify.outcomes".equals(finding.rule())).count(),
+                "the job llm missing outcomes are still reported");
+    }
+
+    @Test
     @DisplayName("takes the abort terminals for states the engine enters and refuses another unreached state")
     void abortTerminalsAreEnteredByTheEngine() {
         var messages = PlanUnitVerifier.verify(Map.of("demo.pmwf", ABORT_TERMINALS), PlanDialectTest.context())

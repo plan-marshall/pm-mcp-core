@@ -72,8 +72,8 @@ public class PlanUnitVerifier {
 
     /**
      * Verifies units together with the outcomes the composition of an instance settled by its prune records, by unit
-     * id and state id. An outcome of a state that waits for an actor is never settled, as the verifier of the product
-     * settles none for a link.
+     * id and state id. An outcome of a state that waits for an actor, of a {@code job llm} state or of a question
+     * state is never settled, as the verifier of the product settles none for them.
      *
      * @param sources the text of each unit by the name of its resource
      * @param context the registries of the product
@@ -104,26 +104,26 @@ public class PlanUnitVerifier {
     /**
      * @param units   the units the core read
      * @param settled by unit id, by state id, the outcomes the prune records settle
-     * @return the settled outcomes without those of a state whose body is a wait, which the core would lift as
-     *         outcomes of its acts
+     * @return the settled outcomes without those of a state whose body is a wait or a step that the product never
+     *         settles, which the core would lift as outcomes of its acts or steps
      */
     private static Map<String, Map<String, Set<String>>> settledForCore(List<Unit> units,
             Map<String, Map<String, Set<String>>> settled) {
-        var waits = new LinkedHashMap<String, Set<String>>();
+        var excludedStates = new LinkedHashMap<String, Set<String>>();
         for (var unit : units) {
-            var waitStates = unit.states().stream()
-                    .filter(state -> state.body() instanceof StateBody.Wait)
+            var states = unit.states().stream()
+                    .filter(PlanUnitVerifier::neverSettled)
                     .map(State::id).collect(Collectors.toSet());
-            if (!waitStates.isEmpty()) {
-                waits.put(unit.ref().id(), waitStates);
+            if (!states.isEmpty()) {
+                excludedStates.put(unit.ref().id(), states);
             }
         }
         var accepted = new LinkedHashMap<String, Map<String, Set<String>>>();
         settled.forEach((unitId, outcomes) -> {
-            var waitStates = waits.getOrDefault(unitId, Set.of());
+            var excluded = excludedStates.getOrDefault(unitId, Set.of());
             var kept = new LinkedHashMap<String, Set<String>>();
             outcomes.forEach((stateId, settledOutcomes) -> {
-                if (!waitStates.contains(stateId)) {
+                if (!excluded.contains(stateId)) {
                     kept.put(stateId, Set.copyOf(settledOutcomes));
                 }
             });
@@ -132,5 +132,16 @@ public class PlanUnitVerifier {
             }
         });
         return accepted;
+    }
+
+    private static boolean neverSettled(State state) {
+        if (state.body() instanceof StateBody.Wait) {
+            return true;
+        }
+        if (state.body() instanceof StateBody.Step step) {
+            return PlanStepKind.Kind.QUESTION.keyword().equals(step.kind())
+                    || PlanStepKind.Kind.MODEL_JOB.keyword().equals(step.kind());
+        }
+        return false;
     }
 }

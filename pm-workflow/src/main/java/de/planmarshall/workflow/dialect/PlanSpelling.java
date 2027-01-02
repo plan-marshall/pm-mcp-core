@@ -47,21 +47,24 @@ final class PlanSpelling implements Spelling {
 
     @Override
     public Optional<String> clause(Clause clause) {
+        var kind = clauseOf(clause.keyword());
+        if (kind.isEmpty()) {
+            return Optional.empty();
+        }
         try {
-            return switch (clause.keyword()) {
-                case "derived_from" -> Optional.of(String.valueOf(Clauses.derivedFrom(clause)));
-                case "instance" -> clause.tokens().isEmpty()
+            return switch (kind.get()) {
+                case DERIVED_FROM -> Optional.of(String.valueOf(Clauses.derivedFrom(clause)));
+                case INSTANCE -> clause.tokens().isEmpty()
                         ? Optional.empty() : Optional.of(clause.tokens().getFirst().text());
-                case "result" -> Optional.of("schema[" + Clauses.result(clause) + "]");
-                case "declare" -> declared(clause);
-                case "decide" -> decided(clause);
-                case "skill" -> Optional.of(Clauses.skill(clause));
-                case "facts" -> Optional.of(Clauses.facts(clause));
-                case "fills" -> filled(clause);
-                case "completes" -> completed(clause);
-                case "depends_on_config" -> config(clause);
-                case "consult" -> Optional.of("role " + Clauses.consult(clause));
-                default -> Optional.empty();
+                case RESULT -> Optional.of("schema[" + Clauses.result(clause) + "]");
+                case DECLARE -> declared(clause);
+                case DECIDE -> decided(clause);
+                case SKILL -> Optional.of(Clauses.skill(clause));
+                case FACTS -> Optional.of(Clauses.facts(clause));
+                case FILLS -> filled(clause);
+                case COMPLETES -> completed(clause);
+                case DEPENDS_ON_CONFIG -> config(clause);
+                case CONSULT -> Optional.of("role " + Clauses.consult(clause));
             };
         } catch (Refusal _) {
             return Optional.empty();
@@ -70,16 +73,37 @@ final class PlanSpelling implements Spelling {
 
     @Override
     public Optional<String> step(StateBody.Step step) {
+        var kind = kindOf(step.kind());
+        if (kind.isEmpty()) {
+            return Optional.empty();
+        }
         try {
-            return switch (step.kind()) {
-                case "job", "composite_job" -> Optional.of(Steps.job(step));
-                case "job llm" -> Optional.of(modelJob(step));
-                case "question" -> Optional.of(Steps.question(step));
-                default -> Optional.empty();
+            return switch (kind.get()) {
+                case JOB, COMPOSITE_JOB -> Optional.of(Steps.job(step));
+                case MODEL_JOB -> Optional.of(modelJob(step));
+                case QUESTION -> Optional.of(Steps.question(step));
             };
         } catch (Refusal _) {
             return Optional.empty();
         }
+    }
+
+    private static Optional<PlanClause> clauseOf(String keyword) {
+        for (var clause : PlanClause.values()) {
+            if (clause.keyword().equals(keyword)) {
+                return Optional.of(clause);
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<PlanStepKind.Kind> kindOf(String keyword) {
+        for (var kind : PlanStepKind.Kind.values()) {
+            if (kind.keyword().equals(keyword)) {
+                return Optional.of(kind);
+            }
+        }
+        return Optional.empty();
     }
 
     @Override

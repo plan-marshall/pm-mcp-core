@@ -31,6 +31,8 @@ import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.spi.PrimitiveOutcome;
+import de.planmarshall.workflow.ast.Phase;
 import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.dsl.ParseResult;
@@ -241,17 +243,13 @@ final class PlanFixtures {
                 """.formatted(id, prefix, waitAfter, outlineReview, selfMerge);
     }
 
-    /** The phase files of the routed plan test, each a unit of its own with the interface the plan calls. */
-    private static final List<String> ROUTED_PHASE_FILES = List.of("phase-1-init", "phase-2-refine",
-            "phase-3-outline", "phase-4-plan", "phase-5-execute", "phase-sanity-check", "phase-6-finalize");
-
     /**
      * @return a composer whose default units are the routed plan unit and its seven phase units
      */
     static FixtureComposer routedComposer() {
         var defaults = new ArrayList<WorkflowDefinition>();
         defaults.add(parse(ROUTED_PLAN_FILE, read(ROUTED_PLAN_FILE), UnitOrigin.DEFAULT));
-        ROUTED_PHASE_FILES.forEach(id -> defaults.add(parse(id + ".pmwf", routedPhaseText(id),
+        Phase.unitIds().forEach(id -> defaults.add(parse(id + ".pmwf", routedPhaseText(id),
                 UnitOrigin.DEFAULT)));
         return new FixtureComposer(new PlanInstanceComposer(context(), defaults, List.of(),
                 ((CompositionRules.Loaded) CompositionRules.shipped()).rules(), CompositionChecks.NONE,
@@ -269,7 +267,7 @@ final class PlanFixtures {
             InstancePosition position) {
         var text = read(ROUTED_PLAN_FILE);
         var template = parse(ROUTED_PLAN_FILE, text, UnitOrigin.PROJECT);
-        var subUnits = ROUTED_PHASE_FILES.stream()
+        var subUnits = Phase.unitIds().stream()
                 .map(id -> subUnit(id + ".pmwf", routedPhaseText(id))).toList();
         return new CompositionRequest(PLAN_ID, event, template,
                 List.of(new UnitReference("plan", ROUTED_PLAN_FILE, PlanFacts.sha256(text), UnitOrigin.PROJECT)),
@@ -301,26 +299,40 @@ final class PlanFixtures {
     private static String routedPhaseText(String id) {
         return switch (id) {
             case "phase-1-init" -> routedPhase(id, "p1", "p1.main", List.of("start"),
-                    List.of("deep", "light", "land", "adopt"), "test.lane",
-                    List.of("deep", "light", "land", "adopt"));
+                    exits("deep", "deep", "light", "light", "land", "land", "adopt", "adopt"), "test.lane");
             case "phase-2-refine" -> routedPhase(id, "p2", "p2.main", List.of("start"),
-                    List.of("done", "returned"), "test.gate", List.of("pass", "deep"));
+                    exits("pass", "done", "deep", "returned"), "test.gate");
             case "phase-3-outline" -> routedPhase(id, "p3", "p3.main", List.of("start", "light", "rework"),
-                    List.of("done", "returned", "escalate_to_deep"), "test.gather",
-                    List.of("findings", "all_waived", "clean"));
+                    exits("findings", "done", "all_waived", "returned", "clean", "escalate_to_deep"), "test.gather");
             case "phase-4-plan" -> routedPhase(id, "p4", "p4.main", List.of("start"),
-                    List.of("execute", "rework", "returned"), "test.gather",
-                    List.of("findings", "all_waived", "clean"));
+                    exits("findings", "execute", "all_waived", "rework", "clean", "returned"), "test.gather");
             case "phase-5-execute" -> routedPhase(id, "p5", "p5.main", List.of("start", "land", "reentry"),
-                    List.of("done", "rework", "returned"), "test.gather",
-                    List.of("findings", "all_waived", "clean"));
+                    exits("findings", "done", "all_waived", "rework", "clean", "returned"), "test.gather");
             case "phase-sanity-check" -> routedPhase(id, "ps", "ps.main", List.of("start"),
-                    List.of("passed", "hand_back"), "test.gate", List.of("pass", "deep"));
+                    exits("pass", "passed", "deep", "hand_back"), "test.gate");
             case "phase-6-finalize" -> routedPhase(id, "p6", "p6.main", List.of("start", "adopt", "hand_back"),
-                    List.of("completed", "handed_back", "returned", "reentry"), "test.deliver",
-                    List.of("completed", "handed_back", "returned", "reentry"));
+                    exits("completed", "completed", "handed_back", "handed_back", "returned", "returned",
+                            "reentry", "reentry"), "test.deliver");
             default -> throw new IllegalArgumentException("no routed phase unit " + id);
         };
+    }
+
+    private static Map<String, String> exits(String... pairs) {
+        var exits = new LinkedHashMap<String, String>();
+        for (var index = 0; index < pairs.length; index += 2) {
+            exits.put(pairs[index], pairs[index + 1]);
+        }
+        return exits;
+    }
+
+    private static List<String> outcomesOf(String primitiveId) {
+        var primitive = InvariantFixtures.registry().find(primitiveId)
+                .orElseThrow(() -> new IllegalArgumentException("no primitive " + primitiveId));
+        var outcomes = new ArrayList<String>();
+        for (var outcome : primitive.outcomeType().getEnumConstants()) {
+            outcomes.add(((PrimitiveOutcome) outcome).wireName());
+        }
+        return List.copyOf(outcomes);
     }
 
     /**
@@ -328,11 +340,16 @@ final class PlanFixtures {
      * declared exits, each entry bound to the one state.
      */
     private static String routedPhase(String id, String prefix, String startState, List<String> entries,
-            List<String> exits, String primitive, List<String> outcomes) {
+            Map<String, String> exitByOutcome, String primitive) {
+        var outcomes = outcomesOf(primitive);
+        if (!outcomes.stream().allMatch(exitByOutcome::containsKey)) {
+            throw new IllegalArgumentException("the outcomes of " + primitive + " need an exit each");
+        }
         var frontmatter = new StringBuilder();
         frontmatter.append("entry: ").append(entries.getFirst()).append('\n');
         entries.stream().skip(1).forEach(entry -> frontmatter.append("entry: ").append(entry).append('\n'));
-        exits.forEach(exit -> frontmatter.append("exit: ").append(exit).append('\n'));
+        exitByOutcome.values().stream().distinct()
+                .forEach(exit -> frontmatter.append("exit: ").append(exit).append('\n'));
         var bindings = new StringBuilder();
         entries.forEach(entry -> bindings.append("entry ").append(entry).append(" -> ").append(startState)
                 .append('\n'));
@@ -341,7 +358,7 @@ final class PlanFixtures {
         for (var index = 0; index < outcomes.size(); index++) {
             var terminal = prefix + ".exit" + index;
             transitions.append("        ").append(outcomes.get(index)).append(" -> ").append(terminal).append('\n');
-            terminals.append("\nstate ").append(terminal).append(" terminal ").append(exits.get(index))
+            terminals.append("\nstate ").append(terminal).append(" terminal ").append(exitByOutcome.get(outcomes.get(index)))
                     .append(" success\n");
         }
         return """

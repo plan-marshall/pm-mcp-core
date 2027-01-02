@@ -508,10 +508,11 @@ every line of `Mutations` that both parsers read.
 the core. Its overload `verify(sources, context, settled)` takes by unit id and state id the outcomes the prune
 records of a composition settle (`Map<String, Map<String, Set<String>>>`, because no type of the core leaves the
 dialect) and hands them to `Verifier.verify(units, dialect, Baseline.none(), settled)` as `SettledOutcomes`; the
-shorter form and `Verifier.findings` take none. A state that waits for an actor is left out: the core would lift an
-outcome of an act too, and the verifier of the product settles none for a link (`OutcomeCoverageCheck` gives a link
-the empty set), so the two verdicts stay the same. For a call the core honours the settled outcomes too, keyed by the
-unit and the state that make the call. The verifier of the product stays the one that admits a unit; the findings
+shorter form and `Verifier.findings` take none. A state that waits for an actor, a `job llm` state and a question
+state are left out: the core would lift an outcome of an act too, and the verifier of the product settles none for a
+link, a `job llm` state or a question state (`OutcomeCoverageCheck` gives a link the empty set), so the two verdicts
+stay the same. For a call the core honours the settled outcomes too, keyed by the unit and the state that make the
+call. The verifier of the product stays the one that admits a unit; the findings
 show where the two differ. Over the default units of the test resources (`unit-fixtures/defaults`), which the
 verifier of the product admits, the generic rules find:
 

@@ -65,12 +65,17 @@ final class WorkflowLexer {
         var lines = new ArrayList<Line>();
         var rawLines = source.split("\n", -1);
         for (var index = 0; index < rawLines.length; index++) {
-            var tokens = tokenizeLine(rawLines[index], index + 1);
+            var followedByLineFeed = index < rawLines.length - 1;
+            var tokens = tokenizeLine(withoutCarriageReturn(rawLines[index], followedByLineFeed), index + 1);
             if (!tokens.isEmpty()) {
                 lines.add(new Line(index + 1, tokens));
             }
         }
         return List.copyOf(lines);
+    }
+
+    private static String withoutCarriageReturn(String line, boolean followedByLineFeed) {
+        return followedByLineFeed && line.endsWith("\r") ? line.substring(0, line.length() - 1) : line;
     }
 
     private static List<Token> tokenizeLine(String text, int lineNumber) {
@@ -79,7 +84,7 @@ final class WorkflowLexer {
         if (isInstanceLine(text, start)) {
             tokens.add(new Token(Token.Kind.IDENT, INSTANCE_KEYWORD, lineNumber, start + 1));
             var jsonStart = skipWhitespace(text, start + INSTANCE_KEYWORD.length());
-            var hidden = firstHidden(text, jsonStart, endOfLine(text));
+            var hidden = firstHidden(text, jsonStart, text.length());
             if (hidden >= 0) {
                 tokens.add(hiddenToken(text, hidden, lineNumber));
                 return tokens;
@@ -93,16 +98,12 @@ final class WorkflowLexer {
             position = skipWhitespace(text, position);
         }
         if (position < text.length() && text.charAt(position) == '#') {
-            var hidden = firstHidden(text, position, endOfLine(text));
+            var hidden = firstHidden(text, position, text.length());
             if (hidden >= 0) {
                 tokens.add(hiddenToken(text, hidden, lineNumber));
             }
         }
         return tokens;
-    }
-
-    private static int endOfLine(String text) {
-        return !text.isEmpty() && text.charAt(text.length() - 1) == '\r' ? text.length() - 1 : text.length();
     }
 
     private static Token hiddenToken(String text, int index, int lineNumber) {
@@ -182,7 +183,7 @@ final class WorkflowLexer {
     }
 
     private static boolean isWhitespace(char character) {
-        return character == ' ' || character == '\t' || character == '\r';
+        return character == ' ' || character == '\t';
     }
 
     private static boolean isWordCharacter(char character) {

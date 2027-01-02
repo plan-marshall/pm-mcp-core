@@ -179,7 +179,7 @@ anchor, alias or merge key is ever resolved
   flow collection, block scalar or document marker other than the two delimiters, and no line contains a control
   character, a format character (category Cf, a bidi override or a zero-width space among them), a line separator (Zl),
   a paragraph separator (Zp), a space other than the blank, a character of private use, a character that is not
-  assigned or half a surrogate pair; a comment of the body holds none of them either. A frontmatter with one is refused
+  assigned or half a surrogate pair; a comment of the body holds none of them either (a tab is admitted in a comment of the body, as in the lexer of the core). A frontmatter with one is refused
   with its category, its code point and its line, so a display value cannot reorder or hide what the operator sees
   (link:../adr/workflow-dsl/007-refused-characters-and-frontmatter-bounds.adoc[ADR 007]).
 * *Bounds*: a project unit file holds at most the value of `pm.workflow.unit.max-file-bytes`

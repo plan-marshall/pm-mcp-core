@@ -83,6 +83,25 @@ class WorkflowLexerTest {
         }
 
         @Test
+        @DisplayName("marks a bare carriage return in a trailing comment as an invalid token")
+        void bareCarriageReturnInComment() {
+            var lines = WorkflowLexer.tokenize("# note\r");
+
+            assertAll(
+                    () -> assertEquals(1, lines.size(), "the trailing comment yields one line"),
+                    () -> assertEquals(List.of(Token.Kind.INVALID), lines.getFirst().tokens().stream()
+                            .map(Token::kind).toList(), "the bare carriage return is invalid"),
+                    () -> assertEquals("U+000D", lines.getFirst().tokens().getFirst().text(),
+                            "the invalid token names its code point"));
+        }
+
+        @Test
+        @DisplayName("accepts a carriage return before a line feed in a comment")
+        void carriageReturnBeforeLineFeedInComment() {
+            assertTrue(WorkflowLexer.tokenize("# note\r\n").isEmpty(), "a CRLF comment yields no token");
+        }
+
+        @Test
         @DisplayName("returns immutable lines and token lists")
         void immutable() {
             var lines = WorkflowLexer.tokenize("start demo\n");
