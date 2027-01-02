@@ -132,7 +132,7 @@ public final class GitWithheldFiles implements WithheldFilesPort {
             }
         }
         for (var checkout : listing.checkouts().keySet()) {
-            addWaiting(checkout.resolve(RENEWALS), listing.secrets());
+            addWaiting(checkout, listing.secrets());
         }
         var withheld = new TreeSet<Path>();
         for (var secret : listing.secrets()) {
@@ -147,9 +147,16 @@ public final class GitWithheldFiles implements WithheldFilesPort {
         return List.copyOf(withheld);
     }
 
-    /** Adds the files with the name of a secret below a directory; a part that is deleted meanwhile holds none. */
-    private static void addWaiting(Path renewals, SortedSet<Path> secrets) throws IOException {
-        var place = realPath(renewals).filter(Files::isDirectory);
+    /**
+     * Adds the files with the name of a secret in the trees that wait in a checkout; a part that is deleted meanwhile
+     * holds none. A worker can write in its worktree, so a link there never leads the search out of the checkout.
+     */
+    private static void addWaiting(Path checkout, SortedSet<Path> secrets) throws IOException {
+        var renewals = checkout.resolve(RENEWALS);
+        if (!Files.isDirectory(renewals)) {
+            return;
+        }
+        var place = realPath(renewals).filter(path -> path.startsWith(checkout));
         if (place.isEmpty()) {
             return;
         }

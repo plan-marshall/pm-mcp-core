@@ -428,7 +428,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
         Files.writeString(kept.resolve(".git"), "gitdir: " + entry + "\n");
         // a repository of its own whose directory lies elsewhere, as git init --separate-git-dir leaves one
         var separate = Files.createDirectories(asideIn.resolve(tree.getFileName() + "-1798884000002"));
-        Files.writeString(separate.resolve(".git"), "gitdir: " + temp.resolve("separate") + "\n");
+        Files.writeString(separate.resolve(".git"), "gitdir: " + temp.resolve("worktrees/separate") + "\n");
         var closed = Files.createDirectories(asideIn.resolve(tree.getFileName() + "-1798884000001"));
         Files.copy(tree.resolve(".git"), closed.resolve(".git"));
         Files.setPosixFilePermissions(closed, Set.of());

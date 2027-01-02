@@ -128,6 +128,26 @@ class GitWithheldFilesTest extends JGitOperationsFixtures {
     }
 
     @Test
+    @DisplayName("a link in the place of renewals/ leads the listing nowhere outside the checkout")
+    void linkInThePlaceOfWaitingTrees() throws Exception {
+        write(".gitignore", "/.marshall/local/\n");
+        Files.writeString(Files.createDirectories(temp.resolve("outside")).resolve("server.key"), text());
+        Files.createDirectories(repo.resolve(".marshall/local"));
+        Files.createSymbolicLink(repo.resolve(".marshall/local/renewals"), temp.resolve("outside").toRealPath());
+
+        assertEquals(List.of(), listed(repo), "nothing outside the checkout is searched");
+    }
+
+    @Test
+    @DisplayName("a file in the place of the directories of the product fails no listing")
+    void fileInThePlaceOfTheDirectory() throws Exception {
+        write(".marshall", text());
+        write(".env", text());
+
+        assertEquals(List.of("repo/.env"), listed(repo), "there is no tree on its way");
+    }
+
+    @Test
     @DisplayName("a directory of a waiting tree that cannot be read fails the listing, and the failure says where")
     void unreadableOnItsWayAside() throws Exception {
         write(".gitignore", "/.marshall/local/\n");

@@ -94,7 +94,8 @@ running: the tree differs from its commit.
 * *A commit with another version.* It is refused as before, because nobody confirmed that version
   (`executable_digest_mismatch`). Such a plan first takes the present base.
   The tree is then at another commit with nothing else in it, so the script is still due there, without a start of the
-  runtime.
+  runtime. A commit that moves while an installation runs is not noticed: what the installation leaves is taken as its
+  own, since a package can commit in a script of its own.
 * *What counts as work.* A job whose preparation failed gets a copy of the log of that preparation. A stop of the runtime
   between the copy and the record of its end left a job with a log and without a process, as one whose launch was cut
   off; the recovery took the tree for one somebody had built in and used it half set up. The record is now written first

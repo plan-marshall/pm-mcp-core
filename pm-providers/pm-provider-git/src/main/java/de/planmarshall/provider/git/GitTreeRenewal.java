@@ -75,6 +75,9 @@ public final class GitTreeRenewal implements TreeRenewalPort {
     /** The file of an entry of git that names the link file of its worktree. */
     private static final String POINTER = "gitdir";
 
+    /** Where git keeps the entries of the worktrees of a repository. */
+    private static final Path ENTRIES = Path.of(".git", "worktrees");
+
     /** Where git keeps the repositories of the submodules of a worktree, in its administration directory. */
     private static final String MODULES = "modules";
 
@@ -430,7 +433,7 @@ public final class GitTreeRenewal implements TreeRenewalPort {
      */
     private static boolean isLeftLink(Path moved) throws IOException {
         var entry = administrationOf(moved).map(Path::normalize)
-                .filter(named -> named.getParent() != null && named.getParent().endsWith("worktrees"));
+                .filter(named -> named.getParent() != null && named.getParent().endsWith(ENTRIES));
         if (entry.isEmpty()) {
             return false;
         }

@@ -129,7 +129,7 @@ final class QueuedJob {
     /**
      * Whether a run the job waited for has prepared the tree for it. A script of the package may change the descriptor
      * at every installation, so the job accepts the one run whatever it finds there afterwards, unless the tree went to
-     * another commit since ({@link TreePreparation#isForgotten}); the next build of the tree is asked again.
+     * another commit while its setup script was due ({@link TreePreparation#isForgotten}); the next build of the tree is asked again.
      */
     boolean isPreparedFor(TreePreparation.Need need) {
         return needed.stream().anyMatch(run -> run.prepared(need));
