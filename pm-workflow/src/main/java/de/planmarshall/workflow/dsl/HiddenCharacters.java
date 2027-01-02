@@ -20,8 +20,10 @@ import lombok.experimental.UtilityClass;
  * The kind of a character is its general category as {@link Character#getType(int)} reports it.
  * <p>
  * This is the one definition of the rule for {@link UnitFrontmatterReader}, which refuses them on every frontmatter
- * line, and {@link WorkflowLexer}, which refuses them in a comment and in the JSON of an {@code instance} line. It
- * matches the rule of the shared workflow core, so both parsers refuse the same characters at the same place.
+ * line, and {@link WorkflowLexer}, which refuses them in a comment and in the JSON of an {@code instance} line. A
+ * tab is the one control character the lexer admits as whitespace, as the lexer of the shared workflow core does; the
+ * frontmatter reader refuses it. The rule matches the rule of the core, so both parsers refuse the same characters at
+ * the same place.
  *
  * @since 0.1
  */

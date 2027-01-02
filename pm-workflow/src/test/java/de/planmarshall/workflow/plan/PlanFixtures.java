@@ -31,8 +31,6 @@ import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
 
-import de.planmarshall.workflow.ast.CallValue;
-import de.planmarshall.workflow.ast.LandingSteps;
 import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.dsl.ParseResult;
@@ -288,67 +286,16 @@ final class PlanFixtures {
      * @return by unit id, by state id, the outcomes the prune records of the composition settle
      */
     static Map<String, Map<String, Set<String>>> settled(CompositionRequest request) {
-        var read = factsRead(request);
-        var facts = withDeclarations(landingImmuneFacts(request, read), request.subUnits());
-        var effects = withLandingStepPrune(CompositionRuleEvaluator.evaluate(SHIPPED_RULES, facts), facts, request);
+        var read = PlanInstanceComposer.factsRead(request);
+        var facts = PlanInstanceComposer.withVariantDeclarations(
+                PlanInstanceComposer.landingImmuneFacts(request, read), request.subUnits());
+        var effects = PlanInstanceComposer.withLandingStepPrune(
+                CompositionRuleEvaluator.evaluate(SHIPPED_RULES, facts), facts, request);
         var bound = Arrays.stream(PlanFacts.Axis.values()).map(facts::bound).toList();
         PlanInstanceHeader.@Nullable Lane lane = request.event() == CompositionEvent.START ? null : facts.lane();
         var settled = InstancePruner.prune(request.template(), effects, bound, request.waivers(),
                 request.verificationSteps(), request.finalizeSteps(), lane).settled();
         return settled.isEmpty() ? Map.of() : Map.of(request.template().id(), settled);
-    }
-
-    private static PlanFacts factsRead(CompositionRequest request) {
-        var previous = request.previous();
-        var reads = request.event() == CompositionEvent.REALIZED
-                || CompositionRequest.CARRYING_EVENTS.contains(request.event()) && previous != null
-                && previous.header().inputs().realizedFootprintDigest() != null;
-        return reads ? request.facts() : request.facts().withoutRealizedFootprint();
-    }
-
-    private static PlanFacts landingImmuneFacts(CompositionRequest request, PlanFacts facts) {
-        if (!PlanInstanceComposer.LANDING_IMMUNE.contains(request.event())) {
-            return facts;
-        }
-        var previous = request.previous();
-        if (previous == null) {
-            return facts;
-        }
-        return PlanInstanceComposer.previousLandingVariant(previous, request.subUnits())
-                .map(variant -> facts.withBoundVariant(PlanFacts.Axis.LANDING, variant))
-                .orElse(facts);
-    }
-
-    private static PlanFacts withDeclarations(PlanFacts facts, List<CompositionRequest.SubUnit> subUnits) {
-        var read = facts;
-        for (var subUnit : subUnits) {
-            var definition = subUnit.definition();
-            if (PlanFacts.Axis.ofVariant(definition.id()).isPresent()) {
-                var declared = new LinkedHashMap<String, CallValue>();
-                definition.declarations().forEach((name, declaration) -> declared.put(name, declaration.value()));
-                read = read.withDeclarations(definition.id(), declared);
-            }
-        }
-        return read;
-    }
-
-    private static RuleEffects withLandingStepPrune(RuleEffects effects, PlanFacts facts, CompositionRequest request) {
-        var bound = facts.bound(PlanFacts.Axis.LANDING);
-        var landingFiles = "landing.files".equals(bound.variant());
-        var unboundStep = landingFiles ? LandingSteps.BRANCH_CLEANUP : LandingSteps.LAND_FILES;
-        var boundStep = landingFiles ? LandingSteps.LAND_FILES : LandingSteps.BRANCH_CLEANUP;
-        var ids = request.finalizeSteps().stream().map(CompositionRequest.Step::id).toList();
-        if (!ids.contains(unboundStep) || !ids.contains(boundStep)) {
-            return effects;
-        }
-        var prunes = new ArrayList<>(effects.prunes());
-        prunes.add(PrunedElement.builder()
-                .element(PrunedElement.Kind.STEP)
-                .id(unboundStep)
-                .reason(PruneReason.PLAN_DEFAULT)
-                .sourceFact(bound.sourceFact())
-                .build());
-        return new RuleEffects(prunes, effects.bindings());
     }
 
     private static String routedPhaseText(String id) {

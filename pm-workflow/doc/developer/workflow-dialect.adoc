@@ -428,8 +428,8 @@ difference: for format 2 the parser reads the line and the core refuses it with 
 both refuse, the core with `plan.format-outdated`. Every other production the parser of the product reads has its
 place in the dialect: `text` is a type of an input, a placeholder is admitted by the predicate of `Words.Builder`, the
 id of a link, its suffix and the name of an entry are held against no reserved word, the hidden characters of the
-core are refused by both the frontmatter reader and the lexer, and an exit named with a reserved word is refused by
-both at the same place and under `RESERVED_KEYWORD`.
+core are refused by both the frontmatter reader and the lexer (a tab is whitespace in the lexer, as in the core), and
+an exit named with a reserved word is refused by both at the same place and under `RESERVED_KEYWORD`.
 
 == Reading a Unit
 

@@ -97,7 +97,9 @@ public class PlanUnitReader {
 
     /**
      * Names the rule behind the refusal of a text: the rule id of the core for a text the core refuses, and the rule
-     * id of the dialect for a text the core reads and the dialect refuses.
+     * id of the dialect for a text the core reads and the dialect refuses. For a unit of an older or a newer format it
+     * names {@value PlanRules#FORMAT_OUTDATED} or {@value PlanRules#FORMAT_NEWER}, which
+     * {@link PlanRules#refusalRule(String)} does not map to a refusal rule.
      *
      * @param resourceName the name of the unit text
      * @param source       the text of the unit

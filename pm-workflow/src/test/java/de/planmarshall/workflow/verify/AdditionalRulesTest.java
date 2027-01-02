@@ -805,7 +805,7 @@ class AdditionalRulesTest {
         assertEquals(callContract("verify.entry",
                         "the call does not route the exit outcome 'waived' of 'remediation.test-waiver'"),
                 found(validator.verify(missingWaived, settled)),
-                "an exit no record settles is still refused: " + description);
+                "an exit no record settles is refused");
     }
 
     static Stream<Arguments> unsettledCallPrunes() {

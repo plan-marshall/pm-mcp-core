@@ -2392,4 +2392,10 @@ Items whose recipient repository has no package for them. The operator names the
 |The operator's act that opens the intake of a refused item, which clears the need `kit_refused` named by `KitNeedsOperator`; the producer is in `pm-runtime` package `runtime.kit`
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
+
+|Hidden characters in the string values of an instance header
+|PLAN-SE-10 deliverable 2 (hidden-character scan; `InstanceHeaderReader`)
+|`InstanceHeaderReader.string` returns decoded JSON strings unchanged. The schema constrains `plan_id`, the digests and the enumerated fields, while `inputs.config_hash`, `inputs.composition_rules.revision`, `unit_ref.file`, `pruned[].id`, `pruned[].source_fact`, `policy_calls[].call_site`, `policy_calls[].in_unit`, `policy_calls[].args.file`, `steps.phase_5_verification` and `waived_gates[].gate` carry no character constraint, and a JSON escape (`\u00A0`) bypasses the lexer's scan of the source text. The composer writes generated values or grammar-checked ids today; the reader itself admits an escaped hidden character, and no reader change was made in PLAN-SE-10.
+|`unowned`, the operator names the plan
+|none
 |===

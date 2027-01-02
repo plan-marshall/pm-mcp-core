@@ -28,7 +28,7 @@ import lombok.experimental.UtilityClass;
  * character becomes an {@link Token.Kind#INVALID} token that the parser refuses where it occurs. A character that no
  * unit text holds ({@link HiddenCharacters}, the rule of {@link UnitFrontmatterReader} too) becomes an
  * {@link Token.Kind#INVALID} token whose text is its {@code U+XXXX} code point at the place of the character, in a
- * comment and in the JSON of an {@code instance} line as well.
+ * comment and in the JSON of an {@code instance} line as well; a tab is whitespace, as in the lexer of the core.
  */
 @UtilityClass
 final class WorkflowLexer {

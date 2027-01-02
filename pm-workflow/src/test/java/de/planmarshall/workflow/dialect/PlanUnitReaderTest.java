@@ -137,6 +137,17 @@ class PlanUnitReaderTest {
         }
 
         @Test
+        @DisplayName("reads every unit of the test resources that the product reads")
+        void readsEveryReadableUnit() {
+            var refused = UnitFiles.readable().stream()
+                    .filter(resource -> !(PlanUnitReader.read(resource, UnitFiles.read(resource),
+                            UnitOrigin.PROJECT) instanceof ParseResult.Parsed))
+                    .toList();
+
+            assertEquals(List.of(), refused, "every readable unit of the test resources is read");
+        }
+
+        @Test
         @DisplayName("names no rule for a text that is read")
         void namesNoRuleForAReadText() {
             var resource = Mutations.PLAN;

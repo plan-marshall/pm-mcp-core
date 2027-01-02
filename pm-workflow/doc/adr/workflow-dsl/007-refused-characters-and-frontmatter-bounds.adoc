@@ -29,8 +29,9 @@ the control, format, line and paragraph characters. The two readers must refuse 
   (`HiddenCharacters`): a control character, a format character (category Cf), a line separator (Zl), a paragraph
   separator (Zp), a space other than the blank, a character of private use, a character that is not assigned and half
   a surrogate pair. The frontmatter reader refuses one on every frontmatter line; the lexer refuses one in a comment
-  and in the JSON of an `instance` line as well. The refusal names the category, the code point and the place of the
-  character.
+  and in the JSON of an `instance` line as well, a tab excepted as whitespace as in the lexer of the core. The
+  frontmatter refusal names the category, the code point and the place of the character; the lexer writes the code
+  point where the parser of the product refuses it.
 * A frontmatter holds at most `UnitFrontmatterReader.MAX_FRONTMATTER_LINES` (200) lines, its two `---` delimiters
   included; a frontmatter that does not close within them is refused at the first line past the cap.
 * The text a refusal echoes from the source is cut at `UnitFrontmatterReader.MAX_ECHO_LENGTH` (80) characters and
