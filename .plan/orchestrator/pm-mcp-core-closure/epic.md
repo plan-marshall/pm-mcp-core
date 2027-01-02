@@ -123,13 +123,13 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
 
 Grouped by who carries the rest; minors stay in the landing records. The entries were re-read at `2db5405a4` on 2027-01-02.
 
-- **Carried by PLAN-CL-121** (six, staged): waits that know their limit, the report marked unread, and what the reviewed documents say about waits (D1 (e), D5, D6). (history.md:5465-5466)
+- **Carried by PLAN-CL-121** (six, runs): waits that know their limit, the report marked unread, and what the reviewed documents say about waits (D1 (e), D5, D6). (history.md:5465-5466)
   [keep: open_item — closes when PLAN-CL-121 lands]
 - **Carried by PLAN-CL-124** (six, runs): the mutation step in the form of the tool (`PM-WATCH-PHASE-135`, `PM-WATCH-PHASE-138`; D1 to D4), and what PLAN-CL-119 left: a round of the self-review that closes without a verdict it should have (D5) and a report that calls a plan clean whose reviews nobody read (D6). Nothing calls either yet. (history.md:5467-5468)
   [keep: open_item — closes when PLAN-CL-124 lands]
 - **Carried by PLAN-CL-125** (six, staged): the setting for the tracker of a released lesson (D6), the local code analysis with the SARIF reader and the package pin of a host tool (`PM-WATCH-EXT-52`, `PM-WATCH-EXT-53`). (history.md:5469-5470)
   [keep: open_item — closes when PLAN-CL-125 lands]
-- **Carried by PLAN-CL-127** (six and full, staged): what PLAN-CL-120 left at the planning tree (D1) and at a tree its script sets up (D2: a failed setup that counts as work, a set-aside tree whose secrets become readable), `npm ci` in the operator's checkout (D3), what PLAN-CL-117 (D4) and PLAN-CL-118 (D5) left, what PLAN-CL-122 left and the end of an event stream (D6). (history.md:5471-5472)
+- **Carried by PLAN-CL-127** (six and full, runs): what PLAN-CL-120 left at the planning tree (D1) and at a tree its script sets up (D2: a failed setup that counts as work, a set-aside tree whose secrets become readable), `npm ci` in the operator's checkout (D3), what PLAN-CL-117 (D4) and PLAN-CL-118 (D5) left, what PLAN-CL-122 left and the end of an event stream (D6). (history.md:5471-5472)
   [keep: open_item — closes when PLAN-CL-127 lands]
 - **Carried by PLAN-CL-130** (six and full, staged, after PLAN-CL-121 and PLAN-CL-127): the worker starts nobody checks and the cache home that stays (D1), the seal of `host-tools.json` (D2), the verification stages that measure nothing (D3), the identifier of an epic (D4), a stale agreement to a review and a withdrawn drain (D5), a secret at the start of a line in the operator's chat and a large tool result (D6). (history.md:5473-5474)
   [keep: open_item — closes when PLAN-CL-130 lands]
