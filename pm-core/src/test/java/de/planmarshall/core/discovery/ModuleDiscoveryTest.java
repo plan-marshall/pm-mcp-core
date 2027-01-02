@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
@@ -61,6 +62,48 @@ class ModuleDiscoveryTest {
         var outcome = ModuleDiscovery.discover(new WorkspaceRoots(root, Set.of()), root, emptySource());
         assertInstanceOf(DiscoveryOutcome.Discovered.class, outcome, "An enrolled root is discovered");
         return ((DiscoveryOutcome.Discovered) outcome).snapshot();
+    }
+
+    @Test
+    @DisplayName("derives a module id from a declared name")
+    void derivesModuleIdFromName() {
+        assertAll(
+                () -> assertEquals("scope-app", ModuleDiscovery.moduleId("@scope/app"),
+                        "the scope and slash become hyphens"),
+                () -> assertEquals("module-", ModuleDiscovery.moduleId(""),
+                        "an empty name becomes the module id prefix"),
+                () -> assertEquals("a".repeat(57), ModuleDiscovery.moduleId("a".repeat(60)),
+                        "a long name is truncated to 57 characters"),
+                () -> assertTrue(ModuleDiscovery.hasCollisionSuffix("dup-x-078d078d"),
+                        "the suffixed collision id is recognised"),
+                () -> assertFalse(ModuleDiscovery.hasCollisionSuffix("app"),
+                        "the plain module id is not a collision suffix"));
+    }
+
+    @Test
+    @DisplayName("discovery assigns colliding root and member ids by path")
+    void discoveryAssignsCollidingRootAndMemberIds(@TempDir Path outer) throws Exception {
+        var first = Files.createDirectories(outer.resolve("first"));
+        DiscoveryFixtures.file(first, "package.json",
+                "{ \"name\": \"dup-x-078d078d\", \"workspaces\": [\"packages/*\"] }");
+        DiscoveryFixtures.file(first, "packages/x/package.json", "{ \"name\": \"@dup/x\" }");
+        DiscoveryFixtures.file(first, "packages/y/package.json", "{ \"name\": \"dup-x\" }");
+        var second = Files.createDirectories(outer.resolve("second"));
+        DiscoveryFixtures.file(second, "package.json", "{ \"name\": \"app\", \"workspaces\": [\"packages/*\"] }");
+        DiscoveryFixtures.file(second, "packages/x/package.json", "{ \"name\": \"app-6c86edd0\" }");
+        var firstSnapshot = discover(first);
+        var secondSnapshot = discover(second);
+
+        assertAll(
+                () -> assertEquals("dup-x-078d078d-6c86edd0", moduleIdAtRoot(firstSnapshot),
+                        "the collided root receives discovery's suffix by path"),
+                () -> assertEquals("app", moduleIdAtRoot(secondSnapshot),
+                        "the root keeps its base beside a suffix-shaped member name"));
+    }
+
+    private static String moduleIdAtRoot(ModuleDiscoverySnapshot snapshot) {
+        return snapshot.modules().stream().filter(module -> ".".equals(module.path()))
+                .map(module -> module.moduleId()).findFirst().orElseThrow();
     }
 
     private static String mavenPom(String artifactId, String packaging) {
