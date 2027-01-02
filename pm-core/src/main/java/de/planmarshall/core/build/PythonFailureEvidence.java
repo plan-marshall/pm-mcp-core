@@ -134,6 +134,14 @@ class PythonFailureEvidence {
 
     /**
      * @param lines the bounded log lines
+     * @return whether a line reads like pytest's banner of an early end, whoever printed it
+     */
+    static boolean endedEarly(List<String> lines) {
+        return lines.stream().anyMatch(line -> STOPPED.matcher(line).find());
+    }
+
+    /**
+     * @param lines the bounded log lines
      * @param filed the diagnostics the parser filed
      * @return whether each tool filed as many failures as it states, with at least one in all
      */
