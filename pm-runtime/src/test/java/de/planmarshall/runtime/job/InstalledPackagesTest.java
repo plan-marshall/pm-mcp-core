@@ -70,13 +70,13 @@ class InstalledPackagesTest {
                 "{\"dependencies\":{\"version\":\"9\"},\"name\":\"%s\",\"version\":\"%s\"}".formatted(name, installedVersion));
     }
 
-    private void assertFits(String message) {
-        assertEquals(Set.of(), InstalledPackages.differences(tree), message);
+    private void assertFits() {
+        assertEquals(Set.of(), InstalledPackages.differences(tree), "the installation fits the lockfile");
     }
 
-    private void assertDiffers(String expected, String message) {
+    private void assertDiffers(String expected) {
         var differences = InstalledPackages.differences(tree);
-        assertTrue(differences.stream().anyMatch(found -> found.contains(expected)), () -> message + ": " + differences);
+        assertTrue(differences.stream().anyMatch(found -> found.contains(expected)), "the difference is named by its place");
     }
 
     @Nested
@@ -92,7 +92,7 @@ class InstalledPackagesTest {
             installed("node_modules/@scope/b", "@scope/b", version);
             installed("node_modules/a/node_modules/c", "c", version);
 
-            assertFits("the installation is the one of the lockfile");
+            assertFits();
         }
 
         @Test
@@ -104,7 +104,7 @@ class InstalledPackagesTest {
             Files.createDirectory(tree.resolve("node_modules"));
             Files.createSymbolicLink(tree.resolve("node_modules/a"), byHand);
 
-            assertFits("the linked package is the operator's");
+            assertFits();
         }
 
         @Test
@@ -116,7 +116,7 @@ class InstalledPackagesTest {
             Files.createDirectory(tree.resolve("node_modules"));
             Files.createSymbolicLink(tree.resolve("node_modules/@scope"), byHand.getParent());
 
-            assertFits("the packages of the scope are the operator's");
+            assertFits();
         }
 
         @Test
@@ -126,7 +126,7 @@ class InstalledPackagesTest {
                     + locked("node_modules/a-darwin-arm64", ",\"cpu\":[\"arm64\"],\"optional\":true,\"os\":[\"darwin\"]"));
             installed("node_modules/a", "a", version);
 
-            assertFits("the package of another platform is left out");
+            assertFits();
         }
 
         @Test
@@ -135,7 +135,7 @@ class InstalledPackagesTest {
             lockfile(locked("node_modules/short", ",\"name\":\"a\""));
             installed("node_modules/short", "a", version);
 
-            assertFits("the lockfile names the package behind the alias");
+            assertFits();
         }
 
         @Test
@@ -148,7 +148,7 @@ class InstalledPackagesTest {
             Files.createDirectory(tree.resolve("node_modules"));
             Files.createSymbolicLink(tree.resolve("node_modules/w"), Path.of("../packages/w"));
 
-            assertFits("the package of the workspace is found there");
+            assertFits();
         }
 
         @Test
@@ -158,7 +158,7 @@ class InstalledPackagesTest {
             lockfile("\"packages/w\":{\"version\":\"1.0.0\"},\"node_modules/w\":{\"resolved\":\"packages/w\",\"link\":true}");
             installed("node_modules/w", "w", "1.0.0");
 
-            assertFits("the copy is the package of the lockfile");
+            assertFits();
         }
 
         @Test
@@ -170,7 +170,7 @@ class InstalledPackagesTest {
             Files.createDirectories(tree.resolve("node_modules/.cache/tool"));
             Files.writeString(tree.resolve("node_modules/.package-lock.json"), "{}");
 
-            assertFits("a name with a dot is no package");
+            assertFits();
         }
 
         @Test
@@ -178,7 +178,7 @@ class InstalledPackagesTest {
         void withoutLockfile() throws Exception {
             installed("node_modules/a", "a", version);
 
-            assertFits("nothing says what should be there");
+            assertFits();
         }
     }
 
@@ -194,7 +194,7 @@ class InstalledPackagesTest {
 
             assertAll(
                     () -> assertFalse(without.isEmpty(), "a package without a lockfile is installed"),
-                    () -> assertDiffers("node_modules is missing", "the missing folder is the difference"));
+                    () -> assertDiffers("node_modules is missing"));
         }
 
         @Test
@@ -204,7 +204,7 @@ class InstalledPackagesTest {
             installed("node_modules/a", "a", version);
             installed("node_modules/a/node_modules/c", "c", other);
 
-            assertDiffers("node_modules/a/node_modules/c is c " + other, "the other version is named");
+            assertDiffers("node_modules/a/node_modules/c is c " + other);
         }
 
         @Test
@@ -213,7 +213,7 @@ class InstalledPackagesTest {
             lockfile(locked("node_modules/a", ""));
             installed("node_modules/a", "fork-of-a", version);
 
-            assertDiffers("fork-of-a", "the other package is named");
+            assertDiffers("fork-of-a");
         }
 
         @Test
@@ -222,7 +222,7 @@ class InstalledPackagesTest {
             lockfile(locked("node_modules/a", "") + "," + locked("node_modules/b", ""));
             installed("node_modules/a", "a", version);
 
-            assertDiffers("node_modules/b is missing", "the missing package is named");
+            assertDiffers("node_modules/b is missing");
         }
 
         @Test
@@ -233,7 +233,7 @@ class InstalledPackagesTest {
             installed("node_modules/c", "c", version);
             installed("node_modules/a/node_modules/c", "c", other);
 
-            assertDiffers("node_modules/a/node_modules/c is not in the lockfile", "it hides the one of the lockfile");
+            assertDiffers("node_modules/a/node_modules/c is not in the lockfile");
         }
 
         @Test
@@ -242,7 +242,7 @@ class InstalledPackagesTest {
             lockfile("\"packages/w\":{\"version\":\"1.0.1\"},\"node_modules/w\":{\"resolved\":\"packages/w\",\"link\":true}");
             installed("node_modules/w", "w", "1.0.0");
 
-            assertDiffers("node_modules/w is w 1.0.0", "the copy is the one of before");
+            assertDiffers("node_modules/w is w 1.0.0");
         }
 
         @Test
@@ -252,7 +252,7 @@ class InstalledPackagesTest {
             Files.createDirectory(tree.resolve("node_modules"));
             Files.createSymbolicLink(tree.resolve("node_modules/a"), machine.resolve("gone"));
 
-            assertDiffers("node_modules/a leads nowhere", "the broken link is named");
+            assertDiffers("node_modules/a leads nowhere");
         }
 
         @ParameterizedTest(name = "{0}")
@@ -265,7 +265,7 @@ class InstalledPackagesTest {
             installed("node_modules/a", "a", version);
             Files.writeString(tree.resolve(LOCKFILE), content);
 
-            assertDiffers("it cannot be compared", "what cannot be decided does not fit");
+            assertDiffers("it cannot be compared");
         }
 
         @Test
@@ -274,7 +274,7 @@ class InstalledPackagesTest {
             installed("node_modules/a", "a", version);
             Files.createDirectory(tree.resolve(LOCKFILE));
 
-            assertDiffers("it cannot be compared", "what cannot be decided does not fit");
+            assertDiffers("it cannot be compared");
         }
 
         @ParameterizedTest(name = "{0}")
@@ -285,7 +285,7 @@ class InstalledPackagesTest {
             installed("node_modules/a", "a", version);
             Files.writeString(tree.resolve("node_modules/a/package.json"), content);
 
-            assertDiffers("node_modules/a cannot be compared", "what cannot be decided does not fit");
+            assertDiffers("node_modules/a cannot be compared");
         }
 
         @Test
@@ -294,7 +294,7 @@ class InstalledPackagesTest {
             lockfile(locked("node_modules/a", ""));
             Files.createDirectories(tree.resolve("node_modules/a"));
 
-            assertDiffers("node_modules/a cannot be compared", "an interrupted installation does not fit");
+            assertDiffers("node_modules/a cannot be compared");
         }
 
         @Test
@@ -310,11 +310,11 @@ class InstalledPackagesTest {
             var differences = InstalledPackages.differences(tree);
 
             assertAll(
-                    () -> assertEquals(4, differences.size(), () -> "each place is named once: " + differences),
-                    () -> assertDiffers("node_modules/a is a " + other, "the package has another version"),
-                    () -> assertDiffers("node_modules/a/node_modules/c is c " + other, "so has the one within it"),
-                    () -> assertDiffers("node_modules/b cannot be compared", "the unreadable one is named by its place"),
-                    () -> assertDiffers("node_modules/d is missing", "the missing one is named beside them"));
+                    () -> assertEquals(4, differences.size(), "each of the four places is named once"),
+                    () -> assertDiffers("node_modules/a is a " + other),
+                    () -> assertDiffers("node_modules/a/node_modules/c is c " + other),
+                    () -> assertDiffers("node_modules/b cannot be compared"),
+                    () -> assertDiffers("node_modules/d is missing"));
         }
 
         @Test
@@ -325,7 +325,7 @@ class InstalledPackagesTest {
             Files.writeString(tree.resolve("npm-shrinkwrap.json"),
                     "{\"packages\":{\"node_modules/a\":{\"version\":\"%s\"}}}".formatted(other));
 
-            assertDiffers("node_modules/a is a " + version, "npm-shrinkwrap.json goes before package-lock.json");
+            assertDiffers("node_modules/a is a " + version);
         }
     }
 }
