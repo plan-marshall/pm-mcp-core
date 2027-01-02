@@ -176,8 +176,8 @@ class BuildSystemRecordsParityTest {
                         "Reports use the deterministic per-module report path"),
                 () -> assertTrue(arguments.contains("-DoutputFormats=XML"), "PIT writes its XML report"),
                 () -> assertTrue(arguments.contains(
-                                "-DreportsDirectory={job_dir}/pit-reports/${project.groupId}."
-                                        + "${project.artifactId}.${project.version}"),
+                                "-DreportsDirectory={job_dir}/pit-reports/${project.groupId}/"
+                                        + "${project.artifactId}/${project.version}"),
                         "Each module's report is written below its own job subdirectory"),
                 () -> assertTrue(arguments.contains("-Dthreads={workers}"), "Workers follow the job allowance"),
                 () -> assertNull(RECORDS.require("gradle").mutationParser(),
@@ -185,6 +185,25 @@ class BuildSystemRecordsParityTest {
                 () -> assertNull(RECORDS.require("npm").mutationParser(), "npm names no mutation parser"),
                 () -> assertNull(RECORDS.require("pyproject").mutationParser(),
                         "pyproject names no mutation parser"));
+    }
+
+    @Test
+    @DisplayName("the PIT report path distinguishes full Maven coordinates whose parts contain dots")
+    void pitReportPathIsUnambiguousForFullCoordinates() {
+        var template = RECORDS.require("maven").canonicalTemplates().get("mutation");
+        var prefix = "-DreportsDirectory=";
+        var directory = arguments(template).stream().filter(argument -> argument.startsWith(prefix)).findFirst()
+                .orElseThrow().substring(prefix.length());
+        var first = directory.replace("${project.groupId}", "com.example")
+                .replace("${project.artifactId}", "lib").replace("${project.version}", "1");
+        var second = directory.replace("${project.groupId}", "com")
+                .replace("${project.artifactId}", "example.lib").replace("${project.version}", "1");
+
+        assertAll(
+                () -> assertTrue(directory.contains("/${project.groupId}/${project.artifactId}/${project.version}"),
+                        "The three coordinate parts are separated by path separators"),
+                () -> assertFalse(first.equals(second),
+                        "Coordinates with different groupId boundaries have different report paths"));
     }
 
     @Test
