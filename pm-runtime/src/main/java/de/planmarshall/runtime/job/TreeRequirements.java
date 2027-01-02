@@ -23,6 +23,8 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.buildsystem.OtherPackageManager;
+import de.planmarshall.core.buildsystem.OtherPackageManager.Inspection;
 import de.planmarshall.core.spi.TreeRenewalPort.Span;
 import de.planmarshall.core.spi.TreeStatusPort;
 import de.planmarshall.core.store.JobRecord;
@@ -298,8 +300,11 @@ final class TreeRequirements {
     }
 
     private List<Need> install(ProjectEnrolment enrolment, Path tree, BuildSystem buildSystem) {
-        return pipeline.prepares(enrolment, buildSystem)
-                ? TreePreparation.needOf(tree, buildSystem).stream().toList() : List.of();
+        if (!pipeline.prepares(enrolment, buildSystem)
+                || buildSystem == BuildSystem.NPM && !(OtherPackageManager.inspect(tree) instanceof Inspection.Npm)) {
+            return List.of();
+        }
+        return TreePreparation.needOf(tree, buildSystem).stream().toList();
     }
 
     /** @return whether the project enrolled what runs the build system: a descriptor alone is no build of the project */

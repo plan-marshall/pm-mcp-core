@@ -69,9 +69,19 @@ knows its templates (`build.package_templates` with their `prepare`). The right 
 the epic `pm-mcp-core-architecture` (PLAN-AR-40), not PLAN-CL-121. The start of a language server does not wait for a
 preparation.
 
+== Amendment of 2026-12-31 (PLAN-AR-41)
+
+* *Whose preparation is left out.* `TreeRequirements` asks `OtherPackageManager.inspect(tree)` at each start and leaves
+  npm's preparation out where the package at the root of the tree belongs to another manager or cannot be checked: no
+  step is due for npm before the setup script and none before an npm build. The setup script, the builds of the other
+  build systems and the workers then start as if npm were not enrolled; an npm job there is still refused
+  `verb_not_supported` before anything starts. The check is asked at each start, so a tree whose package becomes npm's
+  gets its preparation and one that stops being npm's holds nobody up.
+
 == Source
 
 * PLAN-CL-120 deliverable 3
+* PLAN-AR-41 deliverable 1 of the epic `pm-mcp-core-architecture`
 * link:../../../../doc/specification/job-runtime/02-confinement-and-environment.adoc#prepare-verb[Job Runtime §
   Server-Only `prepare` Verb]
 * `TreePreparation.java`, `PreparationBudget.java`, `SubprocessJobRunner.java`, `ArgumentCheck.java`,
