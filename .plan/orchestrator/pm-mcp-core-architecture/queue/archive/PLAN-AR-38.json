@@ -2,10 +2,10 @@
   "id": "PLAN-AR-38",
   "slug": "a-gate-may-consist-of-several-jobs",
   "workstream": "WS-06-recorded-red-leftovers",
-  "status": "running",
+  "status": "shipped",
   "lane": "runbook",
-  "plan_marshall_plan_id": "",
-  "pr": "",
-  "landing": "",
+  "plan_marshall_plan_id": "ar-38-a-gate-may-consist-of-several-jobs",
+  "pr": "1392",
+  "landing": "landings/PLAN-AR-38.md",
   "seq": 38
 }
