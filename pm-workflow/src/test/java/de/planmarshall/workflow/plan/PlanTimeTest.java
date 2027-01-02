@@ -991,7 +991,7 @@ class PlanTimeTest {
         void reviewersOfAnotherStateAddNone() {
             var inputs = inputs(running(CI_STATE), List.of(entered(1, FINALIZE, CI_STATE, 10)), List.of(), 100)
                     .toBuilder().awaitedReviewers(List.of(Generators.letterStrings(4, 12).next(),
-                            Generators.letterStrings(13, 20).next())).build();
+                    Generators.letterStrings(13, 20).next())).build();
 
             var wait = only(inputs);
 
