@@ -6001,7 +6001,7 @@ Implementation (beside the supplied fact that coverage is the gate's only failur
 on the base does not withhold the `baseline_red` row of a debt-only red — `BaselineRedRow.explainsRed` asks for no
 error-severity baseline diagnostic instead of an empty baseline, and `fromVerdict` gives such a row the
 `baseline_debt_only` proof source and the fingerprints of the debt alone; a `baseline_red` row is already present only
-when the latest row of the gate also holds every fingerprint the new row would accept, so a second red of the same
+when the latest row of the gate and build system also holds every fingerprint the new row would accept, so a second red of the same
 tree with another base failure appends its own row in the same lock transaction; the fault of the recovery append
 after a failed stamp is attached to the first failure as a suppressed exception, unless it is that failure itself, and
 the runner passes the cause of a failed settlement step, where there is one, as the exception of `PM_RUNTIME-207`):

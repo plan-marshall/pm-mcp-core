@@ -2980,21 +2980,20 @@ class ChangeLedgerRowStepTest {
     // them, each with what its tool prints for a run that ended well.
     static Stream<Arguments> passingGatesOfOtherBuildSystems() {
         return Stream.of(
-                Arguments.of("maven:quality-gate", passingBuild(), "population MISSING_MODULES"),
+                Arguments.of("maven:quality-gate", passingBuild()),
                 Arguments.of("gradle:quality-gate", GradleOutputParser.parse("""
                         > Task :app:compileJava
 
                         BUILD SUCCESSFUL in 4s
-                        """), "population MISSING_MODULES"),
-                Arguments.of("pyproject:quality-gate", PyprojectOutputParser.parse("All checks passed!\n"),
-                        "population UNKNOWN"),
-                Arguments.of("cargo:quality-gate", passingBuild(), "population MISSING_MODULES"));
+                        """)),
+                Arguments.of("pyproject:quality-gate", PyprojectOutputParser.parse("All checks passed!\n")),
+                Arguments.of("cargo:quality-gate", passingBuild()));
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("passingGatesOfOtherBuildSystems")
     @DisplayName("a passing quality gate of another build system gets its row from its own log or command scope")
-    void passingGateOfAnotherBuildSystemGetsItsRow(String key, ParsedBuild parsed, String ignoredReason) {
+    void passingGateOfAnotherBuildSystemGetsItsRow(String key, ParsedBuild parsed) {
         budgetKey = key;
         var input = inputBuilder(parsed).footprintModules(List.of(ModuleInput.jest("web", "src/app.test.ts")))
                 .discoveredModules(List.of(discoveredModule("web", "npm", "web/package.json"))).build();
