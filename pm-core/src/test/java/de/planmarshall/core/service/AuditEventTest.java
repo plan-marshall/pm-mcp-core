@@ -272,10 +272,11 @@ class AuditEventTest {
             var stopped = AuditEvent.workerStartsStopped("supervisor", "claude", 3, detail);
             var held = AuditEvent.workerStartsHeld("supervisor", "claude", Instant.parse("2027-01-02T12:00:00Z"),
                     detail);
+            Map<String, Object> details = Map.of("role", "supervisor", "harness", "claude", "start_failures", 3,
+                    "harness_error", detail);
 
             assertAll(
-                    () -> assertEquals(new AuditEvent("worker_starts_stopped", "job", "warning", Map.of("role",
-                            "supervisor", "harness", "claude", "start_failures", 3, "harness_error", detail)), stopped,
+                    () -> assertEquals(new AuditEvent("worker_starts_stopped", "job", "warning", details), stopped,
                             "the record of stopped starts"),
                     () -> assertEquals(new AuditEvent("worker_starts_held", "job", "warning", Map.of("role",
                             "supervisor", "harness", "claude", "resets_at", "2027-01-02T12:00:00Z", "harness_error",

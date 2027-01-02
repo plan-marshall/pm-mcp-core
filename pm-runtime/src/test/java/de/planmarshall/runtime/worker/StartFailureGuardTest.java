@@ -140,7 +140,7 @@ class StartFailureGuardTest {
                 () -> assertEquals(List.of("worker_start_failed", "worker_start_failed", "worker_start_failed",
                         "worker_starts_stopped"), auditedEvents(), "one record per failure and one for the hold"),
                 () -> assertEquals(new AuditEvent("worker_starts_stopped", "job", "warning", Map.of("role", role,
-                        "harness", harness, "start_failures", 3, "harness_error", failure)), audits.getLast(),
+                                "harness", harness, "start_failures", 3, "harness_error", failure)), audits.getLast(),
                         "the record of the stop names its facts"),
                 () -> assertEquals(AuditEvent.WORKER_START_FAILED, audits.getFirst().event(),
                         "the first audit record reports the start failure"),

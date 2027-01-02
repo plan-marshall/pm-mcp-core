@@ -121,7 +121,7 @@ class UsageLimitHoldTest {
                 () -> assertEquals(List.of(new UsageLimitHold.Hold(role, harness, digest, RESET, output)),
                         hold.inForce(), "the clients read the reset and the text"),
                 () -> assertEquals(List.of(new AuditEvent("worker_starts_held", "job", "warning", Map.of("role", role,
-                        "harness", harness, "resets_at", RESET.toString(), "harness_error", output))), audits,
+                                "harness", harness, "resets_at", RESET.toString(), "harness_error", output))), audits,
                         "the audit log records the hold once"));
         LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
                 WARN.WORKER_STARTS_HELD.resolveIdentifierString());

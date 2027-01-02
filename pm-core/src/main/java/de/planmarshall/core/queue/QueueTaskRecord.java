@@ -389,7 +389,7 @@ Instant createdAt, @Nullable Instant closedAt) {
         public boolean counts() {
             return switch (this) {
                 case CLOSED, START_FAILURE, RESTART, DRAIN, PAUSED, SUSPENDED, WITHDRAWN, DEADLINE_EXPIRED,
-                     USAGE_LIMIT -> false;
+                    USAGE_LIMIT -> false;
                 case WORKER_LOST, EXITED_WITHOUT_SUBMIT, WAITED_AGAIN, BUDGET, OFF_TRACK -> true;
             };
         }

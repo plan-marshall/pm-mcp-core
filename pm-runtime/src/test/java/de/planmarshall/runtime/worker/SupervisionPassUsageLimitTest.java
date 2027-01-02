@@ -139,9 +139,10 @@ class SupervisionPassUsageLimitTest {
         var recycling = new WorkerRecycling(environment, ending, supervisor::generations,
                 _ -> Optional.of(new RoleArtifact.Recycling(null, 20_000, null)), _ -> Optional.empty(), parameters);
         calls = new SupervisorCalls(supervisor, ending, recycling, parameters, _ -> ofClass);
-        var recorder = new ActivityRecorder(ActivityJournal.ofScope(base.resolve("activity"), fixture.project,
-                new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN, fixture.plan), locks), _ -> Optional.empty(),
-                fixture.protocol, new OffTrackDetector(), InstantSource.fixed(SupervisorTestFixture.NOW));
+        var journal = ActivityJournal.ofScope(base.resolve("activity"), fixture.project,
+                new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN, fixture.plan), locks);
+        var recorder = new ActivityRecorder(journal, _ -> Optional.empty(), fixture.protocol, new OffTrackDetector(),
+                InstantSource.fixed(SupervisorTestFixture.NOW));
         pass = new SupervisionPass(supervisor, calls, ending, recycling, _ -> Optional.empty(),
                 new AgentStartedDetector(environment, _ -> new ProcessExecutables.Absent(), List::of, ending),
                 _ -> new WorkerActivityPump(new ActivityEventMapper(null, Map.of()), recorder));

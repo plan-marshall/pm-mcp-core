@@ -154,7 +154,7 @@ class HeadlessBlockTest {
         assertAll(
                 () -> assertNull(block.usageLimit(), "an absent line reads as none"),
                 () -> assertEquals(new HeadlessBlock.UsageLimit("/type", List.of("rate_limit_event"),
-                        "/rate_limit_info/status", List.of("rejected"), "/rate_limit_info/resetsAt"),
+                                "/rate_limit_info/status", List.of("rejected"), "/rate_limit_info/resetsAt"),
                         projected.usageLimit(), "the declared line is projected"));
     }
 
