@@ -20,11 +20,15 @@ whose check refused nothing, and to refuse every worker when a positive control 
 
 `ConfinementSelfCheck` starts the launcher's `--self-check` mode under a composed confinement, with the fixture sets the caller's confinement names below `<run>/self-check/`, which it creates and removes again, and reads exactly one JSON line with
 `SelfCheckResult.parse`. The line carries one outcome per check (`filesystem`, `egress`, `resolver`, `seccomp`,
-`signal`) from the closed set `enforced`, `not_refusing`, `control_failed`, `not_applicable`. The result applies its
+`signal`, `git_metadata` and `withheld`) from the closed set `enforced`, `not_refusing`, `control_failed`,
+`not_applicable`. The result applies its
 own effect: `confinement(applied)` answers `unavailable` when the filesystem check refused nothing, `egress(stated)`
 answers `unenforced` when the egress or resolver check refused nothing, `seccomp(stated)` answers `unavailable` when the
-filter check refused nothing, and `refusal(needs)` names an unmet need or a failed positive control. A launcher that
-writes no line, exits non-zero or outlives the probe budget fails the run, and every mechanism counts as absent.
+filter check refused nothing, `gitMetadata(stated)` answers `unenforced` when either the `git_metadata` or the `withheld`
+check refused nothing, and `refusal(needs)` names an unmet need or a failed positive control. A launcher that
+writes no line, exits non-zero or outlives the probe budget fails the run, and every mechanism counts as absent. The
+fixture directory holds the fixture repository with its git directory and linked worktree's `.git` link file and a
+withheld file beside one the worker may read, so the two further pairs have what they need.
 
 == Alternatives Considered
 
@@ -44,6 +48,13 @@ The runtime has the parsing, the recorded-level effect and the refusal, all prov
 and the on-host run stay owed in `pm-exec`. The result is not yet wired into the runtime status or the audit records,
 which the specification also requires of the start; that wiring and its `confinement_self_check` record are owed with
 the mode.
+
+== Amendment, 2026-12-31
+
+Two further checks, `git_metadata` and `withheld`, join the closed line for the read-only git metadata and the
+withheld files of Job Runtime § Confinement Self-Check (PLAN-CL-123 deliverable 5). A line without either key is
+refused; a failed refusal of either downgrades `git_metadata` to `unenforced` while `confinement` stays as the
+filesystem check left it; a failed positive control of either refuses every worker as before.
 
 == Source
 

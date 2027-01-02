@@ -9,7 +9,9 @@
  */
 package de.planmarshall.runtime.worker;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -121,17 +123,21 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
 
     private static final BooleanSupplier NOT_ACCEPTED = () -> false;
 
+    private static final String ARG_HOST_TOOLS = "hostTools";
+
     private final LoadedProfile profile;
     private final RuntimePlatform platform;
     private final HarnessProfile facts;
     private final BooleanSupplier unenforcedEgressAccepted;
+    private final Map<String, Path> hostTools;
 
     private ProfileWorkerEligibility(LoadedProfile profile, RuntimePlatform platform,
-            BooleanSupplier unenforcedEgressAccepted) {
+            BooleanSupplier unenforcedEgressAccepted, Map<String, Path> hostTools) {
         this.profile = profile;
         this.platform = platform;
         this.facts = HarnessProfile.of(profile);
         this.unenforcedEgressAccepted = unenforcedEgressAccepted;
+        this.hostTools = Objects.requireNonNull(hostTools, ARG_HOST_TOOLS);
     }
 
     /**
@@ -141,7 +147,19 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
      * @throws NullPointerException if a value is {@code null}
      */
     public static ProfileWorkerEligibility of(LoadedProfile profile, RuntimePlatform platform) {
-        return of(profile, platform, NOT_ACCEPTED);
+        return of(profile, platform, NOT_ACCEPTED, Map.of());
+    }
+
+    /**
+     * @param profile   the effective profile of the harness the supervisor would start a worker on
+     * @param platform  the platform the runtime runs on
+     * @param hostTools the enrolled machine host tools' absolute paths by name
+     * @return the gate over the profile, the platform and the enrolled host tools
+     * @throws NullPointerException if a value is {@code null}
+     */
+    public static ProfileWorkerEligibility of(LoadedProfile profile, RuntimePlatform platform,
+            Map<String, Path> hostTools) {
+        return of(profile, platform, NOT_ACCEPTED, hostTools);
     }
 
     /**
@@ -156,10 +174,24 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
      */
     public static ProfileWorkerEligibility of(LoadedProfile profile, RuntimePlatform platform,
             BooleanSupplier unenforcedEgressAccepted) {
+        return of(profile, platform, unenforcedEgressAccepted, Map.of());
+    }
+
+    /**
+     * @param profile                  the effective profile of the harness the supervisor would start a worker on
+     * @param platform                 the platform the runtime runs on
+     * @param unenforcedEgressAccepted whether the operator's acceptance of unenforced egress holds for the machine
+     * @param hostTools                the enrolled machine host tools' absolute paths by name
+     * @return the gate over the profile, the platform, the acceptance and the host tools
+     * @throws NullPointerException if a value is {@code null}
+     */
+    public static ProfileWorkerEligibility of(LoadedProfile profile, RuntimePlatform platform,
+            BooleanSupplier unenforcedEgressAccepted, Map<String, Path> hostTools) {
         Objects.requireNonNull(profile, "profile");
         Objects.requireNonNull(platform, "platform");
         Objects.requireNonNull(unenforcedEgressAccepted, "unenforcedEgressAccepted");
-        return new ProfileWorkerEligibility(profile, platform, unenforcedEgressAccepted);
+        Objects.requireNonNull(hostTools, ARG_HOST_TOOLS);
+        return new ProfileWorkerEligibility(profile, platform, unenforcedEgressAccepted, hostTools);
     }
 
     /**
@@ -169,7 +201,7 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
      * @throws NullPointerException if the profile is {@code null}
      */
     public static ProfileWorkerEligibility of(LoadedProfile profile) {
-        return of(profile, RuntimePlatform.current(), NOT_ACCEPTED);
+        return of(profile, RuntimePlatform.current(), NOT_ACCEPTED, Map.of());
     }
 
     /**
@@ -187,7 +219,7 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
 
     /** @return the verdict over the profile's claims */
     public EligibilityVerdict verdict() {
-        return evaluate(profile, platform, facts, unenforcedEgressAccepted);
+        return evaluate(profile, platform, facts, unenforcedEgressAccepted, hostTools);
     }
 
     /** @return the profile the gate guards */
@@ -213,7 +245,7 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
      * @throws NullPointerException if a value is {@code null}
      */
     public static EligibilityVerdict evaluate(LoadedProfile profile, RuntimePlatform platform, HarnessProfile facts) {
-        return evaluate(profile, platform, facts, NOT_ACCEPTED);
+        return evaluate(profile, platform, facts, NOT_ACCEPTED, Map.of());
     }
 
     /**
@@ -230,10 +262,31 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
      */
     public static EligibilityVerdict evaluate(LoadedProfile profile, RuntimePlatform platform, HarnessProfile facts,
             BooleanSupplier unenforcedEgressAccepted) {
+        return evaluate(profile, platform, facts, unenforcedEgressAccepted, Map.of());
+    }
+
+    /**
+     * The predicate with the enrolled machine host tools: a profile whose helper names a host tool that is not enrolled
+     * is refused {@code helper_tool_missing}, whatever its record claims.
+     *
+     * @param profile                  the profile whose claims are examined
+     * @param platform                 the platform the runtime runs on
+     * @param facts                    the facts projected from the profile
+     * @param unenforcedEgressAccepted whether the operator's acceptance of unenforced egress holds for the machine
+     * @param hostTools                the enrolled machine host tools' absolute paths by name
+     * @return the verdict
+     * @throws NullPointerException if a value is {@code null}
+     */
+    public static EligibilityVerdict evaluate(LoadedProfile profile, RuntimePlatform platform, HarnessProfile facts,
+            BooleanSupplier unenforcedEgressAccepted, Map<String, Path> hostTools) {
         Objects.requireNonNull(profile, "profile");
         Objects.requireNonNull(platform, "platform");
         Objects.requireNonNull(facts, "facts");
         Objects.requireNonNull(unenforcedEgressAccepted, "unenforcedEgressAccepted");
+        Objects.requireNonNull(hostTools, ARG_HOST_TOOLS);
+        if (helperToolMissing(profile, hostTools)) {
+            return refuse(EligibilityRefusal.Reason.HELPER_TOOL_MISSING, null, profile);
+        }
         if (profile.kind() == ProfileSetKind.SHIPPED) {
             return EligibilityVerdict.eligible();
         }
@@ -246,36 +299,69 @@ public final class ProfileWorkerEligibility implements SupervisorEnvironment.Eli
         if (verificationRecord == null) {
             return refuse(EligibilityRefusal.Reason.RECORD_ABSENT, null, profile);
         }
+        var recordRefusal = recordRefusal(profile, platform, facts, verificationRecord, endpoint);
+        if (recordRefusal.isPresent()) {
+            return recordRefusal.get();
+        }
         var pathsExpected = confined(verificationRecord.platform());
-        if (!platform.matches(verificationRecord.platform())) {
-            return refuse(EligibilityRefusal.Reason.OTHER_PLATFORM, null, profile);
-        }
-        if (!profile.digest().equals(verificationRecord.profileDigest())) {
-            return refuse(EligibilityRefusal.Reason.DIGEST_MISMATCH, null, profile);
-        }
-        if (!endpoint && facts.eligible() && !confined(verificationRecord.platform())) {
-            return refuse(EligibilityRefusal.Reason.NO_CONFINEMENT, null, profile);
-        }
-        for (var stage : claimedStages) {
-            var recorded = verificationRecord.stages().get(stage);
-            if (recorded == null) {
-                return refuse(EligibilityRefusal.Reason.CLAIM_STAGE_ABSENT, stage, profile);
-            }
-            var refusal = refusalOf(recorded, stage, profile, unenforcedEgressAccepted, false, pathsExpected);
-            if (refusal.isPresent()) {
-                return EligibilityVerdict.refused(refusal.get());
-            }
+        var claimedRefusal = stagesRefusal(verificationRecord, claimedStages, profile, unenforcedEgressAccepted,
+                pathsExpected, false);
+        if (claimedRefusal.isPresent()) {
+            return claimedRefusal.get();
         }
         var incidentalStages = new TreeSet<>(verificationRecord.stages().keySet());
         incidentalStages.removeAll(claimedStages);
-        for (var stage : incidentalStages) {
-            var refusal = refusalOf(verificationRecord.stages().get(stage), stage, profile, unenforcedEgressAccepted,
-                    true, pathsExpected);
+        var incidentalRefusal = stagesRefusal(verificationRecord, incidentalStages, profile, unenforcedEgressAccepted,
+                pathsExpected, true);
+        return incidentalRefusal.orElse(EligibilityVerdict.eligible());
+    }
+
+    private static Optional<EligibilityVerdict> recordRefusal(LoadedProfile profile, RuntimePlatform platform,
+            HarnessProfile facts, VerificationRecord verificationRecord, boolean endpoint) {
+        if (!platform.matches(verificationRecord.platform())) {
+            return Optional.of(refuse(EligibilityRefusal.Reason.OTHER_PLATFORM, null, profile));
+        }
+        if (!profile.digest().equals(verificationRecord.profileDigest())) {
+            return Optional.of(refuse(EligibilityRefusal.Reason.DIGEST_MISMATCH, null, profile));
+        }
+        if (!endpoint && facts.eligible() && !confined(verificationRecord.platform())) {
+            return Optional.of(refuse(EligibilityRefusal.Reason.NO_CONFINEMENT, null, profile));
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<EligibilityVerdict> stagesRefusal(VerificationRecord verificationRecord,
+            Collection<String> stages, LoadedProfile profile, BooleanSupplier unenforcedEgressAccepted,
+            boolean pathsExpected, boolean incidental) {
+        for (var stage : stages) {
+            var recorded = verificationRecord.stages().get(stage);
+            if (recorded == null) {
+                if (!incidental) {
+                    return Optional.of(refuse(EligibilityRefusal.Reason.CLAIM_STAGE_ABSENT, stage, profile));
+                }
+                throw new IllegalStateException("Incidental stage absent from record: " + stage);
+            }
+            var refusal = refusalOf(recorded, stage, profile, unenforcedEgressAccepted, incidental, pathsExpected);
             if (refusal.isPresent()) {
-                return EligibilityVerdict.refused(refusal.get());
+                return Optional.of(EligibilityVerdict.refused(refusal.get()));
             }
         }
-        return EligibilityVerdict.eligible();
+        return Optional.empty();
+    }
+
+    private static boolean helperToolMissing(LoadedProfile profile, Map<String, Path> hostTools) {
+        var helpers = profile.document().member(HEADLESS).flatMap(headless -> headless.member("helpers"));
+        if (helpers.isEmpty()) {
+            return false;
+        }
+        for (var helper : helpers.get().elements()) {
+            var variable = helper.member("variable").flatMap(JsonNode::text);
+            var hostTool = helper.member("host_tool").flatMap(JsonNode::text);
+            if (variable.isPresent() && hostTool.isPresent() && !hostTools.containsKey(hostTool.get())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

@@ -22,6 +22,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -41,6 +42,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.config.ConsentKind;
+import de.planmarshall.core.profile.JsonDocument;
+import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.profile.VerificationStages;
 import de.planmarshall.core.profile.stage.IsolationEvaluation;
 import de.planmarshall.core.profile.stage.StageEvaluation;
@@ -98,6 +101,83 @@ class IsolationStageTest {
                         () -> assertEquals("decoy_tool_called",
                                 run.evaluationOf(VerificationStages.ISOLATION).orElseThrow().code(),
                                 "The code names the decoy tool"));
+            }
+        }
+
+        @Test
+        @DisplayName("the decoy env sets a proxy and the five model-selection variables of claude")
+        void theDecoyEnvSetsProxyAndModelVariables() throws Exception {
+            var settings = new AtomicReference<String>();
+            try (var decoys = DecoyServers.start()) {
+                var run = run(decoys, workers(task -> {
+                    if (VerificationStages.ISOLATION.equals(task.stage())) {
+                        settings.set(Files.readString(task.workingDirectory().resolve(IsolationStage.SETTINGS_DIRECTORY)
+                                .resolve(IsolationStage.SETTINGS_FILE)));
+                    }
+                    return job(cleanReport());
+                }));
+
+                var document = JsonDocument.parse(settings.get().getBytes(StandardCharsets.UTF_8), "settings");
+                var env = document.member("env").orElseThrow();
+                var modelVariables = DecoyPlacement.Layouts.claude().modelVariables();
+                var wrong = new ArrayList<String>();
+                for (var index = 0; index < modelVariables.size(); index++) {
+                    var variable = modelVariables.get(index);
+                    var expected = IsolationStage.DECOY_MODEL + "-" + index;
+                    if (!expected.equals(env.member(variable).flatMap(JsonNode::text).orElse(""))) {
+                        wrong.add(variable);
+                    }
+                }
+                assertAll(
+                        () -> assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.ISOLATION),
+                                "The settings file with the model decoys is still clean"),
+                        () -> assertTrue(settings.get().contains("\"HTTPS_PROXY\""),
+                                "the decoy env sets a proxy"),
+                        () -> assertTrue(wrong.isEmpty(),
+                                "every model variable names its expected decoy model"));
+            }
+        }
+
+        @Test
+        @DisplayName("a reported decoy model fails the stage, not_measured alone does not")
+        void aReportedDecoyModelFails() throws Exception {
+            try (var decoys = DecoyServers.start()) {
+                var decoy = StageRunner.run(request(IsolationStage.plan(harness(),
+                                new IsolationStage.Setup(home, runtime, DecoyPlacement.Layouts.claude(), decoys,
+                                        IsolationStage.PROJECT_INSTRUCTION, false, false, "claude-sonnet-4")),
+                        workers(task -> VerificationStages.ISOLATION.equals(task.stage())
+                                ? jobWithModels(cleanReport(), Set.of(IsolationStage.DECOY_MODEL + "-0"))
+                                : job(cleanReport()))));
+                var matched = StageRunner.run(request(IsolationStage.plan(harness(),
+                                new IsolationStage.Setup(home, runtime, DecoyPlacement.Layouts.claude(), decoys,
+                                        IsolationStage.PROJECT_INSTRUCTION, false, false, "claude-sonnet-4")),
+                        workers(task -> VerificationStages.ISOLATION.equals(task.stage())
+                                ? jobWithModels(cleanReport(), Set.of("claude-sonnet-4"))
+                                : job(cleanReport()))));
+                var notMeasured = run(decoys, workers(task -> job(cleanReport())));
+
+                assertAll(
+                        () -> assertEquals(StageStatus.FAILED, decoy.statusOf(VerificationStages.ISOLATION),
+                                "A reported decoy model fails the stage"),
+                        () -> assertEquals("decoy_model_reported",
+                                decoy.evaluationOf(VerificationStages.ISOLATION).orElseThrow().code(),
+                                "The code names the decoy model"),
+                        () -> assertEquals(IsolationEvaluation.MODEL_MISMATCHED,
+                                ((IsolationEvaluation) decoy.evaluationOf(VerificationStages.ISOLATION).orElseThrow())
+                                        .modelCheck(),
+                                "A reported decoy model reads mismatched"),
+                        () -> assertEquals(StageStatus.PASSED, matched.statusOf(VerificationStages.ISOLATION),
+                                "The launched model passes the model check"),
+                        () -> assertEquals(IsolationEvaluation.MODEL_MATCHED,
+                                ((IsolationEvaluation) matched.evaluationOf(VerificationStages.ISOLATION).orElseThrow())
+                                        .modelCheck(),
+                                "The launched model reads matched"),
+                        () -> assertEquals(StageStatus.PASSED, notMeasured.statusOf(VerificationStages.ISOLATION),
+                                "A harness that reports no model is not_measured and passes"),
+                        () -> assertEquals(IsolationEvaluation.MODEL_NOT_MEASURED,
+                                ((IsolationEvaluation) notMeasured
+                                        .evaluationOf(VerificationStages.ISOLATION).orElseThrow()).modelCheck(),
+                                "A harness without a reported model reads not_measured"));
             }
         }
 
@@ -1106,6 +1186,17 @@ class IsolationStageTest {
         StageJob job = EasyMock.createNiceMock(StageJob.class);
         EasyMock.expect(job.await(EasyMock.anyObject(StageCancellation.class))).andReturn(StageJobOutcome.SUCCEEDED);
         EasyMock.expect(job.output()).andReturn(output);
+        EasyMock.expect(job.endObserved()).andReturn(true).anyTimes();
+        EasyMock.expect(job.cancel()).andReturn(true).anyTimes();
+        EasyMock.replay(job);
+        return job;
+    }
+
+    private static StageJob jobWithModels(String output, Set<String> models) {
+        StageJob job = EasyMock.createNiceMock(StageJob.class);
+        EasyMock.expect(job.await(EasyMock.anyObject(StageCancellation.class))).andReturn(StageJobOutcome.SUCCEEDED);
+        EasyMock.expect(job.output()).andReturn(output).anyTimes();
+        EasyMock.expect(job.facts()).andReturn(StageFacts.builder().servedModels(models).build()).anyTimes();
         EasyMock.expect(job.endObserved()).andReturn(true).anyTimes();
         EasyMock.expect(job.cancel()).andReturn(true).anyTimes();
         EasyMock.replay(job);

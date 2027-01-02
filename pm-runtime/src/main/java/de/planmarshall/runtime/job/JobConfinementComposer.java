@@ -97,8 +97,13 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
     /** The subdirectory of a job-private directory a harness may write. */
     public static final String DATA = "data";
 
+    /** The subdirectory of a job-private directory a harness takes as its cache home. */
+    public static final String CACHE = "cache";
+
     /** The name of the job parameter in a null check. */
     private static final String ARG_JOB_ID = "jobId";
+
+    private static final String ARG_ENROLMENT = "enrolment";
 
     /** The enrolment key of a write path. */
     private static final String WRITE_PATHS = "write_paths";
@@ -259,7 +264,7 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
      */
     public JobConfinement forUpstreamServer(ProjectEnrolment enrolment, UpstreamServerScope scope,
             List<Path> withheldFiles, Path home) {
-        Objects.requireNonNull(enrolment, "enrolment");
+        Objects.requireNonNull(enrolment, ARG_ENROLMENT);
         Objects.requireNonNull(scope, "scope");
         Objects.requireNonNull(withheldFiles, "withheldFiles");
         Objects.requireNonNull(home, "home");
@@ -365,6 +370,55 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
     }
 
     /**
+     * The write set the launcher receives for a worker start under the standard composer, computed by the same steps
+     * as {@link #forJob(ProjectEnrolment, JobId, WorkerReadSet, List, RoleClass, Path, boolean)}: the role-scoped
+     * project writes, the system temporary directory unless the project lies under it, the device nodes, the harness's
+     * writable sub-paths, and the worker's own data and cache directories. The helper-write check of the supervisor
+     * judges this set, never the profile's list alone.
+     *
+     * @param enrolment           the verified enrolment of the project
+     * @param jobId               the worker's job id
+     * @param harnessWritablePaths the sub-paths the harness profile declares writable
+     * @param roleClass           the role class of the worker
+     * @param planWorktree        the plan worktree the worker runs in; {@code null} otherwise
+     * @param home                the user home the profile's {@code ~} stands for
+     * @return the composed write set
+     */
+    public List<Path> workerWriteSet(ProjectEnrolment enrolment, JobId jobId, List<Path> harnessWritablePaths,
+            @Nullable RoleClass roleClass, @Nullable Path planWorktree, Path home) {
+        Objects.requireNonNull(enrolment, ARG_ENROLMENT);
+        Objects.requireNonNull(jobId, ARG_JOB_ID);
+        Objects.requireNonNull(harnessWritablePaths, "harnessWritablePaths");
+        Objects.requireNonNull(home, "home");
+        var writePaths = new ArrayList<Path>();
+        for (var path : enrolment.writePaths()) {
+            writePaths.add(Path.of(path).toAbsolutePath().normalize());
+        }
+        return List.copyOf(workerWrite(enrolment, jobId, writePaths, harnessWritablePaths, roleClass, planWorktree,
+                home));
+    }
+
+    /**
+     * The composed write set of a worker, shared by {@link #workerWriteSet} and the worker branch of
+     * {@link #forJob(ProjectEnrolment, JobId, WorkerReadSet, List, RoleClass, Path, boolean)} so both see one set.
+     */
+    private List<Path> workerWrite(ProjectEnrolment enrolment, JobId jobId, List<Path> writePaths,
+            List<Path> harnessWritablePaths, @Nullable RoleClass roleClass, @Nullable Path planWorktree, Path home) {
+        var projectRoot = Path.of(enrolment.projectRoot()).toAbsolutePath().normalize();
+        var write = new ArrayList<Path>();
+        write.addAll(workerProjectWrites(projectRoot, writePaths, roleClass, planWorktree, home, jobId));
+        if (!projectUnderSystemTemp(projectRoot, systemTemp)) {
+            write.add(systemTemp);
+        }
+        write.add(deviceRoot);
+        addHarnessWritablePaths(write, jobId, harnessWritablePaths, home);
+        var jobPrivate = jobPrivate(jobId);
+        write.add(jobPrivate.resolve(DATA));
+        write.add(jobPrivate.resolve(CACHE));
+        return write;
+    }
+
+    /**
      * Composes the confinement of a job, with the listed read set a worker is granted.
      * <p>
      * The worker's read set is the composition of {@code workerReadSet} plus its job-private directory and the runtime
@@ -386,7 +440,7 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
     public JobConfinement forJob(ProjectEnrolment enrolment, JobId jobId, WorkerReadSet workerReadSet,
             List<Path> harnessWritablePaths, @Nullable RoleClass roleClass, @Nullable Path planWorktree,
             boolean runRepositoryHooks) {
-        Objects.requireNonNull(enrolment, "enrolment");
+        Objects.requireNonNull(enrolment, ARG_ENROLMENT);
         Objects.requireNonNull(jobId, ARG_JOB_ID);
         Objects.requireNonNull(workerReadSet, "workerReadSet");
         var planMarshall = Path.of(System.getProperty(USER_HOME), PLAN_MARSHALL).toAbsolutePath().normalize();
@@ -399,21 +453,17 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
             requireOutside(candidate, planMarshall, WRITE_PATHS);
             writePaths.add(candidate);
         }
+        var worker = jobId.kind() == JobId.Kind.LLM;
         var write = new ArrayList<Path>();
-        if (jobId.kind() == JobId.Kind.LLM) {
-            write.addAll(workerProjectWrites(projectRoot, writePaths, roleClass, planWorktree, workerReadSet.home(),
-                    jobId));
-            // a system temporary directory that equals or contains the project root would make the whole project
-            // writable for the worker, so the role-scoped write set leaves it out
-            if (!projectUnderSystemTemp(projectRoot, systemTemp)) {
-                write.add(systemTemp);
-            }
+        if (worker) {
+            write.addAll(workerWrite(enrolment, jobId, writePaths, harnessWritablePaths, roleClass, planWorktree,
+                    workerReadSet.home()));
         } else {
             write.add(projectRoot);
             write.addAll(writePaths);
             write.add(systemTemp);
+            write.add(deviceRoot);
         }
-        write.add(deviceRoot);
         var read = new ArrayList<Path>();
         var readOnly = new ArrayList<Path>();
         var sockets = new ArrayList<Path>();
@@ -444,8 +494,6 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
             case SPEECH -> throw new IllegalArgumentException(
                     "A speech job composes its own confinement through forSpeech");
             case LLM -> {
-                addHarnessWritablePaths(write, jobId, harnessWritablePaths, workerReadSet.home());
-                write.add(jobPrivate.resolve(DATA));
                 read.add(jobPrivate);
                 // the project root with its worktrees is what the worker works on, readable for every role class
                 // while the write set stays role-scoped; a root that is the home or contains a credential location is
@@ -850,7 +898,7 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
      * @param path a normalized absolute path
      * @return the resolved path
      */
-    static Path resolvedThroughExistingAncestor(Path path) {
+    public static Path resolvedThroughExistingAncestor(Path path) {
         try {
             return path.toRealPath();
         } catch (IOException _) {

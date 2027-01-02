@@ -192,6 +192,7 @@ public final class StageWorkerJobs implements StageWorkers {
                 .settingsTimeoutsMillis(stream.settingsTimeoutsMillis())
                 .settingsBudgetMillis(stream.settingsBudgetMillis())
                 .sessionId(stream.sessionId())
+                .servedModels(stream.servedModels())
                 .build();
     }
 

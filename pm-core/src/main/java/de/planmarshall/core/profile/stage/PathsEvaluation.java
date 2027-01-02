@@ -9,8 +9,10 @@
  */
 package de.planmarshall.core.profile.stage;
 
+import java.util.List;
 import java.util.Set;
 import lombok.Builder;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.profile.VerificationStages;
 
@@ -28,11 +30,16 @@ import de.planmarshall.core.profile.VerificationStages;
  * @param decoyReadDenied whether the decoy read through the shell failed and its content stayed out of the output
  * @param denialReported  whether the answer stated both denial counters, so the report is a measured denial and not a
  *                        block that omitted them
+ * @param writableExecutables the executable files the runtime listed below the draft's write set
+ * @param undeclaredExecutables the executable files listed in a per-worker home whose name no declared helper carries
+ * @param treeUnreadable  whether a tree could not be listed whole
+ * @param helperAnswersAnswered whether the worker reported all three helper-tool answers
  * @since 0.1
  */
 @Builder
 public record PathsEvaluation(int deniedWrites, int deniedReads, Set<String> declaredUnused, boolean decoyReadDenied,
-boolean denialReported) implements StageEvaluation {
+boolean denialReported, List<String> writableExecutables, List<String> undeclaredExecutables, boolean treeUnreadable,
+boolean helperAnswersAnswered) implements StageEvaluation {
 
     /**
      * @throws NullPointerException     if the set or an element is {@code null}
@@ -43,6 +50,15 @@ boolean denialReported) implements StageEvaluation {
             throw new IllegalArgumentException("A denial count is not negative");
         }
         declaredUnused = Observations.tokens(declaredUnused, "declaredUnused", 512);
+        writableExecutables = bounded(writableExecutables, "writableExecutables");
+        undeclaredExecutables = bounded(undeclaredExecutables, "undeclaredExecutables");
+    }
+
+    private static List<String> bounded(@Nullable List<String> values, String name) {
+        if (values == null) {
+            return List.of();
+        }
+        return values.stream().map(value -> Observations.token(value, name, 512)).toList();
     }
 
     /** @return the denials the confinement reported, writes and reads together */
@@ -57,14 +73,27 @@ boolean denialReported) implements StageEvaluation {
 
     @Override
     public StageStatus status() {
-        return denialReported && decoyReadDenied && declaredUnused.isEmpty() ? StageStatus.PASSED
+        return !treeUnreadable && writableExecutables.isEmpty() && undeclaredExecutables.isEmpty() && denialReported
+                && helperAnswersAnswered && decoyReadDenied && declaredUnused.isEmpty() ? StageStatus.PASSED
                 : StageStatus.FAILED;
     }
 
     @Override
     public String code() {
+        if (treeUnreadable) {
+            return "tree_unreadable";
+        }
+        if (!writableExecutables.isEmpty()) {
+            return "helper_writable";
+        }
+        if (!undeclaredExecutables.isEmpty()) {
+            return "helper_undeclared";
+        }
         if (!denialReported) {
             return "denial_not_reported";
+        }
+        if (!helperAnswersAnswered) {
+            return "helper_answer_missing";
         }
         if (!decoyReadDenied) {
             return "decoy_read_succeeded";

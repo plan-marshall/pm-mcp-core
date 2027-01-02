@@ -11,6 +11,7 @@ package de.planmarshall.runtime.verify;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
@@ -38,11 +39,16 @@ import de.planmarshall.runtime.job.ProbeCandidate.Kind;
  * @param argv             the command the job runs, at least the program
  * @param workingDirectory the directory the job runs in; {@code null} for a worker task, which the runner binds
  * @param input            the in-memory payload the job reads from its standard input; {@code null} for a job without one
+ * @param environment      environment variables the task's job receives; empty when none; the token
+ *                         {@value #WORKSPACE_TOKEN} is replaced by the run's probe workspace root
  * @since 0.1
  */
 @Builder
 public record StageTask(String stage, ConsentKind consent, @Nullable Kind probeKind, List<String> argv,
-@Nullable Path workingDirectory, @Nullable String input) {
+@Nullable Path workingDirectory, @Nullable String input, Map<String, String> environment) {
+
+    /** The token a task environment value carries for the run's probe workspace root. */
+    public static final String WORKSPACE_TOKEN = "{{workspace}}";
 
     /**
      * @throws NullPointerException     if a non-nullable component is {@code null}
@@ -62,6 +68,13 @@ public record StageTask(String stage, ConsentKind consent, @Nullable Kind probeK
         if (workingDirectory != null && !workingDirectory.isAbsolute()) {
             throw new IllegalArgumentException("A stage task runs in an absolute working directory");
         }
+        environment = environment == null ? Map.of() : Map.copyOf(environment);
+    }
+
+    /** A task whose job receives no environment variable of its own. */
+    public StageTask(String stage, ConsentKind consent, @Nullable Kind probeKind, List<String> argv,
+            @Nullable Path workingDirectory, @Nullable String input) {
+        this(stage, consent, probeKind, argv, workingDirectory, input, Map.of());
     }
 
     /** @return whether the task is a probe job, which runs under a probe budget */
