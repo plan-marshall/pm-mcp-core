@@ -130,37 +130,73 @@ Step). `MutationStep` is a pure step decision over recorded values:
 * `decide(DecisionInput)` answers `NOT_CONFIGURED` when the project's `final_verification` does not list
   `default:mutation`, `EARLIER_STEP_FAILED` when another sweep step failed, `NOT_RUN` (wire name `not_run`) when the
   domain has no `mutation` verb, and `RUN` otherwise.
-* `startRequest(scopeId, productionClasses)` returns a `RequestOutcome`: `PreparedRequest` carries the
-  `JobStarter.StartRequest` of the build job state `finalize.mutation` of primitive `build.mutation` with the changed
-  production classes as arguments (`verb=mutation`, `classes` sorted comma-separated; the server selects no tests), and
-  `NotDerivedRequest` carries a `not_derived` reason for an empty list, a class name outside the ASCII Java binary name
-  grammar (`^[A-Za-z_$][A-Za-z0-9_$]*(\.[A-Za-z_$][A-Za-z0-9_$]*)*$`), or a joined list over the 4096-character
-  argument value bound (the reason names the count); such a list never reaches the argument.
-  `start(starter, scopeId, productionClasses)` hands a prepared request to the engine port and answers
+* `startRequest(scopeId, changedLines)` takes a `ChangedLineSet` of the changed lines per production file and returns
+  a `RequestOutcome`: `PreparedRequest` carries the `JobStarter.StartRequest` of the build job state
+  `finalize.mutation` of primitive `build.mutation` with the arguments `verb=mutation` and `changes` (the sorted
+  files, each file's sorted changed line numbers compressed into contiguous inclusive ranges as `<path>:<start>-<end>`
+  entries joined by commas; the server selects no tests), and `NotDerivedRequest` carries a `not_derived` reason for a
+  null or empty change set, a path that is not printable ASCII (`0x20` to `0x7E`) or holds a comma or a colon, or a
+  joined value over the 4096-character argument value bound (the reason names the count of changed ranges); such a
+  change set never reaches the argument and starts no job. The Java class-name grammar is not asked here: a path such
+  as a script file is accepted here, and the grammar is asked where classes are rendered.
+  `start(starter, scopeId, changedLines)` hands a prepared request to the engine port and answers
   `StartResult.Refused` with the `not_derived` reason otherwise. The engine port's argument value grammar is printable
-  ASCII, so a non-ASCII path (the worktree path `PLAN-CL-83` plans to pass) is refused by the port; a duplicate argument
-  name given through the builder keeps the last value.
+  ASCII, so a non-ASCII path (the worktree path `PLAN-CL-83` plans to pass) is refused here as well; a duplicate
+  argument name given through the builder keeps the last value.
 * `complete(run, findingIds, filer, createdAt)` takes the parsed `MutationRun` as a value. The step is non-blocking:
-  every filed finding carries `blocking: false`, and a failed or indeterminate run files nothing; the property is shown
-  by those findings and by the failed run's result, not by a constant accessor on `Result`. It files every surviving
-  mutant and every changed code no mutant judged through the `FindingFiler` seam (`FindingLedger.append` in the
-  assembly), with source `mutation` and type `surviving_mutant` or `not_mutated`. The not-mutated classes are `no_mutant`,
-  `no_viable_mutant`, `timed_out` (never counted as killed; the parser reports the tool's killed figure including
-  timed-out mutants and the step subtracts them) and `excluded` naming the setting; known exclusions are
-  listed even when the changed members cannot be derived. `ChangedMember` and `MethodRun` carry an optional declaration
-  signature so overloads sharing a name match their own method run; when either side names no signature, class and
-  method name match. A `NO_MUTANT` or `NO_VIABLE_MUTANT` entry preserves the signature and start line in `NotMutated`,
-  the finding and the rendered section. An underivable member
-  set carries a `NOT_DERIVED` marker entry (`not_mutated: not_derived`) with its reason, never an empty list, and files
-  no finding for that marker. `Result.reviewCodeFacts()` offers the mutants to `review-code`.
-* `SurvivingMutantsSection.render(result)` renders `## Surviving Mutants` with each surviving mutant's class, line and
-  mutator and the not-mutated entries with their markers; it returns empty only for a completed run with nothing to
-  state. A failed or indeterminate run always renders a `status` line with its status name (`failed` or
+  every filed finding carries `blocking: false` and its `file_path` where known, and a failed or indeterminate run files
+  nothing; the property is shown by those findings and by the failed run's result, not by a constant accessor on
+  `Result`. It files every surviving mutant and every changed code no mutant judged through the `FindingFiler` seam
+  (`FindingLedger.append` in the assembly), with source `mutation` and type `surviving_mutant` or `not_mutated`.
+  A `SurvivingMutant` carries its file path, line, mutator, its reason (`survived` or `no_coverage`) and the class where
+  the report names one; a `TimedOutMutant` carries the same file, line, mutator and optional class. The unit of
+  "no mutant judged" follows what the tool's report locates: where it gives line ranges, `RangeMembers` holds the
+  `ChangedRange`s and `MutationRun.rangeRuns` the per-range `RangeRun` counts, and `complete` matches each range by
+  file path, start line and end line with no language server asked and no member derived, answering `no_mutant` when
+  no run exists or it generated no mutant and `no_viable_mutant` when it generated mutants but none was viable. Where
+  the report gives class and line only, `DerivedMembers` holds the `ChangedMember`s, each carrying its file path, and
+  `MethodRun`s classify the changed methods; `ChangedMember` and `MethodRun` carry an optional declaration signature so
+  overloads sharing a name match their own method run, and when either side names no signature, class and method name
+  match. At the PIT conversion boundary the signature is normally the JVM descriptor PIT reports in
+  `methodDescription` (for example `(II)I`); `MutationStep.fromReport` normalizes both a JVM descriptor and a Java
+  source declaration (for example `add(int, int)`) to their parameter types before comparing, so a changed-member
+  derivation may supply either notation. The not-mutated classes are `no_mutant`, `no_viable_mutant`, `timed_out` (never counted as killed; the parser
+  reports the tool's killed figure including timed-out mutants and the step subtracts them) and `excluded`, which names
+  its `setting`, its `comment`, or neither (the status alone); an `Exclusion` carries an optional file path, and a
+  range exclusion matches its target against the range's file path or its `<path>:<start>-<end>` entry form. Known
+  exclusions are listed even when the changed members cannot be derived; an unmatched exclusion without a file path
+  still derives the class and method from `#`. A `NO_MUTANT` or `NO_VIABLE_MUTANT` entry preserves the file path,
+  signature and start line in the finding and the rendered section; a method unit records its start line only (its
+  `endLine` is absent), while a range unit keeps both endpoints. An underivable
+  member set carries a `NOT_DERIVED` marker entry (`not_mutated: not_derived`) with its reason, never an empty list,
+  and files no finding for that marker. `Result.reviewCodeFacts()` offers the mutants to `review-code`.
+* `fromReport(report, changedMembers)` is the one conversion of a parsed `core.build` `MutationReport`
+  (`pit-xml` or `mutation-report-json`, ADR `core-build/028`) into `MutationRun`. Survivors become `SurvivingMutant`
+  with `survived` or `no_coverage`, timed-out mutants `TimedOutMutant`, ignored mutants `Exclusion` with the report's
+  reason as the comment (or the status alone). Non-viable mutants are counted as generated but not viable per
+  `MethodRun` (class, method and signature) for a class-and-line report, or per `RangeRun` for a line-range report by
+  joining each mutant's line span to the changed ranges of `RangeMembers` after normalizing equivalent relative paths
+  (`./` and backslashes) on both sides; a changed range without a mutant gets a `0/0` range run so `complete` reports
+  `no_mutant` with no member derived, and a range with generated mutants but none viable is `no_viable_mutant`. A PIT
+  basename `sourceFile` resolves through the matching `ChangedMember.filePath()` (falling back to the report's
+  `sourceFile` when no member matches or several distinct paths match ambiguously). Ignored mutants count as generated
+  but never as viable, and a per-mutant PIT exclusion keeps its class, method and descriptor as a precise target (a
+  range-located report keeps its file and line range); only configuration targets are broad class or method
+  exclusions. The tool's killed figure includes timed-out mutants and `complete` subtracts them; a
+  refused report never reaches this conversion and is never an all-killed run.
+* `SurvivingMutantsSection.render(result)` renders `## Surviving Mutants` with each surviving mutant's file, line,
+  mutator and reason (and class when present), and the not-mutated entries with their markers: a range unit as
+  `file:start-end`, a method unit with its file and class target, and an excluded entry with `(setting \`x\`)`,
+  `(comment \`y\`)`, or no parenthetical for the status alone. It returns empty only for a completed run with nothing
+  to state. A failed or indeterminate run always renders a `status` line with its status name (`failed` or
   `indeterminate`), never as the clean output of a fully killed run.
 
 The prune of the step for a change without production source is the composition rule `no-production-delta` of
-`workflow.plan` (ADR `workflow-plan/034`); the assembly still owes the unit text, the mutation verb mapping in its
-`PrimitiveJobs` and the canonical PIT template (ADR `workflow-finalize/006`).
+`workflow.plan` (ADR `workflow-plan/034`); the assembly still owes the unit text and the mutation verb mapping in its
+`PrimitiveJobs` (ADR `workflow-finalize/006`). The shipped Maven record carries the `mutation` template and names the
+`pit-xml` parser (ADR `core-buildsystem/005`). `MutationStep.startRequest` supplies only `verb` and `changes`; the
+assembly must supply the source roots, job directory and worker allowance as `MutationRenderInput` when it renders the
+template (ADR `workflow-finalize/006`).
 
 == The Change-Size Writer
 

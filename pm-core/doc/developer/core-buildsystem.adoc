@@ -11,7 +11,8 @@ link:../../../doc/specification/domain-extensions/03-module-discovery.adoc#_serv
 |Decisions |link:../adr/core-buildsystem/001-the-build-system-is-a-record-and-its-parsers-are-looked-up-by-id.adoc[ADR core-buildsystem/001],
 link:../adr/core-buildsystem/002-the-build-system-record-grammars-and-ids-are-closed-and-tied.adoc[ADR core-buildsystem/002],
 link:../adr/core-buildsystem/003-the-enabled-switch-is-honoured-by-every-consumer.adoc[ADR core-buildsystem/003],
-link:../adr/core-buildsystem/004-the-command-names-a-project-gives-its-build-verbs.adoc[ADR core-buildsystem/004]
+link:../adr/core-buildsystem/004-the-command-names-a-project-gives-its-build-verbs.adoc[ADR core-buildsystem/004],
+link:../adr/core-buildsystem/005-the-mutation-template-and-its-parser.adoc[ADR core-buildsystem/005]
 |===
 
 == Purpose
@@ -22,13 +23,16 @@ runtime the records by `build_system_id`. The records are the in-repository shar
 (Domain Extensions § Catalogues as Data); the level mechanism (`core.catalogue` of PLAN-CL-93), the machine HMAC sidecar
 and the digest in `config_hash` are owed to that plan and are not called here.
 
-The three parser registries the records name live in their modules: `DiscoveryParsers` in
+The parser registries the records name live in their modules: `DiscoveryParsers` in
 `de.planmarshall.core.discovery` (discovery parsers, ids `maven`, `gradle`, `npm`, `pyproject`),
 `BuildLogParsers` in `de.planmarshall.runtime.job` (the four compiled build-log parsers with the same ids;
 `project-script` is a reserved `log_parser` value in the record for the operator's enrolled script but is not a
-registered parser of the compiled registry) and `CoverageParsers` in `de.planmarshall.core.build` (coverage parsers,
-the four format ids `jacoco`, `cobertura`, `lcov`, `istanbul`). Each registry answers `find(id)`, `require(id)` and
-`ids()` and never a default parser; an unknown id is refused by `require(id)` naming the id.
+registered parser of the compiled registry), `CoverageParsers` in `de.planmarshall.core.build` (coverage parsers,
+the four format ids `jacoco`, `cobertura`, `lcov`, `istanbul`) and `MutationReportParsers` in
+`de.planmarshall.core.build` (the two mutation report parser ids `pit-xml` and `mutation-report-json`;
+`BuildSystemRecords.COMPILED_MUTATION_PARSERS` derives from its compiled ids). Each registry
+answers `find(id)`, `require(id)` and `ids()` and never a default parser; an unknown id is refused by `require(id)`
+naming the id.
 
 == Main Types
 
@@ -38,28 +42,46 @@ the four format ids `jacoco`, `cobertura`, `lcov`, `istanbul`). Each registry an
 
 |`BuildSystemRecord` |`build-system-v1` as values: `build_system_id`, `served_domain`, `classify_globs` (the build-map
 routes `{glob, role, build_class}`), `wrappers`, `canonical_templates`, `command_names` (per canonical verb the
-names a project may give it, in lookup order), `discovery_templates`, the implementation ids `discovery`, `log_parser`
-and `coverage_parser`, and `enabled`. `ClassifyGlob` is one route.
+names a project may give it, in lookup order), `discovery_templates`, the implementation ids `discovery`, `log_parser`,
+`coverage_parser` and `mutation_parser`, and `enabled`. `ClassifyGlob` is one route.
 
 |`BuildSystemRecordValidator` |The closed validator over the bounded JSON tree (`JsonDocument`), handed the
-`Registries(discoveryParsers, logParsers, coverageParsers)` ids. An id outside the handed set is refused as
-`unknown_implementation` naming the member and the id; `log_parser` may also name `project-script`. A reserved
+`Registries(discoveryParsers, logParsers, coverageParsers, mutationParsers)` ids. An id outside the handed set is refused
+as `unknown_implementation` naming the member and the id; `log_parser` may also name `project-script`. A record with a
+`mutation` template and no `mutation_parser` is refused at `/mutation_parser`. A reserved
 file-tree system id (`none`, `documentation`, `marshall-plugin`) is refused as a record id. A classify glob is a
 bare file name with no path separator, and two globs claiming one file name are refused, in one record and across
-records; the role is the config role. The templates are `ProjectEnrolment.Argv` values with at most one
-module-argument group and `{module}` only inside the group; a canonical template argument carrying a forbidden free
-flag (`-D`, `-f`, `-s`, `--file`, `--settings`, `--init-script`) is refused. The `canonical_templates` keys are
-checked against `BuildSystemRecordValidator.CANONICAL_VERBS`, which is `EffectiveConfigKeys.buildVerbs()` — the
-effective configuration's closed build-verb set, one source for both. It holds the server-only verbs `prepare` and
-`mutation` too. The runtime runs `prepare` itself, before the first build of a tree; of the shipped records npm's alone
-has a template for it, and a project cannot list it for its deliverables (ADR `core-config/020`). The template maps keep `TreeMap` key order
-behind an unmodifiable view, so a rendering never depends on `Map.copyOf` iteration order.
+records; the role is the config role. The templates are `ProjectEnrolment.Argv` values checked by the shared
+`ArgumentTemplateRules` of `core.store`: at most one module-argument group with `{module}` only inside it, exactly one
+change group with exactly one change placeholder in the `mutation` template, `{job_dir}` and `{workers}` only in its
+literals, and at least one literal outside the groups; a canonical template argument carrying a forbidden free flag
+(`-D`, `-f`, `-s`, `--file`, `--settings`, `--init-script`) is refused. A `mutation` template is the one exception for
+`-D`: its literals declare the mutation tool's own options (`-DmutationThreshold=0` and the like), while `-f`, `-s`,
+`--file`, `--settings` and `--init-script` stay refused there and `-D` stays refused in every other canonical
+template. The `canonical_templates` keys are checked
+against `BuildSystemRecordValidator.CANONICAL_VERBS`, which is `EffectiveConfigKeys.buildVerbs()` — the effective
+configuration's closed build-verb set, one source for both. It holds the server-only verbs `prepare` and `mutation`
+too. The runtime runs `prepare` itself, before the first build of a tree, and `mutation` itself behind the opt-in
+step; of the shipped records npm's alone has a template for `prepare`, and a project cannot list `prepare` for its
+deliverables (ADR `core-config/020`). The template maps keep `TreeMap` key order behind an unmodifiable view, so a
+rendering never depends on `Map.copyOf` iteration order.
 
-`command_names` is required: per canonical verb all verbs but `prepare`, the names a project may give it in lookup
-order. A verb outside the closed set, an empty list, a repeated name and a name starting with `-` (which npm or `pw`
-would read as an option) are refused. `COMMAND_NAME_VERBS` is the single compiled source of the allowed verbs, and
-`BuildSystemRecordValidatorTest` ties it to the schema's enumeration. The map keeps `TreeMap` order behind an
-unmodifiable view, and each list is immutable.
+The server-only set `prepare` and `mutation` is read at run time from the `command_names` exclusion enum of
+`build-system-v1.schema.json`, so the schema is its one definition and the validator, command-name lookup and
+argument check cannot drift from it. `command_names` is required: per canonical verb all verbs but the server-only
+`prepare` and `mutation`, the names a
+project may give it in lookup order. A verb outside the closed set, an empty list, a repeated name and a name starting
+with `-` (which npm or `pw` would read as an option) are refused. `COMMAND_NAME_VERBS` is the single compiled source of
+the allowed verbs, and `BuildSystemRecordValidatorTest` ties it to the schema's enumeration. The map keeps `TreeMap`
+order behind an unmodifiable view, and each list is immutable. The pyproject record carries no `mutation` name; the
+lookup proposes no template for a project alias of that name (ADR `core-buildsystem/005`).
+
+|`MutationTemplateRenderer` |Renders a `mutation` template from one `MutationRenderInput` — the `changes` argument, the
+production source roots of the build map, the job's own directory and the processor allowance. `{changed_ranges}`
+renders the sorted entries, `{changed_files}` the sorted distinct paths and `{changed_classes}` the sorted distinct
+ASCII binary class names derived from each path below its longest matching source root. A change list that does not
+parse, a path outside every source root or one that yields no valid ASCII binary class name is a `Refused`, and
+`ArgumentCheck` turns it into `argument_rejected` before any job starts.
 
 |`CommandNameLookup` |The pure lookup: `propose(buildSystemRecord, names, pwEnrolled)` answers the first defined name per
 verb as an `Argv` template — `run <name>` with `--workspace {module}` for npm, `<name>` with `{module}` for `pw`; a verb
@@ -91,9 +113,10 @@ leaves npm's preparation out where the package at the tree root is another manag
 lists the records in catalogue order. The shipped file declares `maven`, `gradle`, `npm` and `pyproject`. `compiled()`
 validates against `DiscoveryParsers.compiled().ids()`, the four log-parser ids in
 `BuildSystemRecords.COMPILED_LOG_PARSERS` (declared in this class because `pm-core` cannot depend on `pm-runtime`;
-`BuildLogParsersTest` of `pm-runtime` ties it to `BuildLogParsers.compiled().ids()`) and
-`CoverageParsers.compiled().ids()`. `CoverageParsers` is an id-only registry; its dead `Parser.parse` bodies are
-removed.
+`BuildLogParsersTest` of `pm-runtime` ties it to `BuildLogParsers.compiled().ids()`),
+`CoverageParsers.compiled().ids()` and `BuildSystemRecords.COMPILED_MUTATION_PARSERS` (derived from
+`MutationReportParsers.compiled().ids()`). `CoverageParsers` is an id-only registry; its dead `Parser.parse` bodies
+are removed.
 
 |`BuildSystemRecordRefusal` |The refusal naming the file, the JSON Pointer and the closed outcome code.
 |===
@@ -115,9 +138,24 @@ The npm and pyproject records carry no default template that assumes a project's
 (Domain Extensions § Commands a Project Names Itself; ADR `core-buildsystem/004`). npm keeps the `prepare` template of
 PLAN-CL-120 (`ci`) and gains `install` (`install`); pyproject keeps none. The command names live in `command_names`:
 npm's eight verbs and their ordered lists, and for pyproject each verb's own name with `verify` and `module-tests`
-also reading `test`. Maven and Gradle carry the answered empty object.
+also reading `test`; neither names the server-only `prepare` or `mutation`. Maven and Gradle carry the answered empty
+object. A record that carries a `mutation` template names its `mutation_parser`.
 
-The ruff parser reads the concise form (`src/main.py:1:8: F401 … `) and the default full form, as recorded with ruff
+The Maven record is the only shipped record with a `mutation` template; it names `mutation_parser: pit-xml` and
+carries `test-compile`, `org.pitest:pitest-maven:mutationCoverage`, the change group `["-DtargetClasses={changed_classes}"]`,
+`-DmutationThreshold=0`, `-DcoverageThreshold=0`, `-DtestStrengthThreshold=0`, `-DfailWhenNoMutations=false`,
+`-DwithHistory=false`, `-DtimestampedReports=false`, `-DoutputFormats=XML`,
+`-DreportsDirectory={job_dir}/pit-reports/${project.groupId}/${project.artifactId}/${project.version}` and
+`-Dthreads={workers}`. The flags settle what Job Runtime § Server-only `mutation` verb lists: no score threshold, no
+failure when no mutant is generated, PIT's temporary history off (`-DwithHistory=false`, so earlier results are not
+reused unless the project sets an explicit `historyInputFile` or `historyInputLocation`, which the template does not
+clear and which can still reuse earlier outcomes; a documented limitation), the job's workers and its XML report under
+the job's own directory. Each Maven module evaluates its full coordinates and writes to its own deterministic report
+subdirectory; a mutation template's literal may pass a build-tool property expression `${...}` through unchanged, and
+`PitReportParser` reads every `mutations.xml` below the report directory and combines them before classification. npm, pyproject and Gradle ship neither a `mutation` template nor a
+`mutation_parser`:
+their mutation call has a name only the project knows, so a project enrols one (ADR `core-buildsystem/005`). The ruff
+parser reads the concise form (`src/main.py:1:8: F401 … `) and the default full form, as recorded with ruff
 0.17.8, which prints the place of a finding on a line of its own below the rule (`F401 … ` and then
 ` --> src/main.py:1:8`) (link:core-build.adoc[The Build Output Parsers]); the `--output-format` option on the command line
 wins over `output-format` in the project's `pyproject.toml` (run with `ruff check . --output-format=concise` and ruff
@@ -153,22 +191,26 @@ that calls `CommandNameLookup`, proposes its templates and shows the package man
 
 == Testing
 
-* `BuildSystemRecordValidatorTest` — the accepted fixture, `project-script` and a null coverage parser, the stable
-  template key order, the canonical verbs tied to the specification's canonical build verb table held as a literal, the
-  command names per verb and their order, and a
-  refusing fixture per rule (unknown
-  member, missing required member, malformed id and served domain, reserved file-tree ids, duplicate globs in one
-  record and across records, a glob with a path separator, a canonical template carrying a forbidden free flag with a
-  non-forbidden matched control, unknown role and build class, duplicate or malformed wrapper, unknown canonical
-  verb and discovery-template name, empty template and module group, module placeholder outside the group, two module
-  groups, non-string template element, command names for an unknown verb or prepare, an empty, repeated or option-like
-  command name, unknown classify member, unknown discovery, log-parser and coverage-parser
-  ids, non-boolean switch, unreadable document), with schema parity.
+* `BuildSystemRecordValidatorTest` — the accepted fixture, `project-script`, a null coverage parser and a mutation
+  template with `mutation_parser`, the stable template key order, the canonical verbs tied to the specification's
+  canonical build verb table held as a literal, the command names per verb and their order, and a refusing fixture per
+  rule (unknown member, missing required member, malformed id and served domain, reserved file-tree ids, duplicate
+  globs in one record and across records, a glob with a path separator, a canonical template carrying a forbidden free
+  flag with a non-forbidden matched control, unknown role and build class, duplicate or malformed wrapper, unknown
+  canonical verb and discovery-template name, empty template and module group, module placeholder outside the group,
+  two module groups, non-string template element, the wrong mutation templates — no change group, two change groups,
+  two change placeholders, a change group in `verify`, `{job_dir}` and `{workers}` in another verb — a mutation template
+  without a `mutation_parser`, unknown mutation parser id, command names for an unknown verb, `prepare` or `mutation`,
+  an empty, repeated or option-like command name, unknown classify member, unknown discovery, log-parser and
+  coverage-parser ids, non-boolean switch, unreadable document), with schema parity including the conditional
+  `mutation_parser` requirement and the two template definitions. A mutation template carrying the tool's `-D`
+  options is accepted while `-f`, `-s`, `--file`, `--settings` and `--init-script` stay refused there.
 * `BuildSystemCommandNamesTest` — the shipped `command_names`: Maven and Gradle carry the empty object, npm and
-  pyproject carry the specification's ordered lists and no prepare name.
+  pyproject carry the specification's ordered lists and no `prepare` or `mutation` name.
 * `CommandNameLookupTest` — npm's `test` and `check` propose `run check` and `run test` and no compile, the first
-  name wins, a real pyproject descriptor gives its aliases' templates, no enrolled `pw` means no Python proposal,
-  Maven and Gradle propose nothing, and the lookup names pnpm and proposes nothing for its package.
+  name wins, a real pyproject descriptor gives its aliases' templates, an alias named `mutation` is proposed nothing,
+  no enrolled `pw` means no Python proposal, Maven and Gradle propose nothing, and the lookup names pnpm and proposes
+  nothing for its package.
 * `OtherPackageManagerTest` — the four lockfiles, the `packageManager` field naming pnpm, yarn, bun, another tool or
   `@pnpm/exe@9`, invalid and oversized field text answering `another package manager`, `npm@…` changing nothing, a plain
   package, malformed JSON, a duplicated member named in the reason (bounded and single-line), the bounded workspace
@@ -178,10 +220,11 @@ that calls `CommandNameLookup`, proposes its templates and shows the package man
   template parses and the old `-m pytest` form is refused.
 * `BuildSystemRecordsParityTest` — the shipped catalogue ids are tied to `DiscoveryParsers.compiled().ids()`,
   `DiscoveryTemplates.compiledDefault` resolves the records, the wrappers are tied to `WrapperName`, the classify
-  globs are bare file names with the config role, the parser ids resolve in the compiled registries, and the
-  discovery and coverage registries refuse an unknown id naming it. The tautological coverage-id comparison and the
-  literal discovery-template copy are gone: the registry ids are tied to the record ids there and the
-  `CoverageFormat` ids are pinned by `CoverageFormatTest`.
+  globs are bare file names with the config role, the parser ids resolve in the compiled registries, the mutation
+  parser ids are the two specified literals, only Maven carries a `mutation` template naming `pit-xml` while Gradle,
+  npm and pyproject carry none, and the discovery and coverage registries refuse an unknown id naming
+  it. The tautological coverage-id comparison and the literal discovery-template copy are gone: the registry ids are
+  tied to the record ids there and the `CoverageFormat` ids are pinned by `CoverageFormatTest`.
 * `BuildLogParsersTest` — the registry ids tied to `BuildSystemRecords.COMPILED_LOG_PARSERS`
   and the named refusal of an unknown id.
 * `ModuleDiscoveryCatalogueTest` — an operator record `{id: mvnd, discovery: maven, glob: pom.xml}` files its module

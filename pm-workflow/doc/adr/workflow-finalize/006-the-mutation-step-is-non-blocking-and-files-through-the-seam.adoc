@@ -23,38 +23,63 @@ renders them in `## Surviving Mutants`. Beside the survivors it must list the ch
 
 1. *The step is a pure decision over recorded values.* `MutationStep` in `de.planmarshall.workflow.finalize` holds the
    decision (`NOT_CONFIGURED`, `EARLIER_STEP_FAILED`, `NOT_RUN` with wire name `not_run`, `RUN`), the start request
-   (`build.mutation`, state `finalize.mutation`, scope id, arguments `verb=mutation` and `classes` as the sorted changed
-   production classes joined by commas; the server selects no tests), and the completion over the parsed `MutationRun`.
-   It never reads a store and never fails the sweep: every filed finding carries `blocking: false` and a failed or
-   indeterminate run files nothing.
-   *Argument bound and class grammar.* `startRequest` returns a `RequestOutcome`: a `PreparedRequest` or a
-   `NotDerivedRequest` whose reason names `not_derived`. Each class name must be an ASCII Java binary name
-   (`^[A-Za-z_$][A-Za-z0-9_$]*(\.[A-Za-z_$][A-Za-z0-9_$]*)*$`); an empty list, a name outside that grammar (a non-ASCII
-   name, a name with a comma or space) or a joined class list over the 4096-character argument value bound of
-   `JobStarter.StartRequest` answers `not_derived` with its reason (the count for the bound) and never reaches the
-   argument. `start` answers `StartResult.Refused` with that reason and calls the port only for a prepared request.
-   `startRequest` never throws for a long, non-ASCII or malformed class list. A non-ASCII path cannot be passed as an
-   argument value either: the port refuses it as printable-ASCII text (the worktree path `PLAN-CL-83` plans to pass).
+   (`build.mutation`, state `finalize.mutation`, scope id, arguments `verb=mutation` and `changes` as the sorted
+   changed production files of a `ChangedLineSet`, each file's sorted changed line numbers compressed into contiguous
+   inclusive ranges as `<path>:<start>-<end>` entries joined by commas; the server selects no tests), and the
+   completion over the parsed `MutationRun`. It never reads a store and never fails the sweep: every filed finding
+   carries `blocking: false` and a failed or indeterminate run files nothing.
+   *Argument bound and path grammar.* `startRequest` takes `@Nullable ChangedLineSet` and returns a `RequestOutcome`:
+   a `PreparedRequest` or a `NotDerivedRequest` whose reason names `not_derived`. A null or empty change set, a path
+   that is not printable ASCII (`0x20` to `0x7E`) or holds a comma or a colon, or a joined `changes` value over the
+   4096-character argument value bound of `JobStarter.StartRequest` answers `not_derived` with its reason (the count
+   of changed ranges for the bound) and never reaches the argument. `start` answers `StartResult.Refused` with that
+   reason and calls the port only for a prepared request. `startRequest` never throws for a long, non-ASCII or
+   malformed change set. The Java class-name grammar is not asked here: a path that is not an ASCII Java binary name
+   (a script file, for example) is accepted, and the grammar is asked where classes are rendered. A non-ASCII path
+   cannot be passed as an argument value either: the port refuses it as printable-ASCII text.
 2. *Findings are filed through a port over the findings write seam.* `MutationStep.FindingFiler` is the step's seam;
    the assembly binds it to `FindingLedger.append` of `core.store`, allocating the finding ids it supplies through the
    scope's counter. The step files every surviving mutant with source `mutation` and `finding_type: surviving_mutant`,
    and every changed code no mutant judged with source `mutation` and `finding_type: not_mutated`, each non-blocking
-   (`blocking: false`, severity `minor`), carrying its class, line, mutator or setting in its summary.
+   (`blocking: false`, severity `minor`), each carrying its `file_path` where known (the survivor always, a range
+   entry always, a method entry from `ChangedMember.filePath`, an excluded entry from `Exclusion.filePath`) and a
+   summary naming the file, the class where present, the mutator or setting or comment and the reason. A
+   `SurvivingMutant` carries its file path, line, mutator, its reason (`survived` or `no_coverage`) and the class
+   where the report names one; a `TimedOutMutant` carries the same file, line, mutator and optional class. An excluded
+   mutant may name a setting, a comment, or neither (the status alone).
 3. *The mutants are a value for `review-code`.* `Result.reviewCodeFacts()` offers the surviving mutants, the
    not-mutated entries and a `not_derived` reason to the `review-code` half of the self-review.
-4. *The not-mutated classes are explicit.* A changed method with no generated mutant is `no_mutant`, one with generated
-   mutants and none viable is `no_viable_mutant`, a timed-out mutant is `timed_out` and is never counted as killed (the
-   tool's killed count is reduced by the timed-out count), and a changed class or method the project's mutation
-   configuration excluded is `excluded`, naming the setting; known exclusions are listed even when the changed members
-   cannot be derived. `ChangedMember` and `MethodRun` carry an optional declaration signature so overloads sharing a
-   method name match their own method run; when either side names no signature, class and method name match. A
-   `NO_MUTANT` or `NO_VIABLE_MUTANT` entry preserves the signature and start line in `NotMutated`, the finding and the
-   rendered section. Where the
-   changed members cannot be derived (no language server, incomplete index), the result carries a `NOT_DERIVED` marker
-   entry (`not_mutated: not_derived`) with its reason, never an empty list, and files no finding for the marker.
-5. *`SurvivingMutantsSection` is a pure renderer.* It renders the `## Surviving Mutants` heading, each surviving mutant
-   with its class, line and mutator, each not-mutated entry with its marker and setting, and a `not_derived` line with
-   its reason; it returns empty (omits the section) only for a completed run with nothing to state, and a failed or
+4. *The not-mutated units are explicit.* The unit no mutant judged follows what the tool's report locates: where it
+   gives line ranges, `RangeMembers` holds the changed `ChangedRange`s and `MutationRun.rangeRuns` the per-range
+   `RangeRun` counts, matched by file path, start line and end line with no language server asked and no member
+   derived; a range without a run or with no generated mutant is `no_mutant` with its file path, line and end line,
+   one with generated mutants and none viable is `no_viable_mutant`, and a range with a viable mutant lists nothing.
+   Where the report gives class and line only, `DerivedMembers` holds the `ChangedMember`s (each carrying its file
+   path) and `MethodRun`s classify the changed methods: a changed method with no generated mutant is `no_mutant`, one
+   with generated mutants and none viable is `no_viable_mutant`, a timed-out mutant is `timed_out` and is never
+   counted as killed (the tool's killed count is reduced by the timed-out count), and a changed unit the project's
+   mutation configuration or a comment excluded is `excluded`, naming the setting or the comment (or neither for the
+   status alone); known exclusions are listed even when the changed members cannot be derived. An `Exclusion` carries
+   an optional file path; a range exclusion matches its target against the range's file path or its
+   `<path>:<start>-<end>` entry form, and an unmatched exclusion without a file path still derives class and method
+   from `#`. `ChangedMember` and `MethodRun` carry an optional declaration signature so overloads sharing a method
+   name match their own method run; when either side names no signature, class and method name match. At the PIT
+   conversion boundary the signature is normally the JVM descriptor PIT reports in `methodDescription` (for example
+   `(II)I`); the conversion normalizes both a JVM descriptor and a Java source declaration (for example `add(int, int)`)
+   to their parameter types before comparing, so the changed-member derivation may supply either and the two notations
+   never make a matching overload look like `no_mutant`. An ignored PIT mutant keeps its class, method and descriptor as
+   a precise target (a range-located report keeps its file and line range); only
+   configuration targets are broad class or method exclusions. A
+   `NO_MUTANT` or `NO_VIABLE_MUTANT` entry preserves the file path and signature in `NotMutated`, the finding and the
+   rendered section; a method unit records its start line only (no inclusive end line, `endLine` stays `null`), while
+   a range unit keeps both endpoints. Where the changed members cannot be derived
+   (no language server, incomplete index), the result carries a `NOT_DERIVED` marker entry (`not_mutated:
+   not_derived`) with its reason, never an empty list, and files no finding for the marker.
+5. *`SurvivingMutantsSection` is a pure renderer.* It renders the `## Surviving Mutants` heading, each surviving
+   mutant with its file, line, mutator and reason (and class when present), each not-mutated entry with its marker
+   (a range unit as `file:start-end`, a method unit with its file and class target), an excluded entry with
+   `(setting \`x\`)`, `(comment \`y\`)` or no parenthetical for the status alone, and a `not_derived` line with its
+   reason; it returns empty (omits the section) only for a completed run with nothing to state, and a failed or
    indeterminate run always renders its `status` line (`failed` or `indeterminate`), never as the clean output of a
    fully killed run.
 6. *`killedCount` subtracts timed-out mutants from the tool's killed figure.* The parser registered for the mutation
@@ -76,10 +101,12 @@ renders them in `## Surviving Mutants`. Beside the survivors it must list the ch
 
 == Consequences
 
-* The mutation step is built as a decision, a start request and a result value; the assembly still owes the unit text,
-  the mutation build verb mapping in its `PrimitiveJobs` and the canonical PIT template.
+* The mutation step is built as a decision, a start request and a result value; the assembly still owes the unit text
+  and the mutation build verb mapping in its `PrimitiveJobs`. The Maven mutation template and its `pit-xml` parser
+  binding ship in the build-system record (ADR `core-buildsystem/005`); npm, pyproject and Gradle ship none and a
+  project enrols its own.
 * A surviving mutant or not-mutated entry is always a non-blocking finding; no mutation result can fail the sweep.
-* A long, non-ASCII or malformed class list never escapes as an exception; the step answers `not_derived` with its
+* A long, non-ASCII or malformed change list never escapes as an exception; the step answers `not_derived` with its
   reason and starts no job. A failed or indeterminate run is rendered with its status, never omitted as if it were a
   clean run.
 * `PLAN-CL-58` writes `security_guard_removed` into the finding-type member the schema and `FindingType` already declare.

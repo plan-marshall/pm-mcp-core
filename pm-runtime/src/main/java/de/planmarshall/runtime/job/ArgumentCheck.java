@@ -21,9 +21,11 @@ import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.buildsystem.BuildSystemRecordValidator;
+import de.planmarshall.core.buildsystem.MutationTemplateRenderer;
 import de.planmarshall.core.buildsystem.OtherPackageManager;
 import de.planmarshall.core.buildsystem.OtherPackageManager.Inspection;
 import de.planmarshall.core.discovery.ModuleDiscovery;
+import de.planmarshall.core.store.ArgumentTemplateRules;
 import de.planmarshall.core.store.JobRecord.TemplateSource;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ProjectEnrolment.Argv;
@@ -82,7 +84,8 @@ import de.planmarshall.runtime.job.JobRequest.WrapperBuild;
  * a project script are not checked against them: their arguments stay bound by the enrolment of the tool, and those of
  * a project script by its argument schema, so a call such as {@code git status -sb} is verified.
  * <p>
- * The enrolled templates are the operator's and are not filtered. Flags that repository files inject
+ * An enrolled template is checked by {@link de.planmarshall.core.store.ArgumentTemplateRules} before it is rendered and
+ * is never filtered by the caller's free-flag rule. Flags that repository files inject
  * ({@code .mvn/maven.config} and the like) are governed by the pinned files of stage 2, not here. A refusal names
  * which rule the argument broke, never the argument.
  *
@@ -127,14 +130,15 @@ class ArgumentCheck {
             return refused(Reason.VERB_NOT_SUPPORTED, "a script of the kind %s is run by the runtime alone"
                     .formatted(WorkerKind.TREE_SETUP.wireName()));
         }
-        if (prepares(request.target())) {
+        var serverOnly = serverOnlyVerb(request.target());
+        if (serverOnly.isPresent()) {
             var root = workspaceRoot(enrolment, request, workingDirectory);
             var managerRefusal = packageManagerRefusal(enrolment, request, workingDirectory, root);
             if (managerRefusal.isPresent()) {
                 return managerRefusal.get();
             }
             return refused(Reason.VERB_NOT_SUPPORTED,
-                    "the verb %s is run by the runtime alone".formatted(TreePreparation.VERB));
+                    "the verb %s is run by the runtime alone".formatted(serverOnly.get()));
         }
         return checkOwn(enrolment, defaults, request, workingDirectory);
     }
@@ -157,9 +161,9 @@ class ArgumentCheck {
         }
         return switch (request.target()) {
             case WrapperBuild(var wrapper, var verb, var module) -> build(enrolment, defaults, buildSystem(wrapper),
-                    verb, module, request.modules(), root, workingDirectory, request.rootModuleId());
+                    verb, module, request.modules(), root, workingDirectory, request.rootModuleId(), request);
             case HostToolBuild(var verb, var module) -> build(enrolment, defaults, BuildSystem.NPM, verb, module,
-                    request.modules(), root, workingDirectory, request.rootModuleId());
+                    request.modules(), root, workingDirectory, request.rootModuleId(), request);
             case HostToolCall call -> hostToolCall(enrolment, call);
             case ProjectScriptCall call -> projectScript(enrolment, call);
         };
@@ -222,12 +226,14 @@ class ArgumentCheck {
         return HostToolName.fromWireName(interpreter.wireName()).orElseThrow();
     }
 
-    private static boolean prepares(JobRequest.Target target) {
-        return switch (target) {
-            case WrapperBuild build -> TreePreparation.VERB.equals(build.verb());
-            case HostToolBuild build -> TreePreparation.VERB.equals(build.verb());
-            case HostToolCall _, ProjectScriptCall _ -> false;
+    private static Optional<String> serverOnlyVerb(JobRequest.Target target) {
+        var verb = switch (target) {
+            case WrapperBuild build -> build.verb();
+            case HostToolBuild build -> build.verb();
+            case HostToolCall _, ProjectScriptCall _ -> null;
         };
+        return verb != null && ArgumentTemplateRules.SERVER_ONLY_VERBS.contains(verb)
+                ? Optional.of(verb) : Optional.empty();
     }
 
     /**
@@ -260,7 +266,8 @@ class ArgumentCheck {
 
     private static VerifyNotResolvePipeline.Stage<Arguments> build(ProjectEnrolment enrolment,
             DefaultTemplates defaults, BuildSystem buildSystem, String verb, @Nullable String module,
-            Set<String> modules, Path treeRoot, Path workingDirectory, @Nullable String rootModuleId) {
+            Set<String> modules, Path treeRoot, Path workingDirectory, @Nullable String rootModuleId,
+            JobRequest request) {
         var enrolled = Optional.ofNullable(enrolment.build().canonicalTemplates().get(buildSystem))
                 .map(templates -> templates.get(verb));
         TemplateSource source;
@@ -276,6 +283,11 @@ class ArgumentCheck {
             }
             source = fallback.get().source();
             template = fallback.get().template();
+        }
+        var violations = ArgumentTemplateRules.validate(verb, template);
+        if (!violations.isEmpty()) {
+            return refused(Reason.ARGUMENT_REJECTED, "the template breaks the argument template rules: "
+                    + violations.getFirst().message());
         }
         var omitGroup = false;
         if (module != null) {
@@ -298,6 +310,14 @@ class ArgumentCheck {
                         "the template of the verb %s of %s has no module-argument group, so it runs whole-tree only"
                                 .formatted(verb, buildSystem.wireName()));
             }
+        }
+        if (ArgumentTemplateRules.MUTATION_VERB.equals(verb)) {
+            return switch (MutationTemplateRenderer.render(template, omitGroup ? null : module, request.mutation())) {
+                case MutationTemplateRenderer.Rendered(var arguments) ->
+                    VerifyNotResolvePipeline.Stage.passed(new Arguments(arguments, source));
+                case MutationTemplateRenderer.Refused(var reason) ->
+                    refused(Reason.ARGUMENT_REJECTED, reason);
+            };
         }
         return VerifyNotResolvePipeline.Stage.passed(new Arguments(arguments(template, module, omitGroup), source));
     }
@@ -335,6 +355,8 @@ class ArgumentCheck {
                 case Argv.ModuleGroup(_) -> {
                     // a whole-tree job and npm's root package carry no module argument
                 }
+                case Argv.ChangeGroup(_) ->
+                    throw new IllegalStateException("a non-mutation template carries no change group");
             }
         }
         return arguments;

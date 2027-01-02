@@ -1,0 +1,118 @@
+= ADR 028: The mutation report model and its two parsers
+
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-31
+
+== Context
+
+The opt-in mutation step must read what the project's mutation tool wrote whatever the job's exit code was: a tool
+ends red below its own score threshold and still writes a complete report, so the exit code tells only whether the tool
+ran and never decides the result. Two report formats are compiled, `pit-xml` (PIT's XML report) and
+`mutation-report-json` (the mutation-testing-report-schema JSON written by Stryker for JavaScript, .NET and Scala among
+others), selected by the build-system record's `mutation_parser` (ADR `core-buildsystem/005`). Both must yield one result
+model that the mutation step converts into its `MutationRun` (Phase Workflows § Mutation Step), and a report that is
+missing, cut, older than the job's start, carries a DTD, or holds an unknown status or a mutant without an outcome must
+be a refusal naming the format, never a run without survivors and never an "all killed" run. The report is untrusted
+input: it is streamed within the coverage reports' byte cap, embedded source text is skipped and never stored, and a
+refusal echoes at most 256 characters as the coverage refusals do (ADRs `core-build/008` and `core-build/009`).
+
+== Decision
+
+1. *One model, one closed status.* `MutationReport` carries `MutationFormat` (id `pit-xml` or `mutation-report-json`
+   and the location style `class_and_line` or `line_range`), the list of `MutationReport.Mutant` in report order and the
+   tool's `killedMutants` figure; `MutationParseResult` is either `Parsed` or `Refused(format, reason)`. `MutationStatus`
+   is closed: `KILLED`, `SURVIVED`, `NO_COVERAGE`, `TIMED_OUT`, `IGNORED`, `NON_VIABLE`. Each parser maps its tool's
+   published status names onto this enum through the specification's table: `SURVIVED`/`Survived` to `SURVIVED`,
+   `NO_COVERAGE`/`NoCoverage` to `NO_COVERAGE`, `TIMED_OUT`/`Timeout`/`TimedOut` to `TIMED_OUT`,
+   `IGNORED`/`EXCLUDED`/`Ignored` to `IGNORED`, and `NON_VIABLE`/`MEMORY_ERROR`/`RUN_ERROR`/`CompileError`/`RuntimeError`/
+   `MemoryError` to `NON_VIABLE`. A missing status, `Pending`, or any other status refuses the whole report naming the
+   format.
+2. *The killed figure includes timed-out mutants.* Both parsers set `killedMutants` to the count of `KILLED` plus
+   `TIMED_OUT` (the PIT convention and the JSON equivalent), because `MutationStep.complete` subtracts the timed-out
+   list from it and no timed-out mutant is ever counted as killed. `NON_VIABLE` mutants are never in the killed figure.
+3. *PIT reads as a bounded, DTD-refusing StAX stream.* `PitReportParser` walks PIT's XML report through the hardened
+   `CoverageXmlReader` factory (DTD support and external entities off, empty-stream resolver, no external access) and
+   additionally refuses a `DTD` event, unlike the coverage readers which tolerate a coverage report's `DOCTYPE`. The root
+   must be `mutations`; each direct `mutation` child reads its `status` attribute or `status` child and the
+   `sourceFile`, `mutatedClass`, `mutatedMethod`, `methodDescription`, `lineNumber`, `mutator` and optional
+   `statusReason` elements; a mutation that is not a direct child of the root or is nested in another mutation is
+   refused. Only the text directly inside those known child elements of a mutation is collected; a nested element's
+   text, a `source`, `lineContent` or any other element's text is skipped and never held. The `methodDescription` is
+   kept unchanged as the mutant's `signature`; it is a JVM descriptor such as `(II)I`, and the conversion matches it
+   literally against `MethodRun.signature`/`ChangedMember.signature`, so the changed-member derivation must supply the
+   descriptor. A report without mutants is a valid parsed report with no mutants.
+4. *The JSON report is streamed with Jackson.* `MutationReportJsonParser` reads `files` as an object of path to
+   `{mutants: [...]}` with `mutatorName`, `status`, `statusReason` and `location.start`/`location.end` positions, with
+   `STRICT_DUPLICATE_DETECTION` so a duplicate key refuses the document and a later status cannot override an earlier
+   one. A file entry without a `mutants` array refuses the report; an explicit empty array is accepted. `location.end`
+   is exclusive: the mutation-testing-report schema requires positions to start at line 1 and column 1; as a parser
+   extension, the parser also accepts column 0 for zero-based reports. A multiline location ending at column 1 or
+   column 0 yields the preceding line as the inclusive end line, while an end past column 1 keeps its line. Embedded `source`
+   text of files and test files and every other unknown field is
+   skipped and never stored. The file path is the `files` key; the mutant has no class, method or signature and
+   carries its line range (end line optional when the location omits it). A file with no mutants or an empty `files`
+   object is a valid parsed report with no mutants.
+5. *The path read takes the job start, never an exit code.* Both parsers expose `parse(Path, Instant jobStart)`, which
+   `MutationReportRead` turns into a freshness check against the report's modification time and then a read through
+   `CoverageReportStream` with the coverage reports' byte cap. A report older than the job's start is refused naming the
+   format; a missing or unreadable file is refused naming the format and the file name only; a cut, truncated or
+   oversized report is refused naming the format (or the cap). There is no exit-code parameter anywhere in the parser
+   API, so a full report is read whatever the job exited with. A package-private `parse(Path, long limit, Instant jobStart)`
+   overload is the test seam for the bounded read. `MutationRefusals` gives both parsers the same format-prefixed reason
+   and the 256-character echo bound, never splitting a surrogate pair.
+6. *The registry is id-only.* `MutationReportParsers` follows `CoverageParsers`: it holds the two compiled parser ids,
+   answers `find` empty for an unknown id, refuses a duplicate id and exposes `compiled` and `ids`; a report is parsed
+   through the concrete parser's static `parse` method, never through the registry.
+7. *One conversion lives in `MutationStep`.* `pm-core` cannot depend on `pm-workflow`, so `MutationStep.fromReport(
+   MutationReport, ChangedMembers)` in `pm-workflow` is the one conversion into `MutationRun`: survivors map to
+   `SurvivingMutant` with `survived` or `no_coverage`, timed-out mutants to `TimedOutMutant`, ignored mutants to
+   `Exclusion` (the report's reason as the comment), and non-viable mutants are counted per `MethodRun` (class, method,
+   signature) for a class-and-line report or per `RangeRun` for a line-range report by joining each mutant's line span to
+   the changed ranges of `RangeMembers`. A changed range without a mutant has a `0/0` range run so the step reports
+   `no_mutant`; a range with generated but no viable mutant reports `no_viable_mutant`. The run is `COMPLETED`; a refused
+   report is a `failed_unparsed` job fate outside the conversion, never an all-killed run.
+8. *The fixtures state their provenance.* The two JSON/XML fixtures below `ported/mutation/` are built from the tools'
+   published formats because neither PIT nor Stryker could be run on the machine that wrote them; `PROVENANCE.adoc`
+   says so and names no tool version, and no build downloads or runs a mutation tool.
+
+== Alternatives Considered
+
+* *Separate models for the two formats.* Not taken: the mutation step would need two conversions and the status table
+  would be decided twice; the shared `MutationReport` keeps one conversion and one closed status.
+* *Let the parser take the job's exit code or treat a missing report as no survivors.* Not taken: a mutation tool ends
+  red below its threshold with a complete report, and a missing report is incomplete, never "all killed". The parser
+  takes no exit code and a missing or stale report is a refusal.
+* *Tolerate a `DOCTYPE` as the coverage XML readers do.* Not taken: the mutation specification says the XML report is
+  read without a DTD and the acceptance criterion says a DTD is refused; the walk refuses the `DTD` event outright.
+* *Bind the JSON to a tree or write a hand scanner.* Not taken: `pm-core` has Jackson streaming (as Istanbul already
+  uses) and a tree would hold the whole report including `source`; streaming with duplicate detection keeps the read
+  bounded and the source text skipped.
+* *Do the conversion in `pm-core` beside the model.* Not taken: `core.build` cannot depend on `pm-workflow`, where the
+  mutation step's `MutationRun` and `ChangedMembers` types live. `MutationStep.fromReport` is the one conversion.
+
+== Consequences
+
+A mutation report is read to a report or a refusal that names its format; a refusal cannot be mistaken for a run with no
+survivors or an all-killed run. Both compiled parsers share the model, the status table, the freshness check, the
+coverage byte cap, the 256-character refusal echo bound and the id-only registry; a third format would add a parser and
+a format id to the enum. The mutation step's conversion maps any report to `MutationRun` without parsing again, and a
+timed-out or non-viable mutant never counts as killed. Source text embedded in a report is never retained in the model.
+The fixtures are built from the published formats and say so; when a real PIT or Stryker run is possible, they can be
+replaced with the recorded reports and their tool versions beside them without changing the parser contract.
+
+== Source
+
+* PLAN-CL-124 deliverable 3 of the epic `pm-mcp-core-closure`
+* Specification: link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#mutation-report-parsers[Job Runtime § Native Mutation Report Parsers]
+* Developer guide: link:../../developer/core-build.adoc[`core.build` § The Mutation Reports]
+* Watch: link:../../../../doc/implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-138[`PM-WATCH-PHASE-138`]
+* Related decisions: link:005-the-coverage-model-and-the-xml-hardening.adoc[`core-build/005`], link:008-the-coverage-parsers-read-with-dtd-off-and-bounded.adoc[`core-build/008`], link:009-the-redactor-shapes-the-diagnostic-redaction-and-the-input-bounds.adoc[`core-build/009`], link:../core-buildsystem/005-the-mutation-template-and-its-parser.adoc[`core-buildsystem/005`]
+* Fixture provenance: link:../../../src/test/resources/ported/mutation/PROVENANCE.adoc[`ported/mutation/PROVENANCE.adoc`]
+* Code: `MutationFormat`, `MutationStatus`, `MutationReport`, `MutationParseResult`, `MutationRefusals`, `MutationReportRead`, `MutationReportParsers`, `PitReportParser`, `MutationReportJsonParser` in `pm-core` package `core.build`; `MutationStep.fromReport` in `pm-workflow` package `workflow.finalize`

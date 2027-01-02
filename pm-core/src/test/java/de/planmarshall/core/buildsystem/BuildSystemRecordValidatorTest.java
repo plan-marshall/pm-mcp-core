@@ -35,6 +35,7 @@ import de.planmarshall.core.buildsystem.BuildSystemRecordRefusal.Outcome;
 import de.planmarshall.core.buildsystem.BuildSystemRecordValidator.Registries;
 import de.planmarshall.core.domain.BuildClass;
 import de.planmarshall.core.domain.BuildMapRole;
+import de.planmarshall.core.store.ArgumentTemplateRules;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.ProjectEnrolment.Argv;
 
@@ -62,7 +63,8 @@ class BuildSystemRecordValidatorTest {
 
     private static final Registries REGISTRIES = new Registries(Set.of("maven", "gradle", "npm", "pyproject"),
             Set.of("maven", "gradle", "npm", "pyproject"),
-            Set.of("jacoco", "cobertura", "lcov", "istanbul"));
+            Set.of("jacoco", "cobertura", "lcov", "istanbul"),
+            Set.of("pit-xml", "mutation-report-json"));
 
     private static String fixture() {
         return SchemaResource.text("buildsystem/" + FIXTURE);
@@ -191,6 +193,37 @@ class BuildSystemRecordValidatorTest {
             assertEquals(List.of("verify", "test"), buildSystem.commandNames().get("verify"),
                     "The command names are carried in their order");
         }
+
+        // Contract: Domain Extensions § Build Systems, the mutation_parser member and its pit-xml id.
+        @Test
+        @DisplayName("a mutation template with a mutation_parser validates into its members")
+        void mutationTemplateWithParserValidates() {
+            var document = withMutationParser(withMutation(
+                    "[\"mutation\", [\"targetClasses={changed_classes}\"], \"{job_dir}\", \"{workers}\"]"),
+                    "\"pit-xml\"");
+
+            var buildSystem = validate(document);
+
+            assertAll(
+                    () -> assertEquals("pit-xml", buildSystem.mutationParser(),
+                            "The mutation parser is carried"),
+                    () -> assertEquals(new Argv(List.of(new Argv.Literal("mutation"),
+                                    new Argv.ChangeGroup(List.of("targetClasses={changed_classes}")),
+                                    new Argv.Literal("{job_dir}"), new Argv.Literal("{workers}"))),
+                            buildSystem.canonicalTemplates().get("mutation"),
+                            "The mutation template is carried"));
+        }
+    }
+
+    private static String withMutation(String template) {
+        return mutated("\"verify\": [\"verify\"],",
+                "\"verify\": [\"verify\"],\n    \"mutation\": " + template + ",");
+    }
+
+    private static String withMutationParser(String document, String parser) {
+        var coverage = "\"coverage_parser\": \"jacoco\",";
+        assertTrue(document.contains(coverage), "The document carries the coverage_parser member");
+        return document.replace(coverage, coverage + "\n  \"mutation_parser\": " + parser + ",");
     }
 
     @Nested
@@ -415,6 +448,70 @@ class BuildSystemRecordValidatorTest {
         }
 
         @Test
+        @DisplayName("a command name for mutation is refused")
+        void commandNameForMutationRefused() {
+            assertRefused(refused(mutated("\"command_names\": {}",
+                    "\"command_names\": {\"mutation\": [\"mutation\"]}")), "command_names",
+                    Outcome.BUILD_SYSTEM_RECORD_INVALID);
+        }
+
+        @Test
+        @DisplayName("a mutation template without a mutation_parser is refused")
+        void mutationTemplateWithoutParserRefused() {
+            var document = withMutation("[\"mutation\", [\"targetClasses={changed_classes}\"]]");
+
+            assertRefused(refused(document), "mutation_parser", Outcome.BUILD_SYSTEM_RECORD_INVALID);
+        }
+
+        @Test
+        @DisplayName("an unknown mutation parser is refused naming it")
+        void unknownMutationParserRefused() {
+            var document = withMutationParser(withMutation("[\"mutation\", [\"{changed_files}\"]]"),
+                    "\"stryker\"");
+
+            var refusal = refused(document);
+
+            assertAll(
+                    () -> assertRefused(refusal, "mutation_parser", Outcome.UNKNOWN_IMPLEMENTATION),
+                    () -> assertTrue(refusal.getMessage().contains("stryker"),
+                            "The refusal names the unknown mutation parser"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {
+                "[\"mutation\"]",
+                "[\"mutation\", [\"{changed_classes}\"], [\"{changed_files}\"]]",
+                "[\"mutation\", [\"{changed_classes}\", \"{changed_ranges}\"]]",
+                "[\"mutation\", [\"--files={{changed_files}}\"]]",
+                "[\"mutation\", [\"--files={changed_files}}\"]]"
+        })
+        @DisplayName("a mutation template that does not carry exactly one change group is refused")
+        void malformedMutationTemplateRefused(String template) {
+            var document = withMutationParser(withMutation(template), "\"pit-xml\"");
+
+            assertRefused(refused(document), "canonical_templates", Outcome.BUILD_SYSTEM_RECORD_INVALID);
+        }
+
+        @Test
+        @DisplayName("a change group in verify is refused")
+        void changeGroupInVerifyRefused() {
+            var document = mutated("\"verify\": [\"verify\"]",
+                    "\"verify\": [\"verify\", [\"-Dtarget={changed_classes}\"]]");
+
+            assertRefused(refused(document), "canonical_templates", Outcome.BUILD_SYSTEM_RECORD_INVALID);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"{job_dir}", "{workers}"})
+        @DisplayName("a mutation placeholder in another verb is refused")
+        void mutationPlaceholderInAnotherVerbRefused(String placeholder) {
+            var document = mutated("\"verify\": [\"verify\"]",
+                    "\"verify\": [\"verify\", \"" + placeholder + "\"]");
+
+            assertRefused(refused(document), "canonical_templates", Outcome.BUILD_SYSTEM_RECORD_INVALID);
+        }
+
+        @Test
         @DisplayName("an empty command-name list is refused")
         void emptyCommandNameListRefused() {
             assertRefused(refused(mutated("\"command_names\": {}",
@@ -538,6 +635,45 @@ class BuildSystemRecordValidatorTest {
             assertEquals(Argv.of("verify", "-Past"), buildSystem.canonicalTemplates().get("verify"),
                     "The non-forbidden flag is accepted");
         }
+
+        @Test
+        @DisplayName("a mutation template carries the tool's own -D options and placeholders")
+        void mutationTemplateCarriesPropertyOptions() {
+            var document = withMutationParser(withMutation("[\"test-compile\", "
+                    + "\"org.pitest:pitest-maven:mutationCoverage\", [\"-DtargetClasses={changed_classes}\"], "
+                    + "\"-DmutationThreshold=0\", "
+                    + "\"-DreportsDirectory={job_dir}/pit-reports/${project.artifactId}\", "
+                    + "\"-Dthreads={workers}\"]"), "\"pit-xml\"");
+
+            var buildSystem = validate(document);
+
+            assertEquals(new Argv(List.of(new Argv.Literal("test-compile"),
+                            new Argv.Literal("org.pitest:pitest-maven:mutationCoverage"),
+                            new Argv.ChangeGroup(List.of("-DtargetClasses={changed_classes}")),
+                            new Argv.Literal("-DmutationThreshold=0"),
+                            new Argv.Literal("-DreportsDirectory={job_dir}/pit-reports/${project.artifactId}"),
+                            new Argv.Literal("-Dthreads={workers}"))), buildSystem.canonicalTemplates().get("mutation"),
+                    "The mutation template keeps its -D options");
+        }
+
+        @Test
+        @DisplayName("a build-tool property expression in another verb is refused")
+        void buildToolExpressionInAnotherVerbRefused() {
+            var document = mutated("\"verify\": [\"verify\"]",
+                    "\"verify\": [\"verify\", \"-DreportsDirectory=${project.artifactId}\"]");
+
+            assertRefused(refused(document), "canonical_templates", Outcome.BUILD_SYSTEM_RECORD_INVALID);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"-f", "-fother.xml", "-s", "--file", "--settings", "--init-script"})
+        @DisplayName("a mutation template still refuses a forbidden flag other than -D")
+        void mutationTemplateRefusesOtherForbiddenFlags(String flag) {
+            var document = withMutationParser(withMutation("[\"mutation\", [\"{changed_classes}\"], \""
+                    + flag + "\"]"), "\"pit-xml\"");
+
+            assertRefused(refused(document), "canonical_templates", Outcome.BUILD_SYSTEM_RECORD_INVALID);
+        }
     }
 
     @Nested
@@ -567,7 +703,8 @@ class BuildSystemRecordValidatorTest {
                     mutated("\"command_names\": {}", "\"command_names\": {\"prepare\": [\"check\"]}"),
                     mutated("\"command_names\": {}", "\"command_names\": {\"verify\": [\" \"]}"),
                     mutated("\"command_names\": {}", "\"command_names\": {\"verify\": [\"test{module}\"]}"),
-                    mutated("\"command_names\": {}", "\"command_names\": {\"verify\": [\"-m\"]}"));
+                    mutated("\"command_names\": {}", "\"command_names\": {\"verify\": [\"-m\"]}"),
+                    mutated("\"command_names\": {}", "\"command_names\": {\"mutation\": [\"check\"]}"));
 
             assertAll(
                     () -> assertFalse(SchemaValidation.validate(compiled, invalid.get(0)).isEmpty(),
@@ -577,7 +714,67 @@ class BuildSystemRecordValidatorTest {
                     () -> assertFalse(SchemaValidation.validate(compiled, invalid.get(2)).isEmpty(),
                             "The schema refuses a command-name placeholder"),
                     () -> assertFalse(SchemaValidation.validate(compiled, invalid.get(3)).isEmpty(),
-                            "The schema refuses an option-like command name"));
+                            "The schema refuses an option-like command name"),
+                    () -> assertFalse(SchemaValidation.validate(compiled, invalid.get(4)).isEmpty(),
+                            "The schema refuses a command name for mutation"));
+        }
+
+        @Test
+        @DisplayName("the schema accepts a mutation template with a mutation_parser")
+        void schemaAcceptsMutationTemplate() {
+            var compiled = SchemaValidation.compile(SchemaResource.text(SCHEMA));
+            var document = withMutationParser(withMutation(
+                    "[\"mutation\", [\"targetClasses={changed_classes}\"], \"{job_dir}\", \"{workers}\"]"),
+                    "\"pit-xml\"");
+
+            assertEquals(List.of(), SchemaValidation.validate(compiled, document),
+                    "The valid mutation record validates");
+        }
+
+        @Test
+        @DisplayName("the schema requires a mutation_parser with a mutation template")
+        void schemaRequiresMutationParser() {
+            var compiled = SchemaValidation.compile(SchemaResource.text(SCHEMA));
+            var document = withMutation("[\"mutation\", [\"targetClasses={changed_classes}\"]]");
+
+            assertFalse(SchemaValidation.validate(compiled, document).isEmpty(),
+                    "The schema refuses a mutation template without a parser");
+        }
+
+        @Test
+        @DisplayName("the schema accepts a build-tool property expression in a mutation literal")
+        void schemaAcceptsBuildToolExpressionInMutationLiteral() {
+            var compiled = SchemaValidation.compile(SchemaResource.text(SCHEMA));
+            var document = withMutationParser(withMutation(
+                    "[\"mutation\", [\"targetClasses={changed_classes}\"], "
+                            + "\"-DreportsDirectory={job_dir}/${project.artifactId}\"]"), "\"pit-xml\"");
+
+            assertEquals(List.of(), SchemaValidation.validate(compiled, document),
+                    "The mutation template passes the build-tool property expression");
+        }
+
+        @Test
+        @DisplayName("the schema refuses every wrong mutation template")
+        void schemaRefusesWrongMutationTemplates() {
+            var compiled = SchemaValidation.compile(SchemaResource.text(SCHEMA));
+            var invalid = List.of(
+                    withMutationParser(withMutation("[\"mutation\"]"), "\"pit-xml\""),
+                    withMutationParser(withMutation(
+                            "[\"mutation\", [\"{changed_classes}\"], [\"{changed_files}\"]]"), "\"pit-xml\""),
+                    withMutationParser(withMutation(
+                            "[\"mutation\", [\"{changed_classes}\", \"{changed_ranges}\"]]"), "\"pit-xml\""),
+                    withMutationParser(withMutation(
+                            "[\"mutation\", [\"--files={{changed_files}}\"]]"), "\"pit-xml\""));
+
+            assertAll(
+                    () -> assertFalse(SchemaValidation.validate(compiled, invalid.get(0)).isEmpty(),
+                            "The schema refuses a mutation template without a group"),
+                    () -> assertFalse(SchemaValidation.validate(compiled, invalid.get(1)).isEmpty(),
+                            "The schema refuses two change groups"),
+                    () -> assertFalse(SchemaValidation.validate(compiled, invalid.get(2)).isEmpty(),
+                            "The schema refuses two change placeholders"),
+                    () -> assertFalse(SchemaValidation.validate(compiled, invalid.get(3)).isEmpty(),
+                            "The schema refuses braces around a change placeholder"));
         }
 
         @Test
@@ -656,10 +853,15 @@ class BuildSystemRecordValidatorTest {
                             SchemaResource.object(SchemaResource.array(SchemaResource.object(
                                     commandNames.get("propertyNames")).get("allOf")).getFirst()).get("$ref"),
                             "The command-name verbs reference the canonical verbs"),
-                    () -> assertEquals("prepare", SchemaResource.object(SchemaResource.object(
-                                    SchemaResource.array(SchemaResource.object(commandNames.get("propertyNames"))
-                                            .get("allOf")).getLast()).get("not")).get("const"),
-                            "The command-name verbs exclude prepare alone"),
+                    () -> {
+                        var rules = SchemaResource.object(commandNames.get("propertyNames"));
+                        var last = SchemaResource.object(SchemaResource.array(rules.get("allOf")).getLast());
+                        var excluded = SchemaResource.object(last.get("not"));
+                        assertEquals(ArgumentTemplateRules.SERVER_ONLY_VERBS,
+                                Set.copyOf(SchemaResource.array(excluded.get("enum")).stream().map(String::valueOf)
+                                        .toList()),
+                                "The command-name verbs exclude the server-only verbs");
+                    },
                     () -> assertEquals(Set.copyOf(Arrays.stream(BuildMapRole.values()).map(BuildMapRole::wire).toList()),
                             Set.copyOf(SchemaResource.array(SchemaResource.object(classifyProperties.get("role"))
                                     .get("enum")).stream().map(String::valueOf).toList()),

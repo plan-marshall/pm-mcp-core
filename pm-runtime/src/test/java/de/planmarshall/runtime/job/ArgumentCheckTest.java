@@ -44,6 +44,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.build.IgnoredPathSource;
 import de.planmarshall.core.buildsystem.BuildSystemRecords;
+import de.planmarshall.core.buildsystem.MutationRenderInput;
 import de.planmarshall.core.discovery.DiscoveryOutcome;
 import de.planmarshall.core.discovery.ModuleDiscovery;
 import de.planmarshall.core.domain.DiscoveredModuleFacts;
@@ -166,6 +167,39 @@ class ArgumentCheckTest {
                 fixture.root.toString(), Set.of(fixture.worktree), Set.of(modules), target));
     }
 
+    private ProjectEnrolment withMutation(Argv template) {
+        return JobEnrolmentFixture.withBuild(enrolment,
+                new Build(Map.of(BuildSystem.MAVEN, new TreeMap<>(Map.of("mutation", template))), Map.of()));
+    }
+
+    private static Argv mutationTemplate(String changePlaceholder) {
+        return new Argv(List.of(new Argv.Literal("mutation"),
+                new Argv.ChangeGroup(List.of("-Dtarget=" + changePlaceholder)),
+                new Argv.Literal("{job_dir}/report"), new Argv.Literal("-Dworkers={workers}")));
+    }
+
+    private JobRequest mutationRequest(MutationRenderInput input) {
+        return JobRequest.builder().projectId(fixture.project).workingDirectory(fixture.root.toString())
+                .liveWorktrees(Set.of(fixture.worktree)).modules(Set.of(module))
+                .target(maven("mutation", null)).mutation(input).build();
+    }
+
+    private ArgumentCheck.Arguments passedOwn(ProjectEnrolment checked, JobRequest request) {
+        if (ArgumentCheck.checkOwn(checked, DEFAULTS, request) instanceof VerifyNotResolvePipeline.Stage.Passed<
+                ArgumentCheck.Arguments> passed) {
+            return passed.value();
+        }
+        return fail("the mutation arguments should pass the check");
+    }
+
+    private JobRefusal refusedOwn(ProjectEnrolment checked, JobRequest request) {
+        if (ArgumentCheck.checkOwn(checked, DEFAULTS, request) instanceof VerifyNotResolvePipeline.Stage.Failed<
+                ArgumentCheck.Arguments> failed) {
+            return failed.refusal();
+        }
+        return fail("the mutation arguments should be refused by the check");
+    }
+
     @Nested
     @DisplayName("forbidden free flags in a canonical build job")
     class ForbiddenFlags {
@@ -198,6 +232,25 @@ class ArgumentCheckTest {
                             "a forbidden npm module is argument_rejected"),
                     () -> assertTrue(refusal.detail().startsWith("the module is the forbidden flag "),
                             "the detail names the module as a forbidden flag"));
+        }
+
+        @Test
+        @DisplayName("the verb mutation is refused for a caller, whatever holds a template for it")
+        void mutationOfACaller() {
+            var templates = new Build(Map.of(BuildSystem.MAVEN, new TreeMap<>(Map.of("mutation",
+                    Argv.of("mutation")))), Map.of());
+            var enrolled = JobEnrolmentFixture.withBuild(enrolment, templates);
+            var maven = maven("mutation", null);
+            var npm = new HostToolBuild("mutation", null);
+
+            assertAll(
+                    () -> assertEquals(Reason.VERB_NOT_SUPPORTED, refused(enrolled, maven).reason(),
+                            "a caller cannot run mutation with a wrapper"),
+                    () -> assertEquals(Reason.VERB_NOT_SUPPORTED, refused(enrolled, npm).reason(),
+                            "a caller cannot run mutation with npm"),
+                    () -> assertEquals("the verb mutation is run by the runtime alone",
+                            refused(enrolled, maven).detail(),
+                            "the refusal names the runtime-only verb"));
         }
 
         @Test
@@ -597,6 +650,155 @@ class ArgumentCheckTest {
                             assertInstanceOf(VerifyNotResolvePipeline.Stage.Failed.class, pyproject,
                                     "A pyproject build without defaults fails").refusal().reason(),
                             "The pyproject wrapper reaches the pyproject defaults"));
+        }
+    }
+
+    @Nested
+    @DisplayName("the mutation template rendering")
+    class MutationRendering {
+
+        private static final String A = "a/src/main/java/com/acme/A.java";
+        private static final String B = "b/src/main/java/com/acme/B.java";
+
+        @Test
+        @DisplayName("the three change forms render from one change list")
+        void threeFormsRenderFromOneChangeList() {
+            var changes = B + ":5-6," + A + ":1-2";
+            var input = new MutationRenderInput(changes, List.of("a/src/main/java", "b/src/main/java"),
+                    "/tmp/job-7", 3);
+            var checked = withMutation(mutationTemplate("{changed_classes}"));
+            var classes = passedOwn(checked, mutationRequest(input));
+            var ranges = passedOwn(withMutation(new Argv(List.of(new Argv.Literal("mutation"),
+                    new Argv.ChangeGroup(List.of("-Dchanges={changed_ranges}")), new Argv.Literal("{job_dir}"),
+                    new Argv.Literal("-Dworkers={workers}")))), mutationRequest(input));
+            var files = passedOwn(withMutation(new Argv(List.of(new Argv.Literal("mutation"),
+                    new Argv.ChangeGroup(List.of("-Dfiles={changed_files}")), new Argv.Literal("{job_dir}"),
+                    new Argv.Literal("-Dworkers={workers}")))), mutationRequest(input));
+
+            assertAll(
+                    () -> assertEquals(List.of("mutation", "-Dtarget=com.acme.A,com.acme.B", "/tmp/job-7/report",
+                            "-Dworkers=3"), classes.arguments(), "Classes render sorted and comma-separated"),
+                    () -> assertEquals(List.of("mutation", "-Dchanges=" + A + ":1-2," + B + ":5-6",
+                            "/tmp/job-7", "-Dworkers=3"), ranges.arguments(), "Ranges render sorted"),
+                    () -> assertEquals(List.of("mutation", "-Dfiles=" + A + "," + B, "/tmp/job-7",
+                            "-Dworkers=3"), files.arguments(), "Files render sorted without duplicates"));
+        }
+
+        @Test
+        @DisplayName("a job directory containing {workers} is inserted after the workers replacement")
+        void jobDirectoryWithWorkersPlaceholderIsNotRewritten() {
+            var input = new MutationRenderInput("src/main/java/com/acme/A.java:1-1",
+                    List.of("src/main/java"), "/tmp/{workers}/job", 3);
+            var checked = withMutation(new Argv(List.of(new Argv.Literal("mutation"),
+                    new Argv.ChangeGroup(List.of("-Dtarget={changed_classes}")), new Argv.Literal("{job_dir}"))));
+
+            var passed = passedOwn(checked, mutationRequest(input));
+
+            assertEquals(List.of("mutation", "-Dtarget=com.acme.A", "/tmp/{workers}/job"),
+                    passed.arguments(), "The job directory keeps its literal workers placeholder");
+        }
+
+        @Test
+        @DisplayName("a file outside every source root starts no job when classes are asked")
+        void outsideEverySourceRootRefused() {
+            var input = new MutationRenderInput(B + ":1-1", List.of("a/src/main/java"), "/tmp/job-7", 3);
+
+            var refusal = refusedOwn(withMutation(mutationTemplate("{changed_classes}")), mutationRequest(input));
+
+            assertEquals(Reason.ARGUMENT_REJECTED, refusal.reason(),
+                    "A path outside every source root is refused");
+        }
+
+        @Test
+        @DisplayName("a path that yields no valid ASCII class name starts no job")
+        void invalidClassNameRefused() {
+            var input = new MutationRenderInput("a/src/main/java/com/acme/Bad-Name.java:1-1",
+                    List.of("a/src/main/java"), "/tmp/job-7", 3);
+
+            var refusal = refusedOwn(withMutation(mutationTemplate("{changed_classes}")), mutationRequest(input));
+
+            assertEquals(Reason.ARGUMENT_REJECTED, refusal.reason(),
+                    "An invalid class name is refused before any job");
+        }
+
+        @Test
+        @DisplayName("a mutation job without change input is refused and starts no job")
+        void missingMutationInputRefused() {
+            var request = fixture.request(fixture.root.toString(), maven("mutation", null));
+
+            var refusal = refusedOwn(withMutation(mutationTemplate("{changed_classes}")), request);
+
+            assertEquals(Reason.ARGUMENT_REJECTED, refusal.reason(),
+                    "Missing mutation input is refused before any job");
+        }
+
+        @Test
+        @DisplayName("an npm mutation job omits the module group at the root and keeps it for a member")
+        void npmRootPackageOmitsModuleGroup() throws Exception {
+            Files.writeString(fixture.root.resolve("package.json"),
+                    "{\"name\":\"app\",\"workspaces\":[\"packages/*\"]}");
+            var template = new Argv(List.of(new Argv.Literal("mutation"),
+                    new Argv.ChangeGroup(List.of("-Dtarget={changed_classes}")),
+                    new Argv.ModuleGroup(List.of("--workspace", "{module}"))));
+            var checked = JobEnrolmentFixture.withBuild(enrolment,
+                    new Build(Map.of(BuildSystem.NPM, new TreeMap<>(Map.of("mutation", template))), Map.of()));
+            var input = new MutationRenderInput("src/main/java/com/acme/A.java:1-1",
+                    List.of("src/main/java"), "/tmp/job-7", 1);
+            var root = passedOwn(checked, npmMutationRequest(input, "."));
+            var member = passedOwn(checked, npmMutationRequest(input, "member"));
+
+            assertAll(
+                    () -> assertEquals(List.of("mutation", "-Dtarget=com.acme.A"), root.arguments(),
+                            "The npm root package omits the module group"),
+                    () -> assertEquals(List.of("mutation", "-Dtarget=com.acme.A", "--workspace", "member"),
+                            member.arguments(), "The npm member keeps its module group"));
+        }
+
+        private JobRequest npmMutationRequest(MutationRenderInput input, String module) {
+            return JobRequest.builder().projectId(fixture.project).workingDirectory(fixture.root.toString())
+                    .liveWorktrees(Set.of(fixture.worktree)).modules(Set.of("app", "member"))
+                    .target(new HostToolBuild("mutation", module)).mutation(input).build();
+        }
+
+        @Test
+        @DisplayName("the shipped Maven mutation template renders a two-class change element by element")
+        void shippedMavenMutationVector() {
+            var input = new MutationRenderInput(
+                    "src/main/java/com/example/Second.java:4-5,src/main/java/com/example/First.java:1-2",
+                    List.of("src/main/java"), "/tmp/job-9", 4);
+            var stage = ArgumentCheck.checkOwn(enrolment, new RecordDefaultTemplates(), mutationRequest(input));
+            var passed = assertInstanceOf(VerifyNotResolvePipeline.Stage.Passed.class, stage,
+                    "The shipped Maven mutation template passes the check");
+            var arguments = ((ArgumentCheck.Arguments) passed.value()).arguments();
+            var expected = List.of("test-compile", "org.pitest:pitest-maven:mutationCoverage",
+                    "-DtargetClasses=com.example.First,com.example.Second", "-DmutationThreshold=0",
+                    "-DcoverageThreshold=0", "-DtestStrengthThreshold=0", "-DfailWhenNoMutations=false",
+                    "-DwithHistory=false", "-DtimestampedReports=false", "-DoutputFormats=XML",
+                    "-DreportsDirectory=/tmp/job-9/pit-reports/${project.groupId}/${project.artifactId}/"
+                            + "${project.version}", "-Dthreads=4");
+
+            assertAll("The shipped Maven mutation vector matches element by element",
+                    () -> assertEquals(expected.size(), arguments.size(), "the vector has the expected length"),
+                    () -> {
+                        for (var index = 0; index < expected.size(); index++) {
+                            assertEquals(expected.get(index), arguments.get(index),
+                                    "the argument at the same index matches");
+                        }
+                    },
+                    () -> assertEquals(expected, arguments, "the whole vector matches in order"));
+        }
+
+        @Test
+        @DisplayName("a job renders no invalid template for another verb")
+        void invalidOtherTemplateRefusedAtJob() {
+            var checked = JobEnrolmentFixture.withBuild(enrolment,
+                    new Build(Map.of(BuildSystem.MAVEN, new TreeMap<>(Map.of("verify",
+                            Argv.of("verify", "{job_dir}")))), Map.of()));
+
+            var refusal = refusedOwn(checked, fixture.request(fixture.root.toString(), maven("verify", null)));
+
+            assertEquals(Reason.ARGUMENT_REJECTED, refusal.reason(),
+                    "A template breaking the shared rules is refused at the job");
         }
     }
 

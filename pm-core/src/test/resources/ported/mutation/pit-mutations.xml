@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mutations>
+  <mutation detected="true" status="KILLED" numberOfTestsRun="2">
+    <sourceFile>Calculator.java</sourceFile>
+    <mutatedClass>com.example.Calculator</mutatedClass>
+    <mutatedMethod>add</mutatedMethod>
+    <methodDescription>(II)I</methodDescription>
+    <lineNumber>15</lineNumber>
+    <mutator>org.pitest.mutationtest.engine.gregor.mutators.MathMutator</mutator>
+    <indexes>
+      <index>0</index>
+    </indexes>
+    <blocks>
+      <block>0</block>
+    </blocks>
+    <description>replaced integer addition with subtraction</description>
+    <killingTest>com.example.CalculatorTest::addsTwoNumbers</killingTest>
+  </mutation>
+  <mutation detected="false" status="SURVIVED" numberOfTestsRun="1">
+    <sourceFile>Calculator.java</sourceFile>
+    <mutatedClass>com.example.Calculator</mutatedClass>
+    <mutatedMethod>add</mutatedMethod>
+    <methodDescription>(II)I</methodDescription>
+    <lineNumber>16</lineNumber>
+    <mutator>org.pitest.mutationtest.engine.gregor.mutators.ConditionalsBoundaryMutator</mutator>
+    <description>changed conditional boundary</description>
+  </mutation>
+  <mutation detected="false" status="NO_COVERAGE" numberOfTestsRun="0">
+    <sourceFile>Calculator.java</sourceFile>
+    <mutatedClass>com.example.Calculator</mutatedClass>
+    <mutatedMethod>multiply</mutatedMethod>
+    <methodDescription>(II)I</methodDescription>
+    <lineNumber>24</lineNumber>
+    <mutator>org.pitest.mutationtest.engine.gregor.mutators.MathMutator</mutator>
+    <description>replaced integer multiplication with division</description>
+  </mutation>
+  <mutation detected="true" status="TIMED_OUT" numberOfTestsRun="1">
+    <sourceFile>Calculator.java</sourceFile>
+    <mutatedClass>com.example.Calculator</mutatedClass>
+    <mutatedMethod>slow</mutatedMethod>
+    <methodDescription>(J)J</methodDescription>
+    <lineNumber>31</lineNumber>
+    <mutator>org.pitest.mutationtest.engine.gregor.mutators.VoidMethodCallMutator</mutator>
+    <description>removed call to slow work</description>
+  </mutation>
+  <mutation detected="false" status="NON_VIABLE" numberOfTestsRun="0">
+    <sourceFile>Calculator.java</sourceFile>
+    <mutatedClass>com.example.Calculator</mutatedClass>
+    <mutatedMethod>divide</mutatedMethod>
+    <methodDescription>(II)I</methodDescription>
+    <lineNumber>40</lineNumber>
+    <mutator>org.pitest.mutationtest.engine.gregor.mutators.MathMutator</mutator>
+    <description>replaced integer division with multiplication</description>
+  </mutation>
+  <mutation detected="true" status="MEMORY_ERROR" numberOfTestsRun="0">
+    <sourceFile>Calculator.java</sourceFile>
+    <mutatedClass>com.example.Calculator</mutatedClass>
+    <mutatedMethod>add</mutatedMethod>
+    <methodDescription>(II)I</methodDescription>
+    <lineNumber>17</lineNumber>
+    <mutator>org.pitest.mutationtest.engine.gregor.mutators.returns.BooleanFalseReturnValsMutator</mutator>
+    <description>replaced return value with false</description>
+  </mutation>
+  <mutation detected="false" status="RUN_ERROR" numberOfTestsRun="0">
+    <sourceFile>Calculator.java</sourceFile>
+    <mutatedClass>com.example.Calculator</mutatedClass>
+    <mutatedMethod>add</mutatedMethod>
+    <methodDescription>(II)I</methodDescription>
+    <lineNumber>18</lineNumber>
+    <mutator>org.pitest.mutationtest.engine.gregor.mutators.VoidMethodCallMutator</mutator>
+    <description>removed call to helper</description>
+  </mutation>
+</mutations>

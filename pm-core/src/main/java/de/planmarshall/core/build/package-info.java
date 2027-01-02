@@ -32,6 +32,15 @@
  * {@link de.planmarshall.core.build.CoverageParseResult}: the parsed report, or a refusal that names the format, never a
  * report of zeros. The threshold verdict and the low-coverage list compare the line percentage only.
  * <p>
+ * The package also carries the two native mutation report parsers — {@link
+ * de.planmarshall.core.build.PitReportParser} ({@code pit-xml}) and {@link
+ * de.planmarshall.core.build.MutationReportJsonParser} ({@code mutation-report-json}) — over the model {@link
+ * de.planmarshall.core.build.MutationReport} with its closed {@link de.planmarshall.core.build.MutationStatus} and
+ * {@link de.planmarshall.core.build.MutationFormat}, and the id-only registry {@link
+ * de.planmarshall.core.build.MutationReportParsers}. Both parsers stream a report within the byte cap of the coverage
+ * reports, skip embedded source text, refuse a DTD, a missing, cut, stale or unknown-status report naming the format,
+ * and read the report whatever the job's exit code was. Their decisions are {@code core-build/028}.
+ * <p>
  * The package also carries {@link de.planmarshall.core.build.UnparsedEvidence}, the bounded, redacted tail of a raw build
  * log and the URI of the full log, which a build that ended {@code failed_unparsed} hands on without inventing a
  * diagnostic.

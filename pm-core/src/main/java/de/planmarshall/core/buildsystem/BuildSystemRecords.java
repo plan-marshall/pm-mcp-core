@@ -23,6 +23,7 @@ import java.util.Set;
 import java.util.TreeSet;
 
 import de.planmarshall.core.build.CoverageParsers;
+import de.planmarshall.core.build.MutationReportParsers;
 import de.planmarshall.core.buildsystem.BuildSystemRecordValidator.Registries;
 import de.planmarshall.core.discovery.DiscoveryParsers;
 import de.planmarshall.core.domain.DiscoveredModuleFacts;
@@ -53,6 +54,10 @@ public final class BuildSystemRecords {
     /** The compiled build-log parser ids of the shipped records. */
     public static final Set<String> COMPILED_LOG_PARSERS = Set.of("maven", "gradle", "npm", "pyproject");
 
+    /** The compiled mutation report parser ids of the shipped registry (Job Runtime § Native Mutation Report Parsers). */
+    public static final Set<String> COMPILED_MUTATION_PARSERS =
+            Collections.unmodifiableSet(new LinkedHashSet<>(MutationReportParsers.compiled().ids()));
+
     private final Map<String, BuildSystemRecord> records;
 
     private BuildSystemRecords(Map<String, BuildSystemRecord> records) {
@@ -67,7 +72,7 @@ public final class BuildSystemRecords {
     /** @return the ids the shipped records resolve against, taken from the compiled registries of this module */
     public static Registries compiledRegistries() {
         return new Registries(DiscoveryParsers.compiled().ids(), COMPILED_LOG_PARSERS,
-                CoverageParsers.compiled().ids());
+                CoverageParsers.compiled().ids(), COMPILED_MUTATION_PARSERS);
     }
 
     /**

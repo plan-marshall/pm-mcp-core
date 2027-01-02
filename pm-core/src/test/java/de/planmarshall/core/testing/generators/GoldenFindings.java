@@ -28,8 +28,8 @@ public class GoldenFindings {
     public static final String MUTATION_CREATED_AT = "2026-01-01T00:00:00Z";
 
     /**
-     * The finding the mutation step files for the mutant {@code MATH} that survives in line 42 of {@code a.B}, as the
-     * codec of the findings ledger writes it.
+     * The finding the mutation step files for the mutant {@code MATH} that survives in line 42 of
+     * {@code src/main/java/a/B.java}, as the codec of the findings ledger writes it.
      */
     public static final String MUTATION = """
             {"format_version":1,"finding_id":"F-7","source":"mutation","finding_type":"surviving_mutant",\
@@ -37,7 +37,8 @@ public class GoldenFindings {
             "requirement_refs":null,"severity":"minor","submitted_severity":null,"security":null,\
             "blocking":false,"status":"open","rule_id":null,"domain":null,"disposition":null,\
             "suppress_reason":null,"introduced_by":null,"resolution":"pending","scope_class":null,\
-            "carried_to":null,"file_path":null,"line":42,"summary":"Surviving mutant in a.B:42 (MATH)",\
+            "carried_to":null,"file_path":"src/main/java/a/B.java","line":42,\
+            "summary":"Surviving mutant in src/main/java/a/B.java:42 (MATH): survived",\
             "body":null,"author":null,"bot_kind":null,"raised_at_head":null,"reading":null,\
             "reviewed_commit_sha":null,"edit_marker":null,"evidence":null,"provider_ref":null,\
             "disposition_rationale":null,"transmit_outcome":"pending","transmit_reason":null,\

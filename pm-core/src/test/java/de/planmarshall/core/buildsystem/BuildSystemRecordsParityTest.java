@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -21,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -50,6 +52,7 @@ class BuildSystemRecordsParityTest {
             switch (element) {
                 case Argv.Literal(var value) -> arguments.add(value);
                 case Argv.ModuleGroup(var group) -> arguments.add(String.join(" ", group));
+                case Argv.ChangeGroup(var group) -> arguments.add(String.join(" ", group));
             }
         }
         return arguments;
@@ -134,6 +137,73 @@ class BuildSystemRecordsParityTest {
                 }),
                 () -> assertEquals(RECORDS.ids(), Set.copyOf(discovery.ids()),
                         "The discovery registry and the catalogue share their ids"));
+    }
+
+    // Contract: Job Runtime § Native Mutation Report Parsers names the two compiled parser ids.
+    @Test
+    @DisplayName("the compiled mutation parser ids are the two specified ids")
+    void compiledMutationParserIdsAreTheSpecifiedIds() {
+        assertEquals(BuildSystemRecords.COMPILED_MUTATION_PARSERS, Set.of("pit-xml", "mutation-report-json"),
+                "The mutation parser registry carries the two ids");
+    }
+
+    // Contract: Domain Extensions § Build Systems and Phase Workflows § Mutation Step: only Maven ships a mutation
+    // template, and it names the PIT XML parser.
+    @Test
+    @DisplayName("only Maven ships a mutation template and it names pit-xml")
+    void mavenAloneShipsAMutationTemplate() {
+        var maven = RECORDS.require("maven");
+        var arguments = arguments(maven.canonicalTemplates().get("mutation"));
+
+        assertAll("Only Maven ships a mutation template",
+                () -> assertEquals(Set.of("maven"), RECORDS.records().stream()
+                                .filter(buildSystem -> buildSystem.canonicalTemplates().containsKey("mutation"))
+                                .map(BuildSystemRecord::buildSystemId).collect(Collectors.toSet()),
+                        "Maven alone carries the mutation template"),
+                () -> assertEquals("pit-xml", maven.mutationParser(), "Maven names the PIT XML parser"),
+                () -> assertEquals("test-compile", arguments.getFirst(), "Maven compiles before PIT runs"),
+                () -> assertTrue(arguments.contains("org.pitest:pitest-maven:mutationCoverage"),
+                        "Maven calls the PIT plugin by coordinates"),
+                () -> assertTrue(arguments.contains("-DtargetClasses={changed_classes}"),
+                        "Maven renders changed classes into targetClasses"),
+                () -> assertTrue(arguments.contains("-DmutationThreshold=0"), "The mutation threshold is zero"),
+                () -> assertTrue(arguments.contains("-DcoverageThreshold=0"), "The coverage threshold is zero"),
+                () -> assertTrue(arguments.contains("-DtestStrengthThreshold=0"), "The strength threshold is zero"),
+                () -> assertTrue(arguments.contains("-DfailWhenNoMutations=false"),
+                        "A run without mutants does not fail"),
+                () -> assertTrue(arguments.contains("-DwithHistory=false"), "PIT's temporary history is disabled"),
+                () -> assertTrue(arguments.contains("-DtimestampedReports=false"),
+                        "Reports use the deterministic per-module report path"),
+                () -> assertTrue(arguments.contains("-DoutputFormats=XML"), "PIT writes its XML report"),
+                () -> assertTrue(arguments.contains(
+                                "-DreportsDirectory={job_dir}/pit-reports/${project.groupId}/"
+                                        + "${project.artifactId}/${project.version}"),
+                        "Each module's report is written below its own job subdirectory"),
+                () -> assertTrue(arguments.contains("-Dthreads={workers}"), "Workers follow the job allowance"),
+                () -> assertNull(RECORDS.require("gradle").mutationParser(),
+                        "Gradle names no mutation parser"),
+                () -> assertNull(RECORDS.require("npm").mutationParser(), "npm names no mutation parser"),
+                () -> assertNull(RECORDS.require("pyproject").mutationParser(),
+                        "pyproject names no mutation parser"));
+    }
+
+    @Test
+    @DisplayName("the PIT report path distinguishes full Maven coordinates whose parts contain dots")
+    void pitReportPathIsUnambiguousForFullCoordinates() {
+        var template = RECORDS.require("maven").canonicalTemplates().get("mutation");
+        var prefix = "-DreportsDirectory=";
+        var directory = arguments(template).stream().filter(argument -> argument.startsWith(prefix)).findFirst()
+                .orElseThrow().substring(prefix.length());
+        var first = directory.replace("${project.groupId}", "com.example")
+                .replace("${project.artifactId}", "lib").replace("${project.version}", "1");
+        var second = directory.replace("${project.groupId}", "com")
+                .replace("${project.artifactId}", "example.lib").replace("${project.version}", "1");
+
+        assertAll(
+                () -> assertTrue(directory.contains("/${project.groupId}/${project.artifactId}/${project.version}"),
+                        "The three coordinate parts are separated by path separators"),
+                () -> assertFalse(first.equals(second),
+                        "Coordinates with different groupId boundaries have different report paths"));
     }
 
     @Test

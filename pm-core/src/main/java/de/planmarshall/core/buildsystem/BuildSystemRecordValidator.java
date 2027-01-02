@@ -21,6 +21,7 @@ import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
@@ -31,6 +32,7 @@ import de.planmarshall.core.id.RoleName;
 import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.profile.ProfileRefusal;
+import de.planmarshall.core.store.ArgumentTemplateRules;
 import de.planmarshall.core.store.ProjectEnrolment.Argv;
 
 /**
@@ -38,10 +40,13 @@ import de.planmarshall.core.store.ProjectEnrolment.Argv;
  * as Data, Build Systems; § Validation).
  * <p>
  * The validator is handed the ids of the registries the record resolves against: the compiled discovery parsers, the
- * build-log parsers and the coverage parsers. An implementation id outside those sets is refused as
- * {@code unknown_implementation}, naming the member and the id. The {@code log_parser} member may also name
- * {@code project-script}, the operator's enrolled script; the other two implementation members admit only a compiled
- * parser.
+ * build-log parsers, the coverage parsers and the mutation report parsers. An implementation id outside those sets is
+ * refused as {@code unknown_implementation}, naming the member and the id. The {@code log_parser} member may also name
+ * {@code project-script}, the operator's enrolled script; the other implementation members admit only a compiled
+ * parser. The template checks are those of {@link ArgumentTemplateRules}, shared with the enrolment policy and the job's
+ * argument check. A mutation template's literals and change group may begin with {@code -D}, which carries the
+ * mutation tool's own options; the other forbidden free flags stay refused in every canonical template, and {@code -D}
+ * stays refused in every other canonical template.
  *
  * @since 0.1
  */
@@ -62,12 +67,13 @@ public class BuildSystemRecordValidator {
     public static final String NAME_DISCOVERY = "discovery";
     public static final String NAME_LOG_PARSER = "log_parser";
     public static final String NAME_COVERAGE_PARSER = "coverage_parser";
+    public static final String NAME_MUTATION_PARSER = "mutation_parser";
     public static final String NAME_ENABLED = "enabled";
 
     /** The members a record may carry. */
     static final Set<String> MEMBERS = Set.of(NAME_BUILD_SYSTEM_ID, NAME_SERVED_DOMAIN, NAME_CLASSIFY_GLOBS,
             NAME_WRAPPERS, NAME_CANONICAL_TEMPLATES, NAME_COMMAND_NAMES, NAME_DISCOVERY_TEMPLATES, NAME_DISCOVERY,
-            NAME_LOG_PARSER, NAME_COVERAGE_PARSER, NAME_ENABLED);
+            NAME_LOG_PARSER, NAME_COVERAGE_PARSER, NAME_MUTATION_PARSER, NAME_ENABLED);
 
     /** The members a record must carry. */
     static final Set<String> REQUIRED = Set.of(NAME_BUILD_SYSTEM_ID, NAME_SERVED_DOMAIN, NAME_CLASSIFY_GLOBS,
@@ -100,15 +106,19 @@ public class BuildSystemRecordValidator {
     /** The canonical build verb set, the effective configuration's closed build-verb set. */
     static final Set<String> CANONICAL_VERBS = EffectiveConfigKeys.buildVerbs();
 
-    /** The verbs a project may name a command for: every canonical verb but the server-only {@code prepare}. */
-    static final Set<String> COMMAND_NAME_VERBS = CANONICAL_VERBS.stream().filter(verb -> !"prepare".equals(verb))
+    /** The verbs a project may name a command for: every canonical verb but the server-only ones. */
+    static final Set<String> COMMAND_NAME_VERBS = CANONICAL_VERBS.stream()
+            .filter(verb -> !ArgumentTemplateRules.SERVER_ONLY_VERBS.contains(verb))
             .collect(Collectors.toUnmodifiableSet());
 
     /** The reserved file-tree system ids, which are no build-system record ids. */
     public static final Set<String> RESERVED_IDS = Set.of("none", "documentation", "marshall-plugin");
 
+    /** The system-property flag that carries a mutation template's own tool options. */
+    private static final String PROPERTY_DEFINITION_FLAG = "-D";
+
     /** The forbidden short free flags of a canonical template, matched as prefixes. */
-    public static final List<String> FORBIDDEN_SHORT_FLAGS = List.of("-D", "-f", "-s");
+    public static final List<String> FORBIDDEN_SHORT_FLAGS = List.of(PROPERTY_DEFINITION_FLAG, "-f", "-s");
 
     /** The forbidden long free flags of a canonical template, matched alone or with {@code =value}. */
     public static final List<String> FORBIDDEN_LONG_FLAGS = List.of("--file", "--settings", "--init-script");
@@ -129,9 +139,12 @@ public class BuildSystemRecordValidator {
      * @param discoveryParsers the ids of the compiled discovery parsers
      * @param logParsers       the ids of the compiled build-log parsers
      * @param coverageParsers  the ids of the compiled coverage parsers
+     * @param mutationParsers  the ids of the compiled mutation report parsers
      * @since 0.1
      */
-    public record Registries(Set<String> discoveryParsers, Set<String> logParsers, Set<String> coverageParsers) {
+    @Builder
+    public record Registries(Set<String> discoveryParsers, Set<String> logParsers, Set<String> coverageParsers,
+    Set<String> mutationParsers) {
 
         /**
          * @throws NullPointerException if a set is {@code null}
@@ -140,6 +153,7 @@ public class BuildSystemRecordValidator {
             discoveryParsers = Set.copyOf(Objects.requireNonNull(discoveryParsers, "discoveryParsers"));
             logParsers = Set.copyOf(Objects.requireNonNull(logParsers, "logParsers"));
             coverageParsers = Set.copyOf(Objects.requireNonNull(coverageParsers, "coverageParsers"));
+            mutationParsers = Set.copyOf(Objects.requireNonNull(mutationParsers, "mutationParsers"));
         }
     }
 
@@ -206,6 +220,11 @@ public class BuildSystemRecordValidator {
             var logParser = implementation(NAME_LOG_PARSER, required(root, "", NAME_LOG_PARSER),
                     registries.logParsers(), true);
             var coverageParser = coverageParser(root);
+            var mutationParser = mutationParser(root);
+            if (canonicalTemplates.containsKey(ArgumentTemplateRules.MUTATION_VERB) && mutationParser.isEmpty()) {
+                throw BuildSystemRecordRefusal.invalid(document, pointer("", NAME_MUTATION_PARSER),
+                        "'%s' is required by a mutation template".formatted(NAME_MUTATION_PARSER));
+            }
             var enabled = optional(root, NAME_ENABLED)
                     .map(value -> bool(value, pointer("", NAME_ENABLED), NAME_ENABLED))
                     .orElse(true);
@@ -220,6 +239,7 @@ public class BuildSystemRecordValidator {
                     .discovery(discovery)
                     .logParser(logParser)
                     .coverageParser(coverageParser.orElse(null))
+                    .mutationParser(mutationParser.orElse(null))
                     .enabled(enabled)
                     .build();
         }
@@ -358,90 +378,98 @@ public class BuildSystemRecordValidator {
                     throw BuildSystemRecordRefusal.invalid(document, pointer(pointer, key),
                             "not %s: '%s'".formatted(what, key));
                 }
-                templates.put(key, template(member.getValue(), pointer(pointer, key), canonical));
+                templates.put(key, template(member.getValue(), pointer(pointer, key), canonical ? key : null,
+                        canonical));
             }
             return templates;
         }
 
-        private Argv template(JsonNode node, String pointer, boolean canonical) {
+        private Argv template(JsonNode node, String pointer, @Nullable String verb, boolean canonical) {
+            var mutation = ArgumentTemplateRules.MUTATION_VERB.equals(verb);
             var elements = array(node, pointer, "template", 1, 64);
+            var argv = templateElements(elements, pointer, canonical, mutation);
+            var template = new Argv(argv);
+            validateTemplate(verb, template, pointer);
+            return template;
+        }
+
+        private List<Argv.Element> templateElements(List<JsonNode> elements, String pointer, boolean canonical,
+                boolean mutation) {
             var argv = new ArrayList<Argv.Element>();
-            var groups = 0;
-            var literals = 0;
             for (var index = 0; index < elements.size(); index++) {
                 var element = elements.get(index);
                 var elementPointer = pointer + "/" + index;
                 if (element.isString()) {
-                    var value = text(element, elementPointer, "argument", 1024);
-                    if (value.isEmpty()) {
-                        throw BuildSystemRecordRefusal.invalid(document, elementPointer,
-                                "an argument is not empty");
-                    }
-                    rejectPlaceholders(value, elementPointer, false);
-                    if (canonical) {
-                        rejectForbiddenFlag(value, elementPointer);
-                    }
-                    literals++;
-                    argv.add(new Argv.Literal(value));
+                    argv.add(new Argv.Literal(templateArgument(element, elementPointer, canonical, mutation)));
                 } else if (element.isArray()) {
-                    groups++;
-                    if (groups > 1) {
-                        throw BuildSystemRecordRefusal.invalid(document, elementPointer,
-                                "a template has at most one module-argument group");
-                    }
-                    argv.add(new Argv.ModuleGroup(moduleGroup(element, elementPointer, canonical)));
+                    argv.add(ArgumentTemplateRules.group(
+                            argumentGroup(element, elementPointer, canonical, mutation)));
                 } else {
                     throw BuildSystemRecordRefusal.invalid(document, elementPointer,
-                            "a template element is a string or a module-argument group");
+                            "a template element is a string or an argument group");
                 }
             }
-            if (literals == 0) {
-                throw BuildSystemRecordRefusal.invalid(document, pointer,
-                        "a template carries at least one literal argument outside its module-argument group");
-            }
-            return new Argv(argv);
+            return argv;
         }
 
-        private List<String> moduleGroup(JsonNode node, String pointer, boolean canonical) {
+        private String templateArgument(JsonNode element, String pointer, boolean canonical, boolean mutation) {
+            var value = text(element, pointer, "argument", 1024);
+            if (value.isEmpty()) {
+                throw BuildSystemRecordRefusal.invalid(document, pointer, "an argument is not empty");
+            }
+            if (canonical) {
+                rejectForbiddenFlag(value, pointer, mutation);
+            }
+            return value;
+        }
+
+        private void validateTemplate(@Nullable String verb, Argv template, String pointer) {
+            var violations = ArgumentTemplateRules.validate(verb, template);
+            if (violations.isEmpty()) {
+                return;
+            }
+            var violation = violations.getFirst();
+            throw BuildSystemRecordRefusal.invalid(document, violationPointer(pointer, violation),
+                    violation.message());
+        }
+
+        private static String violationPointer(String pointer, ArgumentTemplateRules.Violation violation) {
+            var violationPointer = pointer;
+            if (violation.elementIndex() != null) {
+                violationPointer = pointer + "/" + violation.elementIndex();
+                if (violation.argumentIndex() != null) {
+                    violationPointer = violationPointer + "/" + violation.argumentIndex();
+                }
+            }
+            return violationPointer;
+        }
+
+        private List<String> argumentGroup(JsonNode node, String pointer, boolean canonical, boolean mutation) {
             var elements = node.elements();
             if (elements.isEmpty()) {
-                throw BuildSystemRecordRefusal.invalid(document, pointer, "a module-argument group is not empty");
+                throw BuildSystemRecordRefusal.invalid(document, pointer, "an argument group is not empty");
             }
             var arguments = new ArrayList<String>();
-            var moduleSlot = false;
             for (var index = 0; index < elements.size(); index++) {
                 var elementPointer = pointer + "/" + index;
-                var value = text(elements.get(index), elementPointer, "module argument", 1024);
+                var value = text(elements.get(index), elementPointer, "group argument", 1024);
                 if (value.isEmpty()) {
-                    throw BuildSystemRecordRefusal.invalid(document, elementPointer, "a module argument is not empty");
+                    throw BuildSystemRecordRefusal.invalid(document, elementPointer,
+                            "a group argument is not empty");
                 }
-                rejectPlaceholders(value, elementPointer, true);
                 if (canonical) {
-                    rejectForbiddenFlag(value, elementPointer);
+                    rejectForbiddenFlag(value, elementPointer, mutation);
                 }
-                moduleSlot |= value.contains("{module}");
                 arguments.add(value);
-            }
-            if (!moduleSlot) {
-                throw BuildSystemRecordRefusal.invalid(document, pointer,
-                        "a module-argument group contains {module}");
             }
             return arguments;
         }
 
-        private void rejectPlaceholders(String value, String pointer, boolean moduleGroup) {
-            var matcher = PLACEHOLDER.matcher(value);
-            while (matcher.find()) {
-                if (!moduleGroup || !"{module}".equals(matcher.group())) {
-                    throw BuildSystemRecordRefusal.invalid(document, pointer, moduleGroup
-                            ? "a module-argument group names no placeholder but {module}: '%s'".formatted(matcher.group())
-                            : "a literal argument carries no placeholder: '%s'".formatted(matcher.group()));
-                }
-            }
-        }
-
-        private void rejectForbiddenFlag(String value, String pointer) {
+        private void rejectForbiddenFlag(String value, String pointer, boolean mutation) {
             for (var flag : FORBIDDEN_SHORT_FLAGS) {
+                if (mutation && PROPERTY_DEFINITION_FLAG.equals(flag)) {
+                    continue;
+                }
                 if (value.startsWith(flag)) {
                     throw BuildSystemRecordRefusal.invalid(document, pointer,
                             "a canonical template argument is the forbidden free flag '%s'".formatted(flag));
@@ -475,6 +503,14 @@ public class BuildSystemRecordValidator {
                 return Optional.empty();
             }
             return Optional.of(implementation(NAME_COVERAGE_PARSER, node, registries.coverageParsers(), false));
+        }
+
+        private Optional<String> mutationParser(JsonNode root) {
+            var node = optional(root, NAME_MUTATION_PARSER).orElse(null);
+            if (node == null || node.isNull()) {
+                return Optional.empty();
+            }
+            return Optional.of(implementation(NAME_MUTATION_PARSER, node, registries.mutationParsers(), false));
         }
 
         private void object(JsonNode node, String pointer, String name, Set<String> required, Set<String> allowed) {

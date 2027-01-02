@@ -105,6 +105,14 @@ class CommandNameLookupTest {
     }
 
     @Test
+    @DisplayName("a pyproject alias named mutation is proposed no template")
+    void mutationAliasIsProposedNothing() {
+        var proposals = CommandNameLookup.propose(RECORDS.require("pyproject"), Set.of("mutation"), true);
+
+        assertEquals(Map.of(), proposals, "No mutation template is proposed from an alias");
+    }
+
+    @Test
     @DisplayName("a project without an enrolled pw gets no proposal for Python")
     void noPwEnrolledProposesNoPython() {
         var proposals = CommandNameLookup.propose(RECORDS.require("pyproject"), Set.of("test", "verify"), false);

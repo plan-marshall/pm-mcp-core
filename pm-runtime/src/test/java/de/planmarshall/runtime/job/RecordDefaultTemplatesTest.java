@@ -41,6 +41,7 @@ class RecordDefaultTemplatesTest {
             switch (element) {
                 case Argv.Literal(var value) -> arguments.add(value);
                 case Argv.ModuleGroup(var group) -> arguments.add(String.join(" ", group));
+                case Argv.ChangeGroup(var group) -> arguments.add(String.join(" ", group));
             }
         }
         return arguments;

@@ -52,9 +52,11 @@ class MarkersStepTest {
     }
 
     private static List<String> expectedMarkers() {
-        // The literal list of Phase Workflows § Sanity Check, Steps (`markers`), with the 2026-12-16 addition.
+        // The literal list of Phase Workflows § Sanity Check, Steps (`markers`), with the 2026-12-16 and
+        // 2026-12-29 additions.
         return List.of("TODO", "FIXME", "@SuppressWarnings", "NOSONAR", "noinspection", "noqa", "type: ignore",
-                "pylint: disable", "eslint-disable", "@ts-ignore", "@ts-expect-error", "@Disabled", "@Ignore",
+                "pylint: disable", "eslint-disable", "@ts-ignore", "@ts-expect-error", "nosemgrep", "nosem",
+                "Stryker disable", "@DoNotMutate", "@CoverageIgnore", "pragma: no mutate", "@Disabled", "@Ignore",
                 "pytest.mark.skip", "pytest.mark.xfail", "pytest.skip(", "unittest.skip", "it.skip", "test.skip",
                 "describe.skip", "xit(", "xdescribe(", "it.only", "test.only", "describe.only", "fit(", "fdescribe(");
     }
@@ -139,6 +141,55 @@ class MarkersStepTest {
         assertAll("The accepted marker passes",
                 () -> assertEquals(SanityStepResult.State.CLEAN, result.state(), "an accepted kind passes"),
                 () -> assertTrue(result.items().isEmpty(), "the accepted marker gives no item"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"nosemgrep", "nosem", "Stryker disable", "@DoNotMutate", "@CoverageIgnore",
+            "pragma: no mutate"})
+    @DisplayName("an accepted new marker kind is no item")
+    void acceptedNewMarkerKindIsNoItem(String marker) {
+        var input = input("src/Main.java", "// " + marker + " rest", new SanityTeamFiles.Markers(Set.of(marker)));
+
+        var result = new MarkersStep().run(input);
+
+        assertAll("The accepted new marker passes",
+                () -> assertEquals(SanityStepResult.State.CLEAN, result.state(), "an accepted new kind passes"),
+                () -> assertTrue(result.items().isEmpty(), "the accepted new marker gives no item"));
+    }
+
+    @Test
+    @DisplayName("a line with nosemgrep gives one item of nosemgrep and never a nosem item")
+    void nosemgrepIsOneItemAndNotTwo() {
+        var result = new MarkersStep().run(input("src/Main.java", "// nosemgrep rest", SanityTeamFiles.Markers.empty()));
+
+        assertAll("Nosemgrep is one item and not two",
+                () -> assertEquals(SanityStepResult.State.ITEMS, result.state(), "nosemgrep is one marker item"),
+                () -> assertEquals(1, result.items().size(), "exactly one item for nosemgrep"),
+                () -> assertTrue(result.items().getFirst().evidence().endsWith(" nosemgrep"),
+                        "the item names nosemgrep on the line"));
+    }
+
+    @Test
+    @DisplayName("a nosem word on a line is an item of its own")
+    void nosemWordIsAnItem() {
+        var result = new MarkersStep().run(input("src/Main.java", "int x = 1; // nosem", SanityTeamFiles.Markers.empty()));
+
+        assertAll("A nosem word is an item",
+                () -> assertEquals(SanityStepResult.State.ITEMS, result.state(), "a nosem word is an item"),
+                () -> assertEquals(1, result.items().size(), "exactly one item for nosem"),
+                () -> assertTrue(result.items().getFirst().evidence().endsWith(" nosem"),
+                        "the item names nosem on the line"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"// xnosem", "// nosem_x", "// nosem2", "// my_nosem", "// nosemx"})
+    @DisplayName("nosem inside word characters is no item")
+    void nosemInsideWordCharactersIsNoItem(String line) {
+        var result = new MarkersStep().run(input("src/Main.java", line, SanityTeamFiles.Markers.empty()));
+
+        assertAll("A nosem inside a word is no item",
+                () -> assertEquals(SanityStepResult.State.CLEAN, result.state(), "the word is no marker"),
+                () -> assertTrue(result.items().isEmpty(), "the word gives no item"));
     }
 
     @Test

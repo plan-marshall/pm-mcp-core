@@ -27,6 +27,11 @@ coverage artifact and answer the threshold question. They are ported from `plan-
 `script-shared/scripts/build/_coverage_parse.py` and follow its rules, with the model and the XML hardening recorded in
 link:../adr/core-build/005-the-coverage-model-and-the-xml-hardening.adoc[ADR `core-build/005`].
 
+The package also carries the two native mutation report parsers — `pit-xml` (PIT's XML report) and
+`mutation-report-json` (the mutation-testing-report-schema JSON) — which read a mutation artifact into one model and
+refuse everything that cannot be read as a complete run. Their decisions are recorded in
+link:../adr/core-build/028-the-mutation-report-model-and-its-two-parsers.adoc[ADR `core-build/028`].
+
 A parser is a pure function of the log text. It reads no file except through `BuildLogText.read`, holds no state, opens no
 process and consults no configuration. A coverage parser is a pure function of the report text in the same way: it reads
 no file except through its own `parse(Path)` overload, and it returns either the report or a refusal.
@@ -131,6 +136,33 @@ percentage.
 |link:{src}/CoverageParseResult.java[`CoverageParseResult`]
 |The parse result as a value: `Parsed` carries the report, `Refused` names the format and the reason a report was not
 read.
+
+|link:{src}/MutationFormat.java[`MutationFormat`]
+|The two compiled mutation report formats (`pit-xml`, `mutation-report-json`), each with the id a build-system record
+names as `mutation_parser` and the unit it locates a mutant by (`class_and_line` or `line_range`).
+
+|link:{src}/MutationStatus.java[`MutationStatus`]
+|The closed outcome of a mutant: `KILLED`, `SURVIVED`, `NO_COVERAGE`, `TIMED_OUT`, `IGNORED` and `NON_VIABLE`.
+
+|link:{src}/MutationReport.java[`MutationReport`]
+|A parsed mutation report: its format, the mutants in report order (each with its status, file, line, optional end
+line, mutator, optional class, method, signature and ignored reason) and the tool's killed figure including every
+timed-out mutant the tool counts as killed.
+
+|link:{src}/MutationParseResult.java[`MutationParseResult`]
+|The mutation parse result as a value: `Parsed` carries the report, `Refused` names the format and the reason a report
+was not read.
+
+|link:{src}/PitReportParser.java[`PitReportParser`]
+|The PIT XML reader (`pit-xml`): a bounded StAX stream that refuses a DTD, skips embedded source text, maps every PIT
+status to the closed outcome and locates a mutant by class and line.
+
+|link:{src}/MutationReportJsonParser.java[`MutationReportJsonParser`]
+|The mutation-testing-report-schema JSON reader (`mutation-report-json`): a bounded Jackson stream that skips embedded
+source text, refuses an unknown or pending status and locates a mutant by file and line range.
+
+|link:{src}/MutationReportParsers.java[`MutationReportParsers`]
+|The id-only registry over the two compiled mutation report parsers, with `find`, `require`, `compiled` and `ids`.
 
 |link:{src}/JacocoReportParser.java[`JacocoReportParser`]
 |The JaCoCo XML reader: the four overall counters, the per-class line and branch counters, the methods with a missed
@@ -578,6 +610,105 @@ seam every refusal passes, `CoverageRefusals.of`: the reason keeps the format pr
 detail (`CoverageRefusals.MAX_DETAIL_LENGTH`), never splitting a surrogate pair; for a file-system failure the file name
 is cut so that the name and its failure kind together stay within those 256. The echo sites of the parsers stay as they
 are.
+
+== The Mutation Reports
+
+_Requirements:_ link:{spec}/job-runtime/03-parsers-and-gates.adoc#mutation-report-parsers[Job Runtime Specification § Native Mutation Report Parsers]
+
+The two mutation report parsers read the report a mutation job writes — whatever the job's exit code was, because the
+exit tells only whether the tool ran, never whether the run was clean — into one result model. The decisions are
+link:../adr/core-build/028-the-mutation-report-model-and-its-two-parsers.adoc[ADR `core-build/028`]. Both return a
+`MutationParseResult`: a `Parsed` `MutationReport`, or a `Refused` value whose reason opens with the format's id and
+names what was wrong; a refusal is never an empty report and never an all-killed run. `MutationReportParsers` is the
+id-only registry over the two compiled ids, `pit-xml` and `mutation-report-json`.
+
+`MutationReport` carries the `MutationFormat` (its id and whether it locates a mutant by `class_and_line` or by
+`line_range`), the mutants in report order and the tool's killed figure. Each `MutationReport.Mutant` carries its closed
+`MutationStatus`, the file path, the line and optional end line, the mutator, the optional class, method and signature,
+and the optional exclusion reason. The status table is:
+
+[cols="2,3",options="header"]
+|===
+|Tool status |Closed outcome
+
+|`SURVIVED` (PIT), `Survived` (JSON)
+|`SURVIVED`: a surviving mutant with reason `survived`
+
+|`NO_COVERAGE` (PIT), `NoCoverage` (JSON)
+|`NO_COVERAGE`: a surviving mutant with reason `no_coverage`, never counted as killed and never left out
+
+|`TIMED_OUT` (PIT), `Timeout`/`TimedOut` (JSON)
+|`TIMED_OUT`: never counted as killed although the tool's score counts it so
+
+|`KILLED` (PIT), `Killed` (JSON)
+|`KILLED`: the mutant's tests ran and failed, so it is detected
+
+|`IGNORED`/`EXCLUDED` (PIT), `Ignored` (JSON)
+|`IGNORED`: an exclusion naming the report's reason (its `statusReason`) or the status alone
+
+|`NON_VIABLE`/`MEMORY_ERROR`/`RUN_ERROR` (PIT), `CompileError`/`RuntimeError`/`MemoryError` (JSON)
+|`NON_VIABLE`: counted as generated but not viable for the unit it belongs to
+
+|`Pending` or a missing status
+|refused: a report with a mutant without an outcome is incomplete
+
+|Any other status
+|refused, naming the format and echoing the bounded status text
+|===
+
+The killed figure includes every `TIMED_OUT` mutant, as PIT's own score counts it; the mutation step's `MutationStep`
+subtracts its timed-out list from that figure, so a timed-out mutant is never counted as killed and a non-viable mutant
+never is either.
+
+=== PIT XML (`pit-xml`)
+
+`PitReportParser` walks PIT's XML report once as a bounded StAX stream through the hardened factory of
+`CoverageXmlReader` (DTD support and external entities off, no external access, an empty-stream resolver) and **refuses
+a `DTD` event and an entity reference**, unlike the coverage parsers which tolerate a `DOCTYPE`: a mutation report is
+read only without a DTD. The root must be `mutations`; each direct `mutation` child reads its `status` attribute (or a
+`status` child element) and the `sourceFile`, `mutatedClass`, `mutatedMethod`, `methodDescription`, `lineNumber`,
+`mutator` and optional `statusReason` child elements. A `mutation` that is not a direct child of the root or is nested
+in another mutation refuses the report naming `pit-xml`. A missing `sourceFile`, `lineNumber`, `mutator` or status, a
+non-numeric or non-positive line and an unknown status refuse the report naming `pit-xml`. Only the text directly
+inside those known child elements is collected; a nested element's text, a `source`, `lineContent` or any other
+element's text is skipped and never held. A report without mutants is a valid parsed report with an empty list. PIT's
+`methodDescription` is kept unchanged as the mutant's `signature`; it is a JVM descriptor such as `(II)I`, and
+`MutationStep.fromReport` matches it literally against `MethodRun.signature` and `ChangedMember.signature`, so a
+changed-member derivation that feeds a PIT report must supply the descriptor.
+
+=== Mutation-report JSON (`mutation-report-json`)
+
+`MutationReportJsonParser` streams the mutation-testing-report-schema JSON with Jackson and strict duplicate detection
+(so a repeated key is refused and a later status can never override an earlier one). The root `files` object maps each
+file path to its file entry, which carries its `mutants` array; a file entry without a `mutants` array refuses the
+report, while an explicit empty array is accepted. Every mutant of the array reads `mutatorName`, `status`, optional
+`statusReason` and `location.start`/`location.end` line numbers into the shared mutant. `location.end` is exclusive: a
+multiline location ending at column 1 yields the preceding line as the inclusive end line, while an end past column 1
+keeps its end line. The mutant needs no class, method or signature and locates by file and line range; the file path is
+the `files` key. `source` fields of files and test files, and every other unknown field, are skipped and never stored
+in the parsed report. `Pending`, a missing status, an unknown status, a missing mutator name or location, and a line
+below 1 or an end line before the start line refuse the report naming `mutation-report-json`. A report whose `files`
+object is empty, or whose files carry no mutant, is a valid parsed report with an empty list.
+
+=== The bounded, fresh read and its refusals
+
+A report file is read through `MutationReportRead`, which takes the job's start `Instant` and never an exit code:
+`parse(Path reportFile, Instant jobStart)` opens the file through `CoverageReportStream` with the coverage reports' byte
+cap (the same `coverage-limits.properties` resource), so a report past the cap is refused naming the cap. A report whose
+modification time is older than the job's start is refused naming the format (`the report is older than the job's
+start`), never read as this job's run; a missing or unreadable report is refused naming the format and the file name
+only, never the directory; a cut or truncated report is refused naming the format. The refused detail is bounded at
+256 characters by `MutationRefusals`, never splitting a surrogate pair. A package-private `parse(Path, long limit,
+Instant jobStart)` overload is the seam through which a test hands a smaller byte limit and proves the bounded read.
+
+=== The fixtures
+
+The fixtures live below `ported/mutation/` and are plain report files, not a ported suite: `pit-mutations.xml` and
+`mutation-report.json` are built from the tools' published formats because neither PIT nor Stryker could be run on the
+machine that wrote them, and no build downloads or runs either tool. `pit-mutations.xml` covers every published PIT
+status and `mutation-report.json` every status including the JSON `source` and `testFiles[].source` text that must be
+skipped; `PROVENANCE.adoc` in the directory records that provenance and names no tool version because they are not
+recorded runs.
 
 == The Bounds of a Read and of a Parse
 

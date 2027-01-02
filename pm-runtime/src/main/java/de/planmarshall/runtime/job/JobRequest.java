@@ -21,6 +21,7 @@ import java.util.TreeMap;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.buildsystem.MutationRenderInput;
 import de.planmarshall.core.store.ProjectEnrolment.Binding;
 import de.planmarshall.core.store.ProjectEnrolment.HostToolName;
 import de.planmarshall.core.store.ProjectEnrolment.WrapperName;
@@ -43,13 +44,16 @@ import de.planmarshall.core.store.ProjectEnrolment.WrapperName;
  * @param target           what the job runs
  * @param runRepositoryHooks whether a {@code git} job runs the repository's hooks, which the caller determines; a
  *                         {@code git} job that does gets the project's daemon store, as a build job does
+ * @param mutation         the change list, source roots, job directory and worker count of a {@code mutation} job;
+ *                         {@code null} for every other job
  * @param rootModuleId     the module id discovery assigns to the project root's path {@code "."}, or {@code null} when
  *                         the caller did not supply it
  * @since 0.1
  */
 @Builder
 public record JobRequest(String projectId, String workingDirectory, Set<Path> liveWorktrees, Set<String> modules,
-Target target, boolean runRepositoryHooks, @Nullable String rootModuleId) {
+Target target, boolean runRepositoryHooks, @Nullable MutationRenderInput mutation,
+@Nullable String rootModuleId) {
 
     /**
      * A request whose job runs no repository hook.
@@ -62,7 +66,7 @@ Target target, boolean runRepositoryHooks, @Nullable String rootModuleId) {
      */
     public JobRequest(String projectId, String workingDirectory, Set<Path> liveWorktrees, Set<String> modules,
             Target target) {
-        this(projectId, workingDirectory, liveWorktrees, modules, target, false, null);
+        this(projectId, workingDirectory, liveWorktrees, modules, target, false, null, null);
     }
 
     /**
@@ -77,11 +81,11 @@ Target target, boolean runRepositoryHooks, @Nullable String rootModuleId) {
      */
     public JobRequest(String projectId, String workingDirectory, Set<Path> liveWorktrees, Set<String> modules,
             Target target, @Nullable String rootModuleId) {
-        this(projectId, workingDirectory, liveWorktrees, modules, target, false, rootModuleId);
+        this(projectId, workingDirectory, liveWorktrees, modules, target, false, null, rootModuleId);
     }
 
     /**
-     * A request with the repository-hook flag and no discovered root module id.
+     * A request of a job that is not a {@code mutation} job and carries no discovered root module id.
      *
      * @param projectId          the project
      * @param workingDirectory   the working directory as the caller gave it
@@ -92,7 +96,7 @@ Target target, boolean runRepositoryHooks, @Nullable String rootModuleId) {
      */
     public JobRequest(String projectId, String workingDirectory, Set<Path> liveWorktrees, Set<String> modules,
             Target target, boolean runRepositoryHooks) {
-        this(projectId, workingDirectory, liveWorktrees, modules, target, runRepositoryHooks, null);
+        this(projectId, workingDirectory, liveWorktrees, modules, target, runRepositoryHooks, null, null);
     }
 
     /** The name a {@code null} value of a JSON string, a JSON number or an object member is reported under. */
