@@ -36,6 +36,7 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.core.profile.CanonicalJson;
 import de.planmarshall.core.profile.ProfileSetKind;
 import de.planmarshall.core.role.EffectiveRole;
+import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.service.InternalFaultException;
 import de.planmarshall.core.service.JobRunner;
