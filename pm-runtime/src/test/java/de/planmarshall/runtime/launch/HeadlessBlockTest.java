@@ -141,6 +141,24 @@ class HeadlessBlockTest {
     }
 
     @Test
+    @DisplayName("the usage-limit line is projected, and its absence is read as none")
+    void usageLimitLineIsProjected() {
+        var document = LaunchFixtures.document().replace("\"data_home\": null,", """
+                "data_home": null,
+                "usage_limit": {"match_pointer": "/type", "match": ["rate_limit_event"], \
+                "status": "/rate_limit_info/status", "refused": ["rejected"], "resets_at": "/rate_limit_info/resetsAt"},\
+                """);
+
+        var projected = HeadlessBlock.of(LaunchFixtures.profile(document));
+
+        assertAll(
+                () -> assertNull(block.usageLimit(), "an absent line reads as none"),
+                () -> assertEquals(new HeadlessBlock.UsageLimit("/type", List.of("rate_limit_event"),
+                                "/rate_limit_info/status", List.of("rejected"), "/rate_limit_info/resetsAt"),
+                        projected.usageLimit(), "the declared line is projected"));
+    }
+
+    @Test
     @DisplayName("a profile with helpers projects them and resolves their paths against the home")
     void helpersAndCacheHomeAreProjected() {
         var document = LaunchFixtures.document().replace("\"data_home\": null,", """

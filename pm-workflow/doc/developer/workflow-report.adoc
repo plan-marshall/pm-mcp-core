@@ -19,7 +19,9 @@ makes goes through the store that owns it.
   reports; a cursor is the identity of the last report of the previous page. `mark(id, …)`, `mark(ids, …)` and
   `markAllShown(…)` mark through the journal's one act, `ReportJournal.markRead`, and answer the payload of the
   `report.read` event, `Announcement`, which names the ids the act appended for; the act answers empty when every named
-  report was read already, and so does the service. `open(id, …)` answers the report's representation and marks it read
+  report was read already, and so does the service. `markUnread(ids, …)` takes a reading back through
+  `ReportJournal.markUnread` and answers the payload of the `report.unread` event with the ids that changed; an id the
+  journal does not hold is passed over. `open(id, …)` answers the report's representation and marks it read
   through the same act. Every marking opens one transaction of the lock seam and takes the journal's leaf lock; the reads
   take none.
 * `ReportList` — the grouped list: `ProjectReports`, `EpicReports` and `PlanReports`, each with the id of its level or
@@ -108,9 +110,10 @@ The step `default:plan-retrospective`, the readers of the stores, the detection 
 
 == How to use it
 
-The routes call `ReportService.unread` and `ReportService.page` for the list, `mark`, `markAllShown` and `open` for the
-operator's acts, and `PlanCompletionReport.read` for `GET /api/v1/plans/{plan_id}/completion`. `Announcement.sent(event)`
-is the payload of a `report.sent` event for the journal's `report` event, `Announcement.read(event)` for a `read` event;
+The routes call `ReportService.unread` and `ReportService.page` for the list, `mark`, `markAllShown`, `markUnread` and
+`open` for the operator's acts, and `PlanCompletionReport.read` for `GET /api/v1/plans/{plan_id}/completion`. `Announcement.sent(event)`
+is the payload of a `report.sent` event for the journal's `report` event, `Announcement.read(event)` for a `read` event,
+`Announcement.unread(event)` for an `unread` event;
 the stream publishes them as they are.
 
 The assembly wires the owners' readers behind `CompletionSections` and passes `TimeSources`: the observed sleep spans, the
@@ -124,7 +127,7 @@ from a wired reader is a measurement of "none".
   arrived since. The service adds no rule to it; a marking of an empty list is refused as a programming error.
 * Every read of the service folds the journal as it is at the moment of the read. A page is ordered newest first by
   `created_at` and, where two reports share it, by the identity, so two reads of one journal page identically.
-* Every marking calls the journal's act once, through the port `ReportMarking`. The journal's events cannot show a second
+* Every act that marks reports read calls the journal's act once, through the port `ReportMarking`. The journal's events cannot show a second
   call, so a test of a new marking counts the calls with a double of the port
   (link:../adr/workflow-report/002-the-marking-act-is-called-through-a-port.adoc[ADR 002]).
 * `markAllShown` names the unread reports of the journal at the moment of the call — the set the unread list shows.

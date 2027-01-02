@@ -30,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
@@ -1182,6 +1183,70 @@ class ProfileValidatorTest {
                 () -> assertEquals(ProfileRefusal.Outcome.PROFILE_INVALID, refusal.outcome(),
                         "oversized document is profile invalid"),
                 () -> assertEquals("", refusal.pointer(), "no pointer for an unread document"));
+    }
+
+    @Nested
+    @DisplayName("the usage-limit line")
+    class UsageLimitLine {
+
+        /** @return the declaration Harness Profiles, A Usage Limit, gives for the harness claude */
+        private static Map<String, Object> declaration() {
+            return new LinkedHashMap<>(Map.of("match_pointer", "/type", "match", List.of("rate_limit_event"), "status",
+                    "/rate_limit_info/status", "refused", List.of("rejected"), "resets_at",
+                    "/rate_limit_info/resetsAt"));
+        }
+
+        private static byte[] with(Object value) {
+            return ProfileFixtures.valid().set("/headless/usage_limit", value).bytes();
+        }
+
+        @Test
+        @DisplayName("the declaration of the specification passes, and so does null")
+        void aDeclarationPasses() {
+            var declared = with(declaration());
+            var none = with(null);
+
+            assertAll(
+                    () -> assertDoesNotThrow(() -> ProfileValidator.validate(declared, DOCUMENT, ProfileRules.none()),
+                            "the declared line passes"),
+                    () -> assertDoesNotThrow(() -> ProfileValidator.validate(none, DOCUMENT, ProfileRules.none()),
+                            "a harness without the line passes"));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"match_pointer", "match", "status", "refused", "resets_at"})
+        @DisplayName("a declaration without one of its members, or with an empty one, is refused")
+        void anIncompleteDeclaration(String member) {
+            var missing = declaration();
+            missing.remove(member);
+            var empty = declaration();
+            empty.computeIfPresent(member, (_, value) -> value instanceof List ? List.of() : "");
+            var withoutTheMember = with(missing);
+            var withAnEmptyOne = with(empty);
+
+            assertAll(
+                    () -> assertTrue(pointerOf(withoutTheMember).startsWith("/headless/usage_limit"),
+                            "the refusal names the declaration"),
+                    () -> assertEquals("/headless/usage_limit/" + member, pointerOf(withAnEmptyOne),
+                            "the refusal names the empty member"));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"match_pointer", "status", "resets_at"})
+        @DisplayName("a pointer that is no JSON Pointer is refused")
+        void noPointer(String member) {
+            var declaration = declaration();
+            declaration.put(member, "rate_limit_info");
+            var document = with(declaration);
+
+            assertEquals("/headless/usage_limit/" + member, pointerOf(document), "the refusal names the pointer");
+        }
+
+        private static String pointerOf(byte[] document) {
+            var rules = ProfileRules.none();
+            return assertThrows(ProfileRefusal.class, () -> ProfileValidator.validate(document, DOCUMENT, rules),
+                    "the fixture profile is refused").pointer();
+        }
     }
 
     @Nested

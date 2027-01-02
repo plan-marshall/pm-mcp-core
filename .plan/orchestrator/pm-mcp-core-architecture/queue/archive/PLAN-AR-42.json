@@ -2,10 +2,10 @@
   "id": "PLAN-AR-42",
   "slug": "a-red-run-ends-an-older-green",
   "workstream": "WS-06-recorded-red-leftovers",
-  "status": "running",
+  "status": "shipped",
   "lane": "runbook",
-  "plan_marshall_plan_id": "",
-  "pr": "",
-  "landing": "",
+  "plan_marshall_plan_id": "ar-42-a-red-run-ends-an-older-green",
+  "pr": "1399",
+  "landing": "landings/PLAN-AR-42.md",
   "seq": 42
 }

@@ -1877,10 +1877,28 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (`live-view-routes`)
 |none
 
+|The instants of the CI start window
+|link:worktree-build-and-wait-gaps.adoc[`worktree-build-and-wait-gaps`]
+|The composite job fills `CompositeWaitEvaluator.Input.readAt` with the instant of its CI read and `headPushedAt` with `WorkflowStatus.pushedAt(head)` of the head it watches, and with `null` once it has seen a run of that head. Without them an empty read stays a CI failure at once.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
 |A report unread again
 |link:worktree-build-and-wait-gaps.adoc[`worktree-build-and-wait-gaps`]
-|`POST /api/v1/reports/unread`, which appends the event `unread` of the report journal.
+|`POST /api/v1/reports/unread` over `ReportService.markUnread`, which appends the event `unread` of the report journal, and the event `report.unread` of the stream with the payload it answers (`Announcement.UNREAD_EVENT`).
 |`plan-marshall-mcp` (`live-view-routes`)
+|none
+
+|The hold of a role at its harness's usage limit
+|link:worktree-build-and-wait-gaps.adoc[`worktree-build-and-wait-gaps`]
+|The adapter of `WorkerProtocol` implements `endedAtUsageLimit(generationId)`: it reports the attempt the generation holds to `TaskProtocol.report` with `AttemptEnd.USAGE_LIMIT`, and does nothing for a generation that holds no task. The caller of a `zero_tool` worker judges its output and reports a valid result before the supervision pass that settles the end, because the protocol refuses a result after that attempt ended. Both clients show `UsageLimitHold.inForce()` beside the start-failure guard, without the holds whose configuration digest is no longer in use; in use are the digests of the role and of every override of it, each in every form (`warm`, `fresh`) the role can be started in. The `AvailabilityGuard` of a quorum answers a held role as unavailable, from the guard and from the hold; the interface gives it the role and the harness, so the adapter is made per scope and compares the digest of the configuration and the form in which that scope starts the role. The `AvailabilityGuard` of `ModelCaller` never answers from the hold, because it closes the task. One call of `WorkerSupervisor.start` carries tasks of one configuration of the role; a mixed one is refused. The vote state calls `TaskProtocol.expire` for every open vote task that no worker holds when the vote wait passed. A plan whose task waits for a held role is not `stalled`.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The usage-limit line of the shipped profile of `claude`
+|link:worktree-build-and-wait-gaps.adoc[`worktree-build-and-wait-gaps`]
+|`headless.usage_limit` of the shipped profile `claude` with the values of link:../specification/harness-profiles/01-profile-schema.adoc#usage-limit-line[Harness Profiles § A Usage Limit], and a recorded output of a limited account as its fixture. Without it a role is held only under a profile of the machine or the project that declares the member.
+|`pm-mcp-clients` (`pm-api`)
 |none
 
 |The onboarding's build-command lookup

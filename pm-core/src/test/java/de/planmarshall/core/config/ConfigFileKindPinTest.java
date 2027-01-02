@@ -97,9 +97,16 @@ import de.planmarshall.core.testing.assertions.SchemaPins.Pin;
  * {@code gate_facts.diagnostic_paths_outside_root} in place under {@code format_version: 1} per standing rule R13 —
  * decided by ADR {@code pm-core/doc/adr/core-build/014-the-gate-facts-are-typed-and-written-as-the-schema-states.adoc}
  * and PLAN-AR-19; ADR {@code core-store/072} is about job-record egress, not this change.</li>
+ * <li>{@code de/planmarshall/core/queue/queue-task.schema.json}: adds the attempt end {@code usage_limit} under
+ * {@code format_version: 1} per standing rule R13 — decided by ADR
+ * {@code pm-core/doc/adr/core-queue/017-an-attempt-that-ended-at-the-usage-limit-has-an-end-of-its-own.adoc}, for
+ * PLAN-CL-121 deliverable 3.</li>
  * <li>{@code de/planmarshall/core/store/report-event.schema.json}: clarifies the {@code created_at} description as the
  * sink-call instant in place under {@code format_version: 1} — decided by ADR
- * {@code pm-core/doc/adr/core-store/110-the-report-journal-is-one-leaf-locked-journal.adoc} and PLAN-CL-31.</li>
+ * {@code pm-core/doc/adr/core-store/110-the-report-journal-is-one-leaf-locked-journal.adoc} and PLAN-CL-31; and adds
+ * the event {@code unread} in the same way — decided by ADR
+ * {@code pm-core/doc/adr/core-store/188-a-reading-is-taken-back-by-an-event-of-its-own.adoc}, for PLAN-CL-121
+ * deliverable 4, which the pin names since.</li>
  * <li>{@code de/planmarshall/core/findings/finding-record.schema.json}: ties {@code finding_type} to {@code source} and
  * adds {@code security.reproduced_test}, in place under {@code format_version: 1} per standing rule R13 — decided by ADR
  * {@code pm-core/doc/adr/core-findings/009-the-finding-type-member-and-the-in-place-version-1-rollback.adoc} and
@@ -283,14 +290,14 @@ class ConfigFileKindPinTest {
                         "8fcb517bd0b0ce190ebe7ade29abd3614b437c0a68b524f334c51f259a5e44bb"));
         pins.put("de/planmarshall/core/profile/harness-profile-v1.schema.json",
                 Pin.unversioned("a harness profile is a published contract pinned by schema_version, not format_version;"
-                        + " amended by ADR core-profile/031",
-                        "71c447b5fd1b0072d8988b10591782fc0926b13f05e2a4bc7d005ab909b84de4"));
+                        + " amended by ADR core-profile/032",
+                        "d8eed74aa72481316f48ac1c2c1ca8219b74f2f3b64dab8c0e934b558be2e6c9"));
         pins.put("de/planmarshall/core/queue/activity-entry.schema.json",
                 Pin.changed("pm-core/doc/adr/core-queue/015-the-call-id-is-an-optional-member-left-out-when-absent.adoc",
                         "280cc03652a95bf17ebfa32d2bd84ef5e240477f6119c7a1403624a43a9c192a"));
         pins.put("de/planmarshall/core/queue/queue-task.schema.json",
-                Pin.changed("pm-core/doc/adr/core-queue/016-a-held-task-withdrawn-by-a-revision-falls-back-with-plan-revised.adoc",
-                        "38762b12fa7c6bde6d59937afd678ed764e56dcec1f2f6121119d8b532e7df18"));
+                Pin.changed("pm-core/doc/adr/core-queue/017-an-attempt-that-ended-at-the-usage-limit-has-an-end-of-its-own.adoc",
+                        "85cb44b0bae90ab562b0a4b396d0ec69cfb2dca0ba53676c1820918aaf3536f5"));
         pins.put("de/planmarshall/core/recipe/recipe-descriptor-v1.schema.json",
                 Pin.of("19b82bcdd173a3f371cb5411e4e8b2ca7296461e3dde54e51d9edb22aa24c944"));
         pins.put("de/planmarshall/core/role/role-artifact-v1.schema.json",
@@ -433,8 +440,8 @@ class ConfigFileKindPinTest {
                 Pin.unversioned("a replan record is a type plus codec, not a versioned file kind",
                         "824128fafa7ffb00eaa3960cd312ab01e19a7d87a64ca8fd27f6a47458aa1996"));
         pins.put("de/planmarshall/core/store/report-event.schema.json",
-                Pin.changed("pm-core/doc/adr/core-store/110-the-report-journal-is-one-leaf-locked-journal.adoc",
-                        "1925b84f408c3551793ddafda929d679d8bb56e5dd29a3a062d19075c65bd4af"));
+                Pin.changed("pm-core/doc/adr/core-store/188-a-reading-is-taken-back-by-an-event-of-its-own.adoc",
+                        "a34609e36de00a33df59d08f958239fdc0d7afa41c427b3c6d010679f79e405a"));
         pins.put("de/planmarshall/core/store/merge-queue.schema.json",
                 Pin.of("459e215be12db62bf8c22da288b2866ed31601f9e0b90cf33e6bc91493eafc47"));
         pins.put("de/planmarshall/core/store/review-draft.schema.json",
