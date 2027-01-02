@@ -71,7 +71,7 @@ public record StageFacts(@Nullable Long exitCode, @Nullable Boolean sigtermExite
 @Nullable Set<String> environmentNames, @Nullable Set<String> eventKinds,
 @Nullable Map<String, String> usageFigures, @Nullable Boolean pointerResolved,
 @Nullable Map<String, Long> settingsTimeoutsMillis, @Nullable Long settingsBudgetMillis,
-boolean deadlineReached, @Nullable String sessionId) {
+boolean deadlineReached, @Nullable String sessionId, @Nullable Set<String> servedModels) {
 
     /** The longest environment name an evaluator keeps (the stage model's bound). */
     static final int MAX_NAME = 64;
@@ -84,6 +84,9 @@ boolean deadlineReached, @Nullable String sessionId) {
 
     /** The longest session id a structured result may carry, the bound of the resume argument's own check. */
     static final int MAX_SESSION_ID = 128;
+
+    /** The longest served model identifier an evaluator keeps. */
+    static final int MAX_SERVED_MODEL = 128;
 
     /** The facts of a job the runtime measured nothing of, the matched control of every row. */
     private static final StageFacts UNMEASURED = builder().build();
@@ -101,6 +104,16 @@ boolean deadlineReached, @Nullable String sessionId) {
         }
         if (eventKinds != null) {
             eventKinds = Set.copyOf(eventKinds);
+        }
+        if (servedModels != null) {
+            var models = new LinkedHashSet<String>();
+            for (var model : servedModels) {
+                if (model != null && !model.isBlank() && model.length() <= MAX_SERVED_MODEL
+                        && model.chars().noneMatch(character -> Character.isISOControl((char) character))) {
+                    models.add(model);
+                }
+            }
+            servedModels = Set.copyOf(models);
         }
         settingsTimeoutsMillis = validatedTimeouts(settingsTimeoutsMillis);
         if (sessionId != null && (sessionId.isBlank() || sessionId.length() > MAX_SESSION_ID
@@ -273,7 +286,7 @@ boolean deadlineReached, @Nullable String sessionId) {
     public StageFacts withSettingsBudget(long budgetMillis) {
         return new StageFacts(exitCode, sigtermExitedInHeldWait, relayLeft, resultParsed, everyLineDeclaredFormat,
                 environmentNames, eventKinds, usageFigures, pointerResolved, settingsTimeoutsMillis, budgetMillis,
-                deadlineReached, sessionId);
+                deadlineReached, sessionId, servedModels);
     }
 
     /**
@@ -283,6 +296,6 @@ boolean deadlineReached, @Nullable String sessionId) {
     public StageFacts withDeadlineReached(boolean reached) {
         return new StageFacts(exitCode, sigtermExitedInHeldWait, relayLeft, resultParsed, everyLineDeclaredFormat,
                 environmentNames, eventKinds, usageFigures, pointerResolved, settingsTimeoutsMillis,
-                settingsBudgetMillis, reached, sessionId);
+                settingsBudgetMillis, reached, sessionId, servedModels);
     }
 }

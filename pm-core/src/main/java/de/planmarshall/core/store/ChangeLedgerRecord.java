@@ -50,6 +50,8 @@ import de.planmarshall.core.findings.RemediationRound;
  * @param worktreeShaVersion the hash version of the digest
  * @param worktreeShaFailure why the digest is unavailable; non-null exactly then
  * @param gateKind           the gate the row proves, or {@code null}
+ * @param buildSystem        the build system of a row whose gate is a canonical verb; {@code null} for a
+ *                           {@code ci_check} row and every other kind
  * @param outcome            the outcome of the run, or {@code null}
  * @param durationMs         the measured duration, or {@code null}
  * @param jobId              the job that produced the row, or {@code null}
@@ -72,7 +74,8 @@ import de.planmarshall.core.findings.RemediationRound;
  */
 @Builder(toBuilder = true)
 public record ChangeLedgerRecord(Kind kind, String worktreeSha, int worktreeShaVersion,
-@Nullable WorktreeShaFailure worktreeShaFailure, @Nullable String gateKind, @Nullable Outcome outcome,
+@Nullable WorktreeShaFailure worktreeShaFailure, @Nullable String gateKind, @Nullable String buildSystem,
+@Nullable Outcome outcome,
 @Nullable Long durationMs, @Nullable String jobId, @Nullable String commitSha, List<String> changedPaths,
 @Nullable ChangeOrigin changeOrigin, @Nullable RemediationRound remediation, @Nullable Expect expect,
 @Nullable ExpectResult expectResult, @Nullable String head, List<String> dirtyPaths, List<TestFile> testFiles, List<String> failedTests,
@@ -90,6 +93,8 @@ Instant recordedAt) {
     private static final Pattern JOB_ID = Pattern.compile("[bcgp]-[0-9a-f]{16}");
     private static final Pattern GATE_KIND = Pattern.compile(
             "(compile|test-compile|module-tests|integration-tests|e2e|coverage|quality-gate|arch-gate|verify|ci_check:[\\x20-\\x7E]{1,128})");
+    private static final Pattern BUILD_SYSTEM = Pattern.compile("[a-z][a-z0-9_-]{0,31}");
+    private static final String CI_CHECK_PREFIX = "ci_check:";
     private static final String UNAVAILABLE = "unavailable";
 
     /**
@@ -434,6 +439,18 @@ Instant recordedAt) {
         }
         if (gateKind != null && !GATE_KIND.matcher(gateKind).matches()) {
             throw new IllegalArgumentException("'gate_kind' is not a gate: " + gateKind);
+        }
+        if (buildSystem != null && !BUILD_SYSTEM.matcher(buildSystem).matches()) {
+            throw new IllegalArgumentException("'build_system' is not a build system id: " + buildSystem);
+        }
+        boolean gateRow = kind == Kind.BUILD || kind == Kind.BASELINE_RED;
+        boolean canonicalGate = gateRow && gateKind != null && !gateKind.startsWith(CI_CHECK_PREFIX);
+        if (canonicalGate && buildSystem == null) {
+            throw new IllegalArgumentException("A row whose gate is a canonical verb carries 'build_system'");
+        }
+        if (!canonicalGate && buildSystem != null) {
+            throw new IllegalArgumentException(
+                    "Only a row whose gate is a canonical verb carries 'build_system'");
         }
         if (jobId != null) {
             requirePattern(jobId, JOB_ID, "job_id");

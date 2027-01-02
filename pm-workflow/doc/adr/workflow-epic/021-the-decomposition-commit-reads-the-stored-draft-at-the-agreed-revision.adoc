@@ -26,12 +26,12 @@ revision the operator agreed to, and reads the stored draft from `DecompositionD
 * A stored draft of another revision is refused with `SettingsConflict` carrying the agreed revision, the current
   revision and the current draft; nothing is written to the ledger and the stored draft stays.
 * A stored draft of the agreed revision is the one checked and written, not the object handed in.
-* A missing stored draft (the crash after the draft deletion) is read as done when the deletion recorded the exact
-  agreed draft's SHA-256 and the SHA-256 of the ledger the commit left (the header, the committed rows and `spec.md`) in
-  `decomposition-committed`, and the ledger holds what that draft asks for: the intent, the merged workstreams and the
-  active lifecycle; at least one staged row, each still `staged` with its staged fields and chat origin; the dropped
-  rows retired; and every agreed section written in `spec.md` (compared in the canonical form `EpicSpec` reads).
-  Otherwise the commit refuses that no saved decomposition draft exists for the commit.
+* A missing stored draft is read as done only when the deletion mark `decomposition-committed` says that a commit made
+  the deletion and carries the exact agreed draft's SHA-256; the commit then returns the current header, whatever
+  changed in the ledger since (the automatic mode, a started row, a follow-up in `spec.md`). A draft discarded without
+  a commit is never read as done, and every other agreement to a draft that is not stored is refused `SettingsConflict`
+  with the last revision and no draft. The digest over the ledger and the comparison with it are gone: the deletion is
+  the commit's last step, so the mark proves the commit.
 * All checks of the agreed draft run before the first ledger write; the write order and its crash hooks are unchanged.
 
 == Alternatives Considered
@@ -43,18 +43,26 @@ revision the operator agreed to, and reads the stored draft from `DecompositionD
    a second record would need a new schema member and a new crash window.
 3. *Read the draft only while it exists and refuse an absent one.* _Rejected_: the last crash window, after the draft's
    deletion, would turn a completed commit into an error on repeat.
+4. *Compare the post-commit ledger digest on the repeat.* _Rejected_ (amended by PLAN-CL-129 deliverable 4): the
+   ledger legitimately changes after the commit (the automatic mode, a row that starts, a follow-up in `spec.md`), so
+   the digest refused a commit that had ended. The deletion mark that a commit made records the proof.
 
 == Consequences
 
 * An edit of the draft between the review and the agreement makes the agreement a conflict, with the current revision
   and the current draft, and leaves the ledger untouched.
-* A repeated commit resumes a crash after every step, also after its last, to the same ledger.
+* A repeated commit resumes a crash after every step, also after its last, to the same ledger, and a commit that ended
+  stays ended after later ledger changes.
+* A discarded draft and any other agreement to a draft that is not stored are refused `SettingsConflict`, never
+  `IllegalStateException`.
 * The commit's caller must pass the draft at the revision it agreed to; the revision is the draft's own member.
 
 == Source
 
 * Staged spec `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-128-an-act-names-the-revision-it-was-made-on.md`,
   deliverable 2
+* Staged spec `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-129-a-text-that-stalls-no-supervision.md`,
+  deliverable 4
 * link:../../../../doc/specification/model-work/08-epic-coordination.adoc#decomposition-review[Model Work § The Decomposition Is Reviewed]
 * `pm-workflow/src/main/java/de/planmarshall/workflow/epic/DecompositionCommit.java`
 * link:../../../../pm-core/doc/adr/core-store/185-the-epic-drafts-carry-a-revision-and-refuse-a-stale-write.adoc[ADR core-store/185]

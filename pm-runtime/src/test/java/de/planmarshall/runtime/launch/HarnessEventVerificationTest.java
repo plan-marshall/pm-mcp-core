@@ -103,7 +103,7 @@ class HarnessEventVerificationTest {
         var broken = List.of(
                 "{\"type\":\"assistant\",\"message\":{}}",
                 "{\"type\":\"tool_use\",\"input\":{}}",
-                "{\"type\":\"tool_result\",\"size\":\"" + Generators.letterStrings(1, 8).next() + "\"}",
+                "{\"type\":\"tool_result\",\"size\":true}",
                 "{\"type\":\"file\"}",
                 "{\"type\":\"result\"}");
 

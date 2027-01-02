@@ -61,17 +61,31 @@ would read as an option) are refused. `COMMAND_NAME_VERBS` is the single compile
 `BuildSystemRecordValidatorTest` ties it to the schema's enumeration. The map keeps `TreeMap` order behind an
 unmodifiable view, and each list is immutable.
 
-|`CommandNameLookup` |The pure lookup: `propose(record, names, pwEnrolled)` answers the first defined name per verb as an
-`Argv` template — `run <name>` with `--workspace {module}` for npm, `<name>` with `{module}` for `pw`; a verb without a
-name is absent, and no enrolled `pw` means no proposal for `pyproject`. `lookup(packageRoot, record, names, pwEnrolled)`
-asks the package-manager check and answers `Result(templates, otherPackageManager)`, proposing nothing for a package
-of another manager.
+|`CommandNameLookup` |The pure lookup: `propose(buildSystemRecord, names, pwEnrolled)` answers the first defined name per
+verb as an `Argv` template — `run <name>` with `--workspace {module}` for npm, `<name>` with `{module}` for `pw`; a verb
+without a name is absent, and no enrolled `pw` means no proposal for `pyproject`. `lookup(packageRoot, workspaceRoot,
+buildSystemRecord, names, pwEnrolled)` asks the package-manager check and answers `Result(templates,
+otherPackageManager)`, proposing nothing for a package of another manager or one whose descriptor cannot be checked;
+the manager's name stands in `otherPackageManager`.
 
-|`OtherPackageManager` |The one package-manager check both the lookup and an npm job ask: `check(packageRoot)` answers
-`pnpm`, `yarn` or `bun` from `pnpm-lock.yaml`, `yarn.lock`, `bun.lock`, `bun.lockb`, or the tool named by the
-`packageManager` field of `package.json` when it is not npm. An npm job asks it at the start of the job on the
-working tree, because a plan can change it, and is refused `verb_not_supported` naming the manager before template
-lookup.
+|`OtherPackageManager` |The one package-manager check both the lookup and an npm job ask: `inspect(packageRoot)` and
+`inspect(packageDirectory, workspaceRoot)` answer an `Inspection` — `Npm`, `Other(manager)` or `Unchecked(reason)` —
+from `pnpm-lock.yaml`, `yarn.lock`, `bun.lock`, `bun.lockb`, or the tool named by the `packageManager` field of
+`package.json` when it is not npm. The field is read only in the form of a bounded npm package name with an optional
+version after a non-leading `@`, so `@pnpm/exe@9` is `@pnpm/exe`; any other text answers `another package manager`
+without repeating it. `inspectInWorkspace(workingDirectory, workspaceRoot)` walks up to the workspace root and resolves
+a declared member or a `pnpm-workspace.yaml` member to its owner; a root `pnpm-workspace.yaml` marks the package as
+pnpm's even without a lockfile, is read up to 1 MiB and its
+`packages` globs decide which subfolders are its members, with brace expansion and pattern length bounded (a pattern
+beyond the bound is `Unchecked`; an unknown form such as `[ab]` or `+(a|b)` in `package.json` is `Unchecked` where its
+owner belongs to another manager and changes nothing where the owner is npm's, while a `pnpm-workspace.yaml` pattern
+belongs to the pnpm workspace and an unknown form there is `Unchecked`). `packageName(packageDirectory, workspaceRoot)` answers the
+name the descriptor declares. An unreadable or invalid `package.json` is `Unchecked`, its reason keeping
+`not valid JSON` for text that is none and naming a duplicated member as occurring twice with bounded text. The
+manager's name stands in `Other.manager`, in the refusal's log line and in the lookup's answer, while the npm job's
+record carries `verb_not_supported` alone. An npm job asks the check at the start of the job on the working tree,
+because a plan can change it, and is refused before template lookup; `TreeRequirements` asks it at each start and
+leaves npm's preparation out where the package at the tree root is another manager's or cannot be checked.
 
 |`BuildSystemRecords` |Loads and validates the shipped catalogue (`compiled()`), finds an enabled record by id, and
 lists the records in catalogue order. The shipped file declares `maven`, `gradle`, `npm` and `pyproject`. `compiled()`
@@ -105,11 +119,12 @@ also reading `test`. Maven and Gradle carry the answered empty object.
 
 The ruff parser reads the concise form (`src/main.py:1:8: F401 … `) and the default full form, as recorded with ruff
 0.17.8, which prints the place of a finding on a line of its own below the rule (`F401 … ` and then
-` --> src/main.py:1:8`) (link:core-build.adoc[The Build Output Parsers]); an option on the command line wins over
-`output-format` in the project's `pyproject.toml` (run with ruff 0.17.8 on 2026-12-27).
-`PyprojectOutputParserTest.conciseRuffArgumentsLeaveLocatedFindings` parses the concise log those arguments produced and
-a recorded default-format log, and `PyprojectOutputParserTest.recordedRuffFullFormatYieldsLocatedFindings` parses the
-recorded full and concise logs beside the tests.
+` --> src/main.py:1:8`) (link:core-build.adoc[The Build Output Parsers]); the `--output-format` option on the command line
+wins over `output-format` in the project's `pyproject.toml` (run with `ruff check . --output-format=concise` and ruff
+0.17.8 on 2026-12-27). `PyprojectOutputParserTest.conciseRuffArgumentsLeaveLocatedFindings` parses the concise log that
+command produced and a recorded default-format log, and
+`PyprojectOutputParserTest.recordedRuffFullFormatYieldsLocatedFindings` parses the recorded full and concise logs beside
+the tests.
 
 The consumers read the records: `ModuleDiscovery` takes its descriptor names from `classify_globs` (skipping a
 disabled record) and its parser from the record's `discovery` id; `DiscoveryTemplates` takes the record's
@@ -154,8 +169,11 @@ that calls `CommandNameLookup`, proposes its templates and shows the package man
 * `CommandNameLookupTest` — npm's `test` and `check` propose `run check` and `run test` and no compile, the first
   name wins, a real pyproject descriptor gives its aliases' templates, no enrolled `pw` means no Python proposal,
   Maven and Gradle propose nothing, and the lookup names pnpm and proposes nothing for its package.
-* `OtherPackageManagerTest` — the four lockfiles, the `packageManager` field naming pnpm, yarn, bun or another tool,
-  `npm@…` changing nothing, a plain package, malformed JSON and a missing directory.
+* `OtherPackageManagerTest` — the four lockfiles, the `packageManager` field naming pnpm, yarn, bun, another tool or
+  `@pnpm/exe@9`, invalid and oversized field text answering `another package manager`, `npm@…` changing nothing, a plain
+  package, malformed JSON, a duplicated member named in the reason (bounded and single-line), the bounded workspace
+  pattern, the YAML reader's throwing values reported as unchecked, unknown pattern forms under another manager and an
+  npm root, and a missing directory.
 * `PyprojectWrapperArgumentParserTest` — the real pyprojectx wrapper test resource asserts every proposed `pw`
   template parses and the old `-m pytest` form is refused.
 * `BuildSystemRecordsParityTest` — the shipped catalogue ids are tied to `DiscoveryParsers.compiled().ids()`,

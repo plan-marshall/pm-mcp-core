@@ -10,13 +10,17 @@
 package de.planmarshall.workflow.execute;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.build.GateJobs;
 import de.planmarshall.core.store.ChangeLedger;
 import de.planmarshall.core.store.ChangeLedgerRecord;
 import de.planmarshall.core.store.ChangeLedgerRecord.Kind;
@@ -24,7 +28,9 @@ import de.planmarshall.core.store.JsonlStoreFile;
 
 /**
  * The one rule by which this package reads the row of a gate from the change ledger, a build row or a baseline-red
- * proof. The rows the job runtime writes carry no job id, so the gate, the tree and the modules identify them.
+ * proof. The rows the job runtime writes carry no job id, so the gate, the build system, the tree and the modules
+ * identify them. For each required module it reads the latest row of that gate and build system that covers the module
+ * (a whole-tree row of that build system covers every module of it).
  *
  * @since 0.1
  */
@@ -32,25 +38,103 @@ import de.planmarshall.core.store.JsonlStoreFile;
 class GateRows {
 
     /**
-     * The latest row of a gate, when it was recorded for the same measured tree and covers the modules of the run. An
-     * older row never stands in for a latest one that does not match. A hash that was not measured equals no other.
+     * For each required module the latest row of that gate and build system that covers it, with the modules of both
+     * build systems read together. A required set that is empty asks for one whole-tree row of every build system
+     * named. An absent row for any job answers empty.
      *
-     * @param rows        the readable rows of the ledger, in ledger order
-     * @param gateKind    the gate; {@code null} has no row
-     * @param worktreeSha the working-tree hash of the run
-     * @param modules     the modules of the run; empty for the whole tree
-     * @return the row, or empty
+     * @param rows            the readable rows of the ledger, in ledger order
+     * @param gateKind        the gate; {@code null} has no row
+     * @param worktreeSha     the working-tree hash of the run
+     * @param requiredModules the required modules with their build systems
+     * @param buildSystems    the project's build systems
+     * @return the latest covering row per required module, distinct in ledger order; empty when any job lacks one
      */
-    static Optional<ChangeLedgerRecord> latestCovering(List<ChangeLedgerRecord> rows, @Nullable String gateKind,
-            String worktreeSha, List<String> modules) {
+    static Optional<List<ChangeLedgerRecord>> latestRows(List<ChangeLedgerRecord> rows, @Nullable String gateKind,
+            String worktreeSha, List<GateJobs.RequiredModule> requiredModules, Set<String> buildSystems) {
+        Objects.requireNonNull(rows, "rows");
+        Objects.requireNonNull(worktreeSha, "worktreeSha");
+        Objects.requireNonNull(requiredModules, "requiredModules");
+        Objects.requireNonNull(buildSystems, "buildSystems");
         if (gateKind == null || !ChangeLedgerRecord.isMeasuredDigest(worktreeSha)) {
             return Optional.empty();
         }
-        return rows.stream()
-                .filter(row -> row.kind() == Kind.BUILD || row.kind() == Kind.BASELINE_RED)
-                .filter(row -> gateKind.equals(row.gateKind()))
-                .reduce((_, later) -> later)
-                .filter(row -> worktreeSha.equals(row.worktreeSha()) && covers(row, modules));
+        var jobs = GateJobs.jobs(requiredModules, buildSystems);
+        if (jobs.isEmpty()) {
+            return Optional.empty();
+        }
+        var found = new LinkedHashSet<ChangeLedgerRecord>();
+        for (var job : jobs) {
+            if (!collectJobRows(rows, gateKind, worktreeSha, job, found)) {
+                return Optional.empty();
+            }
+        }
+        return Optional.of(List.copyOf(found));
+    }
+
+    private static boolean collectJobRows(List<ChangeLedgerRecord> rows, String gateKind, String worktreeSha,
+            GateJobs.Job job, Set<ChangeLedgerRecord> found) {
+        if (job.modules().isEmpty()) {
+            var wholeTree = latestFor(rows, gateKind, worktreeSha, job.buildSystem(), null);
+            if (wholeTree.isEmpty()) {
+                return false;
+            }
+            found.add(wholeTree.get());
+            return true;
+        }
+        return collectModuleRows(rows, gateKind, worktreeSha, job, found);
+    }
+
+    private static boolean collectModuleRows(List<ChangeLedgerRecord> rows, String gateKind, String worktreeSha,
+            GateJobs.Job job, Set<ChangeLedgerRecord> found) {
+        for (var module : job.modules()) {
+            var row = latestFor(rows, gateKind, worktreeSha, job.buildSystem(), module);
+            if (row.isEmpty()) {
+                return false;
+            }
+            found.add(row.get());
+        }
+        return true;
+    }
+
+    /**
+     * Whether every required module's latest row of the gate and build system is a {@code baseline_red} proof of the
+     * measured tree.
+     *
+     * @param rows        the readable rows of the ledger, in ledger order
+     * @param gateKind    the gate; {@code null} has no proof
+     * @param worktreeSha the working-tree hash of the run
+     * @param modules     the modules of the run; empty for the whole tree
+     * @param buildSystem the build system that ran the gate
+     * @return whether every latest covering row is a baseline-red proof
+     */
+    static boolean allBaselineRed(List<ChangeLedgerRecord> rows, @Nullable String gateKind, String worktreeSha,
+            List<String> modules, String buildSystem) {
+        var required = modules.stream()
+                .map(module -> new GateJobs.RequiredModule(module, buildSystem))
+                .toList();
+        return latestRows(rows, gateKind, worktreeSha, required, Set.of(buildSystem))
+                .map(found -> found.stream().allMatch(row -> row.kind() == Kind.BASELINE_RED))
+                .orElse(false);
+    }
+
+    private static Optional<ChangeLedgerRecord> latestFor(List<ChangeLedgerRecord> rows, String gateKind,
+            String worktreeSha, String buildSystem, @Nullable String module) {
+        @Nullable ChangeLedgerRecord latest = null;
+        for (var row : rows) {
+            if ((row.kind() == Kind.BUILD || row.kind() == Kind.BASELINE_RED)
+                    && gateKind.equals(row.gateKind()) && buildSystem.equals(row.buildSystem())
+                    && worktreeSha.equals(row.worktreeSha()) && coversModule(row, module)) {
+                latest = row;
+            }
+        }
+        return Optional.ofNullable(latest);
+    }
+
+    private static boolean coversModule(ChangeLedgerRecord row, @Nullable String module) {
+        if (module == null) {
+            return row.modules().isEmpty();
+        }
+        return row.modules().isEmpty() || row.modules().contains(module);
     }
 
     /**
@@ -65,10 +149,5 @@ class GateRows {
             }
         }
         return rows;
-    }
-
-    /** A row of the whole tree covers every scope; a module-scoped row covers the modules it names, never the tree. */
-    private static boolean covers(ChangeLedgerRecord row, List<String> modules) {
-        return row.modules().isEmpty() || !modules.isEmpty() && row.modules().containsAll(modules);
     }
 }

@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.spi;
 
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.queue.ActivityEntry;
@@ -22,9 +23,11 @@ import de.planmarshall.core.store.ChatTurn;
  * <p>
  * The sink takes values and no {@link ActivityEntry}: the text of an entry is cut to the activity's bound
  * ({@link ActivityEntry#TEXT_BOUND}) and masked, and a reply is kept whole and masks its own text. So the caller of
- * {@link #text} is the one that holds the line of the worker as it was written: a mask laid on the line first can break
- * the line's document, and the piece would be lost. A reply's text is never logged; the sink appends a piece once no
- * secret can span its end any more, and derives a step from an activity kind. The reply's end arrives as
+ * {@link #text} and {@link #textBlocks} is the one that holds the line of the worker as it was written: a mask laid on a
+ * piece first can break the line's document or leave the continuation of a split credential unrecognizable, and the
+ * piece would be lost. A reply's text is never logged; the sink appends a piece once no secret can span its end any
+ * more, keeping a line's text blocks in their raw pieces until it has applied both the separator-free and line-end
+ * masking views over its accumulated text, and derives a step from an activity kind. The reply's end arrives as
  * {@link #submitted}, {@link #failed} or {@link #stop}; each keeps or replaces the turn's text as the specification
  * states.
  *
@@ -33,11 +36,20 @@ import de.planmarshall.core.store.ChatTurn;
 public interface ChatReplySink {
 
     /**
-     * Feeds one piece of the text the model writes, whole as the harness reported it: neither cut nor masked.
+     * Feeds one raw piece of the text the model writes, as the harness reported it: neither cut nor masked.
      *
      * @param piece the piece; an empty one changes nothing
      */
     void text(String piece);
+
+    /**
+     * Feeds the raw text blocks of one worker line, in their order, as the harness reported them: neither cut nor
+     * masked. The sink keeps the boundaries between the blocks, displays them with a line end, and masks the
+     * separator-free and line-end views before adding the line ends.
+     *
+     * @param blocks the raw text blocks of one line; one or more, none null
+     */
+    void textBlocks(List<String> blocks);
 
     /**
      * Feeds one activity of the worker that is no text of the reply.

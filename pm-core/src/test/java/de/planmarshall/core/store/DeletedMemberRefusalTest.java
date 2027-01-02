@@ -81,7 +81,7 @@ class DeletedMemberRefusalTest {
     private static byte[] changeLedgerBuild() {
         return ChangeLedgerCodec.write(ChangeLedgerRecord.builder().kind(ChangeLedgerRecord.Kind.BUILD)
                 .worktreeSha("f".repeat(64)).worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION)
-                .gateKind("verify").outcome(ChangeLedgerRecord.Outcome.SUCCEEDED)
+                .gateKind("verify").buildSystem("maven").outcome(ChangeLedgerRecord.Outcome.SUCCEEDED)
                 .recordedAt(Instant.parse("2026-12-04T10:00:00Z")).build());
     }
 

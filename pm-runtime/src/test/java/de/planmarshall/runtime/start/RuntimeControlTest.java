@@ -193,6 +193,7 @@ class RuntimeControlTest {
         var release = new CountDownLatch(1);
         var closed = new CountDownLatch(1);
         DrainParticipant participant = createMock(DrainParticipant.class);
+        makeThreadSafe(participant, false);
         expect(participant.name()).andReturn("jobs").anyTimes();
         expect(participant.running()).andReturn(Optional.of(List.of())).anyTimes();
         participant.stopAdmitting();

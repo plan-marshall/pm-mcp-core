@@ -57,6 +57,7 @@ class ConfinementSelfCheckTest {
                 () -> assertTrue(result.filesystemEnforced(), "the filesystem check holds"),
                 () -> assertTrue(result.egressEnforced(), "the egress and resolver checks hold"),
                 () -> assertTrue(result.seccompEnforced(), "the seccomp check holds"),
+                () -> assertTrue(result.gitMetadataEnforced(), "the git and withheld checks hold"),
                 () -> assertTrue(result.positiveControlsHeld(), "every positive control held"),
                 () -> assertEquals(Confinement.CONFINED, result.confinement(Confinement.CONFINED),
                         "the applied confinement stands"),
@@ -64,6 +65,17 @@ class ConfinementSelfCheckTest {
                         "the egress enforcement stands"),
                 () -> assertEquals(Seccomp.ENFORCED, result.seccomp(Seccomp.ENFORCED),
                         "the seccomp enforcement stands"));
+    }
+
+    @Test
+    @DisplayName("the check directory holds the fixture tree the two further pairs need")
+    void theFixtureTreeIsWritten(@TempDir Path temp) throws Exception {
+        var home = FakePmExec.installSelfCheckWithFixtures(temp.resolve("home"));
+        var runner = new ConfinementSelfCheck(new PmExecLauncher(home));
+
+        var result = runner.run(temp.resolve("run"), JobConfinement.none(), ENVIRONMENT);
+
+        assertTrue(result.gitMetadataEnforced(), "the fixture launcher found its tree and passed");
     }
 
     @Test

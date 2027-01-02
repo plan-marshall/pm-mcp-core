@@ -36,6 +36,7 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.core.profile.CanonicalJson;
 import de.planmarshall.core.profile.ProfileSetKind;
 import de.planmarshall.core.role.EffectiveRole;
+import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.service.InternalFaultException;
 import de.planmarshall.core.service.JobRunner;
@@ -43,6 +44,7 @@ import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.WorkerState;
+import de.planmarshall.runtime.job.JobConfinementComposer;
 import de.planmarshall.runtime.job.JobRefusal;
 import de.planmarshall.runtime.job.SubprocessJobRunner;
 import de.planmarshall.runtime.job.TreeNotSetUpException;
@@ -55,6 +57,7 @@ import de.planmarshall.runtime.launch.HeadlessBlock;
 import de.planmarshall.runtime.launch.LaunchComposer;
 import de.planmarshall.runtime.launch.LaunchRefusal;
 import de.planmarshall.runtime.launch.LaunchRequest;
+import de.planmarshall.runtime.launch.MachineHostTools;
 import de.planmarshall.runtime.launch.WorkerLaunch;
 import de.planmarshall.runtime.log.RuntimeLogMessages.INFO;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
@@ -587,6 +590,7 @@ public final class WorkerSupervisor implements GradingWorkers {
         var block = HeadlessBlock.of(environment.profile());
         ModelSlots.Lease lease;
         WorkerLaunch launch;
+        Map<String, Path> hostTools;
         synchronized (this) {
             var refusal = refusalBeforeClaim(role, askGate);
             if (refusal.isPresent()) {
@@ -607,8 +611,17 @@ public final class WorkerSupervisor implements GradingWorkers {
                     return declineRefused(request, generationId, refused, lease);
                 }
                 var enrolment = ((HarnessVerification.Accepted) verification).enrolment();
+                hostTools = MachineHostTools.read(environment.base());
+                var writable = helperWritable(role, block, enrolment, generationId, request, hostTools);
+                if (writable.isPresent()) {
+                    handedOn = true;
+                    return declineRefused(request, generationId,
+                            new HarnessVerification.Refused(LaunchRefusal.HELPER_WRITABLE,
+                                    "the program '%s' lies in the composed write set".formatted(writable.get())), lease);
+                }
                 try {
-                    launch = environment.composer().compose(launchRequest(role, request, block, enrolment, generationId));
+                    launch = environment.composer()
+                            .compose(launchRequest(role, request, block, enrolment, generationId, hostTools));
                 } catch (LaunchComposer.CompositionException failure) {
                     handedOn = true;
                     return declineRefused(request, generationId,
@@ -651,7 +664,7 @@ public final class WorkerSupervisor implements GradingWorkers {
                     environment.slots().release(lease);
                     return new StartOutcome.Declined(WorkerStartRefusal.TASK_CLOSING, null);
                 }
-                var result = startWorker(role, block, launch, lease, request, proxy);
+                var result = startWorker(role, block, launch, hostTools, lease, request, proxy);
                 if (!(result instanceof Launched.Started(JobId job))) {
                     // most refusals leave no record, and without one the sweep does not find the files
                     removeLaunchFiles(generationId);
@@ -791,9 +804,19 @@ public final class WorkerSupervisor implements GradingWorkers {
      * the plan worktree, so the worker's write set follows its role class.
      */
     private Launched startWorker(EffectiveRole role, HeadlessBlock block, WorkerLaunch launch,
-            ModelSlots.Lease lease, WorkerStartRequest request, @Nullable WorkerEgressProxy egressProxy) {
+            Map<String, Path> hostTools, ModelSlots.Lease lease, WorkerStartRequest request,
+            @Nullable WorkerEgressProxy egressProxy) {
         var returned = false;
         try {
+            var readable = new ArrayList<>(block.readablePaths(environment.home()));
+            for (var helper : block.helpers()) {
+                if (helper.variable() != null && helper.hostTool() != null) {
+                    var tool = hostTools.get(helper.hostTool());
+                    if (tool != null) {
+                        readable.add(tool.toAbsolutePath().normalize());
+                    }
+                }
+            }
             var result = environment.starter().startWorker(WorkerStart.builder()
                     .launch(launch)
                     .enrolment(environment.enrolment())
@@ -802,7 +825,7 @@ public final class WorkerSupervisor implements GradingWorkers {
                     .budgetSeconds(role.artifact().budgetFloorSeconds())
                     .budgetDerivation(floorDerivation())
                     .writablePaths(block.writablePaths(environment.home()))
-                    .readablePaths(block.readablePaths(environment.home()))
+                    .readablePaths(readable)
                     .egressProxy(egressProxy == null ? null : egressProxy.proxyUrl())
                     .roleClass(launch.roleClass())
                     .planWorktree(request.workdirKind() == LaunchRequest.WorkdirKind.PLAN_WORKTREE
@@ -938,7 +961,7 @@ public final class WorkerSupervisor implements GradingWorkers {
     }
 
     private LaunchRequest launchRequest(EffectiveRole role, WorkerStartRequest request, HeadlessBlock block,
-            HarnessEnrolment enrolment, String generationId) {
+            HarnessEnrolment enrolment, String generationId, Map<String, Path> hostTools) {
         return LaunchRequest.builder()
                 .role(role)
                 .block(block)
@@ -963,7 +986,74 @@ public final class WorkerSupervisor implements GradingWorkers {
                 .zeroToolPrompt(request.zeroToolPrompt())
                 .resumeSessionId(request.resumeSessionId())
                 .clock(environment.clock())
+                .hostTools(hostTools)
                 .build();
+    }
+
+    /**
+     * @return the path of the harness executable (links resolved), of a declared helper or of the enrolled host tool a
+     *         helper selects that lies in the write set a launcher using the standard composer would receive for this
+     *         start; empty when none does
+     */
+    private Optional<Path> helperWritable(EffectiveRole role, HeadlessBlock block, HarnessEnrolment enrolment,
+            String generationId, WorkerStartRequest request, Map<String, Path> hostTools) {
+        var jobId = JobId.parse(generationId);
+        if (jobId.isEmpty()) {
+            return Optional.empty();
+        }
+        var planWorktree = planWorktree(request);
+        var roleClass = LaunchComposer.effectiveRoleClass(role, request.chat() != null);
+        var write = composedWorkerWriteSet(jobId.get(), block, roleClass, planWorktree);
+        var executable = JobConfinementComposer.resolvedThroughExistingAncestor(enrolment.executablePath());
+        if (inside(executable, write)) {
+            return Optional.of(executable);
+        }
+        var helper = helperPathWritable(block, write);
+        return helper.isPresent() ? helper : hostToolWritable(block, hostTools, write);
+    }
+
+    private @Nullable Path planWorktree(WorkerStartRequest request) {
+        var planWorktree = request.workdirKind() == LaunchRequest.WorkdirKind.PLAN_WORKTREE ? request.workdir() : null;
+        if (planWorktree == null) {
+            return null;
+        }
+        var root = Path.of(environment.enrolment().projectRoot()).toAbsolutePath().normalize();
+        var worktree = planWorktree.toAbsolutePath().normalize();
+        return worktree.startsWith(root) && !worktree.equals(root) ? worktree : null;
+    }
+
+    private List<Path> composedWorkerWriteSet(JobId jobId, HeadlessBlock block, RoleClass roleClass,
+            @Nullable Path planWorktree) {
+        return JobConfinementComposer.standard(environment.base()).workerWriteSet(environment.enrolment(), jobId,
+                block.writablePaths(environment.home()), roleClass, planWorktree, environment.home()).stream()
+                .map(JobConfinementComposer::resolvedThroughExistingAncestor).toList();
+    }
+
+    private Optional<Path> helperPathWritable(HeadlessBlock block, List<Path> write) {
+        for (var helper : block.helperPaths(environment.home())) {
+            var resolvedHelper = JobConfinementComposer.resolvedThroughExistingAncestor(helper);
+            if (inside(resolvedHelper, write)) {
+                return Optional.of(helper);
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<Path> hostToolWritable(HeadlessBlock block, Map<String, Path> hostTools,
+            List<Path> write) {
+        for (var helper : block.helpers()) {
+            if (helper.variable() != null && helper.hostTool() != null) {
+                var tool = hostTools.get(helper.hostTool());
+                if (tool != null && inside(JobConfinementComposer.resolvedThroughExistingAncestor(tool), write)) {
+                    return Optional.of(tool);
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static boolean inside(Path path, List<Path> write) {
+        return write.stream().anyMatch(entry -> path.equals(entry) || path.startsWith(entry));
     }
 
     /**

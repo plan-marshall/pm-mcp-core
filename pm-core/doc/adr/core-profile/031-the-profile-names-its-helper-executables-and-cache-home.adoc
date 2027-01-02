@@ -1,0 +1,52 @@
+= ADR 031: The Profile Names Its Helper Executables and Cache Home
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-31
+
+== Context
+
+A harness starts programs of its own that are no part of its executable file: `claude` keeps installed versions in its
+data directory and `opencode` keeps a search binary in its cache directory. A confined worker that can write either
+directory can replace a program a later worker and the operator's own harness run. The profile has no member that names
+such a program, and the launch has no way to give a worker a cache home of its own.
+
+== Decision
+
+`headless.helpers` is an array of `{name, paths, variable, host_tool}` entries, each naming a program and the
+home-relative paths the harness keeps or looks for it in; `variable` names the environment variable the harness reads
+the program's location from and `host_tool` the enrolled machine host tool the variable is rendered to. The two are
+both present or both `null`. `headless.cache_home` is `null` or an object `{variable}` naming the environment variable
+that relocates the harness's cache directory. Both members are admitted and optional: the shipped profiles of `pm-api`
+cannot carry them yet, and an absent `helpers` is read as an empty list and an absent `cache_home` as `null`.
+
+The validator refuses a helper path that equals, contains or lies inside a `writable_paths` entry, a variable with a
+credential form or one the job environment or another member of the launch already sets, a `variable` without a
+`host_tool` and the reverse, and a repeated helper name. The schema change is in place under `schema_version: 1`
+(standing rule R13): `harness-profile-v1.schema.json` gains the two members with the new digest
+`71c447b5fd1b0072d8988b10591782fc0926b13f05e2a4bc7d005ab909b84de4`, and the pin of `ConfigFileKindPinTest` names this
+ADR.
+
+== Alternatives Considered
+
+A required member was rejected: the shipped profiles come from `pm-api`, and a required member would break this build
+before that repository can name it. Validating the helper against the write set only at the worker's start was rejected:
+a profile with a helper in a writable path is wrong before any worker starts, and the composed write set at the start is
+checked as well.
+
+== Consequences
+
+`HeadlessBlock` projects the two members; `WorkerSupervisor` refuses a start whose composed write set holds the
+harness executable or a declared helper, and the launch renders the helper variable to the enrolled host tool's path
+and gives each worker its own cache home. The stage `paths` lists the executable files below the write set and the two
+per-worker homes.
+
+== Source
+
+PLAN-CL-123 deliverable 1; `doc/specification/harness-profiles/01-profile-schema.adoc` § Helper Executables;
+`pm-core/src/main/java/de/planmarshall/core/profile/ProfileValidator.java`.

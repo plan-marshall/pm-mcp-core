@@ -75,9 +75,9 @@ outline had to reuse it for the examined population or record here why the popul
    `:app:jar`) examine no module and name none. The skipped-test context reads the same test-task predicate, the same
    non-executed exclusion and the same full project-path label rule (`:subprojects:app-core:test` gives
    `subprojects:app-core`).
-** Jest: each `PASS` suite header, and each `FAIL` suite header whose block did not fail before running a test (never
-   `Test suite failed to run`, empty-suite errors, an output block (`● Console`, a warning) alone, or a `FAIL` header
-   without executed tests), module = the first
+** Jest: each `PASS` suite header, and each `FAIL` suite header that carries no `Test suite failed to run` block (also
+   where its tests ran before an `afterAll` threw), no empty-suite error, no output block (`● Console`, a warning) alone,
+   and did execute a test, module = the first
    non-empty segment of the suite path (`root` when the path carries no directory segment). A suite under `tests/unit/`
    for a footprint module `src` therefore yields the label `tests`, and suites under `packages/a` and `packages/b`
    share the single label `packages`.
@@ -184,7 +184,7 @@ For a gate that claims no tests — every gate that is not `module-tests`, `veri
 `e2e` (`test` is no canonical verb) — whose footprint modules are all of the npm family, or all of the Python family, the scope of the
 command now decides in place of the log:
 
-* a command that names no module covers every module of the footprint;
+* a command that names no module covers every footprint module of its own build system;
 * a command scoped to one module covers that module alone, and only where the row of the run states that scope, which
   is the rule the test-scope divergence already holds for a gate that claims tests.
 
@@ -200,7 +200,8 @@ than its command asked for (a resumed reactor); the scope is evidence only where
 families stays with the log as well, because one command of one build system cannot have covered the other.
 
 The risk that is accepted: the command is trusted to have run over what it names. A quality-gate script of a project
-that lints one folder alone still covers the whole footprint by this rule. The success marker and the exit code say
+that lints one folder alone still covers the footprint modules of its build system by this rule (and by the amendment
+of 2027-01-01, the footprint modules of the run's own build system alone). The success marker and the exit code say
 that the command ended well, and the gate's own mapping says what it checks; that is the same trust a Maven lifecycle
 line gets. No format version changes: the row, its members and the gate facts are unchanged.
 
@@ -226,7 +227,9 @@ the two could disagree.
 The risk the amendment above accepts is a limit and stays one: what the project's own `lint` script or the configuration
 of a tool leaves out (`eslint src`, an `ignores` entry of ESLint, an `exclude` of `tsconfig.json`) is not seen.
 
-A footprint that mixes build systems stays with the log, as before. The amendment takes rows away, with one exception,
+Under that amendment a footprint that mixes build systems stayed with the log, because one command of one build system
+cannot have covered the other; the amendment of 2027-01-01 asks each run for the footprint modules of its own build
+system alone. The amendment takes rows away, with one exception,
 the coincidence of labels every reading of the log has: a command of another build system whose scope names another
 module was refused by its scope before, and is now read by its log. Where that log names a label of the footprint by
 chance, as a Maven module `src` does beside an npm module whose tests lie in `src`, its row is stamped.
@@ -239,9 +242,23 @@ run` block did not reject the suite and its module entered the population; a red
 cause then got a `baseline_red` row. `PendingFailState` now reads a block through `JestFailureEvidence.isOutput` and
 `Test suite failed to run` before deciding that a test executed: an output block (a console block or a warning) is no
 executed test, a `FAIL` suite whose only other block is `Test suite failed to run` names no module, and a failing test
-that is itself named `Console` still counts. A probe with Jest 30.5.2 on 2026-12-30 printed the console output before
-the `FAIL` header rather than inside the suite block, so the case stays a unit fixture of the parser. No format version
-changes.
+that is itself named `Console` still counts. Jest 30.5.2 prints `● Console` and then `● Test suite failed to run` inside
+one `FAIL` suite when `afterAll` throws, so `CONSOLE_BEFORE_SUITE_FAILURE` in `ChangeLedgerRowStepTest` is a recording of
+that and such a suite counts as not examined although its tests ran. No format version changes.
+
+== Amendment of 2027-01-01
+
+Two corrections (PLAN-AR-38 deliverables 2 and 5(d)):
+
+* A run is asked for the footprint modules of its own build system only, in the population check and in the test-scope
+  divergence. A run whose build system has no module in the footprint gets its row where its log names an examined
+  module, or for a gate without tests of npm or Python by the scope of its command; a run of another build system is no
+  longer refused for modules of a build system it cannot run.
+* The suite of the amendment of 2026-12-30 is not examined when it carries `Test suite failed to run`, also where
+  Jest 30.5.2 prints that block after its tests ran (`afterAll` threw). The parser sets the rejection on that block
+  whatever executed test evidence preceded it.
+
+No format version changes.
 
 == Source
 

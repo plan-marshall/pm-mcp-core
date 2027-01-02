@@ -308,6 +308,13 @@ home, and a second worker runs the enrolled host tool, whose digest is unchanged
 in a per-worker home is not declared. Matched control: with the helper declared and the cache home per worker, the fixture harness's search,
 file listing and skill tools answer.
 
+Built:: The profile members `headless.helpers` and `headless.cache_home` and their validation (`ProfileValidatorTest`),
+the start refusal `helper_writable` and per-worker cache home (`WorkerSupervisorLaunchTest`, `LaunchComposerTest`),
+the helper host tool and `helper_tool_missing` (`HarnessListingsTest`, `ProfileWorkerEligibilityTest`), and the
+executable listing of the stage `paths` (`PathsStageTest`). The production wiring of the new `PathsStage.Setup` inputs
+to the stage caller and the harness-listing/eligibility gate with the enrolled host tools is owed to the assembly
+(`doc/plans/owed-outside.adoc`).
+
 Source:: doc/articles/ripgrep.adoc (plan-marshall-documentation): a harness's source that reuses an extracted search
 binary from its cache without a second check.
 
