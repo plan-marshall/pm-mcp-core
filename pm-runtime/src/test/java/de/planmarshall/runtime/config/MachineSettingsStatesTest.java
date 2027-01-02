@@ -155,6 +155,30 @@ class MachineSettingsStatesTest {
     }
 
     @Test
+    @DisplayName("check_kit_updates is remembered and withdrawn in the machine's settings")
+    void checkKitUpdatesRememberedAndWithdrawn() throws Exception {
+        document();
+        consentStore.grant(Consent.machine(ConsentKind.CHECK_KIT_UPDATES, NOW, Consent.Channel.CLI, null), 0L);
+
+        var facts = settings.facts();
+        var offered = settings.withdrawOffer(ConsentKind.CHECK_KIT_UPDATES, null);
+        var transition = settings.removeConsent(ConsentKind.CHECK_KIT_UPDATES, null, 1L);
+
+        assertAll(
+                () -> assertTrue(facts.remembered().stream()
+                                .anyMatch(consent -> consent.kind() == ConsentKind.CHECK_KIT_UPDATES),
+                        "the remembered check consent is shown"),
+                () -> assertTrue(facts.links().contains("withdraw:check_kit_updates"),
+                        "the settings offer its withdrawal"),
+                () -> assertTrue(offered.isPresent(), "the settings offer the remembered consent"),
+                () -> assertEquals(MachineSettingsStates.State.CHOOSE, transition.next(),
+                        "the withdrawal returns to the settings"),
+                () -> assertTrue(transition.succeeded(), "the withdrawal did what it says"),
+                () -> assertTrue(settings.withdrawOffer(ConsentKind.CHECK_KIT_UPDATES, null).isEmpty(),
+                        "the withdrawn consent is no longer remembered"));
+    }
+
+    @Test
     @DisplayName("a withdrawal that finds no remembered consent changes nothing")
     void withdrawalWithoutEntry() {
         var transition = settings.removeConsent(ConsentKind.SCAN_HARNESSES, null, 0L);

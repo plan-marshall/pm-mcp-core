@@ -44,9 +44,11 @@ import de.planmarshall.core.profile.ProfileRefusal;
  * <p>
  * The address is the one the registry records for the item ({@link KitSource#releaseUrlValue()}): the operator stated it
  * when the item was added, and nothing derives it. The release document is a JSON object with the string members
- * {@code latest_release} and {@code published}, an ISO-8601 instant, both required. A release is newer exactly when it was
- * published after the recorded pin was recorded; the names of two releases are never compared, so an older release, or the
- * recorded one under another name, is no newer release (PM-SKILL-6).
+ * {@code latest_release} and {@code published}, an ISO-8601 instant, both required, and the optional member {@code pin}
+ * with {@code url} and {@code sha256}: a valid pin is an HTTPS address with the same origin (host and effective port)
+ * as the item's recorded source and a SHA-256, and any other pin is {@code malformed_response}. A release is newer exactly when it was published after the
+ * recorded pin was recorded; the names of two releases are never compared, so an older release, or the recorded one
+ * under another name, is no newer release (PM-SKILL-6).
  * <p>
  * A lookup that failed is {@link #UNREACHABLE}, {@link #MALFORMED_RESPONSE} or {@link #TIME_BOUND_INVALID}, never "no
  * newer release" (ADR-019). A time bound above {@link ArchiveFetcher.Source.Limits#MAX_TIME_BOUND} is refused before
@@ -118,13 +120,15 @@ public final class ReleaseLookup {
     }
 
     /**
-     * One release lookup: the release URL the operator stated when the item was added, and when its pin was recorded.
+     * One release lookup: the release URL the operator stated when the item was added, when its pin was recorded and
+     * the address of the recorded source, whose host a release pin must share.
      *
-     * @param releaseUrl the HTTPS URL of the source's release document, as the registry records it
-     * @param recordedAt when the pin was recorded
+     * @param releaseUrl     the HTTPS URL of the source's release document, as the registry records it
+     * @param recordedAt     when the pin was recorded
+     * @param sourceLocation the address of the item's recorded source
      * @since 0.1
      */
-    public record Request(URI releaseUrl, Instant recordedAt) {
+    public record Request(URI releaseUrl, Instant recordedAt, URI sourceLocation) {
 
         /**
          * @throws NullPointerException if a component is {@code null}
@@ -132,6 +136,25 @@ public final class ReleaseLookup {
         public Request {
             Objects.requireNonNull(releaseUrl, "releaseUrl");
             Objects.requireNonNull(recordedAt, "recordedAt");
+            Objects.requireNonNull(sourceLocation, "sourceLocation");
+        }
+    }
+
+    /**
+     * The pin of a newer release: the release in the form of the item's source.
+     *
+     * @param url    the HTTPS address of the release on the host of the recorded source
+     * @param sha256 the SHA-256 of the release
+     * @since 0.1
+     */
+    public record Pin(URI url, String sha256) {
+
+        /**
+         * @throws NullPointerException if a component is {@code null}
+         */
+        public Pin {
+            Objects.requireNonNull(url, "url");
+            Objects.requireNonNull(sha256, "sha256");
         }
     }
 
@@ -147,16 +170,22 @@ public final class ReleaseLookup {
          *
          * @param release         the release the source names as latest
          * @param recordedPinAge  how old the recorded pin is
+         * @param pin             the pin the release names, or {@code null} where it names none
          * @since 0.1
          */
-        record Newer(String release, Duration recordedPinAge) implements Result {
+        record Newer(String release, Duration recordedPinAge, @Nullable Pin pin) implements Result {
 
             /**
-             * @throws NullPointerException if a component is {@code null}
+             * @throws NullPointerException if a component that is never absent is {@code null}
              */
             public Newer {
                 Objects.requireNonNull(release, "release");
                 Objects.requireNonNull(recordedPinAge, "recordedPinAge");
+            }
+
+            /** @return the pin the release names; empty where it names none */
+            public Optional<Pin> pinValue() {
+                return Optional.ofNullable(pin);
             }
         }
 
@@ -346,13 +375,55 @@ public final class ReleaseLookup {
             if (published.isEmpty()) {
                 return new Result.Failed(MALFORMED_RESPONSE, "the answer names no instant of publication");
             }
+            var pinNode = root.member("pin");
+            Optional<Pin> parsedPin = Optional.empty();
+            if (pinNode.isPresent()) {
+                if (pinNode.get().isNull()) {
+                    return new Result.Failed(MALFORMED_RESPONSE, "the release's pin is not a valid pin");
+                }
+                parsedPin = pin(pinNode.get(), request.sourceLocation());
+                if (parsedPin.isEmpty()) {
+                    return new Result.Failed(MALFORMED_RESPONSE, "the release's pin is not a valid pin");
+                }
+            }
             var age = recordedPinAge(request.recordedAt());
-            return published.get().isAfter(request.recordedAt())
-                    ? new Result.Newer(latest.get(), age)
-                    : new Result.None(age);
+            if (!published.get().isAfter(request.recordedAt())) {
+                return new Result.None(age);
+            }
+            return new Result.Newer(latest.get(), age, parsedPin.orElse(null));
         } catch (ProfileRefusal _) {
             return new Result.Failed(MALFORMED_RESPONSE, "the answer is no JSON release document");
         }
+    }
+
+    /** Reads the optional pin: an HTTPS address on the recorded source's host and a SHA-256. */
+    private static Optional<Pin> pin(JsonNode node, URI sourceLocation) {
+        if (!node.isObject()) {
+            return Optional.empty();
+        }
+        var url = node.member("url").flatMap(JsonNode::text);
+        var sha256 = node.member("sha256").flatMap(JsonNode::text);
+        if (url.isEmpty() || sha256.isEmpty()) {
+            return Optional.empty();
+        }
+        var address = KitGrammar.httpsUrl(url.get());
+        if (address.isEmpty() || !sameOrigin(address.get(), sourceLocation)
+                || !KitGrammar.DIGEST.matcher(sha256.get()).matches()) {
+            return Optional.empty();
+        }
+        return Optional.of(new Pin(address.get(), sha256.get()));
+    }
+
+    /** Whether two HTTPS addresses share host and effective port. */
+    private static boolean sameOrigin(URI left, URI right) {
+        var leftHost = left.getHost();
+        var rightHost = right.getHost();
+        return leftHost != null && rightHost != null && leftHost.equalsIgnoreCase(rightHost)
+                && effectivePort(left) == effectivePort(right);
+    }
+
+    private static int effectivePort(URI address) {
+        return address.getPort() == -1 ? 443 : address.getPort();
     }
 
     private static Optional<Instant> instant(String text) {
