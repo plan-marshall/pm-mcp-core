@@ -363,7 +363,7 @@ final class PlanFixtures {
                 %6$s
                 %7$s
                 """.formatted(id, frontmatter.toString().stripTrailing(), bindings, startState, primitive,
-                        transitions, terminals);
+                transitions, terminals);
     }
 
     /**
@@ -615,7 +615,9 @@ final class PlanFixtures {
 
     /**
      * A phase unit written for these tests: the exits a phase returns to the plan unit, so a call state of the
-     * per-lane fixture routes them to its own lane.
+     * per-lane fixture routes them to its own lane. The deliver state routes all four outcomes of {@code test.deliver},
+     * {@code reentry} to the returned exit as well, so no outcome of the composed per-lane phase file is left without
+     * a route.
      *
      * @param id the identifier of the phase unit
      * @return its text

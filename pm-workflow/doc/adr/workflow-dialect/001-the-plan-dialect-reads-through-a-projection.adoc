@@ -44,7 +44,7 @@ live that the core leaves to a dialect, what a rule is called outwards, and what
   frontmatter as well, for its own fields; the dialect does not rebuild the typed frontmatter from them.
 * A finding of the dialect is named `plan.<rule>` after the `RefusalRule` of the product. Outwards a refusal keeps
   the `RefusalRule`: `PlanRules` maps the rule ids of the core, so no caller sees a rule id of the core.
-* The core prints a unit as it was read, the printer of the product in the order of the grammar. `Canonical` brings
+* The core prints a unit in the order of its text, the printer of the product in the order of the grammar. `Canonical` brings
   a unit into that order before the core prints it, and the dialect sets `Dialect.Builder.spelling` with `PlanSpelling`
   so the tokens of a clause, those of a step body and the argument of a type of the dialect are written as
   `WorkflowPrinter` writes them; the text is then the one `WorkflowPrinter` writes.

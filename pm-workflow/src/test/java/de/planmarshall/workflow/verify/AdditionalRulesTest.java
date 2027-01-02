@@ -781,13 +781,13 @@ class AdditionalRulesTest {
 
         assertAll(
                 () -> assertEquals(List.of(), found(validator.verify(missingWaived,
-                                Map.of("verify.entry", Set.of("waived")))),
+                        Map.of("verify.entry", Set.of("waived")))),
                         "a settled declared exit counts as routed"),
                 () -> assertEquals(List.of(), found(validator.verify(missingSteppedOut,
-                                Map.of("verify.entry", Set.of("stepped_out")))),
+                        Map.of("verify.entry", Set.of("stepped_out")))),
                         "a settled stepped_out counts as routed"),
                 () -> assertEquals(callContract("verify.entry",
-                                "the call does not route the exit outcome 'waived' of 'remediation.test-waiver'"),
+                        "the call does not route the exit outcome 'waived' of 'remediation.test-waiver'"),
                         found(missingWaived), "without a record the exit stays unrouted"));
     }
 
@@ -803,7 +803,7 @@ class AdditionalRulesTest {
                 """ + PLAN_RETURN + DONE_TERMINAL);
 
         assertEquals(callContract("verify.entry",
-                        "the call does not route the exit outcome 'waived' of 'remediation.test-waiver'"),
+                "the call does not route the exit outcome 'waived' of 'remediation.test-waiver'"),
                 found(validator.verify(missingWaived, settled)),
                 "an exit no record settles is refused");
     }
