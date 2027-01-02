@@ -19,11 +19,16 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.planmarshall.core.spi.PlanLocationPort;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
@@ -133,6 +138,253 @@ class PlanLocationTest {
 
         assertEquals(new PlanLocation.Fault(liveDirectory(planId), archiveDirectory(planId)), location.locate(planId),
                 "the fault is the two directories, the status or none");
+    }
+
+    private String epicId() {
+        return "epic-" + CoreGenerators.lowerCaseWords(3, 12).next();
+    }
+
+    /** The store layout as a contract literal: {@code projects/<project_id>/epics/<epic_id>/}. */
+    private Path epicDirectory(String epicId) {
+        return base.resolve("projects").resolve(store.projectId()).resolve("epics").resolve(epicId);
+    }
+
+    private void writeIdentity(Path projectRoot) throws Exception {
+        var file = base.resolve("projects").resolve(store.projectId()).resolve("store.json");
+        Files.createDirectories(file.getParent());
+        Files.write(file, ProjectStoreIdentityCodec.write(ProjectStoreIdentity.builder()
+                .projectId(store.projectId()).projectRoot(projectRoot.toString()).displayName("Shown")
+                .createdAt(Instant.EPOCH).build()));
+    }
+
+    private static EpicHeader header(String epicId, EpicHeader.Lifecycle lifecycle,
+            EpicHeader.@Nullable TerminalReason terminalReason) {
+        return EpicHeader.builder().formatVersion(EpicHeader.FORMAT_VERSION).epicId(epicId)
+                .title("Epic " + epicId).createdAt(Instant.EPOCH).sources(List.of()).intent(null)
+                .workstreams(List.of()).parallelizationScope(4).autoStart(true).overlapMaxFiles(0)
+                .lifecycle(lifecycle).terminalReason(terminalReason).archivedAt(null).completionReview(null).build();
+    }
+
+    private static WorkflowStatus epicStatus(String epicId, @Nullable String terminalReason) {
+        return WorkflowStatus.builder().scopeType(JournalScopeType.EPIC).scopeId(epicId)
+                .phase("epic").state(terminalReason == null ? "epic.running" : "epic.archived")
+                .terminalReason(terminalReason).callStack(List.of()).policyCounters(Map.of())
+                .waiverRequests(List.of()).retryCounters(RetryCounters.empty()).activeJobs(Map.of())
+                .activeTasks(Map.of()).createdAt(Instant.EPOCH).phaseEnteredAt(Instant.EPOCH)
+                .updatedAt(Instant.EPOCH).retained(Map.of()).build();
+    }
+
+    private void writeEpicLedgerHeader(Path directory, EpicHeader header) throws Exception {
+        Files.createDirectories(directory);
+        Files.write(directory.resolve("epic.json"), EpicHeaderCodec.write(header));
+    }
+
+    @Test
+    @DisplayName("a live epic is answered live with its ledger directory when the active header names it")
+    void liveEpic() throws Exception {
+        var epicId = epicId();
+        var projectRoot = base.resolve("checkout");
+        writeIdentity(projectRoot);
+        var active = projectRoot.resolve(".marshall/local/worktrees/_epics/.marshall/epics").resolve(epicId);
+        writeEpicLedgerHeader(active, header(epicId, EpicHeader.Lifecycle.DECOMPOSING, null));
+
+        assertEquals(new PlanLocation.EpicLive(active), location.locate(epicId),
+                "a live epic must answer live with its ledger directory");
+    }
+
+    @Test
+    @DisplayName("an epic whose ledger is archived in the dated root is answered archived")
+    void archivedEpicLedger() throws Exception {
+        var epicId = epicId();
+        var projectRoot = base.resolve("checkout");
+        writeIdentity(projectRoot);
+        var archived = projectRoot.resolve(".marshall/local/worktrees/_epics/.marshall/archived-epics")
+                .resolve(epicId + "-2027-01-01");
+        writeEpicLedgerHeader(archived, header(epicId, EpicHeader.Lifecycle.TERMINAL,
+                EpicHeader.TerminalReason.COMPLETED));
+
+        assertEquals(new PlanLocation.EpicArchived(archived), location.locate(epicId),
+                "an archived epic answers archived with its dated directory");
+    }
+
+    @Test
+    @DisplayName("an epic with a readable header in both ledger roots is unreadable, never live")
+    void contradictoryEpicLedgerRoots() throws Exception {
+        var epicId = epicId();
+        var projectRoot = base.resolve("checkout");
+        writeIdentity(projectRoot);
+        var shared = projectRoot.resolve(".marshall/local/worktrees/_epics/.marshall");
+        writeEpicLedgerHeader(shared.resolve("epics").resolve(epicId),
+                header(epicId, EpicHeader.Lifecycle.DECOMPOSING, null));
+        writeEpicLedgerHeader(shared.resolve("archived-epics").resolve(epicId + "-2027-01-01"),
+                header(epicId, EpicHeader.Lifecycle.TERMINAL, EpicHeader.TerminalReason.COMPLETED));
+
+        assertInstanceOf(PlanLocation.EpicUnreadable.class, location.locate(epicId),
+                "a header in both ledger roots must be unreadable");
+    }
+
+    @Test
+    @DisplayName("an archived directory without its header is unreadable, never absent")
+    void archivedDirectoryWithoutHeaderIsUnreadable() throws Exception {
+        var epicId = epicId();
+        var projectRoot = base.resolve("checkout");
+        writeIdentity(projectRoot);
+        var archivedRoot = projectRoot.resolve(".marshall/local/worktrees/_epics/.marshall/archived-epics");
+        Files.createDirectories(archivedRoot.resolve(epicId + "-2027-01-01"));
+
+        assertInstanceOf(PlanLocation.EpicUnreadable.class, location.locate(epicId),
+                "an archived directory without its header must be unreadable");
+    }
+
+    @Test
+    @DisplayName("a regular file at the archived epic root is unreadable, never absent")
+    void archivedRootAsRegularFileIsUnreadable() throws Exception {
+        var epicId = epicId();
+        var projectRoot = base.resolve("checkout-file");
+        writeIdentity(projectRoot);
+        var archivedRoot = projectRoot.resolve(".marshall/local/worktrees/_epics/.marshall/archived-epics");
+        Files.createDirectories(archivedRoot.getParent());
+        Files.writeString(archivedRoot, "not a directory", StandardCharsets.UTF_8);
+
+        assertInstanceOf(PlanLocation.EpicUnreadable.class, location.locate(epicId),
+                "a regular file at the archived root must be unreadable");
+    }
+
+    @Test
+    @DisplayName("an archived root that links outside the worktree is unreadable, never an exception")
+    void archivedRootSymlinkOutsideIsUnreadable() throws Exception {
+        var liveEpic = epicId();
+        var bareEpic = epicId();
+        var liveRoot = base.resolve("checkout-live");
+        var bareRoot = base.resolve("checkout-bare");
+        var outside = base.resolve("outside-archive");
+        Files.createDirectories(outside);
+        writeIdentity(liveRoot);
+        var liveShared = liveRoot.resolve(".marshall/local/worktrees/_epics");
+        writeEpicLedgerHeader(liveShared.resolve(".marshall/epics").resolve(liveEpic),
+                header(liveEpic, EpicHeader.Lifecycle.DECOMPOSING, null));
+        Files.createDirectories(liveShared.resolve(".marshall"));
+        Files.createSymbolicLink(liveShared.resolve(".marshall/archived-epics"), outside);
+
+        var liveAnswer = location.locate(liveEpic);
+
+        writeIdentity(bareRoot);
+        var bareShared = bareRoot.resolve(".marshall/local/worktrees/_epics");
+        Files.createDirectories(bareShared.resolve(".marshall"));
+        Files.createSymbolicLink(bareShared.resolve(".marshall/archived-epics"), outside);
+        var bareAnswer = location.locate(bareEpic);
+
+        assertAll("an archive root leaving the worktree",
+                () -> assertInstanceOf(PlanLocation.EpicUnreadable.class, liveAnswer,
+                        "a live epic with an escaping archive root is unreadable"),
+                () -> assertInstanceOf(PlanLocation.EpicUnreadable.class, bareAnswer,
+                        "an absent active epic with an escaping root is unreadable"));
+    }
+
+    @Test
+    @DisplayName("an epic with a machine status and no ledger header is answered by its terminal reason")
+    void machineStatusAnswersEpic() throws Exception {
+        var epicId = epicId();
+        var directory = epicDirectory(epicId);
+        Files.createDirectories(directory);
+        Files.write(directory.resolve("status.json"), WorkflowStatusCodec.write(epicStatus(epicId, null)));
+        var archivedId = epicId();
+        var archivedDirectory = epicDirectory(archivedId);
+        Files.createDirectories(archivedDirectory);
+        Files.write(archivedDirectory.resolve("status.json"),
+                WorkflowStatusCodec.write(epicStatus(archivedId, "completed")));
+
+        assertAll("the machine status",
+                () -> assertEquals(new PlanLocation.EpicLive(directory), location.locate(epicId),
+                        "a non-terminal status is a live epic"),
+                () -> assertEquals(new PlanLocation.EpicArchived(archivedDirectory), location.locate(archivedId),
+                        "a terminal status is an archived epic"));
+    }
+
+    @Test
+    @DisplayName("an epic whose machine store holds only the tombstone is answered deleted with the tombstone")
+    void deletedEpic() throws Exception {
+        var epicId = epicId();
+        var tombstone = epicDirectory(epicId).resolve("deleted.json");
+        Files.createDirectories(tombstone.getParent());
+        Files.writeString(tombstone, "{}", StandardCharsets.UTF_8);
+
+        assertEquals(new PlanLocation.EpicDeleted(tombstone), location.locate(epicId),
+                "an epic tombstone must answer deleted");
+    }
+
+    @Test
+    @DisplayName("an unreadable epic place counts as taken, never absent")
+    void unreadableEpicPlace() throws Exception {
+        var epicId = epicId();
+        var projectRoot = base.resolve("checkout");
+        writeIdentity(projectRoot);
+        var active = projectRoot.resolve(".marshall/local/worktrees/_epics/.marshall/epics").resolve(epicId);
+        Files.createDirectories(active);
+        var wrongHeader = epicId();
+        var directory = epicDirectory(wrongHeader);
+        Files.createDirectories(directory);
+        Files.writeString(directory.resolve("status.json"), "{\"format_version\":", StandardCharsets.UTF_8);
+
+        assertAll("the unreadable epic places",
+                () -> assertInstanceOf(PlanLocation.EpicUnreadable.class, location.locate(epicId),
+                        "an active ledger directory without header is unreadable"),
+                () -> assertInstanceOf(PlanLocation.EpicUnreadable.class, location.locate(wrongHeader),
+                        "a torn epic status is unreadable"));
+    }
+
+    @Test
+    @DisplayName("a plan and an epic sharing an identifier are answered for the plan first")
+    void planWinsOverEpic() throws Exception {
+        var id = "epic-" + CoreGenerators.lowerCaseWords(3, 12).next();
+        PlanArchiveFixtures.writeStatus(store, id, "phase-5-execute", null);
+        var directory = epicDirectory(id);
+        Files.createDirectories(directory);
+        Files.write(directory.resolve("status.json"), WorkflowStatusCodec.write(epicStatus(id, null)));
+
+        assertEquals(new PlanLocation.Live(liveDirectory(id)), location.locate(id),
+                "the plan answer comes before the epic answer");
+    }
+
+    @Test
+    @DisplayName("ProjectLocation maps each plan and epic location to its port answer")
+    void projectLocationMaps() throws Exception {
+        var port = new ProjectLocation(store);
+        var live = planId();
+        PlanArchiveFixtures.writeStatus(store, live, "phase-5-execute", null);
+        var archived = planId();
+        PlanArchiveFixtures.writeArchivedStatus(store, archived);
+        var deleted = planId();
+        var deletedTombstone = archiveDirectory(deleted).resolve("deleted.json");
+        Files.createDirectories(deletedTombstone.getParent());
+        Files.writeString(deletedTombstone, "{}", StandardCharsets.UTF_8);
+        var unreadable = planId();
+        Files.createDirectories(liveDirectory(unreadable).resolve("sources"));
+        var epicLive = epicId();
+        var epicLiveDirectory = epicDirectory(epicLive);
+        Files.createDirectories(epicLiveDirectory);
+        Files.write(epicLiveDirectory.resolve("status.json"),
+                WorkflowStatusCodec.write(epicStatus(epicLive, null)));
+        var epicTombstoneId = epicId();
+        var epicTombstone = epicDirectory(epicTombstoneId).resolve("deleted.json");
+        Files.createDirectories(epicTombstone.getParent());
+        Files.writeString(epicTombstone, "{}", StandardCharsets.UTF_8);
+
+        assertAll("the port answers",
+                () -> assertEquals(PlanLocationPort.Location.FREE, port.locate(planId()),
+                        "nothing in the stores answers free"),
+                () -> assertEquals(PlanLocationPort.Location.LIVE, port.locate(live),
+                        "a live plan answers live"),
+                () -> assertEquals(PlanLocationPort.Location.ARCHIVED, port.locate(archived),
+                        "an archived plan answers archived"),
+                () -> assertEquals(PlanLocationPort.Location.DELETED, port.locate(deleted),
+                        "a deleted plan answers deleted"),
+                () -> assertEquals(PlanLocationPort.Location.UNREADABLE,
+                        port.locate(unreadable), "an unreadable plan answers unreadable"),
+                () -> assertEquals(PlanLocationPort.Location.EPIC_LIVE,
+                        port.locate(epicLive), "a live epic answers epic live"),
+                () -> assertEquals(PlanLocationPort.Location.EPIC_DELETED,
+                        port.locate(epicTombstoneId), "a deleted epic answers epic deleted"));
     }
 
     @Test

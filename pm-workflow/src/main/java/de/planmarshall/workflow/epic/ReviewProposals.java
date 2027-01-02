@@ -280,7 +280,7 @@ public final class ReviewProposals {
             }
         }
         return new ReviewDraft(ReviewDraft.FORMAT_VERSION, stored == null ? 1L : stored.revision() + 1L, register,
-                draftItems, now);
+                draftItems, stored == null ? null : stored.proposedChange(), now);
     }
 
     private record Checked(LinkedHashMap<String, Proposal> accepted, @Nullable Refused refusal) {

@@ -76,7 +76,7 @@ Read by one read-only leaf, by reading only: no build, no test run, no write. Th
 
 Routing applied: the operator's leftovers rule (a staged plan at a similar place, at most six deliverables) and severity threshold (majors, false claims, tests that cannot fail).
 
-- F1, F3, F8 and F12: PLAN-KIT-22 deliverable 6, which works in the launcher. F1 needs the operator's answer first.
+- F1, F3, F8 and F12: PLAN-KIT-22 deliverable 6, which works in the launcher. F1 was answered by the operator on 2027-01-01: only that start is refused, the item is not marked.
 - F4 and F7: PLAN-KIT-23 deliverable 5, which works in `runtime.kit`.
 - F6: PLAN-KIT-24 deliverable 4, because the unattended update makes it likely. F11: PLAN-KIT-24 deliverable 5, which corrects the same sentence.
 - F2, F5, F9, F10 and the two deviations stay in this record; F2 and F5 are a watch in `epic.md`.

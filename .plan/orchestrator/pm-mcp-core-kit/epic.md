@@ -43,7 +43,7 @@ the review's own (D3, D4, D5, D6, D7, R4-5, Z1). The "Built today" claims of tho
 - PLAN-KIT-21 (WS-08, 5): what an unattended update needs recorded; creates the enum of `read_from` PLAN-KIT-22 uses. `history.md:814`.
 - PLAN-KIT-23 (WS-06, 5): screening of an intake, the kit's levels, F4 and F7 of PLAN-KIT-20. Same package as PLAN-KIT-21 and 24, never beside them. `history.md:815`.
 - PLAN-KIT-24 (WS-08, 5): the unattended update itself; after PLAN-KIT-21 and 22. `history.md:816`.
-- PLAN-KIT-22 (WS-08, 6): fixed environment values and the licence of a server template, four leftovers of PLAN-KIT-20; after PLAN-KIT-21. One question is open (F1); no emit before its answer. `history.md:817`.
+- PLAN-KIT-22 (WS-08, 6): fixed environment values and the licence of a server template, four leftovers of PLAN-KIT-20; after PLAN-KIT-21. F1 is answered; no question is open. `history.md:817`.
 - PLAN-KIT-18 (WS-07, 1): the two dropped gate rewrites; runs ALONE, with an empty running set of all epics. `history.md:818`.
 
 ## Decisions
@@ -162,11 +162,12 @@ the review's own (D3, D4, D5, D6, D7, R4-5, Z1). The "Built today" claims of tho
 - 2027-01-01 (operator: "analyze, cleanup, condense, handle-open, land and emit") — The marker of the fourth condense was removed for a fifth snapshot.
 - 2027-01-01 (orchestrator, confidence 92, under the operator's leftovers rule of 2026-12-13 and the cap of 2026-12-30; the operator can reverse) — The leftovers of PLAN-KIT-20 go to the plans that work at the same place: F1, F3, F8 and F12 into PLAN-KIT-22 (deliverable 6, now at the cap), F4 and F7 into PLAN-KIT-23 (deliverable 5), F6 into PLAN-KIT-24 deliverable 4, F11 into its deliverable 5. F2, F5, F9 and F10 stay in the landing record. Alternative not taken: a plan of their own.
 - 2027-01-01 (orchestrator, confidence 92; the operator can reverse) — PLAN-KIT-22 waits for PLAN-KIT-21, which it could precede before: both need the closed values of `read_from`, and one enum in `core.kit` serves both. PLAN-KIT-24 waits for both as before.
+- 2027-01-01 (operator, option 1 of 4, recommended at confidence 70) — A relative argument of a local server's start command that names a file of the project refuses that start alone and never marks the item `refused`; an absolute one marks it as before (PLAN-KIT-22 deliverable 6). This narrows the decision of 2026-12-29. Accepted cost: the server does not start in that project while the file exists. Alternatives not taken: check only what looks like a path; forbid relative file arguments in the template; leave it open.
 
 ## Open Defects
 
-- F1 of PLAN-KIT-20 (major, in the specification): a relative argument that happens to name a file of the project marks a local server `refused` on the whole machine. Latent. The operator's question; carried by PLAN-KIT-22 deliverable 6. `history.md:939`.
-  [keep: open_item — open until the operator has answered and PLAN-KIT-22 has landed]
+- F1 of PLAN-KIT-20 (major, in the specification): a relative argument that happens to name a file of the project marks a local server `refused` on the whole machine. Latent. Decided 2027-01-01: only that start is refused; carried by PLAN-KIT-22 deliverable 6. `history.md:939`.
+  [keep: open_item — open until PLAN-KIT-22 has landed]
 - F3, F8 and F12 of PLAN-KIT-20 (minors at the launcher and its registry): PLAN-KIT-22 deliverable 6. `history.md:941`.
   [keep: open_item — open until PLAN-KIT-22 has landed]
 - F4 and F7 of PLAN-KIT-20 (minors in `runtime.kit`): PLAN-KIT-23 deliverable 5. `history.md:943`.

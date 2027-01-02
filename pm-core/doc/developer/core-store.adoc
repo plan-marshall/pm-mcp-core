@@ -5095,17 +5095,19 @@ committed staged rows a later run drops (`dropped`) and the plan ids the operato
 `DecompositionDraftSchemaParityTest` holds it to `decomposition-draft.schema.json`; `operatorFacts()` hands a new
 decompose task the edited rows and the dropped plan ids. `DecompositionDraftStore` takes the epic's machine
 `JournalScope`, the `LockManager`, the `AuditSink` and the `Clock`: its `read` is lock-free, and `write(draft,
-revision)` and `delete` run through `ScopeTransaction` under the epic lock so the epic scope's journal and digest
-sidecar cover the draft. A write names the revision it was made on (0 when no draft of the epic ever existed, and
-`currentRevision()`'s value for the first write after a deletion); another revision is refused `SettingsConflict`
-carrying the current revision and the current draft, and nothing is written.
+revision)` and `delete`/`deleteCommitted` run through `ScopeTransaction` under the epic lock so the epic scope's journal
+and digest sidecar cover the draft. A write names the revision it was made on: `0` while no draft is stored (the
+revision of no draft), the stored draft's revision otherwise. Any other revision is refused `SettingsConflict`: beside a
+stored draft of another revision it carries the current revision and draft, while a non-zero revision with no draft
+carries the last revision and no draft, so a client left open over a committed draft brings nothing back.
 The stored draft carries the assigned revision, and a durable counter `decomposition-revision` written in the same
 transaction survives deletion, so a new draft continues after the last revision any draft of the epic held;
-`currentRevision()` names the stored revision or the durable counter while none exists. `delete()` records the last
-deleted draft's SHA-256 in `decomposition-committed`; `delete(ledgerDigest)` adds the commit's ledger witness digest on a
-second line, which `committedMatches(draft, ledgerDigest)` checks beside the draft digest for the commit's resume.
-Every free text — including the declared surfaces — is checked through `LedgerTextCheck` (the hidden-character table
-with no exception) before a write.
+`currentRevision()` names the stored revision or `0` while none is stored, and `lastIssuedRevision()` names the durable
+counter. `delete()` records the last deleted draft's SHA-256 in `decomposition-committed` without a commit mark;
+`deleteCommitted()` adds the commit mark on the second line, which `committedMatches(draft)` checks beside the draft
+digest for the commit's resume: a committed deletion reads a repeated commit of the same draft as done, a discard never
+does. Every free text — including the declared surfaces — is checked through `LedgerTextCheck` (the hidden-character
+table with no exception) before a write.
 link:../adr/core-store/185-the-epic-drafts-carry-a-revision-and-refuse-a-stale-write.adoc[ADR core-store/185]:
 the draft revisions and the changed schema digests.
 
@@ -5125,7 +5127,9 @@ the draft and the staged specification are `core.store` records, with `source_cl
 Dispositions): the register under review, the items (each with the planning role's `proposal` of kind `keep`, `drop`,
 `promote` or `move_to_watches` and rationale, and the operator's `disposition` of kind `keep`, `drop` with a reason,
 `promote` with its drafted row, `edit` with the rewritten statement and rules, or `move_to_watches` with its watch
-trigger), plus `revision` and `updated_at`. A disposition carries exactly the members of its kind; the rewritten rules have the bound
+trigger), plus the one `proposed_change` waiting for the operator's answer (its item, the item's disposition before the
+proposal and the proposed disposition, or `null`), `revision` and `updated_at`. A disposition carries exactly the
+members of its kind; the rewritten rules have the bound
 `ReviewDraft.RULES_MAX_LENGTH` (400), distinct from the register item's 512. `DraftedRow` is the shape of a decomposition
 draft row with `section_text` added. `ReviewDraftCodec` reads and writes the document strictly and
 `ReviewDraftSchemaParityTest` holds the record to `review-draft.schema.json`; `ReviewDraftStore` takes the epic's machine
@@ -5134,17 +5138,23 @@ draft row with `section_text` added. `ReviewDraftCodec` reads and writes the doc
 `write(draft, revision)` names the revision the write was made on and returns the draft at its assigned revision; a
 stale revision is refused `SettingsConflict` with the current revision and the current draft, and the durable
 `review-revision` counter beside the draft survives deletion so a later draft never takes an earlier revision; while no
-draft exists, write compares against that durable counter (as `currentRevision()` reports it). The
-pure writes of the draft (`withProposal`, `withDisposition`, `accept`, `acceptRemaining`) raise its revision.
+draft exists, a write names `0` (as `currentRevision()` reports it) and any other revision is refused `SettingsConflict`
+with the last revision and no draft, which `lastIssuedRevision()` reports. The
+pure writes of the draft (`withProposal`, `withDisposition`, `accept`, `acceptRemaining`) raise its revision. A
+waiting `proposed_change` is kept through a write to another item while its own item's disposition still equals its
+`previous` side, and is cleared when its own item's disposition changes.
 `recover(transaction)` rolls a pending epic journal forward under the caller's lock and refuses while the journal stays
 open after recovery (for example after deferred audit delivery); `delete()` recovers first and reports a draft absent
 only when the entry is confirmed absent, using a link-aware existence check that reports an unreadable existence as an
 I/O failure.
 
 The draft is also the read-back guard (link:../../../pm-workflow/doc/adr/workflow-epic/011-a-model-proposal-becomes-a-disposition-only-through-the-read-back.adoc[ADR
-workflow-epic/011]): `propose` holds a model's proposed change as a `ProposedChange` value and leaves the draft
-unchanged; `accept` writes it as the item's disposition after checking the old side; `discard` and `instructAgain`
-return the draft unchanged; `acceptRemaining(confirmed, reviewed, at)` accepts the planning proposals of the remaining
+workflow-epic/011]): `propose(itemId, proposed, at)` stores the model's proposed change as the draft's one
+`proposedChange` (a `ProposedChange` carrying the item id, the item's previous disposition and the proposed one) and
+raises the revision, so a restart keeps it; `accept(change, reviewedVersion, origin, at)` writes it as the item's
+disposition after checking that the stored change is the one answered and the old side still stands, removes it and
+raises the revision; `discard(change, at)` and `instructAgain(change, at)` remove it and raise the revision while the
+item stays unchanged; `acceptRemaining(confirmed, reviewed, at)` accepts the planning proposals of the remaining
 undecided items only as one act that lists exactly the undecided items that have a proposal, with the proposals shown
 to the operator, and a proposal that changed since it was shown refuses the whole act. A keep proposal becomes a keep
 disposition and a drop proposal a drop with its rationale as reason. An item proposed as promote or move_to_watches
@@ -5157,7 +5167,9 @@ Review Proposals]). Leaving and resuming the review keeps the decisions written 
 decisions are in
 link:../adr/core-store/121-the-review-draft-carries-the-watch-trigger-and-the-drafted-row-with-its-section-text.adoc[ADR
 core-store/121]; the revision and the changed schema digests are in
-link:../adr/core-store/185-the-epic-drafts-carry-a-revision-and-refuse-a-stale-write.adoc[ADR core-store/185].
+link:../adr/core-store/185-the-epic-drafts-carry-a-revision-and-refuse-a-stale-write.adoc[ADR core-store/185];
+the stored proposed change and its new schema digest are in
+link:../adr/core-store/187-the-review-draft-holds-the-proposed-change.adoc[ADR core-store/187].
 
 == Plan Evidence Directory and Failure Envelopes
 

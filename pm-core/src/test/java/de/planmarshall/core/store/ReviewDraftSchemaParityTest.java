@@ -70,6 +70,10 @@ class ReviewDraftSchemaParityTest {
         return SchemaParity.object(SchemaParity.member(item(), "disposition"));
     }
 
+    private static Map<?, ?> proposedChange() {
+        return SchemaParity.object(SchemaParity.member(schema(), "proposed_change"));
+    }
+
     private static Map<?, ?> row() {
         return SchemaParity.object(SchemaParity.member(disposition(), "row"));
     }
@@ -133,7 +137,15 @@ class ReviewDraftSchemaParityTest {
 
     private static ReviewDraft.ReviewDraftBuilder copyOf(ReviewDraft draft) {
         return ReviewDraft.builder().formatVersion(draft.formatVersion()).revision(draft.revision())
-                .register(draft.register()).items(draft.items()).updatedAt(draft.updatedAt());
+                .register(draft.register()).items(draft.items()).proposedChange(draft.proposedChange())
+                .updatedAt(draft.updatedAt());
+    }
+
+    private static ReviewDraft withProposedChange() {
+        var draft = draft();
+        var item = draft.items().stream().filter(candidate -> candidate.disposition() == null).findFirst()
+                .orElse(draft.items().getFirst());
+        return draft.propose(item.itemId(), ReviewDraft.Disposition.keep(), draft.updatedAt().plusSeconds(1));
     }
 
     @Test
@@ -154,6 +166,12 @@ class ReviewDraftSchemaParityTest {
                 () -> assertEquals(ChatOriginJson.MEMBERS,
                         SchemaParity.required(SchemaParity.object(SchemaParity.member(item(), "origin"))),
                         "every origin member is required"),
+                () -> assertEquals(ReviewDraftCodec.PROPOSED_CHANGE_MEMBERS,
+                        SchemaParity.properties(proposedChange()),
+                        "the proposed change members are the file's in order"),
+                () -> assertEquals(ReviewDraftCodec.PROPOSED_CHANGE_MEMBERS,
+                        SchemaParity.required(proposedChange()),
+                        "every proposed change member is required"),
                 () -> assertEquals(ReviewDraftCodec.PROPOSAL_MEMBERS, SchemaParity.properties(proposal()),
                         "the proposal members are the file's in order"),
                 () -> assertEquals(ReviewDraftCodec.DISPOSITION_MEMBERS, SchemaParity.properties(disposition()),
@@ -298,6 +316,8 @@ class ReviewDraftSchemaParityTest {
                 () -> assertEquals(Boolean.FALSE, schema().get("additionalProperties"),
                         "the review draft object is closed"),
                 () -> assertEquals(Boolean.FALSE, item().get("additionalProperties"), "the item object is closed"),
+                () -> assertEquals(Boolean.FALSE, proposedChange().get("additionalProperties"),
+                        "the proposed change object is closed"),
                 () -> assertEquals(Boolean.FALSE, proposal().get("additionalProperties"), "the proposal is closed"),
                 () -> assertEquals(Boolean.FALSE, disposition().get("additionalProperties"),
                         "the disposition is closed"),
@@ -314,6 +334,7 @@ class ReviewDraftSchemaParityTest {
 
         assertAll("the written documents",
                 () -> assertValid(validator, ReviewDraftCodec.write(draft())),
+                () -> assertValid(validator, ReviewDraftCodec.write(withProposedChange())),
                 () -> assertValid(validator, ReviewDraftCodec.write(CoreGenerators.reviewDrafts().next())),
                 () -> assertValid(validator, ReviewDraftCodec.write(copyOf(draft()).items(List.of()).build())));
     }
@@ -353,6 +374,45 @@ class ReviewDraftSchemaParityTest {
     }
 
     @Test
+    @DisplayName("the proposed change schema holds one item and the previous and proposed dispositions")
+    void proposedChangeSchemaRules() {
+        var validator = SchemaValidation.compile(SchemaResource.text(SCHEMA));
+        var valid = "{\"item_id\":\"EI-1\",\"previous\":null,\"proposed\":{\"kind\":\"keep\"}}";
+        var previousEdit = "{\"item_id\":\"EI-1\",\"previous\":null,\"proposed\":"
+                + "{\"kind\":\"edit\",\"statement\":\"text\",\"rules\":[\"one\"]}}";
+
+        assertAll("the proposed change schema",
+                () -> assertTrue(violationsWithProposedChange(validator, "null").isEmpty(),
+                        "a null proposed change passes the schema"),
+                () -> assertTrue(violationsWithProposedChange(validator, valid).isEmpty(),
+                        "a keep proposal passes the schema"),
+                () -> assertTrue(violationsWithProposedChange(validator, previousEdit).isEmpty(),
+                        "an edit proposal passes the schema"),
+                () -> assertFalse(violationsWithProposedChange(validator,
+                                "{\"item_id\":\"EI-1\",\"proposed\":{\"kind\":\"keep\"}}").isEmpty(),
+                        "a proposed change without previous violates the schema"),
+                () -> assertFalse(violationsWithProposedChange(validator,
+                                "{\"item_id\":\"EI-1\",\"previous\":null,\"proposed\":null}").isEmpty(),
+                        "a null proposed disposition violates the schema"),
+                () -> assertFalse(violationsWithProposedChange(validator,
+                        "{\"item_id\":\"EI-1\",\"previous\":null,\"proposed\":{\"kind\":\"drop\"}}")
+                        .isEmpty(), "a drop proposal without a reason violates the schema"),
+                () -> assertFalse(violationsWithProposedChange(validator,
+                        "{\"item_id\":\"EI-1\",\"previous\":null,\"proposed\":{\"kind\":\"keep\"},"
+                                + "\"extra\":true}").isEmpty(), "an unknown proposed change member fails"));
+    }
+
+    private static List<String> violationsWithProposedChange(Schema validator, String proposedChange) {
+        var suffix = Generators.integers(1_000, 999_000).next();
+        var document = """
+                {"format_version":1,"revision":1,"register":"findings","items":[{"item_id":"EI-%d",\
+                "proposal":{"kind":"keep","rationale":"%s"},"disposition":null,"reviewed_version":null,"origin":null}],\
+                "proposed_change":%s,"updated_at":"2026-12-16T09:00:00Z"}""".formatted(suffix, text(5, 50),
+                proposedChange);
+        return SchemaValidation.validate(validator, document).stream().map(Object::toString).toList();
+    }
+
+    @Test
     @DisplayName("the schema forbids a watches draft with a move_to_watches disposition")
     void watchesDraftRefusesMoveToWatchesInSchema() {
         var validator = SchemaValidation.compile(SchemaResource.text(SCHEMA));
@@ -386,8 +446,8 @@ class ReviewDraftSchemaParityTest {
         var document = """
                 {"format_version":1,"revision":1,"register":"%s","items":[{"item_id":"EI-%d",\
                 "proposal":{"kind":"keep","rationale":"%s"},"disposition":%s,"reviewed_version":%s,"origin":%s}],\
-                "updated_at":"2026-12-16T09:00:00Z"}""".formatted(register, suffix, rationale, disposition,
-                reviewedVersion, origin);
+                "proposed_change":null,"updated_at":"2026-12-16T09:00:00Z"}""".formatted(register, suffix, rationale,
+                disposition, reviewedVersion, origin);
         return SchemaValidation.validate(validator, document).stream().map(Object::toString).toList();
     }
 

@@ -3,7 +3,7 @@
 
 == Status
 
-Accepted
+Accepted. Amended by PLAN-CL-129 deliverable 4.
 
 == Date
 
@@ -27,17 +27,24 @@ Both drafts carry a whole-number `revision` in their schema, record and codec, u
 Every write raises it, and a write names the revision it was made on.
 
 * `DecompositionDraftStore.write(DecompositionDraft, long)` and `ReviewDraftStore.write(ReviewDraft, long)` compare the
-  named revision with the stored draft under the epic lock. Another revision is refused `SettingsConflict` carrying the
-  current revision and the current draft, and nothing is written. A first write names `0`, the absent draft's revision.
+  named revision with the stored draft under the epic lock. While no draft is stored, a write names `0`; any other
+  revision is refused `SettingsConflict` carrying the last revision and no draft, so a client left open over a
+  committed draft brings nothing back. A stored draft must be named at its own revision; another revision is refused
+  `SettingsConflict` carrying the current revision and the current draft, and nothing is written. `currentRevision()` is
+  the stored draft's revision or `0` while none is stored.
 * A durable revision counter beside each draft (`decomposition-revision`, `review-revision`) is written in the same
   epic scope transaction and survives the draft's deletion, so a later draft continues after the last revision any
-  draft of the epic held. The `SettingsConflict` of a document that does not exist carries a `null` current value.
+  draft of the epic held. `lastIssuedRevision()` reports it. The `SettingsConflict` of a document that does not exist
+  carries a `null` current value.
 * The pure writes of `ReviewDraft` and `DecompositionSubmits` raise the returned draft's revision, and `ReviewProposals`
   and the operator's dispositions write at the next revision.
 * `DecompositionCommit` reads the stored draft under its lock and refuses a stored draft of another revision than the
-  agreed one with `SettingsConflict`; when the draft is already deleted it reads a ledger that holds the agreed draft as
-  done. `ReviewCommit` refuses a draft that is not the stored one with `SettingsConflict` instead of
-  `IllegalStateException`, and keeps its resume.
+  agreed one with `SettingsConflict`; when the draft is already deleted it reads the commit's deletion mark
+  `decomposition-committed`, which says that a commit made the deletion, and reads a commit of that same draft as done
+  whatever changed in the ledger since; a draft discarded without a commit, or another agreement to a draft that is not
+  stored, is refused `SettingsConflict`. `ReviewCommit` refuses a draft that is not the stored one, and a stored draft
+  of the same revision with another content, with `SettingsConflict` instead of `IllegalStateException`, and keeps its
+  resume after a commit deleted the draft.
 * `EpicEndedPlanReaction.proposal` recognises its own waiting proposal by the content it proposes, not by the revision
   or the instant.
 
@@ -61,16 +68,20 @@ The two schema files changed in place and their new SHA-256 digests are:
   client can show the collision and offer the act again.
 * Every writer of the drafts must name the revision it read; `DecompositionDraftStore.write` and
   `ReviewDraftStore.write` return the draft at its assigned revision.
-* The two schema pins change to the digests above, and a later shape change under version 1 changes this ADR's pin.
+* The two schema pins change to the digests above; a later shape change under version 1 changes the pin and names its own
+  ADR (the review draft's `proposed_change` member is ADR `core-store/187`).
 * No reader for a draft without `revision` is kept: the product is before its first release (the spec's settled point
   for deliverables 1 to 3), so a draft written before this change is not resumed across the upgrade.
-* A store write while no draft exists compares against the durable counter, so a stale revision-zero write cannot
-  resurrect an earlier draft; `currentRevision()` reports that revision for a fresh draft.
+* A store write while no draft exists names `0` and takes the revision after the durable counter, so a stale act of a
+  client left open over a committed draft is refused and cannot resurrect the draft; `currentRevision()` reports `0`
+  for a fresh draft while the counter outlives the deletion.
 
 == Source
 
 * Staged spec `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-128-an-act-names-the-revision-it-was-made-on.md`,
   deliverables 1 and 3
+* Staged spec `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-129-a-text-that-stalls-no-supervision.md`,
+  deliverable 4
 * link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#epic-drafts[Store Schemas § Epic Drafts]
 * `pm-core/src/main/java/de/planmarshall/core/store/DecompositionDraft.java`, `DecompositionDraftStore.java`,
   `ReviewDraft.java`, `ReviewDraftStore.java`,

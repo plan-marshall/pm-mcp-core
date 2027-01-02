@@ -17,6 +17,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.cuioss.test.juli.LogAsserts;
+import de.cuioss.test.juli.TestLogLevel;
+import de.cuioss.test.juli.junit5.EnableTestLogger;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -39,6 +42,7 @@ import de.planmarshall.core.queue.SecretRedactor;
  * document, the event kinds and the measured usage numbers are the wire contract the mapper reads.
  */
 @EnableGeneratorController
+@EnableTestLogger
 @DisplayName("Activity event mapper")
 class ActivityEventMapperTest {
 
@@ -255,7 +259,77 @@ class ActivityEventMapperTest {
                 () -> assertEquals(ActivityEntry.Kind.TOOL_RESULT, mapped.kind(),
                         "the mapped kind is a tool result"),
                 () -> assertEquals(resultSize, mapped.result().bytes(), "the result keeps the reported size"),
-                () -> assertTrue(mapped.result().failed(), "the failed result is marked failed"));
+                () -> assertTrue(mapped.result().failed(), "the failed result is marked failed"),
+                () -> assertFalse(String.valueOf(mapped).contains("secret"),
+                        "the content stands in no entry"));
+    }
+
+    @Test
+    @DisplayName("a tool result measures text, array and object content where the size pointer names the content")
+    void toolResultMeasuresContent() {
+        var contentEvents = EVENTS.replace("\"size\": \"/size\"", "\"size\": \"/content\"");
+        var mapper = new ActivityEventMapper(ActivityEventMapping.of(JsonDocument.parse(
+                contentEvents.getBytes(StandardCharsets.UTF_8), "events")).orElseThrow(), USAGE);
+        // UTF-8 and canonical JSON forms are the wire contract this measurement follows.
+        var text = Generators.letterStrings(4, 12).next() + "ä";
+        var arrayLine = "{\"type\":\"tool_result\",\"content\":[1,\"x\"],\"failed\":false}";
+        var objectLine = "{\"type\":\"tool_result\",\"content\":{\"b\":2,\"a\":\"ü\"},\"failed\":true}";
+
+        var textEntry = only(mapper.map("{\"type\":\"tool_result\",\"content\":\"" + text + "\",\"failed\":false}"));
+        var arrayEntry = only(mapper.map(arrayLine));
+        var objectEntry = only(mapper.map(objectLine));
+
+        assertAll("the size measured from the content",
+                () -> assertEquals(text.getBytes(StandardCharsets.UTF_8).length, textEntry.result().bytes(),
+                        "a text counts its UTF-8 form"),
+                () -> assertFalse(String.valueOf(textEntry).contains(text), "the text content is not kept"),
+                () -> assertEquals("[1,\"x\"]".length(), arrayEntry.result().bytes(), "an array counts its JSON form"),
+                () -> assertFalse(arrayEntry.result().failed(), "the array result did not fail"),
+                () -> assertEquals("{\"a\":\"ü\",\"b\":2}".getBytes(StandardCharsets.UTF_8).length,
+                        objectEntry.result().bytes(), "an object counts its canonical JSON form"),
+                () -> assertTrue(objectEntry.result().failed(), "the object result failed"),
+                () -> assertFalse(String.valueOf(objectEntry).contains("ü"), "the object content is not kept"),
+                () -> LogAsserts.assertNoLogMessagePresent(TestLogLevel.WARN, ActivityEventMapper.class));
+    }
+
+    @Test
+    @DisplayName("a recorded user line with two results gives two entries with the length of their contents")
+    void recordedUserLineWithTwoResults() {
+        var blocksWithContent = BLOCKS.replace("\"size\": \"/size\"", "\"size\": \"/content\"")
+                .replace("\"is_error\": \"/failed\"", "\"is_error\": \"/is_error\"")
+                .replace("\"call_id\": \"/id\"", "\"call_id\": \"/tool_use_id\"");
+        var mapper = new ActivityEventMapper(ActivityEventMapping.of(JsonDocument.parse(
+                blocksWithContent.getBytes(StandardCharsets.UTF_8), "events")).orElseThrow(), USAGE);
+        var firstContent = Generators.letterStrings(4, 12).next();
+        var secondContent = Generators.letterStrings(4, 12).next();
+        // The shape of a real claude user message: type, tool_use_id, content, is_error.
+        var user = """
+                {"type":"user","message":{"role":"user","content":[
+                  {"type":"tool_result","tool_use_id":"toolu_1","content":"%s","is_error":false},
+                  {"type":"tool_result","tool_use_id":"toolu_2","content":"%s","is_error":true}
+                ]}}
+                """.formatted(firstContent, secondContent);
+
+        var entries = mapper.map(user);
+
+        assertAll("a recorded user line with two results",
+                () -> assertEquals(2, entries.size(), "the user line gives two results"),
+                () -> assertEquals(List.of(ActivityEntry.Kind.TOOL_RESULT, ActivityEntry.Kind.TOOL_RESULT),
+                        entries.stream().map(ActivityEventMapper.Mapped::kind).toList(),
+                        "both entries are tool results"),
+                () -> assertEquals(List.of(firstContent.length(), secondContent.length()),
+                        entries.stream().map(entry -> entry.result().bytes()).toList(),
+                        "each result measures the length of its content"),
+                () -> assertEquals(List.of("toolu_1", "toolu_2"),
+                        entries.stream().map(ActivityEventMapper.Mapped::callId).toList(),
+                        "each result keeps the id of its call"),
+                () -> assertFalse(entries.getFirst().result().failed(), "the first result did not fail"),
+                () -> assertTrue(entries.get(1).result().failed(), "the second result failed"),
+                () -> assertFalse(String.valueOf(entries).contains(firstContent),
+                        "the first content stands in no entry"),
+                () -> assertFalse(String.valueOf(entries).contains(secondContent),
+                        "the second content stands in no entry"),
+                () -> LogAsserts.assertNoLogMessagePresent(TestLogLevel.WARN, ActivityEventMapper.class));
     }
 
     @Test
@@ -337,7 +411,7 @@ class ActivityEventMapperTest {
                 () -> assertTrue(mapper.map("not json").isEmpty(), "a malformed line maps no entry"),
                 () -> assertTrue(mapper.map("{\"type\":\"tool_use\",\"input\":{}}").isEmpty(),
                         "a tool call without a name maps no entry"),
-                () -> assertTrue(mapper.map("{\"type\":\"tool_result\",\"size\":\"big\"}").isEmpty(),
+                () -> assertTrue(mapper.map("{\"type\":\"tool_result\",\"size\":true}").isEmpty(),
                         "a tool result with a bad size maps no entry"),
                 () -> assertTrue(mapper.map("").isEmpty(), "an empty line maps no entry"),
                 () -> assertTrue(mapper.map(null).isEmpty(), "a null line maps no entry"));
@@ -554,10 +628,76 @@ class ActivityEventMapperTest {
                 + "\",\"input\":{}}]}}";
 
         assertAll("the joined text of the blocks",
-                () -> assertEquals(Optional.of(shortText + command), blockMapper().wholeText(line),
-                        "the texts of the blocks are joined in order"),
+                () -> assertEquals(Optional.of(shortText + "\n" + command), blockMapper().wholeText(line),
+                        "the texts of the blocks are joined in order, kept apart"),
                 () -> assertEquals(Optional.empty(), blockMapper().wholeText(toolOnly),
                         "a line of no text block has no text"));
+    }
+
+    @Test
+    @DisplayName("a label at the start of the second block is not glued to the end of the first, and is masked")
+    void blocksApartKeepALabelAtTheBlockStart() {
+        var secret = Generators.letterStrings(12, 20).next();
+        var line = "{\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"done\"},"
+                + "{\"type\":\"text\",\"text\":\"password=" + secret + "\"}]}}";
+        var whole = blockMapper().wholeText(line).orElseThrow();
+        var masked = SecretRedactor.redactText(whole).orElseThrow();
+
+        assertAll("the blocks of the whole text",
+                () -> assertEquals("done\npassword=" + secret, whole, "a line end keeps the blocks apart"),
+                () -> assertEquals("done\npassword=" + SecretRedactor.REDACTED, masked,
+                        "the label at the start of the second block is masked"));
+    }
+
+    @Test
+    @DisplayName("the blocks kept apart are masked in the entries and passed raw to the reply")
+    void blocksApartAreMaskedInEntriesAndKeptAsReplyBlocks() {
+        var secret = Generators.letterStrings(12, 20).next();
+        var line = "{\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"done\"},"
+                + "{\"type\":\"text\",\"text\":\"password=" + secret + "\"}]}}";
+        var mapper = blockMapper();
+
+        var mapped = mapper.map(line);
+        var blocks = mapper.replyBlocks(line);
+
+        assertAll("the blocks kept apart",
+                () -> assertEquals("password=" + SecretRedactor.REDACTED, mapped.get(1).text(),
+                        "the second block masks its value at the start"),
+                () -> assertEquals(Optional.of(List.of("done", "password=" + secret)), blocks,
+                        "the reply blocks keep the raw pieces apart"));
+    }
+
+    @Test
+    @DisplayName("a credential split across two blocks is masked in the entries and kept raw for the reply")
+    void splitCredentialInBlocksIsMaskedInTheEntries() {
+        var secret = Generators.letterStrings(12, 20).next();
+        var line = "{\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"pass\"},"
+                + "{\"type\":\"text\",\"text\":\"word=" + secret + "\"}]}}";
+        var mapper = blockMapper();
+
+        var mapped = mapper.map(line);
+        var blocks = mapper.replyBlocks(line);
+
+        assertAll("a credential split across the blocks of a line",
+                () -> assertEquals("pass", mapped.get(0).text(), "the first block keeps its text"),
+                () -> assertEquals("word=" + SecretRedactor.REDACTED, mapped.get(1).text(),
+                        "the split value is masked in its block"),
+                () -> assertEquals(Optional.of(List.of("pass", "word=" + secret)), blocks,
+                        "the reply blocks keep the raw pieces apart"));
+    }
+
+    @Test
+    @DisplayName("the key-block text of a split marker is read without the block line end")
+    void keyBlockTextReadsASplitMarker() {
+        var line = "{\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"-----BEGIN PRIVATE \"},"
+                + "{\"type\":\"text\",\"text\":\"KEY----- body\"}]}}";
+        var keyBlockText = blockMapper().keyBlockText(line);
+
+        assertAll("the separator-free key-block text",
+                () -> assertEquals(Optional.of("-----BEGIN PRIVATE KEY----- body"), keyBlockText,
+                        "the blocks are joined without a separator"),
+                () -> assertTrue(SecretRedactor.leavesKeyBlockOpen(keyBlockText.orElseThrow(), false),
+                        "the split begin marker opens the block"));
     }
 
     @Test

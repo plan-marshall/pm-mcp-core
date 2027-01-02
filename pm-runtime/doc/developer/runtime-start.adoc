@@ -743,8 +743,10 @@ kind `task`, the task id and the plan id where it has one; `UpstreamServerRegist
 instance and each reservation not yet registered as kind `server`, with its reserved instance id (assigned when the
 reservation is claimed and used by the instance it starts) and, for a worker owner, the worker generation id, while a
 worktree-owned item carries no scope so no worktree path leaves the registry. A
-participant that cannot be read answers `Optional.empty()`: the list is then marked incomplete and the drain is held by
-nothing.
+participant that cannot be read answers `Optional.empty()`, or its `running()` throws: the list is then marked
+incomplete, a throw is also named in one log record (`PM_RUNTIME-197`) while an empty answer is named in none, and every
+phase of the drain still runs for it and for the others. The participants are read outside the drain's lock, for the first read, the watcher and the status
+alike.
 
 [#_the_operator_s_control_of_the_runtime]
 == The Operator's Control of the Runtime
@@ -768,13 +770,17 @@ deadline, which is the start instant plus the drain timeout, and the list of wha
 cut at `Draining.MAX_RUNNING` (50) entries, with the full count beside it (`runningTotal`) and whether a participant
 could not be read (`runningIncomplete`). The state `upgrading` and the version-state members of `pm-api` stay absent
 until the runtime update exists; the assembly's status reads the record.
-`RuntimeDrain.runningSnapshot()`:: Reads every participant's `running()` under the drain; an empty answer marks the
-list incomplete and holds no drain up. `RuntimeDrain.setListener(Listener)` receives the new `draining` record when the
-list has become another one while the drain waits: a virtual watcher polls at most once a second, the first change is
-announced only after a second since the start or the previous announcement, and nothing is announced after the drain's
-end or a withdrawal (`RuntimeDrain.pollRunning()` exposes one poll for tests). A snapshot belongs to the run that was
-current when it was read and is ignored by a later drain; a listener that throws is logged (`PM_RUNTIME-196`), does not
-stop the watcher and leaves the changed list for a later poll.
+`RuntimeDrain.runningSnapshot()`:: Reads every participant's `running()` outside the drain's lock; an empty answer or a
+throw marks the list incomplete and holds no drain up, and a throw is logged (`PM_RUNTIME-197`) naming the participant.
+The draining status (`lifecycle(version)`) and the listener each read the participants for themselves. A listener that
+blocks holds up neither the drain's timeout nor a withdrawal nor a read of the state. `RuntimeDrain.setListener(Listener)`
+receives the new `draining` record when the list has become another one while the drain waits: a virtual watcher polls
+about every second, the interval between two announcements is measured on a monotonic clock and never goes backwards,
+and the first change is announced only after a second since the start or the previous announcement. An announcement is
+claimed under the drain's lock and made without it; no announcement begins after the drain's end or a withdrawal, and
+one that had begun may finish (`RuntimeDrain.pollRunning()` exposes one poll for tests). A snapshot belongs to the run
+that was current when it was read and is ignored by a later drain; a listener that throws is logged (`PM_RUNTIME-196`),
+does not stop the watcher and leaves the changed list for a later poll.
 `RuntimeDrain.Ask` and `RuntimeDrain.Withdrawal`:: The ask (`when` `drain`/`now`, `then` `exit`/`restart`, who asked)
 and the withdrawal answer (`not_withdrawable` for a signal, service-manager or already-stopping drain). A stop with
 `now` cuts the wait to zero (`cutNow()` during a running drain); `withdraw()` reads the participants' `readmit()`,

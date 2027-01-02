@@ -20,7 +20,7 @@ pm's interpreter is separated from what pm does between two states, and the core
 |------|--------|-------|
 | PLAN-SE-02-the-interpreter-is-separated | shipped | #1354 and #1361; `landings/PLAN-SE-02.md` |
 | PLAN-SE-09-the-dialect-follows-the-core | shipped | #1385; `landings/PLAN-SE-09.md` |
-| PLAN-SE-10-the-dialect-and-the-product-agree | staged | blanks, characters, exit names, `text?`, settled outcomes |
+| PLAN-SE-10-the-dialect-and-the-product-agree | running | blanks, characters, exit names, `text?`, settled outcomes |
 | PLAN-SE-11-the-dialect-does-the-work-of-a-state | staged | status, primitives, atoms, the clause of a guard, inputs, steps |
 | PLAN-SE-12-a-version-becomes-a-runtime | staged | every composed version verified by the core |
 | PLAN-SE-03-the-engine-runs-on-the-core | staged | adapter, one state at a time; P1, P3, P4 |

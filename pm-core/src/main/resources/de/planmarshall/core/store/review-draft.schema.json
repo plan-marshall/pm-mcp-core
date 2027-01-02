@@ -3,7 +3,7 @@
   "$id": "https://cuioss.de/plan-marshall-mcp/schemas/review-draft.json",
   "title": "EpicReviewDraft",
   "type": "object",
-  "required": ["format_version", "revision", "register", "items", "updated_at"],
+  "required": ["format_version", "revision", "register", "items", "proposed_change", "updated_at"],
   "additionalProperties": false,
   "properties": {
     "format_version": { "type": "integer", "const": 1 },
@@ -125,6 +125,22 @@
             "else": { "properties": { "reviewed_version": { "type": "string" } } }
           }
         ]
+      }
+    },
+    "proposed_change": {
+      "type": ["object", "null"],
+      "description": "The one proposed change waiting for the operator's answer: its item, the item's disposition before the proposal and the proposed disposition; null when none waits. Propose stores it, accept, discard and instruct_again remove it, and each raises the revision.",
+      "required": ["item_id", "previous", "proposed"],
+      "additionalProperties": false,
+      "properties": {
+        "item_id": { "type": "string", "pattern": "^EI-[0-9]+$" },
+        "previous": { "$ref": "#/properties/items/items/properties/disposition" },
+        "proposed": {
+          "allOf": [
+            { "$ref": "#/properties/items/items/properties/disposition" },
+            { "type": "object" }
+          ]
+        }
       }
     },
     "updated_at": { "type": "string", "format": "date-time" }

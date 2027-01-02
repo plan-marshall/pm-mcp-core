@@ -147,10 +147,15 @@ called chat's proposal carried to its caller through `chat.carried`) show it.
 
 == Ports in `core.spi`
 
-`PlanLocationPort` reads a plan's location and answers it: `FREE`, or `LIVE`, `ARCHIVED`, `DELETED` (a tombstone) or
-`UNREADABLE`, each refused `plan_id_taken` with the id and the location in the detail and, for a changeable identifier at
-a readable place, the free alternative (`Refused.alternative`, link:../adr/workflow-primitive/003-the-refused-start-names-a-free-alternative.adoc[ADR
-workflow-primitive/003]); `EpicQueueRowPort` reads the non-terminal queue
+`PlanLocationPort` reads a plan's or an epic's location and answers it: `FREE`, or `LIVE`, `ARCHIVED`, `DELETED` (a
+tombstone) or `UNREADABLE` for a plan and `EPIC_LIVE`, `EPIC_ARCHIVED`, `EPIC_DELETED` or `EPIC_UNREADABLE` for an epic;
+it answers for both in the project-wide identifier namespace. Each taken identifier is refused `plan_id_taken` with the
+id and the location in the detail and, for a changeable identifier at a readable place, the free alternative
+(`Refused.alternative`, link:../adr/workflow-primitive/003-the-refused-start-names-a-free-alternative.adoc[ADR
+workflow-primitive/003]); a plan whose name an epic has, and an epic place that cannot be read, get no alternative.
+`core.store.PlanLocation` and `core.store.ProjectLocation` build what this repository can answer (the machine store and
+the shared epic worktree's two ledger roots); `RecheckInput.epicId` carries the identifier of an epic beside `planId`.
+`EpicQueueRowPort` reads the non-terminal queue
 row ids of the project's epics; `GrantCheckPort` asks whether a cross-repository read is granted (its request carries
 the target, the access and either a plan id or, for a start's source, an entry id); `ProviderReadPort` returns the
 issue view, the pull-request view and the credential identity as data. The assembly wires the adapters; the ports

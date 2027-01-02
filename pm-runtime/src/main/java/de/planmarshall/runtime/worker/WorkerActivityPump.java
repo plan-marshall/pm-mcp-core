@@ -513,11 +513,12 @@ public final class WorkerActivityPump {
      * <p>
      * The pump keeps the end the journal committed before anything later in the call can throw — the report of an
      * off-track signal the end raised is such a step. A retry of a finish that threw after the commit therefore
-     * appends no second end: it completes the rest of the finish and answers the end that is in the journal. A retry
-     * that names another end appends that one, because the journal does not hold it (the operator's L9 decision: the
-     * retry compares its own end with the committed one, never answering an earlier end unread). A pending off-track
-     * report is delivered after the end is in the journal, so a report that keeps failing cannot keep the attempt's end
-     * out of it; the retry delivers the report and completes the cleanup.
+     * appends no second end: it answers the end that is in the journal. A retry that names another end appends that
+     * one, because the journal does not hold it (the operator's L9 decision: the retry compares its own end with the
+     * committed one, never answering an earlier end unread). A pending off-track report is delivered after the end is
+     * in the journal, so a report that keeps failing cannot keep the attempt's end out of it. A report of an off-track
+     * signal that fails at the end of an attempt is not made again: the pending report is dropped and the supervision
+     * path completes the generation's end and drops the pump.
      *
      * @param queueTaskId  the task the worker held
      * @param generationId the worker's generation
@@ -531,14 +532,20 @@ public final class WorkerActivityPump {
         // With a hand-over open the lines counted so far are those of an attempt before, whose tail is not read yet.
         var ownUnmapped = handovers.isEmpty() ? unmapped : 0;
         var kept = ended;
-        var written = kept != null && kept.queueTaskId().equals(queueTaskId)
-                && kept.entry().end().equals(end.wireName()) ? kept.entry()
-                : recorder.appendEnd(queueTaskId, generationId, end.wireName(), ActivityEntry.builder()
-                .source(ActivityEntry.Source.SERVER)
-                .kind(ActivityEntry.Kind.ATTEMPT_END)
-                .end(end.wireName())
-                .unmappedLines(ownUnmapped), entry -> ended = new Ended(queueTaskId, entry));
-        recorder.deliverPending(queueTaskId);
+        final ActivityEntry written;
+        try {
+            written = kept != null && kept.queueTaskId().equals(queueTaskId)
+                    && kept.entry().end().equals(end.wireName()) ? kept.entry()
+                    : recorder.appendEnd(queueTaskId, generationId, end.wireName(), ActivityEntry.builder()
+                    .source(ActivityEntry.Source.SERVER)
+                    .kind(ActivityEntry.Kind.ATTEMPT_END)
+                    .end(end.wireName())
+                    .unmappedLines(ownUnmapped), entry -> ended = new Ended(queueTaskId, entry));
+            recorder.deliverPending(queueTaskId);
+        } catch (OffTrackReportFailure failure) {
+            recorder.forgetPending(queueTaskId);
+            throw failure;
+        }
         unmapped = 0;
         task = null;
         keyBlockOpen = false;
@@ -689,8 +696,9 @@ public final class WorkerActivityPump {
      * so a text the per-line entry bound excluded still updates the state for the lines behind it.
      */
     private boolean keyBlockOpenBehind(String line) {
-        // The markers are looked for in the text the entries are masked from, without its escape sequences.
-        return mapper.wholeText(line).map(BuildLogText::stripAnsi)
+        // The markers are looked for in the separator-free text the entries are masked from, without its escape
+        // sequences, so a marker split over two blocks still opens or closes the block.
+        return mapper.keyBlockText(line).map(BuildLogText::stripAnsi)
                 .map(text -> SecretRedactor.leavesKeyBlockOpen(text, keyBlockOpen))
                 .orElse(keyBlockOpen);
     }
@@ -707,12 +715,12 @@ public final class WorkerActivityPump {
         if (reply == null) {
             return;
         }
-        var text = mapper.wholeText(line);
+        var blocks = mapper.replyBlocks(line);
         var textFed = false;
         for (var entry : mapped) {
             if (entry.kind() == ActivityEntry.Kind.TEXT) {
                 if (!textFed) {
-                    text.ifPresent(reply::text);
+                    blocks.ifPresent(found -> feedText(reply, found));
                     textFed = true;
                 }
             } else {
@@ -721,7 +729,15 @@ public final class WorkerActivityPump {
         }
         // The per-line entry bound can drop every text entry; the reply still gets the whole text of the line.
         if (!textFed) {
-            text.ifPresent(reply::text);
+            blocks.ifPresent(found -> feedText(reply, found));
+        }
+    }
+
+    private static void feedText(ChatReplySink reply, List<String> blocks) {
+        if (blocks.size() > 1) {
+            reply.textBlocks(blocks);
+        } else {
+            reply.text(blocks.getFirst());
         }
     }
 

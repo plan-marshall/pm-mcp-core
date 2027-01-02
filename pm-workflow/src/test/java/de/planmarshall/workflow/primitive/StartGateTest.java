@@ -9,6 +9,7 @@
  */
 package de.planmarshall.workflow.primitive;
 
+import static org.easymock.EasyMock.anyString;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
@@ -290,8 +291,9 @@ class StartGateTest {
     @DisplayName("Should refuse a taken plan id, name where it was found and offer a free alternative")
     void refusesTakenPlanId(PlanLocationPort.Location found) {
         PlanLocationPort location = createMock(PlanLocationPort.class);
+        var offersAlternative = !found.unreadable() && !found.epic();
         expect(location.locate("plan-gone")).andReturn(found);
-        if (found != PlanLocationPort.Location.UNREADABLE) {
+        if (offersAlternative) {
             expect(location.locate("plan-gone-1")).andReturn(PlanLocationPort.Location.FREE);
         }
         replay(location);
@@ -301,10 +303,11 @@ class StartGateTest {
         verify(location);
         assertAll("the taken id",
                 () -> assertEquals(StartGate.PLAN_ID_TAKEN, taken.reason(), "An id that is not free is refused"),
-                () -> assertEquals(found == PlanLocationPort.Location.UNREADABLE ? null : "plan-gone-1",
-                        taken.alternative(), "A changeable id offers a free alternative unless unreadable"),
-                () -> assertEquals(found == PlanLocationPort.Location.UNREADABLE
-                                ? "plan-gone: unreadable" : "plan-gone: " + found.wireName() + "; free: plan-gone-1",
+                () -> assertEquals(offersAlternative ? "plan-gone-1" : null,
+                        taken.alternative(), "A plan offers an alternative unless epic or unreadable"),
+                () -> assertEquals(offersAlternative
+                                ? "plan-gone: " + found.wireName() + "; free: plan-gone-1"
+                                : "plan-gone: " + found.wireName(),
                         taken.detail(), "The refusal names the id, cause and alternative"));
     }
 
@@ -421,6 +424,25 @@ class StartGateTest {
     }
 
     @Test
+    @DisplayName("An alternative search skips a name an epic has and offers the next free one")
+    void alternativeSearchSkipsEpicOwnedName() {
+        PlanLocationPort location = createMock(PlanLocationPort.class);
+        expect(location.locate("plan-gone")).andReturn(PlanLocationPort.Location.LIVE);
+        expect(location.locate("plan-gone-1")).andReturn(PlanLocationPort.Location.EPIC_LIVE);
+        expect(location.locate("plan-gone-2")).andReturn(PlanLocationPort.Location.FREE);
+        replay(location);
+
+        var taken = refused(StartGate.recheck(recheck().planId("plan-gone").planLocation(location).build()));
+
+        verify(location);
+        assertAll("the alternative search",
+                () -> assertEquals("plan-gone-2", taken.alternative(),
+                        "an epic-owned candidate is skipped for the next free one"),
+                () -> assertEquals("plan-gone: live; free: plan-gone-2", taken.detail(),
+                        "the refusal names the first free candidate"));
+    }
+
+    @Test
     @DisplayName("An epic identifier is refused with a free alternative alike")
     void epicIdentifierGetsAlternative() {
         PlanLocationPort location = createMock(PlanLocationPort.class);
@@ -428,13 +450,112 @@ class StartGateTest {
         expect(location.locate("epic-taken-1")).andReturn(PlanLocationPort.Location.FREE);
         replay(location);
 
-        var taken = refused(StartGate.recheck(recheck().act(Act.START_EPIC).planId("epic-taken")
+        var taken = refused(StartGate.recheck(recheck().act(Act.START_EPIC).epicId("epic-taken")
                 .planLocation(location).build()));
 
         verify(location);
         assertAll("the epic identifier",
                 () -> assertEquals(StartGate.PLAN_ID_TAKEN, taken.reason(), "the epic id refusal is plan_id_taken"),
                 () -> assertEquals("epic-taken-1", taken.alternative(), "the epic id gets a free alternative"));
+    }
+
+    @Test
+    @DisplayName("An epic identifier gets a free alternative for an epic place, and none when it is unreadable")
+    void epicIdentifierEpicPlaceAndUnreadable() {
+        PlanLocationPort live = createMock(PlanLocationPort.class);
+        expect(live.locate("epic-taken")).andReturn(PlanLocationPort.Location.EPIC_LIVE);
+        expect(live.locate("epic-taken-1")).andReturn(PlanLocationPort.Location.FREE);
+        replay(live);
+        PlanLocationPort unreadable = createMock(PlanLocationPort.class);
+        expect(unreadable.locate("epic-gone")).andReturn(PlanLocationPort.Location.EPIC_UNREADABLE);
+        replay(unreadable);
+
+        var liveTaken = refused(StartGate.recheck(recheck().act(Act.START_EPIC).epicId("epic-taken")
+                .planLocation(live).build()));
+        var unreadableTaken = refused(StartGate.recheck(recheck().act(Act.START_EPIC).epicId("epic-gone")
+                .planLocation(unreadable).build()));
+
+        verify(live, unreadable);
+        assertAll("the epic place",
+                () -> assertEquals(StartGate.PLAN_ID_TAKEN, liveTaken.reason(),
+                        "an epic place refuses the epic id as taken"),
+                () -> assertEquals("epic-taken-1", liveTaken.alternative(), "an epic place offers an alternative"),
+                () -> assertEquals(StartGate.PLAN_ID_TAKEN, unreadableTaken.reason(),
+                        "an unreadable epic place is taken"),
+                () -> assertNull(unreadableTaken.alternative(), "an unreadable epic place offers no alternative"),
+                () -> assertEquals("epic-gone: unreadable", unreadableTaken.detail(),
+                        "the refusal names the unreadable epic place"));
+    }
+
+    @Test
+    @DisplayName("An epic identifier a waiting row holds is refused plan_id_taken with a free alternative")
+    void epicIdentifierWaitingRowGetsAlternative() {
+        EpicQueueRowPort rows = createMock(EpicQueueRowPort.class);
+        expect(rows.nonTerminalPlanIds()).andReturn(Set.of("epic-row-taken"));
+        replay(rows);
+        PlanLocationPort location = createMock(PlanLocationPort.class);
+        expect(location.locate("epic-row-taken")).andReturn(PlanLocationPort.Location.FREE);
+        expect(location.locate("epic-row-taken-1")).andReturn(PlanLocationPort.Location.FREE);
+        replay(location);
+
+        var taken = refused(StartGate.recheck(recheck().act(Act.START_EPIC).epicId("epic-row-taken")
+                .epicQueueRows(rows).planLocation(location).build()));
+
+        verify(rows, location);
+        assertAll("the waiting row of an epic start",
+                () -> assertEquals(StartGate.PLAN_ID_TAKEN, taken.reason(),
+                        "the waiting row refuses the epic identifier as taken"),
+                () -> assertEquals("epic-row-taken-1", taken.alternative(),
+                        "the waiting row epic identifier gets an alternative"),
+                () -> assertEquals("epic-row-taken: staged; free: epic-row-taken-1", taken.detail(),
+                        "the refusal names the staged location and alternative"));
+    }
+
+    @Test
+    @DisplayName("An epic identifier a waiting row holds with an unreadable place offers no alternative")
+    void epicIdentifierWaitingRowWithUnreadablePlaceGetsNoAlternative() {
+        EpicQueueRowPort rows = createMock(EpicQueueRowPort.class);
+        expect(rows.nonTerminalPlanIds()).andReturn(Set.of("epic-row-taken"));
+        replay(rows);
+        PlanLocationPort location = createMock(PlanLocationPort.class);
+        expect(location.locate("epic-row-taken")).andReturn(PlanLocationPort.Location.EPIC_UNREADABLE);
+        replay(location);
+
+        var taken = refused(StartGate.recheck(recheck().act(Act.START_EPIC).epicId("epic-row-taken")
+                .epicQueueRows(rows).planLocation(location).build()));
+
+        verify(rows, location);
+        assertAll("an unreadable place of a waiting row",
+                () -> assertEquals(StartGate.PLAN_ID_TAKEN, taken.reason(),
+                        "the waiting row still refuses the epic identifier"),
+                () -> assertNull(taken.alternative(), "an unreadable place offers no alternative"),
+                () -> assertEquals("epic-row-taken: unreadable", taken.detail(),
+                        "the refusal names the unreadable epic place"));
+    }
+
+    @Test
+    @DisplayName("An alternative that is unreadable half-way and an exhausted search offer no alternative")
+    void unreadableHalfWayAndExhaustedSearchOfferNone() {
+        PlanLocationPort halfWay = createMock(PlanLocationPort.class);
+        expect(halfWay.locate("plan-taken")).andReturn(PlanLocationPort.Location.LIVE);
+        expect(halfWay.locate("plan-taken-1")).andReturn(PlanLocationPort.Location.UNREADABLE);
+        replay(halfWay);
+        PlanLocationPort exhausted = createMock(PlanLocationPort.class);
+        expect(exhausted.locate(anyString())).andAnswer(() -> PlanLocationPort.Location.LIVE).anyTimes();
+        replay(exhausted);
+
+        var halfWayTaken = refused(StartGate.recheck(recheck().planId("plan-taken")
+                .planLocation(halfWay).build()));
+        var exhaustedTaken = refused(StartGate.recheck(recheck().planId("plan-taken")
+                .planLocation(exhausted).build()));
+
+        assertAll("no alternative",
+                () -> assertEquals(StartGate.PLAN_ID_TAKEN, halfWayTaken.reason(),
+                        "an unreadable alternative refuses the plan id"),
+                () -> assertNull(halfWayTaken.alternative(), "an unreadable alternative stops the search"),
+                () -> assertNull(exhaustedTaken.alternative(), "999 taken candidates exhaust the search"),
+                () -> assertEquals("plan-taken: live", exhaustedTaken.detail(),
+                        "the exhausted search keeps the detail without an alternative"));
     }
 
     @Test

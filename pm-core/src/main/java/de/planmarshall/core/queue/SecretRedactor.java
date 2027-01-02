@@ -13,7 +13,9 @@ import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Comparator;
 import java.util.List;
+import java.util.NavigableSet;
 import java.util.Optional;
+import java.util.TreeSet;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -190,7 +192,7 @@ public class SecretRedactor {
      * The flag name is matched whatever its case ({@code --PASSWORD x}). The leading {@code --} anchors the shape, so
      * {@code --password-file notes.txt} is a different flag and stays readable, and a flag outside the list
      * ({@code --key value}, an operator decision) stays readable as well. The quoted forms are matched first: a quoted
-     * value runs to its unescaped closing quote, also over line ends ({@link #redactValuesOverLines(String)}), and a
+     * value runs to its unescaped closing quote, also over line ends (the multi-line quoted-value pass), and a
      * quote that does not close masks the rest of its line (an escaped quote is no close, so
      * {@code --password "abc\"def} masks {@code abc\"def}); an unquoted value runs to the next whitespace and may carry a
      * comma, a {@code ;} or a quote.
@@ -330,7 +332,7 @@ public class SecretRedactor {
     /**
      * A quoted flag value up to its unescaped closing quote (group 4), or to the end of its line where its quote does
      * not close there: an escaped quote ({@code --password "abc\"def}) is no close. A value that closes on a later line was
-     * masked by {@link #redactValuesOverLines(String)} before.
+     * masked by the multi-line quoted-value pass before.
      */
     private static final Pattern QUOTED_CREDENTIAL_FLAG = Pattern.compile(
             CREDENTIAL_FLAG_HEAD + OPENING_QUOTE + "(?:" + NO_EMPTY_VALUE + QUOTED_LINE + "(\\3)|[^\\r\\n]*)",
@@ -442,22 +444,44 @@ public class SecretRedactor {
      * @return the text with every user-information shape of that separator masked
      */
     private static String redactUrlUserInformation(String value, String schemeSeparator, UnaryOperator<String> mask) {
+        var ranges = urlSecretRanges(value, schemeSeparator);
+        if (ranges.isEmpty()) {
+            return value;
+        }
         var out = new StringBuilder(value.length());
-        var token = new UrlToken();
         var copied = 0;
+        for (var range : ranges) {
+            out.append(value, copied, range.start())
+                    .append(mask.apply(value.substring(range.start(), range.end())));
+            copied = range.end();
+        }
+        return out.append(value, copied, value.length()).toString();
+    }
+
+    /**
+     * The secret ranges of the user-information shapes of one scheme separator, in one linear left-to-right pass.
+     * <p>
+     * Each scheme start is visited once: the scheme is the run of scheme characters before the separator whose first
+     * character is a letter, the user is the possessive run up to the next colon, and the secret is masked up to the last
+     * {@code @} of the token that starts after that colon. The token's end and its last {@code @} are found in one pass
+     * over that token, and the answer is kept for every scheme start of the same token, so a token without an {@code @}
+     * costs one pass rather than a lookup per start.
+     *
+     * @param value           the text to inspect
+     * @param schemeSeparator {@code ://} or the percent-encoded {@code %3A%2F%2F}
+     * @return each secret range, from its first character up to the last {@code @} of its token
+     */
+    private static List<Span> urlSecretRanges(String value, String schemeSeparator) {
+        var ranges = new ArrayList<Span>();
+        var token = new UrlToken();
         var separator = indexOfSeparator(value, schemeSeparator, 0);
         while (separator >= 0) {
             var match = urlUserInformationMatch(value, separator, schemeSeparator.length(), token);
             var next = match.map(shape -> shape.lastAt() + 1).orElse(separator + 1);
-            if (match.isPresent()) {
-                var shape = match.get();
-                out.append(value, copied, shape.secretStart())
-                        .append(mask.apply(value.substring(shape.secretStart(), shape.lastAt()))).append('@');
-                copied = next;
-            }
+            match.ifPresent(shape -> ranges.add(new Span(shape.secretStart(), shape.lastAt())));
             separator = indexOfSeparator(value, schemeSeparator, next);
         }
-        return out.append(value, copied, value.length()).toString();
+        return ranges;
     }
 
     /**
@@ -589,9 +613,6 @@ public class SecretRedactor {
         return WHITE_SPACE.get(value);
     }
 
-    /** The replacement prefix that keeps groups 1 to 3 and masks the group that follows them. */
-    private static final String KEEP_THREE_GROUPS = "$1$2$3";
-
     /**
      * @param value a text or a target about to be written
      * @return the value with every secret-shaped part replaced by {@link #REDACTED}; empty when {@code value} is
@@ -605,34 +626,105 @@ public class SecretRedactor {
             return Optional.of(value);
         }
         var normalized = INVISIBLE.matcher(value).replaceAll("");
-        // the key-block scan runs before every label pass: a block whose BEGIN marker is the value of a labelled
-        // assignment would otherwise lose that marker to the label pass, and the body and END line would stay readable
-        var masked = redactPrivateKeyBlocks(normalized);
-        masked = AUTH_HEADER.matcher(masked)
-                .replaceAll(KEEP_THREE_GROUPS + Matcher.quoteReplacement(REDACTED));
-        masked = BEARER.matcher(masked).replaceAll("$1" + Matcher.quoteReplacement(REDACTED));
-        // a credentialed URL is masked before the assignment passes: an inner match must never remove the `@` that
-        // makes the URL shape recognisable
+        return Optional.of(redact(normalized, false).renderText());
+    }
+
+    /**
+     * Runs the masking passes over one normalized text and answers their spans over that text. The key-block scan runs
+     * first: a block whose BEGIN marker is the value of a labelled assignment would otherwise lose that marker to the
+     * label pass, and the body and END line would stay readable.
+     */
+    private static Redaction redact(String normalized, boolean open) {
+        return redact(normalized, keyBlockRanges(normalized, open));
+    }
+
+    private static Redaction redact(String normalized, List<Span> keyBlocks) {
+        var redaction = new Redaction(normalized);
+        if (!keyBlocks.isEmpty()) {
+            redaction.applyEdits(keyBlocks.stream().map(range -> new Edit(range.start(), range.end())).toList(), true);
+        }
+        applyMaskingPasses(redaction);
+        return redaction;
+    }
+
+    /**
+     * Runs the credential-shape passes after the key-block scan, in the order the shapes are masked: the authorization
+     * header, the bearer value, a credentialed URL before the assignment passes (an inner match must never remove the
+     * {@code @} that makes the URL shape recognisable), the multi-line quoted values, the quoted assignments, the
+     * escaped JSON assignments, the quoted credential flags, the unquoted assignments, the unquoted credential flags
+     * last ({@code --password password: x} would otherwise lose the label of its value to the flag), and the provider
+     * token shapes.
+     */
+    private static void applyMaskingPasses(Redaction redaction) {
+        maskRegexGroup(redaction, AUTH_HEADER, 4);
+        maskRegexGroup(redaction, BEARER, 2);
         for (var separator : URL_SCHEME_SEPARATORS) {
-            masked = redactUrlUserInformation(masked, separator, _ -> REDACTED);
+            maskUrls(redaction, separator);
         }
-        masked = redactValuesOverLines(masked);
-        masked = redactQuotedValues(QUOTED_ASSIGNMENT, masked);
+        maskValuesOverLines(redaction);
+        maskQuotedValues(redaction, QUOTED_ASSIGNMENT);
         for (var pattern : ESCAPED_JSON_ASSIGNMENTS) {
-            masked = pattern.matcher(masked)
-                    .replaceAll(KEEP_THREE_GROUPS + Matcher.quoteReplacement(REDACTED));
+            maskRegexGroup(redaction, pattern, 4);
         }
-        masked = redactQuotedValues(QUOTED_CREDENTIAL_FLAG, masked);
+        maskQuotedValues(redaction, QUOTED_CREDENTIAL_FLAG);
         for (var pattern : ASSIGNMENTS) {
-            masked = pattern.matcher(masked).replaceAll("$1$2" + Matcher.quoteReplacement(REDACTED));
+            maskRegexGroup(redaction, pattern, 3);
         }
-        // the unquoted flags last: `--password password: x` would lose the label of its value to the flag
-        masked = CREDENTIAL_FLAG.matcher(masked)
-                .replaceAll("$1$2" + Matcher.quoteReplacement(REDACTED));
+        maskRegexGroup(redaction, CREDENTIAL_FLAG, 3);
         for (var pattern : REPLACEMENTS) {
-            masked = pattern.matcher(masked).replaceAll(Matcher.quoteReplacement(REDACTED));
+            maskRegexGroup(redaction, pattern, 0);
         }
-        return Optional.of(masked);
+    }
+
+    /** Masks one capturing group of a pattern, keeping every other character of the work text as it stands. */
+    private static void maskRegexGroup(Redaction redaction, Pattern pattern, int group) {
+        var text = redaction.text();
+        var matcher = pattern.matcher(text);
+        var edits = new ArrayList<Edit>();
+        while (matcher.find()) {
+            edits.add(new Edit(matcher.start(group), matcher.end(group)));
+        }
+        redaction.applyEdits(edits, false);
+    }
+
+    /** Masks the secret ranges of the user-information shapes of one scheme separator. */
+    private static void maskUrls(Redaction redaction, String separator) {
+        redaction.applyEdits(urlSecretRanges(redaction.text(), separator).stream()
+                .map(range -> new Edit(range.start(), range.end())).toList(), false);
+    }
+
+    /** Masks every quoted credential value that closes on a later line than it opens, and every value between tripled. */
+    private static void maskValuesOverLines(Redaction redaction) {
+        var text = redaction.text();
+        var openingQuotes = openingQuotes(text);
+        var opener = QUOTED_VALUE_OPENER.matcher(text);
+        var edits = new ArrayList<Edit>();
+        var position = 0;
+        while (opener.find(position)) {
+            var value = quotedValue(text, opener, openingQuotes);
+            if (value.closed() && (value.lineEnds() > 0 || value.width() > 1)) {
+                edits.add(new Edit(value.open() + 1, value.close() + value.width() - 1));
+            }
+            position = value.next();
+        }
+        redaction.applyEdits(edits, true);
+    }
+
+    /** Masks the quoted values of one form in one pass, each to its closing quote or to the end of its line. */
+    private static void maskQuotedValues(Redaction redaction, Pattern form) {
+        var text = redaction.text();
+        var openingQuotes = openingQuotes(text);
+        var value = form.matcher(text);
+        var edits = new ArrayList<Edit>();
+        var copied = 0;
+        while (value.find(copied)) {
+            var close = value.start(4);
+            var closed = close >= 0 && !openingQuotes.get(close);
+            var from = value.end(3);
+            edits.add(new Edit(from, closed ? close : lineEndFrom(text, from)));
+            copied = closed ? close + 1 : lineEndFrom(text, from);
+        }
+        redaction.applyEdits(edits, false);
     }
 
     /**
@@ -646,6 +738,180 @@ public class SecretRedactor {
      */
     public static String redactGrowing(String text) {
         var normalized = INVISIBLE.matcher(text).replaceAll("");
+        return redactText(normalized.substring(0, stablePrefixLength(normalized))).orElseThrow();
+    }
+
+    /**
+     * The stable display text of accumulated reply segments: segments are the raw pieces of one reply with a
+     * boundary where a line had several text blocks (the display puts a line end there) and no boundary between lines.
+     * The stable prefix is the shorter one of the separator-free view (which sees a credential or marker split over two
+     * blocks) and the line-end view (which sees a label at the start of a block); the prefix is masked with both views
+     * before the line-end separators are added. Incomplete ANSI escape sequences at the end are held back.
+     *
+     * @param segments the accumulated raw reply segments
+     * @return the masked stable display text
+     */
+    public static String redactGrowingParts(List<String> segments) {
+        if (segments.isEmpty()) {
+            return "";
+        }
+        var joinedRaw = String.join("", segments);
+        var truncated = truncateTo(segments, BuildLogText.incompleteEscapeStart(joinedRaw));
+        var stripped = BuildLogText.stripAnsiParts(truncated);
+        var normalized = stripped.stream().map(part -> INVISIBLE.matcher(part).replaceAll("")).toList();
+        if (normalized.size() == 1) {
+            return redactGrowing(normalized.getFirst());
+        }
+        var joined = String.join("", normalized);
+        var display = String.join("\n", normalized);
+        var keyBlocks = keyBlockRanges(joined, false);
+        var projected = projectKeyBlockRanges(keyBlocks, normalized);
+        var operations = new ArrayList<>(redact(display, projected).operations());
+        operations.addAll(mapJoinedOperations(redact(joined, keyBlocks).operations(), normalized));
+        var displayFilled = filledKeyBlocks(display, projected);
+        var cut = Math.min(stablePrefixLength(displayFilled),
+                joinedToDisplay(normalized, stablePrefixLength(joined)));
+        return renderDisplayPrefix(display, unionOperations(operations), cut);
+    }
+
+    private static String filledKeyBlocks(String text, List<Span> ranges) {
+        if (ranges.isEmpty()) {
+            return text;
+        }
+        var filled = new StringBuilder(text);
+        for (var range : ranges) {
+            var from = Math.max(0, range.start());
+            var to = Math.min(text.length(), range.end());
+            if (from < to) {
+                fillKeepingLineEnds(filled, text, from, to);
+            }
+        }
+        return filled.toString();
+    }
+
+    private static List<Span> mapJoinedOperations(List<Span> operations, List<String> parts) {
+        var mapping = joinedToDisplayMap(parts);
+        var mapped = new ArrayList<Span>(operations.size());
+        for (var operation : operations) {
+            if (operation.start() == operation.end()) {
+                var position = mapping[operation.start()];
+                mapped.add(new Span(position, position));
+            } else {
+                mapped.add(new Span(mapping[operation.start()], mapping[operation.end() - 1] + 1));
+            }
+        }
+        return mapped;
+    }
+
+    private static int[] joinedToDisplayMap(List<String> parts) {
+        var length = 0;
+        for (var part : parts) {
+            length += part.length();
+        }
+        var mapping = new int[length + 1];
+        var joined = 0;
+        var display = 0;
+        for (var partIndex = 0; partIndex < parts.size(); partIndex++) {
+            var partLength = parts.get(partIndex).length();
+            for (var offset = 0; offset < partLength; offset++) {
+                mapping[joined + offset] = display + offset;
+            }
+            joined += partLength;
+            display += partLength;
+            if (partIndex < parts.size() - 1) {
+                display++;
+            }
+        }
+        mapping[length] = display;
+        return mapping;
+    }
+
+    private static String renderDisplayPrefix(String display, List<Span> operations, int cut) {
+        var out = new StringBuilder(cut);
+        var copied = 0;
+        for (var operation : operations) {
+            if (operation.start() <= cut) {
+                copied = appendDisplayOperation(out, display, operation, copied, cut);
+            }
+        }
+        if (copied < cut) {
+            out.append(display, copied, cut);
+        }
+        return out.toString();
+    }
+
+    private static int appendDisplayOperation(StringBuilder out, String display, Span operation, int copied, int cut) {
+        if (operation.start() == operation.end()) {
+            if (operation.start() > copied) {
+                out.append(display, copied, operation.start());
+            }
+            out.append(REDACTED);
+            return Math.max(copied, operation.start());
+        }
+        var from = Math.max(operation.start(), copied);
+        var to = Math.min(operation.end(), cut);
+        if (to <= from) {
+            return copied;
+        }
+        if (from > copied) {
+            out.append(display, copied, from);
+        }
+        appendMasked(out, display, from, to);
+        return to;
+    }
+
+    private static List<Span> unionOperations(List<Span> operations) {
+        var ranges = new ArrayList<Span>();
+        var insertions = new TreeSet<Integer>();
+        for (var operation : operations) {
+            if (operation.start() < operation.end()) {
+                ranges.add(operation);
+            } else {
+                insertions.add(operation.start());
+            }
+        }
+        var merged = mergedRanges(ranges);
+        var union = new ArrayList<>(merged);
+        var rangeIndex = 0;
+        for (var position : insertions) {
+            rangeIndex = advanceRange(merged, rangeIndex, position);
+            if (!insideRange(merged, rangeIndex, position)) {
+                union.add(new Span(position, position));
+            }
+        }
+        union.sort(Comparator.comparingInt(Span::start).thenComparingInt(Span::end));
+        return union;
+    }
+
+    private static List<Span> mergedRanges(List<Span> ranges) {
+        ranges.sort(Comparator.comparingInt(Span::start).thenComparingInt(Span::end));
+        var merged = new ArrayList<Span>();
+        for (var span : ranges) {
+            if (!merged.isEmpty() && (span.start() == merged.getLast().start()
+                    || span.start() < merged.getLast().end())) {
+                var last = merged.removeLast();
+                merged.add(new Span(last.start(), Math.max(last.end(), span.end())));
+            } else {
+                merged.add(span);
+            }
+        }
+        return merged;
+    }
+
+    private static int advanceRange(List<Span> merged, int index, int position) {
+        var next = index;
+        while (next < merged.size() && merged.get(next).end() < position) {
+            next++;
+        }
+        return next;
+    }
+
+    private static boolean insideRange(List<Span> merged, int index, int position) {
+        return index < merged.size()
+                && position > merged.get(index).start() && position < merged.get(index).end();
+    }
+
+    private static int stablePrefixLength(String normalized) {
         var end = normalized.length();
         while (end > 0 && !isWhiteSpace(normalized.charAt(end - 1))) {
             end--;
@@ -657,7 +923,38 @@ public class SecretRedactor {
                 end = wordStart(certain, span.start());
             }
         }
-        return redactText(certain.substring(0, end)).orElseThrow();
+        return end;
+    }
+
+    private static List<String> truncateTo(List<String> segments, int length) {
+        var truncated = new ArrayList<String>();
+        var remaining = length;
+        for (var segment : segments) {
+            if (remaining <= 0) {
+                break;
+            }
+            var take = Math.min(segment.length(), remaining);
+            truncated.add(segment.substring(0, take));
+            remaining -= take;
+        }
+        return truncated;
+    }
+
+    private static int joinedToDisplay(List<String> parts, int index) {
+        var joined = 0;
+        var display = 0;
+        for (var partIndex = 0; partIndex < parts.size(); partIndex++) {
+            var length = parts.get(partIndex).length();
+            if (index <= joined + length) {
+                return display + (index - joined);
+            }
+            joined += length;
+            display += length;
+            if (partIndex < parts.size() - 1) {
+                display++;
+            }
+        }
+        return display;
     }
 
     /** The start of the word the index lies in: a secret can be glued to what follows it. */
@@ -770,53 +1067,6 @@ public class SecretRedactor {
             spans.add(new Span(begin.start(), end.end()));
             position = end.end();
         }
-    }
-
-    /**
-     * Masks every quoted credential value that closes on a later line than it opens, whatever number of line ends lies
-     * between, and every value between tripled quotes, which then stands between single ones. The line ends of the value
-     * stay behind its mask, so the text keeps its number of lines. Another value that closes on its own line and one
-     * that does not close are left to the forms that read one line.
-     */
-    private static String redactValuesOverLines(String text) {
-        var out = new StringBuilder(text.length());
-        var openingQuotes = openingQuotes(text);
-        var opener = QUOTED_VALUE_OPENER.matcher(text);
-        var copied = 0;
-        var position = 0;
-        while (opener.find(position)) {
-            var value = quotedValue(text, opener, openingQuotes);
-            if (value.closed() && (value.lineEnds() > 0 || value.width() > 1)) {
-                out.append(text, copied, value.open() + 1);
-                appendMasked(out, text, value.open() + 1, value.close());
-                copied = value.close() + value.width() - 1;
-            }
-            position = value.next();
-        }
-        return out.append(text, copied, text.length()).toString();
-    }
-
-    /**
-     * Masks the quoted values of one form in one pass, each to its closing quote or, where it has none on its line, to
-     * the end of the line. The opening quote of another credential value closes none.
-     *
-     * @param form the form: groups 1 to 3 stand before the value, group 4 is the closing quote
-     */
-    private static String redactQuotedValues(Pattern form, String text) {
-        var out = new StringBuilder(text.length());
-        var openingQuotes = openingQuotes(text);
-        var value = form.matcher(text);
-        var copied = 0;
-        while (value.find(copied)) {
-            var close = value.start(4);
-            var closed = close >= 0 && !openingQuotes.get(close);
-            out.append(text, copied, value.end(3)).append(REDACTED);
-            copied = closed ? close : lineEndFrom(text, value.end(3));
-            if (closed) {
-                out.append(text.charAt(copied++));
-            }
-        }
-        return out.append(text, copied, text.length()).toString();
     }
 
     /**
@@ -977,7 +1227,7 @@ public class SecretRedactor {
 
     /**
      * Masks the interior of a key block whose {@code BEGIN} line lies before a windowed read and whose {@code END} line
-     * the window carries: the window starts inside the body, so {@link #redactPrivateKeyBlocks} has no marker to find.
+     * the window carries: the window starts inside the body, so the key-block scan has no marker to find.
      * <p>
      * A window that carries neither a {@code BEGIN} nor the block's {@code END} cannot be recognised and stays readable;
      * that is the residue the class documentation names for a block that starts before the text. A text whose own
@@ -1003,43 +1253,18 @@ public class SecretRedactor {
     }
 
     /**
-     * Masks the head of a text that continues a key block an earlier text of the same attempt opened: everything up to
-     * and including the block's {@code END} line, or the whole text where it holds none. The line ends stay. A worker's
-     * stream gives the lines of one block as events of their own, and each of them alone shows no marker.
-     *
-     * @param text a text that follows one that left a key block open ({@link #leavesKeyBlockOpen})
-     * @return the text with the rest of the block masked
-     */
-    public static String redactKeyBlockContinuation(String text) {
-        var normalized = INVISIBLE.matcher(text).replaceAll("");
-        var end = PEM_END.matcher(normalized);
-        var until = end.find() ? end.end() : normalized.length();
-        var out = new StringBuilder(normalized.length());
-        appendMasked(out, normalized, 0, until);
-        return out.append(normalized, until, normalized.length()).toString();
-    }
-
-    /**
-     * Masks the key-block spans of a text split into parts, finding the spans in the joined text so a marker split
-     * across two parts still opens or closes its block. The incoming open state is the one the earlier text of the
-     * attempt left; the parts keep their line ends and lose the invisible characters {@link #redactText(String)}
-     * removes. The other credential shapes are left for {@link #redactText(String)}.
-     *
-     * @param parts the ordered parts of one text, each with its terminal escape sequences stripped
-     * @param open  whether a key block was open before the first part
-     * @return the parts in order with the part of every key-block span masked; the same count as {@code parts}
-     */
-    public static List<String> redactKeyBlockParts(List<String> parts, boolean open) {
-        var normalized = parts.stream().map(part -> INVISIBLE.matcher(part).replaceAll("")).toList();
-        var ranges = keyBlockRanges(String.join("", normalized), open);
-        return applyRanges(normalized, ranges);
-    }
-
-    /**
      * Redacts ordered parts of one text together, so a credential shape split across two parts is masked and an ANSI
      * escape sequence split across two parts is removed, while every part keeps its own characters besides its masked
-     * spans. The key-block spans are taken from the joined text starting in the given open state; the remaining
-     * credential shapes are found in the same joined text, and their masked spans are mapped back to the parts.
+     * spans. The key-block spans are taken from the joined text starting in the given open state and projected onto
+     * the parts joined with a line end; the credential shapes are found in the joined text and in that line-end view,
+     * and the places each pass masked are carried along the passes and mapped back to the parts. The line-end view
+     * recognizes a label at the start of a part while a shape split across two parts is still recognized in the
+     * separator-free view, and a split marker keeps the text behind it because the key-block boundaries stay the
+     * joined view's. A
+     * text in one part is answered exactly as {@link #redactText(String)} answers the escape-stripped text when
+     * {@code open} is false, and with {@code open} true it masks from the start up to the end of the key block left
+     * open before it; a secret over several lines masks only its own span, and a text that holds the marker literally
+     * keeps what stands before and behind it.
      *
      * @param parts the ordered raw parts of one text
      * @param open  whether a key block was open before the first part
@@ -1055,84 +1280,341 @@ public class SecretRedactor {
         if (joined.isEmpty()) {
             return normalized;
         }
-        var preMasked = maskKeyBlockRanges(joined, 0, keyBlockRanges(joined, open));
-        var redacted = redactText(preMasked).orElse(preMasked);
-        if (redacted.equals(joined)) {
-            return normalized;
+        var redaction = redact(joined, open);
+        if (normalized.size() == 1) {
+            return redaction.renderParts(normalized);
         }
-        if (joined.contains(REDACTED)) {
-            return maskAllParts(normalized);
-        }
-        return redactionSpans(joined, redacted)
-                .map(spans -> applyRanges(normalized, spans))
-                .orElseGet(() -> maskAllParts(normalized));
+        var separated = String.join("\n", normalized);
+        var keyBlocks = projectKeyBlockRanges(keyBlockRanges(joined, open), normalized);
+        var extra = mapOperations(redact(separated, keyBlocks).operations(), normalized);
+        return redaction.renderParts(normalized, extra);
     }
 
-    private static List<String> applyRanges(List<String> normalized, List<Span> ranges) {
-        var masked = new ArrayList<String>(normalized.size());
-        var offset = 0;
-        for (var part : normalized) {
-            masked.add(maskKeyBlockRanges(part, offset, ranges));
-            offset += part.length();
-        }
-        return List.copyOf(masked);
-    }
-
-    private static List<String> maskAllParts(List<String> parts) {
-        return parts.stream().map(part -> {
-            if (part.isEmpty()) {
-                return part;
+    /**
+     * Projects the key-block spans of the joined view onto the newline-separated view, part by part, so the
+     * newline view never decides a key-block boundary: a marker split over two parts is read by the joined view alone
+     * and the newline view only contributes credential labels at the start of a part and credentials split over lines.
+     */
+    private static List<Span> projectKeyBlockRanges(List<Span> keyBlocks, List<String> parts) {
+        var projected = new ArrayList<Span>();
+        var joined = 0;
+        var separated = 0;
+        var rangeIndex = 0;
+        for (var partIndex = 0; partIndex < parts.size(); partIndex++) {
+            var length = parts.get(partIndex).length();
+            var partEnd = joined + length;
+            while (rangeIndex < keyBlocks.size() && keyBlocks.get(rangeIndex).end() <= joined) {
+                rangeIndex++;
             }
+            var cursor = rangeIndex;
+            while (cursor < keyBlocks.size() && keyBlocks.get(cursor).start() < partEnd) {
+                var range = keyBlocks.get(cursor);
+                var from = Math.max(range.start(), joined);
+                var to = Math.min(range.end(), partEnd);
+                if (from < to) {
+                    projected.add(new Span(separated + from - joined, separated + to - joined));
+                }
+                cursor++;
+            }
+            joined = partEnd;
+            separated += length;
+            if (partIndex < parts.size() - 1) {
+                separated++;
+            }
+        }
+        return projected;
+    }
+
+    /**
+     * Maps the masked places of the newline-separated view of the parts back to the joined text the parts form without
+     * a separator. The places of the newline view carry the credential or key block a newline would split, while the
+     * joined view carries the credential whose label or marker the parts share.
+     */
+    private static List<Span> mapOperations(List<Span> operations, List<String> parts) {
+        var mapping = new int[separatedLength(parts) + 1];
+        var separated = 0;
+        var joined = 0;
+        for (var partIndex = 0; partIndex < parts.size(); partIndex++) {
+            if (partIndex > 0) {
+                mapping[separated++] = joined;
+            }
+            for (var index = 0; index < parts.get(partIndex).length(); index++) {
+                mapping[separated++] = joined++;
+            }
+        }
+        mapping[separated] = joined;
+        var mapped = new ArrayList<Span>(operations.size());
+        for (var operation : operations) {
+            mapped.add(new Span(mapping[operation.start()], mapping[operation.end()]));
+        }
+        return mapped;
+    }
+
+    private static int separatedLength(List<String> parts) {
+        var length = 0;
+        for (var part : parts) {
+            length += part.length();
+        }
+        return length + parts.size() - 1;
+    }
+
+    /** One replacement of a masking pass: the range of the working text a mask takes the place of. */
+    private record Edit(int from, int to) {
+    }
+
+    /**
+     * One text masked pass by pass, each pass reporting the places it masked over the original normalized text and
+     * mapping them through the working text. The mapping is linear in the text per pass, so the cost of masking grows
+     * with the length of the text; a place is never recovered by comparing texts.
+     */
+    private static final class Redaction {
+
+        private final String original;
+        private String text;
+        private int[] starts;
+        private int[] ends;
+        private boolean[] masked;
+        private final List<Span> ranges = new ArrayList<>();
+        private final NavigableSet<Integer> insertions = new TreeSet<>();
+
+        private Redaction(String original) {
+            this.original = original;
+            this.text = original;
+            this.starts = new int[original.length()];
+            this.ends = new int[original.length()];
+            this.masked = new boolean[original.length()];
+            for (var index = 0; index < original.length(); index++) {
+                starts[index] = index;
+                ends[index] = index + 1;
+            }
+        }
+
+        private String text() {
+            return text;
+        }
+
+        /**
+         * Replaces the edits of one pass in the working text, in one sweep, and maps each masked place back to the
+         * original text. An edit that keeps line ends masks its range with {@link #appendMasked}, as the key-block and
+         * multi-line quoted passes do; every other edit replaces its range with the marker alone.
+         */
+        private void applyEdits(List<Edit> edits, boolean keepLineEnds) {
+            if (edits.isEmpty()) {
+                return;
+            }
+            var out = new StringBuilder(text.length() + edits.size() * REDACTED.length());
+            var applications = new ArrayList<AppliedEdit>(edits.size());
+            var copied = 0;
+            for (var edit : edits) {
+                out.append(text, copied, edit.from());
+                var before = out.length();
+                if (keepLineEnds) {
+                    appendMasked(out, text, edit.from(), edit.to());
+                } else {
+                    out.append(REDACTED);
+                }
+                applications.add(new AppliedEdit(edit, out.length(), before));
+                copied = edit.to();
+            }
+            out.append(text, copied, text.length());
+            var nextStarts = new int[out.length()];
+            var nextEnds = new int[out.length()];
+            var nextMasked = new boolean[out.length()];
+            var oldCursor = 0;
+            var newCursor = 0;
+            for (var application : applications) {
+                var edit = application.edit();
+                copyMapping(oldCursor, edit.from(), nextStarts, nextEnds, nextMasked, newCursor);
+                newCursor += edit.from() - oldCursor;
+                oldCursor = edit.to();
+                var span = spanOf(edit.from(), edit.to());
+                register(span, includesMarker(edit.from(), edit.to()));
+                var replacementLength = application.after() - application.before();
+                for (var index = 0; index < replacementLength; index++) {
+                    nextStarts[newCursor + index] = span.start();
+                    nextEnds[newCursor + index] = span.end();
+                    nextMasked[newCursor + index] = true;
+                }
+                newCursor += replacementLength;
+            }
+            copyMapping(oldCursor, text.length(), nextStarts, nextEnds, nextMasked, newCursor);
+            text = out.toString();
+            starts = nextStarts;
+            ends = nextEnds;
+            masked = nextMasked;
+        }
+
+        private void copyMapping(int from, int to, int[] nextStarts, int[] nextEnds,
+                boolean[] nextMasked, int at) {
+            if (from >= to) {
+                return;
+            }
+            System.arraycopy(starts, from, nextStarts, at, to - from);
+            System.arraycopy(ends, from, nextEnds, at, to - from);
+            System.arraycopy(masked, from, nextMasked, at, to - from);
+        }
+
+        /** The place of the original text the range of the working text stands for. */
+        private Span spanOf(int from, int to) {
+            if (to > from) {
+                return new Span(starts[from], ends[to - 1]);
+            }
+            if (from < text.length()) {
+                return new Span(starts[from], starts[from]);
+            }
+            if (!text.isEmpty()) {
+                var end = ends[text.length() - 1];
+                return new Span(end, end);
+            }
+            return new Span(0, 0);
+        }
+
+        private boolean includesMarker(int from, int to) {
+            for (var index = from; index < to; index++) {
+                if (masked[index]) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private void register(Span span, boolean coveredMarker) {
+            if (span.start() < span.end()) {
+                if (coveredMarker) {
+                    insertions.subSet(span.start(), true, span.end(), true).clear();
+                }
+                ranges.add(span);
+            } else {
+                insertions.add(span.start());
+            }
+        }
+
+        /** Every masked place over the original text in order: an empty span is a marker with no character replaced. */
+        private List<Span> operations() {
+            return operations(List.of());
+        }
+
+        private List<Span> operations(List<Span> extra) {
+            var all = new ArrayList<>(ranges);
+            insertions.forEach(position -> all.add(new Span(position, position)));
+            all.addAll(extra);
+            return unionOperations(all);
+        }
+
+        /** The whole original text with every masked place replaced by its marker, keeping the line ends it held. */
+        private String renderText() {
+            var out = new StringBuilder(original.length());
+            var copied = 0;
+            for (var operation : operations()) {
+                if (operation.start() > copied) {
+                    out.append(original, copied, operation.start());
+                }
+                if (operation.start() == operation.end()) {
+                    out.append(REDACTED);
+                } else {
+                    appendMasked(out, original, operation.start(), operation.end());
+                }
+                copied = operation.end();
+            }
+            return out.append(original, copied, original.length()).toString();
+        }
+
+        /**
+         * The masked parts: every part keeps its own characters besides the places of the joined text that were masked,
+         * each masked place taking the marker and the line ends it holds inside the part it touches. A marker written
+         * where no character stood stands in the part that holds the place, the earlier part at a boundary.
+         */
+        private List<String> renderParts(List<String> parts) {
+            return renderParts(parts, List.of());
+        }
+
+        private List<String> renderParts(List<String> parts, List<Span> extra) {
+            var operations = operations(extra);
+            var rendered = new ArrayList<String>(parts.size());
+            var cursor = new OperationCursor(operations);
+            var offset = 0;
+            for (var part : parts) {
+                rendered.add(renderPart(part, offset, cursor));
+                offset += part.length();
+            }
+            return List.copyOf(rendered);
+        }
+
+        private static String renderPart(String part, int partStart, OperationCursor cursor) {
+            var partEnd = partStart + part.length();
             var out = new StringBuilder(part.length());
-            appendMasked(out, part, 0, part.length());
+            var copied = 0;
+            cursor.skipBefore(partStart);
+            while (cursor.hasNext() && cursor.startsBeforeOrAtEnd(partEnd)) {
+                var operation = cursor.next();
+                var zero = operation.start() == operation.end();
+                var from = Math.max(operation.start(), partStart) - partStart;
+                var to = zero ? from : Math.min(operation.end(), partEnd) - partStart;
+                if (from > copied) {
+                    out.append(part, copied, from);
+                }
+                if (zero) {
+                    out.append(REDACTED);
+                } else {
+                    appendMasked(out, part, from, to);
+                }
+                copied = to;
+                if (!zero && operation.end() > partEnd) {
+                    cursor.previous();
+                    break;
+                }
+            }
+            if (copied < part.length()) {
+                out.append(part, copied, part.length());
+            }
             return out.toString();
-        }).toList();
-    }
+        }
 
-    /** The spans of {@code joined} that {@code redacted} replaced, when their alignment is unambiguous. */
-    private static Optional<List<Span>> redactionSpans(String joined, String redacted) {
-        var segments = redacted.split(Pattern.quote(REDACTED), -1);
-        if (segments.length < 2 || segments.length > 1_024 || !joined.startsWith(segments[0])) {
-            return Optional.empty();
-        }
-        var solutions = new ArrayList<List<Span>>(2);
-        alignRedacted(joined, segments, 1, segments[0].length(), new ArrayList<>(), solutions);
-        return solutions.size() == 1 ? Optional.of(solutions.getFirst()) : Optional.empty();
-    }
+        /** The linear cursor over the ordered masked operations of the whole text. */
+        private static final class OperationCursor {
 
-    private static void alignRedacted(String joined, String[] segments, int index, int cursor,
-            List<Span> masked, List<List<Span>> solutions) {
-        if (solutions.size() >= 2) {
-            return;
+            private final List<Span> operations;
+            private int index;
+
+            private OperationCursor(List<Span> operations) {
+                this.operations = operations;
+            }
+
+            private boolean hasNext() {
+                return index < operations.size();
+            }
+
+            private Span next() {
+                return operations.get(index++);
+            }
+
+            private void previous() {
+                index--;
+            }
+
+            private void skipBefore(int partStart) {
+                while (hasNext()) {
+                    var operation = operations.get(index);
+                    var before = operation.start() == operation.end()
+                            ? operation.start() < partStart
+                            : operation.end() <= partStart;
+                    if (!before) {
+                        break;
+                    }
+                    index++;
+                }
+            }
+
+            private boolean startsBeforeOrAtEnd(int partEnd) {
+                var operation = operations.get(index);
+                return operation.start() == operation.end()
+                        ? operation.start() <= partEnd
+                        : operation.start() < partEnd;
+            }
         }
-        var segment = segments[index];
-        if (index == segments.length - 1) {
-            var at = joined.length() - segment.length();
-            if (at < cursor || !joined.regionMatches(at, segment, 0, segment.length())) {
-                return;
-            }
-            var spans = new ArrayList<>(masked);
-            if (at > cursor) {
-                spans.add(new Span(cursor, at));
-            }
-            solutions.add(List.copyOf(spans));
-            return;
-        }
-        if (segment.isEmpty()) {
-            alignRedacted(joined, segments, index + 1, cursor, masked, solutions);
-            return;
-        }
-        var at = joined.indexOf(segment, cursor);
-        while (at >= 0) {
-            var spans = new ArrayList<>(masked);
-            if (at > cursor) {
-                spans.add(new Span(cursor, at));
-            }
-            alignRedacted(joined, segments, index + 1, at + segment.length(), spans, solutions);
-            if (solutions.size() >= 2) {
-                return;
-            }
-            at = joined.indexOf(segment, at + 1);
+
+        /** One edit of a pass and where its replacement was written in the pass's output. */
+        private record AppliedEdit(Edit edit, int after, int before) {
         }
     }
 
@@ -1162,28 +1644,10 @@ public class SecretRedactor {
         return ranges;
     }
 
-    private static String maskKeyBlockRanges(String part, int offset, List<Span> ranges) {
-        var out = new StringBuilder(part.length());
-        var copied = 0;
-        for (var range : ranges) {
-            var from = Math.max(range.start(), offset) - offset;
-            var to = Math.min(range.end(), offset + part.length()) - offset;
-            if (from >= to) {
-                continue;
-            }
-            if (from > copied) {
-                out.append(part, copied, from);
-            }
-            appendMasked(out, part, from, to);
-            copied = to;
-        }
-        return out.append(part, copied, part.length()).toString();
-    }
-
     /**
-     * Whether a key block is open behind a text. The markers are read in the order {@link #redactPrivateKeyBlocks}
-     * reads them, an {@code END} line only behind the {@code BEGIN} line it closes; a text that holds neither leaves
-     * the block as it was before it.
+     * Whether a key block is open behind a text. The markers are read in the order {@link #keyBlockRanges} reads them,
+     * an {@code END} line only behind the {@code BEGIN} line it closes; a text that holds neither leaves the block as
+     * it was before it.
      *
      * @param text the text as it was written, unmasked
      * @param open whether a key block was open before the text
@@ -1212,30 +1676,6 @@ public class SecretRedactor {
      */
     public static String redactCutTokenTail(String text) {
         return CUT_TOKEN_TAIL.matcher(text).replaceAll(Matcher.quoteReplacement(REDACTED));
-    }
-
-    /**
-     * Masks every private-key block in one left-to-right pass.
-     * <p>
-     * A block runs from its {@code BEGIN} marker to the next {@code END} marker after it; the scan resumes after that
-     * {@code END}, so a marker already passed is never revisited and the cost stays linear in the length of the text. A
-     * {@code BEGIN} without a later {@code END} masks the rest of the text: the over-masking is kept deliberately,
-     * because masking too much costs evidence while leaving a key body readable costs the credential. The line ends of
-     * a masked block, closed or not, are kept behind its mask, so a line-based reader — the {@code OutputParser}, a read
-     * of a job log by its lines — still sees the text's line structure.
-     */
-    private static String redactPrivateKeyBlocks(String value) {
-        var out = new StringBuilder(value.length());
-        var begin = PEM_BEGIN.matcher(value);
-        var end = PEM_END.matcher(value);
-        var position = 0;
-        while (begin.find(position)) {
-            out.append(value, position, begin.start());
-            // an unclosed block masks the rest of the text
-            position = end.find(begin.end()) ? end.end() : value.length();
-            appendMasked(out, value, begin.start(), position);
-        }
-        return out.append(value, position, value.length()).toString();
     }
 
     /**
