@@ -24,6 +24,7 @@ import de.planmarshall.core.buildsystem.BuildSystemRecordValidator;
 import de.planmarshall.core.buildsystem.MutationTemplateRenderer;
 import de.planmarshall.core.buildsystem.OtherPackageManager;
 import de.planmarshall.core.buildsystem.OtherPackageManager.Inspection;
+import de.planmarshall.core.discovery.ModuleDiscovery;
 import de.planmarshall.core.store.ArgumentTemplateRules;
 import de.planmarshall.core.store.JobRecord.TemplateSource;
 import de.planmarshall.core.store.ProjectEnrolment;
@@ -54,7 +55,11 @@ import de.planmarshall.runtime.job.JobRequest.WrapperBuild;
  * refused as {@code verb_not_supported}. A module-scoped job renders the module-argument group with {@code {module}}
  * substituted,
  * the module must be one of the caller's discovered modules ({@code argument_rejected} otherwise), and a template
- * without a group refuses it as {@code verb_not_supported}; a whole-tree job omits the group.</li>
+ * without a group refuses it as {@code verb_not_supported}; a whole-tree job omits the group. An npm job scoped to the
+ * package at the root of the tree — named by its path {@code .} or by the module id discovery assigns to it, with a
+ * collided root told apart from a member by its discovered identity — leaves the group out for every source of the
+ * template when it runs at the tree root, while a member keeps it and naming the root package from another working
+ * directory is refused as {@code argument_rejected}.</li>
  * <li>A host tool call that names an enrolled interpreter is refused as {@code argument_rejected}, whatever its
  * arguments: a host tool that is the interpreter of a wrapper ({@code python3} of {@code pw}), of a host tool that is a
  * script ({@code ruby} of {@code asciidoctor}) or of a project script ({@code python3}), as the enrolment records it
@@ -127,7 +132,8 @@ class ArgumentCheck {
         }
         var serverOnly = serverOnlyVerb(request.target());
         if (serverOnly.isPresent()) {
-            var managerRefusal = packageManagerRefusal(enrolment, request, workingDirectory);
+            var root = workspaceRoot(enrolment, request, workingDirectory);
+            var managerRefusal = packageManagerRefusal(enrolment, request, workingDirectory, root);
             if (managerRefusal.isPresent()) {
                 return managerRefusal.get();
             }
@@ -148,24 +154,24 @@ class ArgumentCheck {
 
     static VerifyNotResolvePipeline.Stage<Arguments> checkOwn(ProjectEnrolment enrolment, DefaultTemplates defaults,
             JobRequest request, Path workingDirectory) {
-        var managerRefusal = packageManagerRefusal(enrolment, request, workingDirectory);
+        var root = workspaceRoot(enrolment, request, workingDirectory);
+        var managerRefusal = packageManagerRefusal(enrolment, request, workingDirectory, root);
         if (managerRefusal.isPresent()) {
             return managerRefusal.get();
         }
         return switch (request.target()) {
             case WrapperBuild(var wrapper, var verb, var module) -> build(enrolment, defaults, buildSystem(wrapper),
-                    verb, module, request);
+                    verb, module, request.modules(), root, workingDirectory, request.rootModuleId(), request);
             case HostToolBuild(var verb, var module) -> build(enrolment, defaults, BuildSystem.NPM, verb, module,
-                    request);
+                    request.modules(), root, workingDirectory, request.rootModuleId(), request);
             case HostToolCall call -> hostToolCall(enrolment, call);
             case ProjectScriptCall call -> projectScript(enrolment, call);
         };
     }
 
     private static Optional<VerifyNotResolvePipeline.Stage<Arguments>> packageManagerRefusal(
-            ProjectEnrolment enrolment, JobRequest request, Path workingDirectory) {
+            ProjectEnrolment enrolment, JobRequest request, Path workingDirectory, Path root) {
         if (request.target() instanceof HostToolBuild) {
-            var root = workspaceRoot(enrolment, request, workingDirectory);
             return switch (OtherPackageManager.inspectInWorkspace(workingDirectory, root)) {
                 case Inspection.Other other -> Optional.of(refused(Reason.VERB_NOT_SUPPORTED,
                         "the package manager %s is not npm".formatted(other.manager())));
@@ -260,6 +266,7 @@ class ArgumentCheck {
 
     private static VerifyNotResolvePipeline.Stage<Arguments> build(ProjectEnrolment enrolment,
             DefaultTemplates defaults, BuildSystem buildSystem, String verb, @Nullable String module,
+            Set<String> modules, Path treeRoot, Path workingDirectory, @Nullable String rootModuleId,
             JobRequest request) {
         var enrolled = Optional.ofNullable(enrolment.build().canonicalTemplates().get(buildSystem))
                 .map(templates -> templates.get(verb));
@@ -282,12 +289,20 @@ class ArgumentCheck {
             return refused(Reason.ARGUMENT_REJECTED, "the template breaks the argument template rules: "
                     + violations.getFirst().message());
         }
+        var omitGroup = false;
         if (module != null) {
             var rejected = rejectedBuildArgument(module);
             if (rejected.isPresent()) {
                 return refused(Reason.ARGUMENT_REJECTED, "the module " + rejected.get());
             }
-            if (!request.modules().contains(module)) {
+            if (buildSystem == BuildSystem.NPM && isRootPackage(treeRoot, module, rootModuleId)) {
+                if (!sameDirectory(treeRoot, workingDirectory)) {
+                    return refused(Reason.ARGUMENT_REJECTED,
+                            "the root package of npm is run only at the tree root");
+                }
+                omitGroup = true;
+            }
+            if (!modules.contains(module) && !omitGroup) {
                 return refused(Reason.ARGUMENT_REJECTED, "the module is not a discovered module of the project");
             }
             if (template.elements().stream().noneMatch(Argv.ModuleGroup.class::isInstance)) {
@@ -304,18 +319,41 @@ class ArgumentCheck {
                     refused(Reason.ARGUMENT_REJECTED, reason);
             };
         }
-        return VerifyNotResolvePipeline.Stage.passed(new Arguments(arguments(template, module), source));
+        return VerifyNotResolvePipeline.Stage.passed(new Arguments(arguments(template, module, omitGroup), source));
     }
 
-    private static List<String> arguments(Argv template, @Nullable String module) {
+    private static boolean sameDirectory(Path treeRoot, Path workingDirectory) {
+        try {
+            return workingDirectory.toRealPath().equals(treeRoot.toRealPath());
+        } catch (IOException _) {
+            return workingDirectory.toAbsolutePath().normalize().equals(treeRoot.toAbsolutePath().normalize());
+        }
+    }
+
+    private static boolean isRootPackage(Path treeRoot, String module, @Nullable String rootModuleId) {
+        if (".".equals(module) || "./".equals(module)) {
+            return true;
+        }
+        if (rootModuleId != null) {
+            return rootModuleId.equals(module);
+        }
+        var name = OtherPackageManager.packageName(treeRoot, treeRoot).orElse("root");
+        var derived = ModuleDiscovery.moduleId(name);
+        if (ModuleDiscovery.hasCollisionSuffix(name) || ModuleDiscovery.hasCollisionSuffix(derived)) {
+            return false;
+        }
+        return name.equals(module) || derived.equals(module);
+    }
+
+    private static List<String> arguments(Argv template, @Nullable String module, boolean omitGroup) {
         var arguments = new ArrayList<String>();
         for (var element : template.elements()) {
             switch (element) {
                 case Argv.Literal(var value) -> arguments.add(value);
-                case Argv.ModuleGroup(var group) when module != null ->
+                case Argv.ModuleGroup(var group) when module != null && !omitGroup ->
                     group.forEach(argument -> arguments.add(argument.replace(MODULE_PLACEHOLDER, module)));
                 case Argv.ModuleGroup(_) -> {
-                    // a whole-tree job carries no module argument
+                    // a whole-tree job and npm's root package carry no module argument
                 }
                 case Argv.ChangeGroup(_) ->
                     throw new IllegalStateException("a non-mutation template carries no change group");
