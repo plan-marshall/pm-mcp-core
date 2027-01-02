@@ -77,7 +77,8 @@ nothing and fails for no unreadable store.
 * `QualityChain` — a row per step with its presence, the coverage, the yield, the second reading and the escape distance.
   A step whose only firing ended `waived` did not run; one that ended `failed` did. Omitted, unread or partial code
   readings leave the second reading `unmeasured`, never withheld as `one_reading`, also beside a partial findings ledger;
-  a complete code-reading count over a partial findings ledger withholds the second-reading yield with the read reason.
+  a complete code-reading count of at least two over a partial findings ledger withholds the second-reading yield with the
+  read reason (a count below two withholds it as `one_reading`).
 * `StepVersion` — the version of a step with those of the reviewers that took part in it, and how figures over several of
   them are told apart.
 * `ReviewRetrospective` — an absent or unreadable participation log, a log read in part, and an unread or partial

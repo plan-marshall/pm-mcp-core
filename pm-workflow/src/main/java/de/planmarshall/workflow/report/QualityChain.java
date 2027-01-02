@@ -514,17 +514,25 @@ class QualityChain {
     }
 
     static ReportCount secondReadingYield(List<Part> parts) {
-        return figure(parts, Part::secondReading);
+        return figure(parts, Part::secondReading, true);
     }
 
     /**
      * A figure over the findings of all plans, each plan with its one ledger. An explicit unmeasured state, such as the
-     * second reading with unread code readings, stays unmeasured over a partial ledger rather than becoming a floor.
+     * second reading with unread code readings, stays unmeasured over a partial ledger rather than becoming a floor. The
+     * second-reading yield also keeps an unmeasurable state: an empty ledger beside unread code readings must not turn
+     * that unread figure into a floor.
      */
     private static ReportCount figure(List<Part> parts, Function<Part, List<Share>> shares) {
+        return figure(parts, shares, false);
+    }
+
+    private static ReportCount figure(List<Part> parts, Function<Part, List<Share>> shares,
+            boolean keepUnmeasurable) {
         var figure = ReportCount.sumByProducer(parts.stream().flatMap(part -> shares.apply(part).stream()).toList());
         var reached = (int) parts.stream().filter(Part::isLedgerRead).count();
-        if (figure.state() == ReportCount.State.UNMEASURED) {
+        if (figure.state() == ReportCount.State.UNMEASURED
+                || keepUnmeasurable && figure.state() == ReportCount.State.UNMEASURABLE) {
             return figure.toBuilder().storesReached(reached).storesExpected(parts.size()).build();
         }
         return figure.over(reached, parts.size());

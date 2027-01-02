@@ -680,6 +680,21 @@ class QualityChainTest {
     }
 
     @Test
+    @DisplayName("keeps the second reading unmeasurable over an empty partial ledger when the count is unread")
+    void unreadCodeReadingsOverAnEmptyPartialLedger() {
+        var secondReading = chain(plan.toBuilder()
+                .findings(StoreReading.partial(List.of(), "refused_line"))
+                .codeReadings(StoreReading.missing("no_readings")).build()).secondReadingYield();
+
+        assertAll(() -> assertEquals(State.UNMEASURABLE, secondReading.state(),
+                        "unread code readings stay unmeasured, not a floor"),
+                () -> assertNull(secondReading.value(), "and no lower bound is made up"),
+                () -> assertEquals(0L, secondReading.population(), "the empty ledger holds no finding"),
+                () -> assertEquals(0, secondReading.storesReached(), "the ledger was read in part"),
+                () -> assertEquals(1, secondReading.storesExpected(), "the plan's one ledger is expected"));
+    }
+
+    @Test
     @DisplayName("takes an unreadable ledger for no zero")
     void unreadableLedger() {
         var chain = chain(plan.toBuilder().findings(StoreReading.missing("unreadable")).build());
