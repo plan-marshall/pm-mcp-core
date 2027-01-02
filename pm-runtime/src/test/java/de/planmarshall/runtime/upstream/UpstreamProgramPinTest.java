@@ -66,14 +66,16 @@ import de.planmarshall.runtime.lock.FileLockManager;
  * The verification of a local upstream MCP server's program against its template pin before every start (Job Runtime
  * § Local Upstream MCP Servers; Domain Extensions § Local MCP Server Templates; PM-WATCH-JOB-52): a changed executable, a
  * changed, added or retargeted package file, a bare {@code argv[0]}, a shared prefix and a script outside the pin are
- * refused {@code program_unverified} before any spawn, told to the item refusal port; an unchanged executable and package
- * start.
+ * refused {@code program_unverified} before any spawn, told to the item refusal port; a relative {@code argv} element that
+ * names a file of the project refuses that start alone; an unchanged executable and package start.
  */
 @EnableGeneratorController
 @Timeout(value = 120, unit = TimeUnit.SECONDS)
 @EnabledOnOs({OS.LINUX, OS.MAC})
 @DisplayName("Upstream server program pin verification")
 class UpstreamProgramPinTest {
+
+    private static final String SHARED = "is a shared directory; install the server in a directory of its own";
 
     @TempDir
     Path temp;
@@ -136,6 +138,19 @@ class UpstreamProgramPinTest {
         port.programUnverified(spec.reference(), UpstreamFixture.pin(catalogue));
         expectLastCall().once();
         replay(port);
+        return refused(catalogue, spec, port);
+    }
+
+    /** A start refused by what this project holds: the port is not told, and the message names the file. */
+    private void refusedHere(UpstreamFixture.TemplateSpec spec, String file) {
+        var refusal = refused(UpstreamFixture.catalogue(pool.base, spec), spec, UpstreamFixture.Pool.untold());
+
+        assertTrue(refusal.getMessage().contains("the project holds a file '" + file + "'"),
+                "the message names the file of the project");
+    }
+
+    private UpstreamRefusal refused(Catalogue catalogue, UpstreamFixture.TemplateSpec spec,
+            UpstreamProgramRefusal port) {
         var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
         var reference = spec.reference();
         var pin = UpstreamFixture.pin(catalogue);
@@ -242,9 +257,15 @@ class UpstreamProgramPinTest {
             var aboveSpec = packageSpecWithFile(aboveFile);
             var localSpec = packageSpecWithFile(localFile);
 
-            refused(UpstreamFixture.catalogue(pool.base, homeSpec), homeSpec);
-            refused(UpstreamFixture.catalogue(pool.base, aboveSpec), aboveSpec);
-            refused(UpstreamFixture.catalogue(pool.base, localSpec), localSpec);
+            var atHome = refused(UpstreamFixture.catalogue(pool.base, homeSpec), homeSpec);
+            var above = refused(UpstreamFixture.catalogue(pool.base, aboveSpec), aboveSpec);
+            var local = refused(UpstreamFixture.catalogue(pool.base, localSpec), localSpec);
+
+            // the digest of each pin is no digest of anything, so only the message tells the rule from a mismatch
+            assertAll("The refusal of a shared home directory",
+                    () -> assertTrue(atHome.getMessage().contains(SHARED), "the home is a shared directory"),
+                    () -> assertTrue(above.getMessage().contains(SHARED), "the directory above it is shared"),
+                    () -> assertTrue(local.getMessage().contains(SHARED), "~/.local is a shared directory"));
         } finally {
             System.setProperty("user.home", previousHome);
         }
@@ -317,7 +338,7 @@ class UpstreamProgramPinTest {
         var relativeSpec = executableSpec(program, relativeName);
 
         refused(UpstreamFixture.catalogue(pool.base, absoluteSpec), absoluteSpec);
-        refused(UpstreamFixture.catalogue(pool.base, relativeSpec), relativeSpec);
+        refusedHere(relativeSpec, relativeName);
     }
 
     @Test
@@ -331,7 +352,7 @@ class UpstreamProgramPinTest {
         var relativeSpec = packageSpec(prefix, relativeName);
 
         var refusal = refused(UpstreamFixture.catalogue(pool.base, absoluteSpec), absoluteSpec);
-        refused(UpstreamFixture.catalogue(pool.base, relativeSpec), relativeSpec);
+        refusedHere(relativeSpec, relativeName);
         assertTrue(refusal.getMessage().contains("start script of its installation"),
                 "the message says to use the start script");
     }
@@ -345,7 +366,30 @@ class UpstreamProgramPinTest {
         var link = Files.createSymbolicLink(pool.projectRoot.resolve("link"), pool.projectRoot.relativize(target));
         var spec = packageSpec(prefix, link.getFileName() + "/../server.sh");
 
-        refused(UpstreamFixture.catalogue(pool.base, spec), spec);
+        refusedHere(spec, link.getFileName() + "/../server.sh");
+    }
+
+    @Test
+    @DisplayName("matched control: a program that runs a script of the project is refused and not started")
+    void interpreterWithAScriptOfTheProject() throws Exception {
+        // Contract: node server.js is the form in which a server is started by the script of a package
+        var node = executable(temp.resolve("executable/node"));
+        writeProgram(pool.projectRoot.resolve("server.js"));
+
+        refusedHere(executableSpec(node, "server.js"), "server.js");
+    }
+
+    @Test
+    @DisplayName("an absolute file outside the pin is told to the port also behind a relative file of the project")
+    void absoluteFileBehindARelativeOne() throws Exception {
+        var program = executable(temp.resolve("executable/server"));
+        var absolute = executable(temp.resolve("outside/script.sh"));
+        writeProgram(pool.projectRoot.resolve("stdio"));
+        var spec = executableSpec(program, "stdio", absolute.toString());
+
+        var refusal = refused(UpstreamFixture.catalogue(pool.base, spec), spec);
+
+        assertTrue(refusal.getMessage().contains(absolute.toString()), "the message names the absolute file");
     }
 
     @Test
@@ -371,22 +415,20 @@ class UpstreamProgramPinTest {
                         "the unchanged package starts"));
     }
 
-    @Test
-    @DisplayName("a program refusal marks the registered item of the template and pin refused")
-    void refusalMarksRegisteredItemRefused() throws Exception {
-        var prefix = packageFixture(0);
-        var spec = packageSpec(prefix);
-        var catalogue = UpstreamFixture.catalogue(pool.base, spec);
-        var pin = UpstreamFixture.pin(catalogue);
+    private KitRegistryStore registry() {
         KitItemUsers users = createMock(KitItemUsers.class);
         expect(users.usersOf(anyString())).andStubReturn(List.of());
         replay(users);
-        var registry = new KitRegistryStore(KitRegistryStore.file(temp.resolve("registry-base")),
+        return new KitRegistryStore(KitRegistryStore.file(temp.resolve("registry-base")),
                 new FileLockManager(_ -> {
                 }), List::of, users);
+    }
+
+    /** @return the id of the active item registered for the template and pin */
+    private static String registeredServer(KitRegistryStore registry, TemplateRef reference, String pin) {
         var itemId = "s" + Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
         var item = KitItemRecord.builder().id(itemId).kind(KitItemKind.SERVER).origin(KitOrigin.MACHINE)
-                .source(new KitSource(KitSourceKind.TEMPLATE, spec.reference().text(), null, pin, null))
+                .source(new KitSource(KitSourceKind.TEMPLATE, reference.text(), null, pin, null))
                 .recordedAt(Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next()))
                 .licence(null).digests(Map.of(KitDigests.TOOL_LIST, UpstreamFixture.digest()))
                 .verdicts(KitVerdicts.clean())
@@ -394,6 +436,50 @@ class UpstreamProgramPinTest {
                 .provides("browser:" + UpstreamFixture.templateId()).refines(null).reference(false)
                 .status(KitStatus.active()).server(new KitServer(false, null, null, List.of())).build();
         registry.add(item, 0L);
+        return itemId;
+    }
+
+    @Test
+    @DisplayName("argv stdio is refused where the project holds a file stdio; the item stays active and starts elsewhere")
+    void projectFileLeavesTheItemActive() throws Exception {
+        // Contract: stdio is the transport argument many servers take
+        var spec = executableSpec(executable(temp.resolve("executable/server")), "stdio");
+        var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+        var pin = UpstreamFixture.pin(catalogue);
+        var registry = registry();
+        var itemId = registeredServer(registry, spec.reference(), pin);
+        var launcher = pool.launcher(catalogue, new KitProgramRefusal(registry));
+        var reference = spec.reference();
+        var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
+        var file = writeProgram(pool.projectRoot.resolve("stdio"));
+
+        var refusal = assertThrows(UpstreamRefusal.class,
+                () -> launcher.start(reference, pin, pool.enrolment, owner), "the start in this project is refused");
+        var launchesOfTheRefusal = UpstreamFixture.launches(pool.argsLog);
+        var statusAfterTheRefusal = registry.read().registered().get(itemId).status();
+        var otherRoot = Files.createDirectories(temp.resolve("other-project"));
+        var elsewhere = launcher.start(reference, pin, UpstreamFixture.enrolment(otherRoot), owner);
+        pool.started.add(elsewhere);
+
+        assertAll("The server with the argument stdio",
+                () -> assertEquals(UpstreamRefusal.Reason.PROGRAM_UNVERIFIED, refusal.reason(),
+                        "the refusal is program_unverified"),
+                () -> assertTrue(Files.exists(file), "the project holds the file of that name"),
+                () -> assertTrue(launchesOfTheRefusal.isEmpty(), "the refused start spawned nothing"),
+                () -> assertEquals(KitStatus.active(), statusAfterTheRefusal, "the item stays active"),
+                () -> assertEquals(UpstreamServerInstance.State.RUNNING, elsewhere.state(),
+                        "the server starts in a project without the file"));
+    }
+
+    @Test
+    @DisplayName("a program refusal marks the registered item of the template and pin refused")
+    void refusalMarksRegisteredItemRefused() throws Exception {
+        var prefix = packageFixture(0);
+        var spec = packageSpec(prefix);
+        var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+        var pin = UpstreamFixture.pin(catalogue);
+        var registry = registry();
+        var itemId = registeredServer(registry, spec.reference(), pin);
         Files.writeString(prefix.resolve("bin/srv"), "#!/bin/sh\necho changed\n");
         var refusalPort = new KitProgramRefusal(registry);
         var launcher = pool.launcher(catalogue, refusalPort);

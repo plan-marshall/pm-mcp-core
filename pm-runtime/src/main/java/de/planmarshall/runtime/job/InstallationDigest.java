@@ -194,7 +194,7 @@ public final class InstallationDigest {
      * @param prefix a path
      * @return whether it is one of the closed shared installation prefixes
      */
-    public static boolean isSharedPrefix(Path prefix) {
+    static boolean isSharedPrefix(Path prefix) {
         Objects.requireNonNull(prefix, "prefix");
         var normalized = resolve(prefix.toAbsolutePath().normalize());
         return sharedPrefixes().contains(normalized);

@@ -14,6 +14,7 @@ import static de.planmarshall.runtime.testing.generators.RuntimeGenerators.words
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -35,7 +36,9 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
+import de.planmarshall.core.catalogue.ServerTemplate;
 import de.planmarshall.core.role.RoleClass;
+import de.planmarshall.core.service.RuntimeVariables;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.ProjectEnrolment;
@@ -169,7 +172,7 @@ class JobEnvironmentComposerTest {
                             "the runtime dir is never passed on"),
                     () -> assertFalse(environment.containsKey("GITHUB_TOKEN"), "a captured token is dropped"),
                     () -> assertTrue(environment.keySet().stream()
-                            .noneMatch(JobEnvironmentComposer::isCredential), "no credential variable is passed"));
+                            .noneMatch(RuntimeVariables::isCredential), "no credential variable is passed"));
         }
 
         @Test
@@ -477,22 +480,68 @@ class JobEnvironmentComposerTest {
     }
 
     @Test
+    @DisplayName("every variable an upstream server can be given is a name RuntimeVariables lists as composed")
+    void composedNamesOfAnUpstreamServerAreListed() {
+        var category = "LC_" + Generators.letterStrings(4, 10).next().toUpperCase(Locale.ROOT);
+        var locale = words().next() + ".UTF-8";
+        var enrolment = enrolment(null, Map.of("LANG", locale, "LC_ALL", locale, category, locale));
+
+        var proxy = "http://127.0.0.1:" + Generators.integers(1024, 65_535).next();
+
+        var composed = composer().composedForUpstreamServer(enrolment, proxy);
+        var handed = composer().forUpstreamServer(enrolment, List.copyOf(composed.keySet()), List.of(), proxy);
+
+        assertAll("The composed variables of an upstream server",
+                () -> assertTrue(composed.keySet().containsAll(Set.of("LANG", "LC_ALL", category, "NO_PROXY")),
+                        "the locale and proxy rows are composed"),
+                () -> assertEquals(List.of(), composed.keySet().stream()
+                        .filter(name -> !RuntimeVariables.isComposed(name)).toList(),
+                        "no composed name is missing from the list"),
+                () -> assertEquals(composed.keySet(), handed.keySet(), "a server is given no other variable"));
+    }
+
+    @Test
+    @DisplayName("an upstream server gets its fixed values beside the allowlist, and no name twice")
+    void fixedValuesOfAnUpstreamServer() {
+        var enrolment = enrolment(null, Map.of());
+        var fixed = new ServerTemplate.EnvValue("SAMPLE_" + words().next(), words().next());
+        var composer = composer();
+        var allowlistedToo = List.of("HOME", fixed.name());
+        var one = List.of(fixed);
+        var two = List.of(fixed, fixed);
+        List<String> none = List.of();
+
+        var environment = composer.forUpstreamServer(enrolment, List.of("HOME"), one, null);
+
+        assertAll("The environment with a fixed value",
+                () -> assertEquals(Set.of("HOME", fixed.name()), environment.keySet(),
+                        "the allowlisted and the fixed name are set"),
+                () -> assertEquals(fixed.value(), environment.get(fixed.name()), "the fixed value is handed over"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> composer.forUpstreamServer(enrolment, none, two, null),
+                        "a name that is fixed twice is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> composer.forUpstreamServer(enrolment, allowlistedToo, one, null),
+                        "a fixed name in the allowlist is refused"));
+    }
+
+    @Test
     @DisplayName("the credential vocabulary covers the documented patterns over generated name prefixes")
     void credentialVocabulary() {
         var prefix = Generators.letterStrings(1, 8).next().toUpperCase(Locale.ROOT) + "_";
 
         assertAll(
-                () -> assertTrue(JobEnvironmentComposer.isCredential(prefix + "TOKEN"), "a _TOKEN is a credential"),
-                () -> assertTrue(JobEnvironmentComposer.isCredential(prefix + "API_KEY"),
+                () -> assertTrue(RuntimeVariables.isCredential(prefix + "TOKEN"), "a _TOKEN is a credential"),
+                () -> assertTrue(RuntimeVariables.isCredential(prefix + "API_KEY"),
                         "an _API_KEY is a credential"),
-                () -> assertTrue(JobEnvironmentComposer.isCredential(prefix + "PASSWORD"),
+                () -> assertTrue(RuntimeVariables.isCredential(prefix + "PASSWORD"),
                         "a _PASSWORD is a credential"),
-                () -> assertTrue(JobEnvironmentComposer.isCredential(prefix + "KEY"), "a _KEY is a credential"),
-                () -> assertTrue(JobEnvironmentComposer.isCredential("GIT_ASKPASS"), "GIT_ASKPASS is a credential"),
-                () -> assertFalse(JobEnvironmentComposer.isCredential(JobEnvironmentComposer.PM_MCP_JOB_TOKEN),
+                () -> assertTrue(RuntimeVariables.isCredential(prefix + "KEY"), "a _KEY is a credential"),
+                () -> assertTrue(RuntimeVariables.isCredential("GIT_ASKPASS"), "GIT_ASKPASS is a credential"),
+                () -> assertFalse(RuntimeVariables.isCredential(RuntimeVariables.PM_MCP_JOB_TOKEN),
                         "the job token is no credential variable"),
-                () -> assertFalse(JobEnvironmentComposer.isCredential("JAVA_HOME"), "JAVA_HOME is no credential"),
-                () -> assertFalse(JobEnvironmentComposer.isCredential("XDG_DATA_HOME"),
+                () -> assertFalse(RuntimeVariables.isCredential("JAVA_HOME"), "JAVA_HOME is no credential"),
+                () -> assertFalse(RuntimeVariables.isCredential("XDG_DATA_HOME"),
                         "XDG_DATA_HOME is no credential"));
     }
 }

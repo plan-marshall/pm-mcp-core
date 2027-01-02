@@ -682,10 +682,16 @@ public final class UpstreamServerRegistry implements DrainParticipant {
         return List.copyOf(terminated);
     }
 
-    /** Kills a spawned process that is no instance, and names it when it or its group lived. */
+    /**
+     * Kills a spawned process that is no instance, and names it when it or its group lived.
+     *
+     * @return whether its leader exited; one that outlives {@code SIGKILL} is not ended and not named as terminated
+     */
     private boolean killPending(Spawned spawned, List<String> terminated) {
         var lived = spawned.lives();
-        endUnended(spawned);
+        if (!endUnended(spawned)) {
+            return false;
+        }
         if (lived) {
             terminated.add(spawned.instanceId());
         }

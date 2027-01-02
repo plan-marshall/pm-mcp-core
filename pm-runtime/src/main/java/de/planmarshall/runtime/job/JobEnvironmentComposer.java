@@ -19,7 +19,9 @@ import java.util.SortedMap;
 import java.util.TreeMap;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.catalogue.ServerTemplate;
 import de.planmarshall.core.role.RoleClass;
+import de.planmarshall.core.service.RuntimeVariables;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ProjectEnrolment.ContainerEngine;
@@ -46,34 +48,8 @@ import de.planmarshall.core.store.ProjectEnrolment.HostTool;
 public final class JobEnvironmentComposer implements SubprocessJobRunner.Environment,
         SubprocessJobRunner.ProbeEnvironment {
 
-    /** The variable naming the system temporary directory. */
-    public static final String TMPDIR = "TMPDIR";
-
-    private static final String ENV_PATH = "PATH";
-    private static final String ENV_HOME = "HOME";
-    private static final String ENV_USER = "USER";
-    private static final String ENV_LOGNAME = "LOGNAME";
-
-    /** The variable naming the job id and the worker's generation. */
-    public static final String PM_MCP_JOB_ID = "PM_MCP_JOB_ID";
-
-    /** The variable carrying the job token of a worker. */
-    public static final String PM_MCP_JOB_TOKEN = "PM_MCP_JOB_TOKEN";
-
-    /** The variable naming the worker's egress proxy. */
-    public static final String HTTPS_PROXY = "HTTPS_PROXY";
-
-    /** The variable naming the worker's egress proxy. */
-    public static final String HTTP_PROXY = "HTTP_PROXY";
-
-    /** The variable that must stay empty for a worker. */
-    public static final String NO_PROXY = "NO_PROXY";
-
     /** The default of {@code LC_ALL} when the enrolment captured none. */
     public static final String DEFAULT_LC_ALL = "C.UTF-8";
-
-    /** The variable of the locale override. */
-    private static final String LC_ALL = "LC_ALL";
 
     /** The prefixes of enrolment variables a {@code ci} job receives. */
     private static final List<String> TESTCONTAINERS_PREFIX = List.of("TESTCONTAINERS_");
@@ -159,34 +135,30 @@ public final class JobEnvironmentComposer implements SubprocessJobRunner.Environ
     /**
      * The environment of a local upstream MCP server (Job Runtime § Local Upstream MCP Servers): built from scratch from
      * the rows of a job's base environment, the egress proxy rows when the record's proxy is started, and then filtered
-     * to the record's {@code env} allowlist; a variable outside the allowlist is absent in the child. Nothing of the
-     * runtime's own environment is inherited and no credential variable is ever passed.
+     * to the record's {@code env} allowlist; a variable outside the allowlist is absent in the child. The values the
+     * record fixes come beside them. Nothing of the runtime's own environment is inherited and no credential variable is
+     * ever passed. The validator of the catalogue refuses a fixed value with a name of the runtime, a credential or a
+     * variable that loads code; a record that reached this method unchecked is refused here once more.
      *
      * @param enrolment   the verified enrolment of the project
      * @param allowlist   the record's {@code env} allowlist of variable names
+     * @param fixedValues the record's {@code env_values}
      * @param egressProxy the loopback URL of the instance's egress proxy; {@code null} when none
      * @return the complete environment
+     * @throws IllegalArgumentException if the allowlist names a credential, or a fixed value has a name the runtime
+     *                                  composes, one of a credential, one that loads code or one that stands twice; the
+     *                                  message names the variable and never its value
      */
     public Map<String, String> forUpstreamServer(ProjectEnrolment enrolment, List<String> allowlist,
-            @Nullable String egressProxy) {
+            List<ServerTemplate.EnvValue> fixedValues, @Nullable String egressProxy) {
         Objects.requireNonNull(enrolment, "enrolment");
         Objects.requireNonNull(allowlist, "allowlist");
-        var available = new TreeMap<String, String>();
-        available.put(ENV_PATH, path(enrolment));
-        available.put(ENV_HOME, userHome);
-        available.put(ENV_USER, userName);
-        available.put(ENV_LOGNAME, userName);
-        locale(available, enrolment.buildEnvironment());
-        available.put(TMPDIR, systemTemp.toString());
-        if (egressProxy != null) {
-            available.put(HTTPS_PROXY, egressProxy);
-            available.put(HTTP_PROXY, egressProxy);
-            available.put(NO_PROXY, "localhost,127.0.0.1");
-        }
+        Objects.requireNonNull(fixedValues, "fixedValues");
+        var available = composedForUpstreamServer(enrolment, egressProxy);
         var environment = new TreeMap<String, String>();
         for (var name : allowlist) {
             Objects.requireNonNull(name, "name");
-            if (isCredential(name)) {
+            if (RuntimeVariables.isCredential(name)) {
                 throw new IllegalArgumentException("An upstream server environment never carries a credential: " + name);
             }
             var value = available.get(name);
@@ -194,8 +166,42 @@ public final class JobEnvironmentComposer implements SubprocessJobRunner.Environ
                 environment.put(name, value);
             }
         }
+        for (var fixed : fixedValues) {
+            var refusal = RuntimeVariables.fixedValueRefusal(fixed.name());
+            if (refusal.isPresent()) {
+                throw new IllegalArgumentException("A server template may not fix the variable " + fixed.name() + ": "
+                        + refusal.get());
+            }
+            if (allowlist.contains(fixed.name()) || environment.putIfAbsent(fixed.name(), fixed.value()) != null) {
+                throw new IllegalArgumentException("A server template names the variable twice: " + fixed.name());
+            }
+        }
         refuseCredential(environment);
         return Map.copyOf(environment);
+    }
+
+    /**
+     * Every variable an upstream server can be given before its allowlist is applied; each of its names is one of
+     * {@link RuntimeVariables#isComposed(String)}.
+     *
+     * @param enrolment   the verified enrolment of the project
+     * @param egressProxy the loopback URL of the instance's egress proxy; {@code null} when none
+     * @return the variables by name
+     */
+    SortedMap<String, String> composedForUpstreamServer(ProjectEnrolment enrolment, @Nullable String egressProxy) {
+        var composed = new TreeMap<String, String>();
+        composed.put(RuntimeVariables.PATH, path(enrolment));
+        composed.put(RuntimeVariables.HOME, userHome);
+        composed.put(RuntimeVariables.USER, userName);
+        composed.put(RuntimeVariables.LOGNAME, userName);
+        locale(composed, enrolment.buildEnvironment());
+        composed.put(RuntimeVariables.TMPDIR, systemTemp.toString());
+        if (egressProxy != null) {
+            composed.put(RuntimeVariables.HTTPS_PROXY, egressProxy);
+            composed.put(RuntimeVariables.HTTP_PROXY, egressProxy);
+            composed.put(RuntimeVariables.NO_PROXY, "localhost,127.0.0.1");
+        }
+        return composed;
     }
 
     /**
@@ -225,24 +231,24 @@ public final class JobEnvironmentComposer implements SubprocessJobRunner.Environ
         Objects.requireNonNull(enrolment, "enrolment");
         Objects.requireNonNull(jobId, "jobId");
         var environment = new TreeMap<String, String>();
-        environment.put(ENV_PATH, path(enrolment));
-        environment.put(ENV_HOME, userHome);
-        environment.put(ENV_USER, userName);
-        environment.put(ENV_LOGNAME, userName);
+        environment.put(RuntimeVariables.PATH, path(enrolment));
+        environment.put(RuntimeVariables.HOME, userHome);
+        environment.put(RuntimeVariables.USER, userName);
+        environment.put(RuntimeVariables.LOGNAME, userName);
         locale(environment, enrolment.buildEnvironment());
         // a worker's TMPDIR follows its write set: the confinement composer decides both from one condition
         var temp = jobId.kind() == JobId.Kind.LLM
                 ? JobConfinementComposer.workerTemp(Path.of(enrolment.projectRoot()), systemTemp, roleClass)
                 : systemTemp;
-        environment.put(TMPDIR, temp.toString());
+        environment.put(RuntimeVariables.TMPDIR, temp.toString());
         switch (jobId.kind()) {
             case BUILD, PROJECT_SCRIPT -> {
                 buildToolchain(environment, enrolment,
                         jobId.kind() == JobId.Kind.BUILD && enrolment.containerEngine() == ContainerEngine.DOCKER);
                 if (egressProxy != null) {
-                    environment.put(HTTPS_PROXY, egressProxy);
-                    environment.put(HTTP_PROXY, egressProxy);
-                    environment.put(NO_PROXY, "localhost,127.0.0.1");
+                    environment.put(RuntimeVariables.HTTPS_PROXY, egressProxy);
+                    environment.put(RuntimeVariables.HTTP_PROXY, egressProxy);
+                    environment.put(RuntimeVariables.NO_PROXY, "localhost,127.0.0.1");
                 }
             }
             case GIT -> {
@@ -282,12 +288,12 @@ public final class JobEnvironmentComposer implements SubprocessJobRunner.Environ
             directories.add(interpreter.getParent().toString());
         }
         directories.add(executable.getParent().toString());
-        environment.put(ENV_PATH, String.join(":", directories));
-        environment.put(ENV_HOME, userHome);
-        environment.put(ENV_USER, userName);
-        environment.put(ENV_LOGNAME, userName);
+        environment.put(RuntimeVariables.PATH, String.join(":", directories));
+        environment.put(RuntimeVariables.HOME, userHome);
+        environment.put(RuntimeVariables.USER, userName);
+        environment.put(RuntimeVariables.LOGNAME, userName);
         locale(environment, Objects.requireNonNull(captured, "captured"));
-        environment.put(TMPDIR, systemTemp.toString());
+        environment.put(RuntimeVariables.TMPDIR, systemTemp.toString());
         if (loginProbe) {
             environment.put("NO_COLOR", "1");
         }
@@ -309,12 +315,12 @@ public final class JobEnvironmentComposer implements SubprocessJobRunner.Environ
         Objects.requireNonNull(jobId, "jobId");
         var environment = new TreeMap<String, String>();
         var parent = executable.getParent();
-        environment.put(ENV_PATH, parent == null ? "" : parent.toString());
-        environment.put(ENV_HOME, userHome);
-        environment.put(ENV_USER, userName);
-        environment.put(ENV_LOGNAME, userName);
+        environment.put(RuntimeVariables.PATH, parent == null ? "" : parent.toString());
+        environment.put(RuntimeVariables.HOME, userHome);
+        environment.put(RuntimeVariables.USER, userName);
+        environment.put(RuntimeVariables.LOGNAME, userName);
         locale(environment, new TreeMap<>());
-        environment.put(TMPDIR, systemTemp.toString());
+        environment.put(RuntimeVariables.TMPDIR, systemTemp.toString());
         refuseCredential(environment);
         return Map.copyOf(environment);
     }
@@ -363,9 +369,9 @@ public final class JobEnvironmentComposer implements SubprocessJobRunner.Environ
     private void worker(Map<String, String> environment, JobId jobId, Map<String, String> harnessSwitches,
             @Nullable String jobToken, @Nullable String workerDataVariable, @Nullable String egressProxy) {
         if (jobToken != null) {
-            environment.put(PM_MCP_JOB_TOKEN, jobToken);
+            environment.put(RuntimeVariables.PM_MCP_JOB_TOKEN, jobToken);
         }
-        environment.put(PM_MCP_JOB_ID, jobId.value());
+        environment.put(RuntimeVariables.PM_MCP_JOB_ID, jobId.value());
         harnessSwitches.forEach(environment::put);
         var data = base.resolve(JobConfinementComposer.RUN_JOBS).resolve(jobId.value())
                 .resolve(JobConfinementComposer.DATA);
@@ -373,21 +379,22 @@ public final class JobEnvironmentComposer implements SubprocessJobRunner.Environ
             environment.put(workerDataVariable, data.toString());
         }
         if (egressProxy != null) {
-            environment.put(HTTPS_PROXY, egressProxy);
-            environment.put(HTTP_PROXY, egressProxy);
-            environment.put(NO_PROXY, "");
+            environment.put(RuntimeVariables.HTTPS_PROXY, egressProxy);
+            environment.put(RuntimeVariables.HTTP_PROXY, egressProxy);
+            environment.put(RuntimeVariables.NO_PROXY, "");
         }
     }
 
     private static void locale(Map<String, String> environment, SortedMap<String, String> captured) {
-        var lcAll = captured.get(LC_ALL);
-        environment.put(LC_ALL, lcAll == null || lcAll.isEmpty() ? DEFAULT_LC_ALL : lcAll);
-        var lang = captured.get("LANG");
+        var lcAll = captured.get(RuntimeVariables.LC_ALL);
+        environment.put(RuntimeVariables.LC_ALL, lcAll == null || lcAll.isEmpty() ? DEFAULT_LC_ALL : lcAll);
+        var lang = captured.get(RuntimeVariables.LANG);
         if (lang != null && !lang.isEmpty()) {
-            environment.put("LANG", lang);
+            environment.put(RuntimeVariables.LANG, lang);
         }
         for (var entry : captured.entrySet()) {
-            if (entry.getKey().startsWith("LC_") && !LC_ALL.equals(entry.getKey()) && !entry.getValue().isEmpty()) {
+            if (entry.getKey().startsWith(RuntimeVariables.LOCALE_PREFIX)
+                    && !RuntimeVariables.LC_ALL.equals(entry.getKey()) && !entry.getValue().isEmpty()) {
                 environment.put(entry.getKey(), entry.getValue());
             }
         }
@@ -411,25 +418,9 @@ public final class JobEnvironmentComposer implements SubprocessJobRunner.Environ
         }
     }
 
-    /**
-     * @param name a variable name
-     * @return whether the name names a credential the runtime never passes
-     */
-    public static boolean isCredential(String name) {
-        if (PM_MCP_JOB_TOKEN.equals(name) || PM_MCP_JOB_ID.equals(name)) {
-            return false;
-        }
-        return "GH_TOKEN".equals(name) || "GITHUB_TOKEN".equals(name) || "GITLAB_TOKEN".equals(name)
-                || "GH_ENTERPRISE_TOKEN".equals(name) || "GITLAB_PRIVATE_TOKEN".equals(name)
-                || "GIT_ASKPASS".equals(name) || "SSH_ASKPASS".equals(name)
-                || "GIT_CONFIG_PARAMETERS".equals(name) || "GIT_CONFIG_COUNT".equals(name)
-                || name.endsWith("_TOKEN") || name.endsWith("_PASSWORD") || name.endsWith("_SECRET")
-                || name.endsWith("_KEY") || name.endsWith("_API_KEY");
-    }
-
     private static void refuseCredential(Map<String, String> environment) {
         for (var name : environment.keySet()) {
-            if (isCredential(name)) {
+            if (RuntimeVariables.isCredential(name)) {
                 throw new IllegalArgumentException("A job environment never carries a credential: " + name);
             }
         }

@@ -18,7 +18,9 @@ item of that template and pin still has to become `refused`.
 == Decision
 
 `UpstreamProgramRefusal` is the port `runtime.upstream` declares; the launcher calls `programUnverified(reference,
-recordedPin)` when the program pin verification refuses. `KitProgramRefusal` in `runtime.kit` implements it: it finds
+recordedPin)` when the program pin verification refuses, except for a relative `argv` element that names a file of the
+project (link:../runtime-upstream/009-a-relative-argument-that-names-a-project-file-refuses-that-start-alone.adoc[ADR runtime-upstream/009],
+2027-01-02). `KitProgramRefusal` in `runtime.kit` implements it: it finds
 every registered server whose source kind is `template`, whose location equals the reference text and whose pin equals
 the recorded pin, and refuses each through `KitRegistryStore.refuse` with `program_unverified`.
 

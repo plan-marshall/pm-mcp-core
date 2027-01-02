@@ -18,6 +18,7 @@ import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Predicate;
@@ -29,6 +30,7 @@ import de.planmarshall.core.catalogue.ServerTemplateCatalogue;
 import de.planmarshall.core.catalogue.TemplateRef;
 import de.planmarshall.core.catalogue.TemplateVerdict;
 import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.service.RuntimeVariables;
 import de.planmarshall.core.spi.WithheldFilesPort;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.runtime.job.InstallationDigest;
@@ -47,18 +49,19 @@ import de.planmarshall.runtime.worker.WorkerTimers;
  * Server Templates): it takes the template reference, the kit item's recorded pin and the project, resolves the
  * effective record through the catalogue's {@link TemplateVerdict}, and refuses a template the catalogue does not hold
  * or one whose effective record is not the referenced version and recorded pin before any process is spawned. A new
- * start also verifies the program against the template's pin before the spawn and refuses `program_unverified` on a
- * different digest, an unreadable file, a relative or bare `argv[0]`, a shared installation prefix or a regular file
- * named by an `argv` element after the first that lies outside the pin.
+ * start also verifies the program against the template's pin before the spawn and refuses {@code program_unverified} on
+ * a different digest, an unreadable file, a relative or bare {@code argv[0]}, a shared installation prefix or a regular
+ * file named by an {@code argv} element after the first that lies outside the pin. The {@link UpstreamProgramRefusal}
+ * is told of each of them but one: a relative element names a file of the project, so it refuses that start alone.
  * <p>
- * The process is started through {@link PmExecLauncher} with the record's argument vector and its own process group,
- * an environment built from the record's {@code env} allowlist only, the listed confinement of an upstream server of
- * the project ({@link JobConfinementComposer#forUpstreamServer}), and its network through a {@link WorkerEgressProxy}
- * that admits exactly the record's {@code egress_hosts} as a build job's proxy does. The proxy is advisory: the
- * allowlist is the only route by which the server learns of it, so a record with {@code egress_hosts} whose allowlist
- * does not name {@code HTTPS_PROXY} is refused, and keeping the server from every other route is {@code pm-exec}'s.
- * It is no job: the launcher writes no job record, takes no build or model slot and allocates no {@code job_id}; the
- * instance it returns carries its own id.
+ * The process is started through {@link PmExecLauncher} with the record's argument vector and its own process group, an
+ * environment built from the record's {@code env} allowlist and its {@code env_values} only, the listed confinement of
+ * an upstream server of the project ({@link JobConfinementComposer#forUpstreamServer}), and its network through a
+ * {@link WorkerEgressProxy} that admits exactly the record's {@code egress_hosts} as a build job's proxy does. The
+ * proxy is advisory: the allowlist is the only route by which the server learns of it, so a record with {@code
+ * egress_hosts} whose allowlist does not name {@code HTTPS_PROXY} is refused, and keeping the server from every other
+ * route is {@code pm-exec}'s. It is no job: the launcher writes no job record, takes no build or model slot and
+ * allocates no {@code job_id}; the instance it returns carries its own id.
  * <p>
  * The process is spawned outside the registry monitor; a stop or an owner's end that arrives during the spawn refuses
  * the start with an {@link IllegalStateException} and ends the spawned process group. A launch that fails after its
@@ -126,55 +129,8 @@ public final class UpstreamServerLauncher {
      * @param timers          the timers of the idle timeout
      * @param audit           the sink of the egress-refused audit records
      * @param catalogueSource the source of the effective server-template catalogue
-     * @throws NullPointerException if an argument is {@code null}
-     */
-    // java:S107 does not apply: the launcher is built once by the assembly from its runtime seams; the seams stay
-    // explicit collaborators as in HoldActs.
-    @SuppressWarnings("java:S107")
-    public UpstreamServerLauncher(PmExecLauncher launcher, JobConfinementComposer confinement,
-            JobEnvironmentComposer environment, UpstreamServerRegistry registry, TerminationProtocol termination,
-            InstantSource clock, WorkerTimers timers, AuditSink audit, CatalogueSource catalogueSource) {
-        this(launcher, confinement, environment, registry, termination, clock, timers, audit, catalogueSource,
-                new Seams(null, null, null), UpstreamProgramRefusal.NONE);
-    }
-
-    /**
-     * @param launcher        the {@code pm-exec} launcher
-     * @param confinement     the confinement composer
-     * @param environment     the composer of the job environment
-     * @param registry        the registry of live instances
-     * @param termination     the termination protocol of an instance's process group
-     * @param clock           the clock of the idle timeout
-     * @param timers          the timers of the idle timeout
-     * @param audit           the sink of the egress-refused audit records
-     * @param catalogueSource the source of the effective server-template catalogue
-     * @param resolver        the egress proxy's resolver seam; {@code null} with {@code connector} for the platform
-     * @param connector       the egress proxy's connector seam; {@code null} with {@code resolver} for the platform
-     * @throws NullPointerException     if a required argument is {@code null}
-     * @throws IllegalArgumentException if only one of resolver and connector is given
-     */
-    // java:S107 does not apply: the launcher is built once by the assembly from its runtime seams; the seams stay
-    // explicit collaborators as in HoldActs.
-    @SuppressWarnings("java:S107")
-    public UpstreamServerLauncher(PmExecLauncher launcher, JobConfinementComposer confinement,
-            JobEnvironmentComposer environment, UpstreamServerRegistry registry, TerminationProtocol termination,
-            InstantSource clock, WorkerTimers timers, AuditSink audit, CatalogueSource catalogueSource,
-            WorkerEgressProxy.@Nullable Resolver resolver, WorkerEgressProxy.@Nullable TunnelConnector connector) {
-        this(launcher, confinement, environment, registry, termination, clock, timers, audit, catalogueSource,
-                new Seams(resolver, connector, null), UpstreamProgramRefusal.NONE);
-    }
-
-    /**
-     * @param launcher        the {@code pm-exec} launcher
-     * @param confinement     the confinement composer
-     * @param environment     the composer of the job environment
-     * @param registry        the registry of live instances
-     * @param termination     the termination protocol of an instance's process group
-     * @param clock           the clock of the idle timeout
-     * @param timers          the timers of the idle timeout
-     * @param audit           the sink of the egress-refused audit records
-     * @param catalogueSource the source of the effective server-template catalogue
-     * @param programRefusal  the port told about an unverified program
+     * @param programRefusal  the port told about a program that does not verify; it has no default, so that no
+     *                        assembly leaves it out unnoticed
      * @throws NullPointerException if a required argument is {@code null}
      */
     // java:S107 does not apply: the launcher is built once by the assembly from its runtime seams.
@@ -199,32 +155,8 @@ public final class UpstreamServerLauncher {
      * @param catalogueSource the source of the effective server-template catalogue
      * @param seams           the optional seams: the egress proxy's resolver and connector, and the listing of the
      *                        ignored secret files
-     * @throws NullPointerException     if an argument is {@code null}
-     * @throws IllegalArgumentException if only one of resolver and connector is given
-     */
-    // java:S107 does not apply: the launcher is built once by the assembly from its runtime seams; the seams stay
-    // explicit collaborators as in HoldActs.
-    @SuppressWarnings("java:S107")
-    public UpstreamServerLauncher(PmExecLauncher launcher, JobConfinementComposer confinement,
-            JobEnvironmentComposer environment, UpstreamServerRegistry registry, TerminationProtocol termination,
-            InstantSource clock, WorkerTimers timers, AuditSink audit, CatalogueSource catalogueSource, Seams seams) {
-        this(launcher, confinement, environment, registry, termination, clock, timers, audit, catalogueSource, seams,
-                UpstreamProgramRefusal.NONE);
-    }
-
-    /**
-     * @param launcher        the {@code pm-exec} launcher
-     * @param confinement     the confinement composer
-     * @param environment     the composer of the job environment
-     * @param registry        the registry of live instances
-     * @param termination     the termination protocol of an instance's process group
-     * @param clock           the clock of the idle timeout
-     * @param timers          the timers of the idle timeout
-     * @param audit           the sink of the egress-refused audit records
-     * @param catalogueSource the source of the effective server-template catalogue
-     * @param seams           the optional seams: the egress proxy's resolver and connector, and the listing of the
-     *                        ignored secret files
-     * @param programRefusal  the port told about an unverified program
+     * @param programRefusal  the port told about a program that does not verify; it has no default, so that no
+     *                        assembly leaves it out unnoticed
      * @throws NullPointerException     if a required argument is {@code null}
      * @throws IllegalArgumentException if only one of resolver and connector is given
      */
@@ -271,8 +203,9 @@ public final class UpstreamServerLauncher {
      * @throws IllegalStateException if the owner is a worker that ended before the start, or the owner ended or the
      *                               runtime stopped admitting starts while the start began or its process spawned
      * @throws NullPointerException if an argument is {@code null}
-     * @throws IllegalArgumentException if the owner kind does not match the template state, or the project root is
-     *                                  one no server can be confined to (the home, a credential location, the base)
+     * @throws IllegalArgumentException if the owner kind does not match the template state, the project root is one no
+     *                                  server can be confined to (the home, a credential location, the base), or the
+     *                                  record fixes a variable the environment composer refuses
      */
     public UpstreamServerInstance start(TemplateRef reference, String recordedPin, ProjectEnrolment project,
             UpstreamServerOwner owner) throws IOException {
@@ -335,7 +268,8 @@ public final class UpstreamServerLauncher {
             spawned = registry.launch(reservation, instanceId, termination, () -> {
                 var launched = launcher.launchPiped(new PmExecLauncher.Piped(workingDirectory(owner, project),
                         template.argv(),
-                        environment.forUpstreamServer(project, template.env(), startedProxy.proxyUrl()),
+                        environment.forUpstreamServer(project, template.env(), template.envValues(),
+                                startedProxy.proxyUrl()),
                         confinement.forUpstreamServer(project, scope, withheld)));
                 return launched.process();
             });
@@ -368,11 +302,17 @@ public final class UpstreamServerLauncher {
         }
     }
 
-    /** Verifies the program against the template's pin and tells the refusal port. */
+    /**
+     * Verifies the program against the template's pin and tells the refusal port what fails in every project alike: the
+     * program, its digest and the absolute elements of {@code argv}. A relative element names a file only where the
+     * working directory holds one of that name, so it refuses this start and the port is not told (ADR
+     * runtime-upstream/009). The absolute elements are checked first, so the order of {@code argv} decides nothing.
+     */
     private void verifyProgram(ServerTemplate template, TemplateRef reference, String recordedPin,
             ProjectEnrolment project, UpstreamServerOwner owner) {
+        Predicate<Path> covered;
         try {
-            requireVerifiedProgram(template, reference, project, owner);
+            covered = requireVerifiedProgram(template, reference);
         } catch (UpstreamRefusal refusal) {
             try {
                 programRefusal.programUnverified(reference, recordedPin);
@@ -384,17 +324,65 @@ public final class UpstreamServerLauncher {
             }
             throw refusal;
         }
+        requireNoProjectFileNamed(template, reference, workingDirectory(owner, project), covered);
     }
 
+    private static final String FILE_QUOTED = "the file '";
     private static final String PROGRAM_QUOTED = "the program '";
     private static final String PREFIX_QUOTED = "the installation prefix '";
 
-    private static void requireVerifiedProgram(ServerTemplate template, TemplateRef reference,
-            ProjectEnrolment project, UpstreamServerOwner owner) {
-        var program = programPath(template, reference);
-        var workingDirectory = workingDirectory(owner, project).toAbsolutePath().normalize();
-        var covered = coveredProgram(program, template.packagePin(), reference);
-        requireNoScriptOutsidePin(template, reference, workingDirectory, covered);
+    /** @return which files the verified pin covers */
+    private static Predicate<Path> requireVerifiedProgram(ServerTemplate template, TemplateRef reference) {
+        var covered = coveredProgram(programPath(template, reference), template.packagePin(), reference);
+        for (var named : namedFiles(template, Path::isAbsolute)) {
+            if (isOutsidePin(reference, named, named, covered)) {
+                throw unverified(reference, FILE_QUOTED + named + "' named by argv lies outside the template's pin;"
+                        + " start the server by the start script of its installation");
+            }
+        }
+        return covered;
+    }
+
+    private static void requireNoProjectFileNamed(ServerTemplate template, TemplateRef reference, Path workingDirectory,
+            Predicate<Path> covered) {
+        var directory = workingDirectory.toAbsolutePath().normalize();
+        for (var named : namedFiles(template, path -> !path.isAbsolute())) {
+            if (isOutsidePin(reference, named, directory.resolve(named), covered)) {
+                throw unverified(reference, "the project holds a file '" + named + "', which argv names and the"
+                        + " template's pin does not cover; the server starts in a project without that file");
+            }
+        }
+    }
+
+    /** @return the elements of {@code argv} after the program that are paths of the given kind, in their order */
+    private static List<Path> namedFiles(ServerTemplate template, Predicate<Path> kind) {
+        return template.argv().stream().skip(1).flatMap(element -> pathOf(element).stream()).filter(kind).toList();
+    }
+
+    /**
+     * @param reference the template reference of a refusal
+     * @param named     the element of {@code argv}
+     * @param file      the file it names at this start
+     * @param covered   which files the pin covers
+     * @return whether the element names a regular file the pin does not cover
+     */
+    private static boolean isOutsidePin(TemplateRef reference, Path named, Path file, Predicate<Path> covered) {
+        if (!Files.isRegularFile(file)) {
+            return false;
+        }
+        try {
+            return !covered.test(file.toRealPath());
+        } catch (IOException _) {
+            throw unverified(reference, FILE_QUOTED + named + "' named by argv cannot be read");
+        }
+    }
+
+    private static Optional<Path> pathOf(String element) {
+        try {
+            return Optional.of(Path.of(element));
+        } catch (InvalidPathException _) {
+            return Optional.empty();
+        }
     }
 
     private record Program(Path argv0, Path real) {
@@ -440,7 +428,6 @@ public final class UpstreamServerLauncher {
         if (prefix == null) {
             throw unverified(reference, PROGRAM_QUOTED + program.argv0() + "' names no installation prefix");
         }
-        requireNotSharedPrefix(reference, prefix);
         var result = InstallationDigest.packageInstallation(prefix);
         if (result instanceof InstallationDigest.Result.Refused(var reason)
                 && InstallationDigest.SHARED_PREFIX.equals(reason)) {
@@ -456,12 +443,6 @@ public final class UpstreamServerLauncher {
         return candidate -> candidate.startsWith(resolved);
     }
 
-    private static void requireNotSharedPrefix(TemplateRef reference, Path prefix) {
-        if (InstallationDigest.isSharedPrefix(prefix)) {
-            throw sharedPrefix(reference, prefix);
-        }
-    }
-
     private static UpstreamRefusal sharedPrefix(TemplateRef reference, Path prefix) {
         return unverified(reference, PREFIX_QUOTED + prefix
                 + "' is a shared directory; install the server in a directory of its own or pin the single"
@@ -471,49 +452,11 @@ public final class UpstreamServerLauncher {
     private static void requireDigest(TemplateRef reference, String expected, InstallationDigest.Result result,
             String what) {
         if (result instanceof InstallationDigest.Result.Refused(var reason)) {
-            if (InstallationDigest.SHARED_PREFIX.equals(reason)) {
-                throw unverified(reference, what + " lies in a shared directory; install the server in a directory of"
-                        + " its own or pin the single executable");
-            }
             throw unverified(reference, what + " cannot be verified: " + reason);
         }
         var digest = ((InstallationDigest.Result.Digest) result).sha256();
         if (!expected.equals(digest)) {
             throw unverified(reference, what + " is not what the template's pin names");
-        }
-    }
-
-    private static void requireNoScriptOutsidePin(ServerTemplate template, TemplateRef reference, Path workingDirectory,
-            Predicate<Path> covered) {
-        for (var index = 1; index < template.argv().size(); index++) {
-            var named = pathOf(template.argv().get(index));
-            if (named != null) {
-                var absolute = named.isAbsolute() ? named : workingDirectory.resolve(named);
-                if (Files.isRegularFile(absolute)) {
-                    requireInsidePin(reference, absolute, covered);
-                }
-            }
-        }
-    }
-
-    private static @Nullable Path pathOf(String element) {
-        try {
-            return Path.of(element);
-        } catch (InvalidPathException _) {
-            return null;
-        }
-    }
-
-    private static void requireInsidePin(TemplateRef reference, Path named, Predicate<Path> covered) {
-        Path real;
-        try {
-            real = named.toRealPath();
-        } catch (IOException _) {
-            throw unverified(reference, "the file '" + named + "' named by argv cannot be read");
-        }
-        if (!covered.test(real)) {
-            throw unverified(reference, "the file '" + named + "' named by argv lies outside the template's pin;"
-                    + " start the server by the start script of its installation");
         }
     }
 
@@ -545,7 +488,7 @@ public final class UpstreamServerLauncher {
      *         {@code HTTP_PROXY} for plain HTTP only (ADR runtime-upstream/007)
      */
     private static boolean namesProxy(List<String> allowlist) {
-        return allowlist.contains(JobEnvironmentComposer.HTTPS_PROXY);
+        return allowlist.contains(RuntimeVariables.HTTPS_PROXY);
     }
 
     /**

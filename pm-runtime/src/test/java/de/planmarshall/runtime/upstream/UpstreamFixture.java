@@ -55,6 +55,7 @@ import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.catalogue.Catalogue;
 import de.planmarshall.core.catalogue.CatalogueAudit;
+import de.planmarshall.core.catalogue.EffectiveRecord;
 import de.planmarshall.core.catalogue.ServerTemplate;
 import de.planmarshall.core.catalogue.ServerTemplateCatalogue;
 import de.planmarshall.core.catalogue.TemplateRef;
@@ -132,9 +133,17 @@ final class UpstreamFixture {
      * @param env         the environment allowlist
      * @param egressHosts the egress hosts
      * @param state       the lifetime state
+     * @param packagePin  the package pin, or {@code null} for the digest of the program
+     * @param envValues   the fixed environment values
      */
     record TemplateSpec(String id, String version, List<String> argv, List<String> env, List<String> egressHosts,
-    ServerTemplate.State state, ServerTemplate.@Nullable PackagePin packagePin) {
+    ServerTemplate.State state, ServerTemplate.@Nullable PackagePin packagePin,
+    List<ServerTemplate.EnvValue> envValues) {
+
+        /** @return the same record with these fixed values */
+        TemplateSpec fixing(ServerTemplate.EnvValue... values) {
+            return new TemplateSpec(id, version, argv, env, egressHosts, state, packagePin, List.of(values));
+        }
 
         TemplateRef reference() {
             return TemplateRef.parse(id + "@" + version);
@@ -285,7 +294,8 @@ final class UpstreamFixture {
      */
     static TemplateSpec template(String id, String version, List<String> argv, List<String> env,
             List<String> egressHosts, ServerTemplate.State state) {
-        return new TemplateSpec(id, version, List.copyOf(argv), List.copyOf(env), List.copyOf(egressHosts), state, null);
+        return new TemplateSpec(id, version, List.copyOf(argv), List.copyOf(env), List.copyOf(egressHosts), state, null,
+                List.of());
     }
 
     /**
@@ -301,7 +311,7 @@ final class UpstreamFixture {
     static TemplateSpec templateWithPin(String id, String version, List<String> argv, List<String> env,
             List<String> egressHosts, ServerTemplate.State state, ServerTemplate.PackagePin packagePin) {
         return new TemplateSpec(id, version, List.copyOf(argv), List.copyOf(env), List.copyOf(egressHosts), state,
-                packagePin);
+                packagePin, List.of());
     }
 
     /**
@@ -335,11 +345,29 @@ final class UpstreamFixture {
         recordMembers.put("package", JsonNode.object(packageMembers));
         recordMembers.put("argv", array(spec.argv()));
         recordMembers.put("env", array(spec.env()));
+        recordMembers.put("env_values", JsonNode.array(spec.envValues().stream().map(fixed -> JsonNode.object(Map.of(
+                "name", JsonNode.string(fixed.name()), "value", JsonNode.string(fixed.value())))).toList()));
         recordMembers.put("egress_hosts", array(spec.egressHosts()));
         recordMembers.put("state", JsonNode.string(spec.state().wireName()));
         recordMembers.put("tools_by_role_class", JsonNode.object(new LinkedHashMap<>()));
+        recordMembers.put("licence", JsonNode.nullValue());
         var release = new ServerTemplateCatalogue.Release(List.of(JsonNode.object(recordMembers)), Set.of());
-        return ServerTemplateCatalogue.loadFrom(base, null, release, null, null, CatalogueAudit.NONE);
+        return ServerTemplateCatalogue.loadFrom(base, null, release, null, null, CatalogueAudit.NONE, Set.of());
+    }
+
+    /**
+     * @param valid a catalogue holding one valid record
+     * @param fixed a fixed value the validator of the catalogue refuses
+     * @return the catalogue as it reads when its record had passed unchecked with that value
+     */
+    static Catalogue unchecked(Catalogue valid, ServerTemplate.EnvValue fixed) {
+        var checked = valid.records().getFirst();
+        var members = new LinkedHashMap<>(checked.members());
+        members.put("env_values", JsonNode.array(List.of(JsonNode.object(Map.of("name", JsonNode.string(fixed.name()),
+                "value", JsonNode.string(fixed.value()))))));
+        return new Catalogue(valid.name(), valid.digest(), List.of(new EffectiveRecord(checked.key(), true, members,
+                checked.memberLevels(), checked.changedLevels(), checked.overridden())), valid.switchedOff(),
+                valid.levelFiles(), valid.refused());
     }
 
     /**
@@ -627,13 +655,19 @@ final class UpstreamFixture {
             launcher = new PmExecLauncher(home);
         }
 
+        /** @return a refusal port that fails the test when it is told of a program */
+        static UpstreamProgramRefusal untold() {
+            UpstreamProgramRefusal port = createMock(UpstreamProgramRefusal.class);
+            replay(port);
+            return port;
+        }
+
         /**
          * @param catalogue the effective catalogue to answer
          * @return a launcher over this pool's collaborators
          */
         UpstreamServerLauncher launcher(Catalogue catalogue) {
-            return new UpstreamServerLauncher(launcher, confinement, environment, registry, termination, clock, clock,
-                    audit, project -> catalogue);
+            return launcher(catalogue, untold());
         }
 
         /**
@@ -645,7 +679,7 @@ final class UpstreamFixture {
         UpstreamServerLauncher launcher(Catalogue catalogue, WorkerEgressProxy.Resolver resolver,
                 WorkerEgressProxy.TunnelConnector connector) {
             return new UpstreamServerLauncher(launcher, confinement, environment, registry, termination, clock, clock,
-                    audit, project -> catalogue, resolver, connector);
+                    audit, project -> catalogue, new UpstreamServerLauncher.Seams(resolver, connector, null), untold());
         }
 
         /**
@@ -665,7 +699,7 @@ final class UpstreamFixture {
          */
         UpstreamServerLauncher launcher(Catalogue catalogue, WithheldFilesPort withheldFiles) {
             return new UpstreamServerLauncher(launcher, confinement, environment, registry, termination, clock, clock,
-                    audit, project -> catalogue, new UpstreamServerLauncher.Seams(null, null, withheldFiles));
+                    audit, project -> catalogue, new UpstreamServerLauncher.Seams(null, null, withheldFiles), untold());
         }
 
         /**
