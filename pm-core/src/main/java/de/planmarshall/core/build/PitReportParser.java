@@ -266,11 +266,11 @@ public class PitReportParser {
             inMutation = false;
             fields.reset();
         }
-    }
 
-    private static @Nullable String attribute(XMLStreamReader reader, String name) {
-        String value = reader.getAttributeValue(null, name);
-        return value == null ? null : value.strip();
+        private static @Nullable String attribute(XMLStreamReader reader, String name) {
+            String value = reader.getAttributeValue(null, name);
+            return value == null ? null : value.strip();
+        }
     }
 
     /**
