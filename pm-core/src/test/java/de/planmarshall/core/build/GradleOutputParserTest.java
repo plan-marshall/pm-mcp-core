@@ -11,6 +11,7 @@ package de.planmarshall.core.build;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -143,6 +144,17 @@ class GradleOutputParserTest extends ParsedBuildPortedTest {
                 () -> assertEquals(List.of("a:core", "b:core"),
                         ((ExaminedPopulation.Measured) both.examinedPopulation()).modules(),
                         "distinct nested projects stay distinct"));
+    }
+
+    @Test
+    @DisplayName("a failed Gradle build may have stopped early and a successful one did not")
+    void failedBuildMayHaveStoppedEarly() {
+        var failed = GradleOutputParser.parse("> Task :app:test FAILED\nBUILD FAILED in 2s\n");
+        var successful = GradleOutputParser.parse("> Task :app:test\nBUILD SUCCESSFUL in 2s\n");
+
+        assertAll(
+                () -> assertTrue(failed.mayHaveStoppedEarly(), "the first failed task can end the build"),
+                () -> assertFalse(successful.mayHaveStoppedEarly(), "a successful build ran every task"));
     }
 
     @Test

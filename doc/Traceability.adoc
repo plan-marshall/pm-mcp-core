@@ -5945,6 +5945,27 @@ link:../pm-core/doc/adr/core-build/020-the-build-neutral-freshness-gate-and-buil
 link:../pm-core/doc/adr/core-build/021-the-failure-gathering-tail-parser-and-uncovered-changes.adoc[ADR core-build/021],
 link:../pm-core/doc/adr/core-store/117-the-failure-envelope-codec-and-evidence-directory.adoc[ADR core-store/117]
 
+Implementation (a red run ends an older green, PLAN-AR-42 deliverable 1: `FreshnessGate.coveringRows` picks the rows of
+a gate for the gate and for the workflow; a red run of single modules behind the latest whole-tree row leaves a required
+whole tree `last_build_failed` until one later green row or proof covers its modules; `GateRows` compares the trees after
+the rows are picked; a `missing_module_build` verdict names every missing job with its gate):
+link:../pm-core/src/main/java/de/planmarshall/core/build/FreshnessGate.java[FreshnessGate],
+link:../pm-core/src/main/java/de/planmarshall/core/build/FreshnessVerdict.java[FreshnessVerdict],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/execute/GateRows.java[GateRows],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/execute/DeliverableBuildFate.java[DeliverableBuildFate],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/execute/VerifySweepVerdict.java[VerifySweepVerdict]
+
+Verified by (one table of rows given to both readers; the gate's verdicts behind a red run; the sweep charged behind a
+later failed row of another or an unmeasured tree; the row a failed job owes):
+link:../pm-core/src/test/java/de/planmarshall/core/build/FreshnessGateTest.java[FreshnessGateTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/execute/GateRowsTest.java[GateRowsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/execute/VerifySweepVerdictTest.java[VerifySweepVerdictTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/execute/DeliverableBuildFateTest.java[DeliverableBuildFateTest]
+
+Documentation: link:../pm-core/doc/developer/core-build.adoc#_build_neutral_freshness_and_build_row_derivation[Build Output Parsers Developer Guide § Build-Neutral Freshness and Build Row Derivation],
+link:../pm-workflow/doc/developer/workflow-execute.adoc#_the_verdict_of_the_verify_sweep[Execute Phase Developer Guide § The Verdict of the Verify Sweep],
+link:../pm-core/doc/adr/core-build/026-a-gate-may-consist-of-several-jobs.adoc[ADR core-build/026]
+
 Implementation (the fail-closed baseline verdict
 reports no baseline debt and attributes every coverage failure to the plan; a `baseline_red` row needs a baseline
 explanation of the red, a warnings-only baseline leaves a failed `build` row, and a debt-only row carries the
@@ -6023,7 +6044,7 @@ Implementation (beside the supplied fact that coverage is the gate's only failur
 on the base does not withhold the `baseline_red` row of a debt-only red — `BaselineRedRow.explainsRed` asks for no
 error-severity baseline diagnostic instead of an empty baseline, and `fromVerdict` gives such a row the
 `baseline_debt_only` proof source and the fingerprints of the debt alone; a `baseline_red` row is already present only
-when the latest row of the gate also holds every fingerprint the new row would accept, so a second red of the same
+when the latest row of the gate and build system also holds every fingerprint the new row would accept, so a second red of the same
 tree with another base failure appends its own row in the same lock transaction; the fault of the recovery append
 after a failed stamp is attached to the first failure as a suppressed exception, unless it is that failure itself, and
 the runner passes the cause of a failed settlement step, where there is one, as the exception of `PM_RUNTIME-207`):
@@ -6106,7 +6127,9 @@ diagnostic for every failure the log states; the Maven parser sets the member un
 deduplication dropped an error with other words, the Gradle parser
 by counting the evidence of each failed task in `GradleFailureEvidence` (the other parsers: the next entry); the step
 asks `TestScopeDivergence.detectExclusion` with the selection of the invocation before it writes a row of a gate that
-claims tests, and `GateFacts.derive` names a dimension that could have run and was not attempted as degraded; a module
+claims tests, and where the footprint has no module of the run's own build system a filter or a skip property alone
+withholds the fresh row and the proof, and a red run that may have ended before it reached every module
+(`ParsedBuild.mayHaveStoppedEarly`) gets a failed `build` row and no proof (PLAN-AR-42 deliverable 2); `GateFacts.derive` names a dimension that could have run and was not attempted as degraded; a module
 whose dependency tree or report was not read completely is `reported: false` with its diagnostics, so its edges are
 `NOT_RUN`; the key of a discovery job covers `buildSrc/`, the included builds, every Gradle script and the files of
 `.mvn/`; the `GateInputs` adapter that supplies the selection
@@ -6132,7 +6155,8 @@ both sides, an old located compile error beside a new one the parser does not fi
 `--continue` over two, and an old failing test beside a failing task whose findings are not filed, all a failed `build`
 row; the controls that keep their `baseline_red` row, the recorded Maven and Gradle logs among them; the evidence of
 a Gradle test task, a compile task and any other task; a passing and a failing run with a test filter, a skipped-test
-property and a switched-off test compilation, the scope the row states and the one it does not; the dimension that was
+property and a switched-off test compilation, the same over npm modules alone, a stopped Maven reactor and a failed
+Gradle build there, the scope the row states and the one it does not; the dimension that was
 not attempted; the download and warning lines before the root of a Maven tree, the missing, cut-off and unreadable
 tree and report, through the resolver and through the stored form; one test per rule of the key, and the `README.md`
 that leaves it unchanged; the catch table of ADR 035):
@@ -6219,7 +6243,8 @@ that did not load, an interpreter without the tool, a fatal error of the interpr
 and a `Test Suites:` line that names fewer suites than its total, while an interrupted collection keeps its evidence;
 the lines npm prints after the failed script of a workspace are no marker of a second tool for Jest where a failing run
 stands for each block (`NpmScriptFailure`), a `todo` test counts as skipped and a `● Deprecation Warning:` block is no
-failure; the pyproject ruff parser reads ruff's `concise` and default full formats; for a gate that claims no
+failure; the pyproject ruff parser reads ruff's `concise` and default full formats, and takes no severity word for a
+rule name and no line of a traceback or of a proposed change for a row (PLAN-AR-42 deliverable 3); for a gate that claims no
 tests over npm modules alone or Python modules alone the scope of the command decides the examined population, where npm
 or the Python build ran it (`FootprintLabels.isCommandScoped`, `evaluateCommandScope`); the passing line of ruff and of mypy is the success marker
 of a Python job whose verb claims no tests; the file of a Jest failure is the path without the run time of a slow suite,

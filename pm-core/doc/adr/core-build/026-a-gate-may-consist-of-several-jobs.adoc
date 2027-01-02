@@ -5,6 +5,11 @@
 
 Accepted.
 
+Amended in place on 2027-01-02 (PLAN-AR-42 deliverable 1): a red run of single modules ends an older green of the whole
+tree, the workflow takes the latest covering row before it compares its tree, both readers share one function, and a
+verdict names every missing job. The Decision, the Alternatives and the Consequences below state the amended rule, and
+the section _Amendment of 2027-01-02_ says what changed and why.
+
 == Date
 
 2027-01-01
@@ -28,17 +33,34 @@ freshness gate read the latest row of a notation alone, whatever build system wr
   and a row of another build system or another module changes nothing for it. The gate is fresh when every required
   module is; each row is checked against the live tree by itself, and a `baseline_red` basis of any job makes the
   whole gate `baseline_red`.
-* A `missing_module_build` verdict carries the `GateJobs.Job` it lacks: the build system and the modules without a row.
+* Where the whole tree is required, the latest whole-tree row decides together with what came after it. A red run of
+  any module after it makes the gate stale with `last_build_failed`, for whatever tree it was recorded, until one later
+  row that is green or a proof covers all modules of that run; that row is then checked against the live tree like any
+  other. Two later rows that cover the modules only together do not end it. A later green row of single modules changes
+  nothing, unless it stands in the place of such a red run or of a proof of its modules: then it is the latest word on
+  them, and one recorded for another tree leaves the gate stale until the modules are built again.
+* A build row with `expect: red` is no row of a gate for either reader: that run was to fail. A `baseline_red` row keeps
+  the same mark and stays a row.
+* `FreshnessGate.coveringRows` is the one function that picks these rows, by their position in the ledger alone. The
+  gate compares each of them with the live tree, `GateRows` with the tree of its run.
+* A `missing_module_build` verdict carries every job it lacks (`FreshnessVerdict.MissingJob`): the gate, the build system
+  and the modules without a row.
 * `ChangeLedgerRowStep` asks a run for the footprint modules of its own build system in the population check and in the
   test-scope divergence. A run whose build system has no module in the footprint gets its row where its log names an
   examined module, or for a gate without tests of npm or Python by the scope of its command. The checks for a row that
   is already there match the build system too, so two jobs of one gate at one tree each keep their row.
-* `GateRows` of `pm-workflow` follows the same rule with `GateJobs`; `VerifySweepVerdict` and `DeliverableBuildFate`
-  name the build system of their step and read the rows per required module.
+* `GateRows` of `pm-workflow` reads the rows of `FreshnessGate.coveringRows` for the jobs of `GateJobs`, and holds them
+  only when every one of them was recorded for the measured tree of the run: a later row of another tree, or of a tree
+  that could not be hashed, leaves no proof. `VerifySweepVerdict` and `DeliverableBuildFate` name the build system of
+  their step and read the rows per required module.
 * The ruff parser change of deliverable 6 rides in this plan: rule-name titles (`invalid-syntax:`, a preview rule name
   such as `unused-import:`), `.pyi` and `pyproject.toml` places, no source-excerpt line as a concise row, and an unknown
-  full-form title drops the completeness evidence. The full-form place parser is linear, and its two polynomial
-  patterns and their `java:S8786` suppressions are gone.
+  full-form title drops the completeness evidence. Since 2027-01-02 a severity word (`warning:`, `help:` and the like)
+  is no rule name, and a line that quotes text is no concise row of ruff and no row of mypy, whatever it quotes: a line
+  of a pytest traceback or of its short summary, a changed line below ruff's `help:`, every indented line, and one whose
+  path holds the place of another message (`pytest --tb=line`). The full form is read as before, because ruff indents
+  its place itself. The full-form place parser is linear, and its two polynomial patterns and their `java:S8786`
+  suppressions are gone.
 
 == Alternatives Considered
 
@@ -52,18 +74,39 @@ build systems that each judge their own part.
 Adding the build system to the freshness gate alone while the ledger row lacks it: Not taken. The reader of a row
 could not tell the build systems apart (ADR `core-store/186`).
 
+Letting the green of the whole tree stand behind a later red run of one module, because that run covers no whole tree:
+Not taken any more (the rule until 2027-01-02). The gate passed over a failure it could read in the ledger.
+
+Ending the green of the whole tree with any later row, a green one of one module included: Not taken. A green run takes
+nothing away from what an earlier run proved.
+
+Picking the rows in each reader, held together by a test alone: Not taken. The two copies had already come apart in the
+order of the two steps.
+
 == Consequences
 
 * A footprint across build systems needs one row per build system; each alone reports `missing_module_build` naming
   the other job.
-* `FreshnessVerdict` carries the missing job; `FreshnessGate.Input` carries the build systems, and the assembly's
+* A whole tree that was green and then red in one module is fresh again after a green run of that module, without a new
+  run of the whole tree.
+* `FreshnessVerdict` carries the missing jobs; `FreshnessGate.Input` carries the build systems, and the assembly's
   adapter of `plan-marshall-mcp` supplies the build system of each module and the build systems of the project
   (`doc/plans/owed-outside.adoc`).
 * Two jobs of one gate at one tree write two rows, and the checks for an already-present row no longer collapse them.
 
+== Amendment of 2027-01-02
+
+The first form asked a whole-tree requirement for the latest whole-tree row alone, so a green run of the whole tree
+followed by a red run of one module at the same tree was fresh. In the same change `GateRows` began to leave out the
+rows of other trees before it took the latest one: a proof stayed valid behind a later failed run of another tree or of
+one that could not be hashed, which the gate itself refused, and a sweep was not charged for it. A build row with
+`expect: red` counted for the workflow and not for the gate; no caller needs it. A verdict named the first missing job
+without its gate, so a caller with two gates could not tell which job to start.
+
 == Source
 
 * PLAN-AR-38 deliverables 1 to 6
+* Amendment of 2027-01-02: PLAN-AR-42 deliverable 1; the ruff rows: PLAN-AR-42 deliverable 3
 * link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#_gate_honesty_verification[Job Runtime § Gate Honesty Verification, items 1 to 3]
 * link:../../../../doc/specification/phase-workflows/03-q-gate-and-execute.adoc#build-neutral-since-build[Phase Workflows § Worktree Freshness Gate]
 * link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#_change_ledger_record_change_ledger_jsonl[Store Schemas § Change Ledger Record, Build Rows]

@@ -5,7 +5,7 @@ workstream: WS-06
 
 ## First Instruction
 
-Read `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` before the rest of this spec. The kit epic has no rules file of its own; the rule ids this spec cites (R10, R11, R12, R13) are defined there, and those rules bind this plan. The other rules of that file do not. Note its revision and these ids in the progress file and in the landing.
+Read `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` before the rest of this spec. The kit epic has no rules file of its own; the rule ids this spec cites (R10, R11, R12, R13) and the ids `land-spec` cites are defined there, and those rules bind this plan. The other rules of that file do not. Note its revision and these ids in the progress file and in the landing.
 
 A "failing at `<commit>`" in a _Done when_ is met by a test seen to fail without the change; `main` has moved since that commit.
 
@@ -15,7 +15,7 @@ Give the selection a place to live: a `tools` field on the task record that the 
 
 ## Deliverables
 
-1. `tools` on the plan task record: `task-record.schema.json` changes in place (R13), `PlanTaskRecord` and its codec carry the set, and `EnvelopeAllocator.summary` passes it into `PlannedTaskSummary` instead of `Set.of()`. `declared_paths` of `PlanTaskCodec` is the pattern of an optional member. The pin of the schema in `pm-core`'s `ConfigFileKindPinTest` is a changed one already: it needs a new ADR that names the new digest, and no line of `schema-first-digests.txt` changes. Correct `PM-WATCH-DISP-90` and the row "A producer of a task's `tools[]`" of `doc/plans/owed-outside.adoc` (`:1538-1543`), which says that no task record carries the field and names `EnvelopeAllocator.summary` as owed.
+1. `tools` on the plan task record: `task-record.schema.json` changes in place (R13), `PlanTaskRecord` and its codec carry the set, and `EnvelopeAllocator.summary` passes it into `PlannedTaskSummary` instead of `Set.of()`. `declared_paths` of `PlanTaskCodec` is the pattern of an optional member. The pin of the schema in `pm-core`'s `ConfigFileKindPinTest` is a changed one already: it needs a new ADR that names the new digest, and no line of `schema-first-digests.txt` changes. Correct `PM-WATCH-DISP-90` and the row "A producer of a task's `tools[]`" of `doc/plans/owed-outside.adoc` (`:1544-1549`), which says that no task record carries the field and names `EnvelopeAllocator.summary` as owed.
    - Done when: failing at `2e4b02acc`: a task with two tools packs apart from a task with none and from one with others; a record without `tools` reads as empty; `EnvelopePackerTest` stays green (the existing cases hold at `2e4b02acc`; `EnvelopePacker.java` is unchanged since, read 2026-12-28 at `92e3b0558`).
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
@@ -23,7 +23,7 @@ Give the selection a place to live: a `tools` field on the task record that the 
    - Done when: failing at `2e4b02acc`: round trip and a plan without a kit reads as the start set only.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
-3. Kit change reaches a running plan only through `config_drift` and `adopt`: a changed digest or switched-off item of the bound set is reported as drift; nothing changes the recorded set but `adopt`. Drift is a pure comparison of the recorded set with the level as it stands, adopted through `CompositionEvent.CONFIG_ADOPTED`; the row of PLAN-KIT-12 in `owed-outside.adoc:102-106` names this plan for it.
+3. Kit change reaches a running plan only through `config_drift` and `adopt`: a changed digest or switched-off item of the bound set is reported as drift; nothing changes the recorded set but `adopt`. Drift is a pure comparison of the recorded set with the level as it stands, adopted through `CompositionEvent.CONFIG_ADOPTED`; the row of PLAN-KIT-12 in `owed-outside.adoc:108-112` names this plan for it.
    - Done when: failing at `2e4b02acc`: a changed level leaves the plan's record unchanged; drift is reported; adopt replaces it; an item of the bound set that is `refused` in the registry (set in the test through `KitRegistryStore.refuse`; `changeStatus` throws for `refused` since PLAN-KIT-20) is reported as drift.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
@@ -31,7 +31,7 @@ Give the selection a place to live: a `tools` field on the task record that the 
    - Done when: failing at `2e4b02acc`: fixtures for each rule, with a matched control; an owed-outside entry that names the caller of each.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
-5. The labels of a deliverable and the reasons of a task's kit are stored (gap F6 of `landings/PLAN-KIT-13.md`, operator 2026-12-25): (a) the outline store holds per deliverable the labels with their sources and the ecosystems left out (`DeliverableLabels` of `core.kit`), as `phase-workflows/02-planning-lanes-phases-3-4.adoc`, Deliverable Labels, says; they are server-owned, so they stand where the role's submission cannot set them (`outline.schema.json`, which holds the server-owned `deliverable_status` beside the role's record `outline-record-v1.schema.json`; an ADR records it, its pin becomes a changed one, and it says what `OutlineStore.accept` does with the labels at a new revision, proposed: compute them again); (b) the task record carries `kit_reasons`, per item the labels that matched with their trace (`LabelMatch`), which `store-schemas/06-task-and-references.adoc:18` already names beside `skills[]` and `tools[]`; (c) correct the row of `doc/plans/owed-outside.adoc:114-118` (the callers of the deliverable labels and the task's kit): the records are here, only the calls of Phase 3 and Phase 4 are owed to `plan-marshall-mcp`.
+5. The labels of a deliverable and the reasons of a task's kit are stored (gap F6 of `landings/PLAN-KIT-13.md`, operator 2026-12-25): (a) the outline store holds per deliverable the labels with their sources and the ecosystems left out (`DeliverableLabels` of `core.kit`), as `phase-workflows/02-planning-lanes-phases-3-4.adoc`, Deliverable Labels, says; they are server-owned, so they stand where the role's submission cannot set them (`outline.schema.json`, which holds the server-owned `deliverable_status` beside the role's record `outline-record-v1.schema.json`; an ADR records it, its pin becomes a changed one, and it says what `OutlineStore.accept` does with the labels at a new revision, proposed: compute them again); (b) the task record carries `kit_reasons`, per item the labels that matched with their trace (`LabelMatch`), which `store-schemas/06-task-and-references.adoc:18` already names beside `skills[]` and `tools[]`; (c) correct the row of `doc/plans/owed-outside.adoc:120-124` (the callers of the deliverable labels and the task's kit): the records are here, only the calls of Phase 3 and Phase 4 are owed to `plan-marshall-mcp`.
    - Done when: tests seen failing first: a round trip of the labels with every kind of source and of `kit_reasons` with a trace; a record without either reads as empty; a submission of the role `outline` that names a derived label, an ecosystem, an activity or a source is refused, while a concern or an introduced technology, which `phase-workflows/02:203` lets the role add, is accepted; the schema pins and the parity tests hold; the owed row names the calls alone.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
@@ -39,28 +39,28 @@ Give the selection a place to live: a `tools` field on the task record that the 
 ## Standing Constraints
 
 - Workflow rules: tests first; R10; R13; R11 (`workflow-envelope`, `workflow-plan` guides and one ADR per decision; next free ADR number on `origin/main`); R12; no dependency or POM change without asking; assertion messages 20-60 characters; generator test data; no new hand-written test double.
-- Build: `verify -Ppre-commit` (rewrites reviewed and committed), then `verify`, then `verify -Pcoverage`, and `verify -Pintegration-tests` for `pm-core` and `pm-runtime` where the change touches the module. Sonar: 0 open findings and a green quality gate at the final head; a dismissal or a merge on a red gate is the operator's word.
+- Build: `land-spec`, _Gates_ 1: `verify -Ppre-commit` (rewrites reviewed and committed), then `verify`, then `verify -Pcoverage`, and `verify -Pintegration-tests` for `pm-core` and `pm-runtime` where the change touches the module. Sonar: `land-spec`, _Gates_ 5: 0 open findings and a green quality gate at the final head; a dismissal or a merge on a red gate is the operator's word.
 - The closure plan PLAN-CL-38, which this plan waited for, landed as #1141 (`a552a5aea`): re-read the files it changed on `origin/main`.
 - Owed outside: the producer calling selection in Phase 4 and the task-record write (`plan-marshall-mcp`); the `kit explain` screens (`pm-mcp-clients`).
 
 ## Claim Labels
 
 - OBSERVED: the allocator passes an empty tool set — `pm-workflow/src/main/java/de/planmarshall/workflow/envelope/EnvelopeAllocator.java:272`; the watch — `doc/implementation-watch/model-work.adoc:279-292`.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: EnvelopeAllocator.java:272; model-work.adoc:279-292
+  - verdict: corroborated | checked_at: 54d157c50 | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: EnvelopeAllocator.java:272; model-work.adoc:279
 - OBSERVED: `PlanTaskRecord` has `skills` and no `tools` — `pm-core/src/main/java/de/planmarshall/core/store/PlanTaskRecord.java:74-81` (`skills` at `:78`; #1223 added the optional `declared_paths`, a pattern for deliverable 1).
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: PlanTaskRecord.java:74-81, skills :78
+  - verdict: corroborated | checked_at: 54d157c50 | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: PlanTaskRecord.java:74-81
 - OBSERVED: delivery rules — `doc/specification/kits/05-delivery.adoc:17-20`.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: kits/05-delivery.adoc:17-20
+  - verdict: corroborated | checked_at: 54d157c50 | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: kits/05-delivery.adoc:17-20
 - OBSERVED (by reading, 2026-12-27): the plan instance record is in `pm-workflow/src/main/java/de/planmarshall/workflow/plan/`, and `config_drift` and `adopt` exist there for the configuration alone (`plan-instance-header.schema.json:19`, `CompositionEvent.java:49`, since PLAN-SE-02 in the package `workflow.engine`, `InstanceComposition.java`, still in `workflow.plan`); no kit set exists, and raising `config_drift` is the assembly's.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: plan-instance-header.schema.json:19; CompositionEvent.java:49; InstanceComposition.java is a port of 42 lines; no kit member
+  - verdict: corroborated | checked_at: 54d157c50 | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: plan-instance-header.schema.json:19; CompositionEvent.java:49
 - OBSERVED (by search of `runtime.worker` and `runtime.launch`, 2026-12-27): no offer path with `provides` or `tools[]` exists; `SupervisorCalls.answerTo` offers whatever task the transport names, and `WorkerGeneration` has no launch tool set.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: SupervisorCalls.java:196; WorkerGeneration.java:59-63; no provides in runtime.worker or runtime.launch
+  - verdict: corroborated | checked_at: 54d157c50 | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: SupervisorCalls.java:196; WorkerGeneration.java:59-63
 - Verify-first clause: deliverables 2 and 3 settle where `adopt` lives.
-  - verdict: unverifiable | checked_at: 4d3f4aab5 | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: an instruction
-- OBSERVED (landing of PLAN-KIT-13, #1241, `71bbc472e`): the types deliverables 1 and 2 store exist in `pm-core`, `de.planmarshall.core.kit`: `TaskKitResolver.dryRun` returns a `PlanKit` with the kits, `items` (the union with each item's digest and tools) and the findings; `SelectedTool.id` is the upstream tool name; `BoundSet` is the set the plan bound. Nothing of the engine calls them. `doc/plans/owed-outside.adoc:114-118` books the recording as owed to `plan-marshall-mcp`, although the records are here: `OutlineRecord.Deliverable` (`pm-core/src/main/java/de/planmarshall/core/store/OutlineRecord.java:270-273`) has no labels and `PlanTaskRecord` (`:74-81`) no `tools` and no explanation. Deliverable 5 (operator, 2026-12-25) stores the labels and the explanation and corrects that row.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: OutlineRecord.java:270-273; owed-outside.adoc:114-118; no caller outside core.kit
+  - verdict: unverifiable | checked_at: 54d157c50 | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: an instruction
+- OBSERVED (landing of PLAN-KIT-13, #1241, `71bbc472e`): the types deliverables 1 and 2 store exist in `pm-core`, `de.planmarshall.core.kit`: `TaskKitResolver.dryRun` returns a `PlanKit` with the kits, `items` (the union with each item's digest and tools) and the findings; `SelectedTool.id` is the upstream tool name; `BoundSet` is the set the plan bound. Nothing of the engine calls them. `doc/plans/owed-outside.adoc:120-124` books the recording as owed to `plan-marshall-mcp`, although the records are here: `OutlineRecord.Deliverable` (`pm-core/src/main/java/de/planmarshall/core/store/OutlineRecord.java:270-273`) has no labels and `PlanTaskRecord` (`:74-81`) no `tools` and no explanation. Deliverable 5 (operator, 2026-12-25) stores the labels and the explanation and corrects that row.
+  - verdict: corroborated | checked_at: 54d157c50 | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: OutlineRecord.java:270-273; owed-outside.adoc:120-124
 - OBSERVED: `TaskProtocol$NextAnswerKey` stands in `pm-workflow/src/test/resources/generated-builder-null-placeholders.txt:13` with the reason "scope has no placeholder", which is false since PLAN-KIT-17 (#1255) gave `QueueTaskRecord.Scope` a placeholder (F2 of `landings/PLAN-KIT-17.md`). Delete the entry when the file is touched; no deliverable needs it.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: generated-builder-null-placeholders.txt:13
+  - verdict: corroborated | checked_at: 54d157c50 | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: generated-builder-null-placeholders.txt:13
 
 ## Expected Surface
 
@@ -100,12 +100,13 @@ Give the selection a place to live: a `tools` field on the task record that the 
 
 - Depends on: PLAN-KIT-13
 - Overlaps with (read 2026-12-29): PLAN-KIT-20 of this epic has landed (#1374): `KitRegistryStore.refuse` is the one write of `refused`, and the test of deliverable 3 calls it. PLAN-KIT-23 and 24 share the tests of `runtime.kit` and the pins alone. PLAN-SE-02 of `pm-mcp-core-shared-engine` has landed (#1354, #1361): `CompositionEvent` and `InstancePosition` are in `workflow.engine`, `EngineImportsTest` refuses an import of `workflow.plan` there, and what the engine asks of a composition stands behind its port `VersionComposition`. The switch of `pm-workflow` to the core was cut on 2026-12-30 (all staged): this plan lands before each of PLAN-SE-06, 07, 10, 12, 13, 14, 15, 16, 17, 18, 08, 19 and 20 or starts after it, never beside it. PLAN-SE-06 and 14 share most (`workflow.plan` and the instance header, 15 code and document paths each), and deliverable 2 is the one that meets them; PLAN-SE-16 shares appended documents alone, but its spec asks for the same order. PLAN-SE-03, 05, 09 and 11 share only `doc/Traceability.adoc` and `owed-outside.adoc`. PLAN-CL-120 of `pm-mcp-core-closure` has landed (#1351, #1359, #1365); PLAN-CL-119 (#1341, #1369) and PLAN-CL-122 (#1379, #1380) have landed since the citations here were read: re-ground them before the emit. PLAN-CL-117 (#1332), PLAN-CL-118 (#1334) and PLAN-KIT-15 (#1323) have landed.
+- Waits (read 2027-01-02): for PLAN-SE-10 (#1395, open; the package `workflow.plan`) and for PLAN-CL-127 (`InstanceComposition.java`), which change the same code.
 - Adjacent to: `EnvelopePacker.java` is read only.
 
 ## Hand-Off Command
 
 ```text
-/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-16-kit-task-delivery-and-plan-kit.md
+/land-spec .plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-16-kit-task-delivery-and-plan-kit.md
 ```
 
 ## Write-Boundary
