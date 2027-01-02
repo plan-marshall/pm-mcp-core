@@ -96,7 +96,7 @@ A required bot that ends `unproven` is a review-evidence failure: the composite 
 
 [#short-circuit-matrix]
 === Deterministic Evaluation & Immediate Short-Circuit Matrix
-_Implementation watch: link:../../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-27[PM-WATCH-PHASE-27], link:../../implementation-watch/hypermedia-format.adoc#PM-WATCH-HYP-8[PM-WATCH-HYP-8], link:../../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-137[PM-WATCH-PHASE-137]_
+_Implementation watch: link:../../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-27[PM-WATCH-PHASE-27], link:../../implementation-watch/hypermedia-format.adoc#PM-WATCH-HYP-8[PM-WATCH-HYP-8]_
 
 While the composite job runs, the daemon monitors the underlying jobs (the CI run, the analysis providers, and the review-bot wait) concurrently and settles the composite according to the following transition rules. Rows are evaluated top to bottom and the first matching row wins; together they cover every combination of constituent job fates, `ci_status`, `analysis_status`, and `bot_status`. The composite outcome column names the `finalize.watch-ci-and-bots` outcome declared in the `phase-6-finalize.pmwf` excerpt (link:../workflow-dsl.adoc[Workflow DSL Specification]); _(keep waiting)_ means the composite job has not settled. Every failing class is handed to its remediation policy unit, one unit at a time in the fixed order CI -> analysis -> review findings, because a code fix for an earlier class invalidates the later observations anyway; the composite outcome of a later class is never evaluated while an earlier class fails.
 
