@@ -5902,6 +5902,27 @@ link:../pm-core/doc/adr/core-build/020-the-build-neutral-freshness-gate-and-buil
 link:../pm-core/doc/adr/core-build/021-the-failure-gathering-tail-parser-and-uncovered-changes.adoc[ADR core-build/021],
 link:../pm-core/doc/adr/core-store/117-the-failure-envelope-codec-and-evidence-directory.adoc[ADR core-store/117]
 
+Implementation (a red run ends an older green, PLAN-AR-42 deliverable 1: `FreshnessGate.coveringRows` picks the rows of
+a gate for the gate and for the workflow; a red run of single modules behind the latest whole-tree row leaves a required
+whole tree `last_build_failed` until one later green row or proof covers its modules; `GateRows` compares the trees after
+the rows are picked; a `missing_module_build` verdict names every missing job with its gate):
+link:../pm-core/src/main/java/de/planmarshall/core/build/FreshnessGate.java[FreshnessGate],
+link:../pm-core/src/main/java/de/planmarshall/core/build/FreshnessVerdict.java[FreshnessVerdict],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/execute/GateRows.java[GateRows],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/execute/DeliverableBuildFate.java[DeliverableBuildFate],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/execute/VerifySweepVerdict.java[VerifySweepVerdict]
+
+Verified by (one table of rows given to both readers; the gate's verdicts behind a red run; the sweep charged behind a
+later failed row of another or an unmeasured tree; the row a failed job owes):
+link:../pm-core/src/test/java/de/planmarshall/core/build/FreshnessGateTest.java[FreshnessGateTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/execute/GateRowsTest.java[GateRowsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/execute/VerifySweepVerdictTest.java[VerifySweepVerdictTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/execute/DeliverableBuildFateTest.java[DeliverableBuildFateTest]
+
+Documentation: link:../pm-core/doc/developer/core-build.adoc#_build_neutral_freshness_and_build_row_derivation[Build Output Parsers Developer Guide § Build-Neutral Freshness and Build Row Derivation],
+link:../pm-workflow/doc/developer/workflow-execute.adoc#_the_verdict_of_the_verify_sweep[Execute Phase Developer Guide § The Verdict of the Verify Sweep],
+link:../pm-core/doc/adr/core-build/026-a-gate-may-consist-of-several-jobs.adoc[ADR core-build/026]
+
 Implementation (the fail-closed baseline verdict
 reports no baseline debt and attributes every coverage failure to the plan; a `baseline_red` row needs a baseline
 explanation of the red, a warnings-only baseline leaves a failed `build` row, and a debt-only row carries the

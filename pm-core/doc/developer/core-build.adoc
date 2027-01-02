@@ -1035,15 +1035,18 @@ and for a whole-tree requirement one whole-tree job of every build system the ca
 The gate and its caller read the same function. For each required module the gate reads the latest row of that gate
 and build system that covers it (a module-scoped row covers its modules, a whole-tree row every module of its build
 system); a later red row that covers it wins, and a row of another build system or another module changes nothing for
-it. The gate is fresh when every required module is, and each row is checked against the live tree by itself. When
-`worktree_sha` matches live, a module is `FRESH` (`worktree_sha_match`); on mismatch it stays `FRESH`
+it. For a required whole tree it reads the latest whole-tree row and the runs of single modules after it: a red one makes
+the gate `last_build_failed` until one later row, green or a proof, covers all of its modules, and a green one changes
+nothing. `FreshnessGate.coveringRows` picks these rows for the gate and for `GateRows` of `workflow.execute`, so the two
+readers cannot drift apart. The gate is fresh when every required part is, and each row is checked against the live tree
+by itself. When `worktree_sha` matches live, a module is `FRESH` (`worktree_sha_match`); on mismatch it stays `FRESH`
 (`build_neutral_since_build`) only when every path across `diffPathsSinceHead ∪ dirtyPathsNow ∪ latest.dirtyPaths()`
 routes as `BuildClass.NONE` through `RoutePrecedence`, and otherwise returns `STALE` (`tree_modified_since_build` naming
 the modifying paths, while `last_build_failed` and other stale reasons keep precedence) or `UNDECIDABLE`
 (`worktree_sha_unavailable`). One `baseline_red` row among the jobs makes the basis `baseline_red`. A missing row is
-`MISSING_MODULE_BUILD` with its `missingJob` naming the build system and the modules without a row. `BuildRowMembers`
-derives the build row's `head`, `dirty_paths`, `test_files`, and `failed_tests` in build-tool-neutral form. The module
-scope of a `build` or `baseline_red` row is closed by default: `FreshnessGate.Input.requiredModules` is mandatory, a
+`MISSING_MODULE_BUILD`, and its `missingJobs` name every job without a row: the gate, the build system and the modules.
+`BuildRowMembers` derives the build row's `head`, `dirty_paths`, `test_files`, and `failed_tests` in build-tool-neutral
+form. The module scope of a `build` or `baseline_red` row is closed by default: `FreshnessGate.Input.requiredModules` is mandatory, a
 notation with no entry requires whole-tree evidence (the same as an entry with no required module), and a module-scoped
 row never satisfies it. `GateJobs` and `FreshnessGate` are recorded in
 link:../adr/core-build/026-a-gate-may-consist-of-several-jobs.adoc[ADR `core-build/026`].

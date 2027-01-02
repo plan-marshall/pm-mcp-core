@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.build;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -20,6 +21,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Function;
+import java.util.stream.Stream;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
@@ -41,16 +43,20 @@ import de.planmarshall.core.store.ChangeLedgerRecord.Outcome;
  * {@code head}, and currently dirty paths — arrive as values or through seams; no {@code git} process or store is
  * touched here.
  * <p>
- * For each required build notation, the gate examines the latest {@code build} row of that notation (excluding
- * {@code expect == red} rows):
+ * For each required build notation and build system, the gate reads the rows {@link #coveringRows} names: for every
+ * required module the latest row that covers it, and for a required whole tree the latest whole-tree row with the red
+ * runs of single modules after it. Each of these rows is judged by itself:
  * <ul>
- * <li>If its outcome is not {@link Outcome#SUCCEEDED}, the gate is {@link Status#STALE} with
- * {@link Reason#LAST_BUILD_FAILED} and never falls back to an earlier succeeded row.</li>
+ * <li>If it is a {@code build} row whose outcome is not {@link Outcome#SUCCEEDED}, the gate is {@link Status#STALE}
+ * with {@link Reason#LAST_BUILD_FAILED} and never falls back to an earlier succeeded row.</li>
+ * <li>If it is a {@code baseline_red} proof, it covers the tree it was recorded for and no other: there its part is
+ * {@link Status#FRESH} with {@link Basis#BASELINE_RED}, elsewhere the gate is {@link Status#STALE} with
+ * {@link Reason#LAST_BUILD_FAILED}.</li>
  * <li>If its {@code worktree_sha} is {@code unavailable}, the gate is {@link Status#UNDECIDABLE}.</li>
- * <li>If its {@code worktree_sha} and {@code worktree_sha_version} match the live tree, the notation is
+ * <li>If its {@code worktree_sha} and {@code worktree_sha_version} match the live tree, its part is
  * {@link Status#FRESH} with {@link Basis#WORKTREE_SHA_MATCH}.</li>
  * <li>Otherwise, the union of {@code git diff --name-only <head>..HEAD}, paths dirty now, and paths dirty at build time
- * is classified through {@link RoutePrecedence}. When every path is routed {@link BuildClass#NONE}, the notation is
+ * is classified through {@link RoutePrecedence}. When every path is routed {@link BuildClass#NONE}, its part is
  * {@link Status#FRESH} with {@link Basis#BUILD_NEUTRAL_SINCE_BUILD}; otherwise it is {@link Status#STALE} with
  * {@link Reason#TREE_MODIFIED_SINCE_BUILD} naming the non-build-neutral paths. An unclaimed path is not build-neutral
  * and makes the gate stale.</li>
@@ -157,6 +163,86 @@ public class FreshnessGate {
                 .orElse(false);
     }
 
+    /**
+     * The rows that decide one part of a gate: one required module, or the whole tree of a build system.
+     *
+     * @param latest the latest row that covers the part
+     * @param later  for a whole tree whose latest row is green or a proof, the rows after it that decide as well, in
+     *               ledger order: each red run of single modules, or in its place the latest row after it that is green
+     *               or a proof and covers all of its modules; empty in every other case
+     * @since 0.1
+     */
+    public record CoveringRows(ChangeLedgerRecord latest, List<ChangeLedgerRecord> later) {
+
+        /** @throws NullPointerException if a component is {@code null} */
+        public CoveringRows {
+            Objects.requireNonNull(latest, "latest");
+            later = List.copyOf(Objects.requireNonNull(later, "later"));
+        }
+
+        /** @return every row that decides the part, in ledger order */
+        public List<ChangeLedgerRecord> all() {
+            return Stream.concat(Stream.of(latest), later.stream()).toList();
+        }
+    }
+
+    /**
+     * The one rule that picks the rows of a gate, for this gate and for the workflow that reads the same ledger
+     * (ADR {@code core-build/026}). It picks by the position in the ledger alone and compares no tree: the caller
+     * compares each row it is given.
+     * <p>
+     * Rows are the {@code build} rows of the gate and build system and its {@code baseline_red} proofs. A build row
+     * with {@code expect: red} is none of them: that run was to fail, so it says nothing about the gate.
+     *
+     * @param rows        the readable rows of the ledger, in ledger order
+     * @param gateKind    the gate
+     * @param buildSystem the build system
+     * @param module      the required module, or {@code null} for the whole tree of the build system
+     * @return the rows that decide this part of the gate; empty when no row covers it
+     * @throws NullPointerException if an argument other than {@code module} is {@code null}
+     */
+    public static Optional<CoveringRows> coveringRows(List<ChangeLedgerRecord> rows, String gateKind,
+            String buildSystem, @Nullable String module) {
+        Objects.requireNonNull(gateKind, "gateKind");
+        Objects.requireNonNull(buildSystem, "buildSystem");
+        var gateRows = Objects.requireNonNull(rows, "rows").stream()
+                .filter(row -> isGateRow(row) && gateKind.equals(row.gateKind())
+                        && buildSystem.equals(row.buildSystem()))
+                .toList();
+        for (int index = gateRows.size() - 1; index >= 0; index--) {
+            var row = gateRows.get(index);
+            if (coversModule(row, module)) {
+                var later = module == null && !isRed(row)
+                        ? unsettledRuns(gateRows.subList(index + 1, gateRows.size()))
+                        : List.<ChangeLedgerRecord>of();
+                return Optional.of(new CoveringRows(row, later));
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** Each run that is not green, or the latest row after it that covers all of its modules; in ledger order. */
+    private static List<ChangeLedgerRecord> unsettledRuns(List<ChangeLedgerRecord> scopedRows) {
+        var deciding = new TreeSet<Integer>();
+        for (int index = 0; index < scopedRows.size(); index++) {
+            if (!isGreen(scopedRows.get(index))) {
+                deciding.add(settlingIndex(scopedRows, index));
+            }
+        }
+        return deciding.stream().map(scopedRows::get).toList();
+    }
+
+    private static int settlingIndex(List<ChangeLedgerRecord> scopedRows, int from) {
+        var modules = scopedRows.get(from).modules();
+        for (int index = scopedRows.size() - 1; index > from; index--) {
+            var row = scopedRows.get(index);
+            if (!isRed(row) && row.modules().containsAll(modules)) {
+                return index;
+            }
+        }
+        return from;
+    }
+
     private static FreshnessVerdict evaluateRequired(Input input) {
         var evaluation = new RequiredEvaluation(anySucceededBuild(input.ledgerRows()));
         for (String notation : new TreeSet<>(input.requiredNotations())) {
@@ -188,14 +274,42 @@ public class FreshnessGate {
     private static Optional<FreshnessVerdict> evaluateJob(Input input, String notation, GateJobs.Job job,
             RequiredEvaluation evaluation) {
         for (@Nullable String module : jobUnits(job)) {
-            FreshnessVerdict verdict = evaluateUnit(input, notation, job.buildSystem(), module,
-                    evaluation.anyBuildSucceeded());
-            if (verdict.status() == Status.UNDECIDABLE) {
-                return Optional.of(verdict);
+            Optional<CoveringRows> covering = coveringRows(input.ledgerRows(), notation, job.buildSystem(), module);
+            if (covering.isEmpty()) {
+                recordMissing(input, notation, job.buildSystem(), module, evaluation);
+                continue;
             }
-            evaluation.recordVerdict(verdict, job.buildSystem());
+            Optional<FreshnessVerdict> undecidable = evaluateUnit(input, covering.get(), evaluation);
+            if (undecidable.isPresent()) {
+                return undecidable;
+            }
         }
         return Optional.empty();
+    }
+
+    private static void recordMissing(Input input, String notation, String buildSystem, @Nullable String module,
+            RequiredEvaluation evaluation) {
+        if (evaluation.anyBuildSucceeded() || hasGateRow(input.ledgerRows(), notation, buildSystem)) {
+            evaluation.recordMissing(notation, buildSystem, module);
+        } else {
+            evaluation.recordVerdict(FreshnessVerdict.stale(Reason.NO_SUCCESSFUL_BUILD));
+        }
+    }
+
+    /** Judges each row of a part by itself; a red one among them decides the part, also beside an unmeasured tree. */
+    private static Optional<FreshnessVerdict> evaluateUnit(Input input, CoveringRows covering,
+            RequiredEvaluation evaluation) {
+        var verdicts = covering.all().stream().map(row -> evaluateRow(input, row)).toList();
+        var red = verdicts.stream().filter(verdict -> verdict.reason() == Reason.LAST_BUILD_FAILED).findFirst();
+        if (red.isPresent()) {
+            evaluation.recordVerdict(red.get());
+            return Optional.empty();
+        }
+        var undecidable = verdicts.stream().filter(verdict -> verdict.status() == Status.UNDECIDABLE).findFirst();
+        if (undecidable.isEmpty()) {
+            verdicts.forEach(evaluation::recordVerdict);
+        }
+        return undecidable;
     }
 
     private static List<@Nullable String> jobUnits(GateJobs.Job job) {
@@ -209,7 +323,7 @@ public class FreshnessGate {
 
         private final boolean anyBuildSucceeded;
         private final Set<String> modifyingPaths = new TreeSet<>();
-        private final TreeMap<String, TreeSet<String>> missingModules = new TreeMap<>();
+        private final TreeMap<String, TreeMap<String, TreeSet<String>>> missingModules = new TreeMap<>();
         @Nullable
         private Reason nonDeltaReason;
         private Basis aggregatedBasis = Basis.WORKTREE_SHA_MATCH;
@@ -224,15 +338,23 @@ public class FreshnessGate {
 
         private void recordMissingNotation() {
             nonDeltaReason = higherPriority(nonDeltaReason, Reason.MISSING_MODULE_BUILD);
-            missingModules.putIfAbsent("", new TreeSet<>());
         }
 
-        private void recordVerdict(FreshnessVerdict verdict, String buildSystem) {
+        private void recordMissing(String notation, String buildSystem, @Nullable String module) {
+            nonDeltaReason = higherPriority(nonDeltaReason, Reason.MISSING_MODULE_BUILD);
+            var modules = missingModules.computeIfAbsent(notation, _ -> new TreeMap<>())
+                    .computeIfAbsent(buildSystem, _ -> new TreeSet<>());
+            if (module != null) {
+                modules.add(module);
+            }
+        }
+
+        private void recordVerdict(FreshnessVerdict verdict) {
             if (verdict.status() != Status.STALE) {
                 recordBasis(verdict.basis());
                 return;
             }
-            recordStale(verdict, buildSystem);
+            recordStale(verdict);
         }
 
         private void recordBasis(Basis basis) {
@@ -243,43 +365,31 @@ public class FreshnessGate {
             }
         }
 
-        private void recordStale(FreshnessVerdict verdict, String buildSystem) {
+        private void recordStale(FreshnessVerdict verdict) {
             Reason reason = Objects.requireNonNull(verdict.reason(), "stale verdict reason");
             if (reason == Reason.TREE_MODIFIED_SINCE_BUILD) {
                 modifyingPaths.addAll(verdict.modifyingPaths());
                 return;
-            }
-            if (reason == Reason.MISSING_MODULE_BUILD) {
-                var missing = verdict.missingJob();
-                missingModules.computeIfAbsent(buildSystem, _ -> new TreeSet<>())
-                        .addAll(missing == null ? Set.of() : missing.modules());
             }
             nonDeltaReason = higherPriority(nonDeltaReason, reason);
         }
 
         private FreshnessVerdict verdict() {
             if (nonDeltaReason != null) {
-                if (nonDeltaReason == Reason.MISSING_MODULE_BUILD) {
-                    var job = missingJob(missingModules);
-                    return job != null ? FreshnessVerdict.staleMissingModuleBuild(job)
-                            : FreshnessVerdict.stale(Reason.MISSING_MODULE_BUILD);
-                }
-                return FreshnessVerdict.stale(nonDeltaReason);
+                return nonDeltaReason == Reason.MISSING_MODULE_BUILD
+                        ? FreshnessVerdict.staleMissingModuleBuild(missingJobs())
+                        : FreshnessVerdict.stale(nonDeltaReason);
             }
             return modifyingPaths.isEmpty()
                     ? FreshnessVerdict.fresh(aggregatedBasis)
                     : FreshnessVerdict.treeModified(List.copyOf(modifyingPaths));
         }
 
-        private static GateJobs.@Nullable Job missingJob(TreeMap<String, TreeSet<String>> missingModules) {
-            if (missingModules.isEmpty()) {
-                return null;
-            }
-            var entry = missingModules.firstEntry();
-            if (entry.getKey().isEmpty()) {
-                return null;
-            }
-            return new GateJobs.Job(entry.getKey(), Set.copyOf(entry.getValue()));
+        private List<FreshnessVerdict.MissingJob> missingJobs() {
+            var jobs = new ArrayList<FreshnessVerdict.MissingJob>();
+            missingModules.forEach((notation, bySystem) -> bySystem.forEach((buildSystem, modules) -> jobs.add(
+                    new FreshnessVerdict.MissingJob(notation, new GateJobs.Job(buildSystem, modules)))));
+            return jobs;
         }
 
         private static Reason higherPriority(@Nullable Reason current, Reason candidate) {
@@ -302,17 +412,7 @@ public class FreshnessGate {
         }
     }
 
-    private static FreshnessVerdict evaluateUnit(Input input, String notation, String buildSystem,
-            @Nullable String module, boolean anyBuildSucceeded) {
-        Optional<ChangeLedgerRecord> latestOpt = latestCoveringRow(input.ledgerRows(), notation, buildSystem,
-                module);
-        if (latestOpt.isEmpty()) {
-            var missing = new GateJobs.Job(buildSystem, module == null ? Set.of() : Set.of(module));
-            return anyBuildSucceeded || hasGateRow(input.ledgerRows(), notation, buildSystem)
-                    ? FreshnessVerdict.staleMissingModuleBuild(missing)
-                    : FreshnessVerdict.stale(Reason.NO_SUCCESSFUL_BUILD);
-        }
-        ChangeLedgerRecord latest = latestOpt.get();
+    private static FreshnessVerdict evaluateRow(Input input, ChangeLedgerRecord latest) {
         if (latest.kind() == Kind.BASELINE_RED) {
             return evaluateBaselineRed(input, latest);
         }
@@ -378,19 +478,6 @@ public class FreshnessGate {
         return false;
     }
 
-    private static Optional<ChangeLedgerRecord> latestCoveringRow(List<ChangeLedgerRecord> rows, String notation,
-            String buildSystem, @Nullable String module) {
-        @Nullable ChangeLedgerRecord latest = null;
-        for (ChangeLedgerRecord row : rows) {
-            boolean gateRow = isGateCandidate(row) || row.kind() == Kind.BASELINE_RED;
-            if (gateRow && notation.equals(row.gateKind()) && buildSystem.equals(row.buildSystem())
-                    && coversModule(row, module)) {
-                latest = row;
-            }
-        }
-        return Optional.ofNullable(latest);
-    }
-
     private static boolean coversModule(ChangeLedgerRecord row, @Nullable String module) {
         if (module == null) {
             return row.modules().isEmpty();
@@ -400,6 +487,18 @@ public class FreshnessGate {
 
     private static boolean isGateCandidate(ChangeLedgerRecord row) {
         return row.kind() == Kind.BUILD && row.expect() != Expect.RED;
+    }
+
+    private static boolean isGateRow(ChangeLedgerRecord row) {
+        return isGateCandidate(row) || row.kind() == Kind.BASELINE_RED;
+    }
+
+    private static boolean isGreen(ChangeLedgerRecord row) {
+        return row.kind() == Kind.BUILD && row.outcome() == Outcome.SUCCEEDED;
+    }
+
+    private static boolean isRed(ChangeLedgerRecord row) {
+        return row.kind() == Kind.BUILD && row.outcome() != Outcome.SUCCEEDED;
     }
 
     private static Set<String> union(Collection<String> diffPaths, Collection<String> dirtyNow,
@@ -427,8 +526,7 @@ public class FreshnessGate {
 
     private static boolean hasGateRow(List<ChangeLedgerRecord> rows, String notation, String buildSystem) {
         for (var row : rows) {
-            if ((isGateCandidate(row) || row.kind() == Kind.BASELINE_RED) && notation.equals(row.gateKind())
-                    && buildSystem.equals(row.buildSystem())) {
+            if (isGateRow(row) && notation.equals(row.gateKind()) && buildSystem.equals(row.buildSystem())) {
                 return true;
             }
         }

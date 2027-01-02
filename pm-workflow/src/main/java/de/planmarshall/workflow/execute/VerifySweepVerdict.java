@@ -46,9 +46,9 @@ import de.planmarshall.workflow.plan.VerificationScope;
  * {@code timed_out}, {@code killed}, {@code indeterminate}) is red and charged to the plan; it is never green and
  * never an interaction. A constituent that failed with a verdict is not charged to the plan when its failures are
  * the baseline's: the {@link BaselineRedSource} says so, and without a source or without its proof the recorded
- * {@code baseline_red} row does when it is the latest covering row of the step's gate, build system and working-tree
- * hash for each required module (empty for the whole tree). Such a constituent is listed, the assurance
- * verdict is {@value #DEGRADED} and triage is required.
+ * {@code baseline_red} row does: for each module of the step, or for the whole tree when it names none, the latest row
+ * of the step's gate and build system that covers it is a proof of the working-tree hash the sweep ran against. Such a
+ * constituent is listed, the assurance verdict is {@value #DEGRADED} and triage is required.
  *
  * @since 0.1
  */
@@ -217,9 +217,10 @@ public class VerifySweepVerdict {
     }
 
     /**
-     * The fallback: for each required module the latest row of the gate and build system, a build row or a proof, is a
-     * baseline-red proof of the measured tree the sweep ran against that covers it. A build row after the proof ends
-     * it.
+     * The fallback: for each module of the step, or for the whole tree, the latest row of the gate and build system that
+     * covers it, a build row or a proof, is a baseline-red proof of the measured tree the sweep ran against. A build
+     * row after the proof ends it, whatever tree it was recorded for. Behind a proof of the whole tree that is a row of
+     * the whole tree or a red row of any module; a green row of one module leaves the proof as it is.
      */
     private static boolean recordedBaselineRed(Constituent constituent, Input input) {
         return GateRows.allBaselineRed(input.ledger(), constituent.gateKind(), input.worktreeSha(),

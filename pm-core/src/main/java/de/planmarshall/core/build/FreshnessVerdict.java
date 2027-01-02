@@ -21,9 +21,10 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * The status is the closed enumeration {@link Status}: {@link Status#FRESH}, {@link Status#EXEMPT},
  * {@link Status#STALE}, or {@link Status#UNDECIDABLE}. A fresh verdict names its {@link Basis}
- * ({@link Basis#WORKTREE_SHA_MATCH} or {@link Basis#BUILD_NEUTRAL_SINCE_BUILD}); a stale or undecidable verdict names
- * its {@link Reason}; {@link Reason#TREE_MODIFIED_SINCE_BUILD} always names the non-build-neutral paths that invalidated
- * the latest succeeded build row.
+ * ({@link Basis#WORKTREE_SHA_MATCH}, {@link Basis#BUILD_NEUTRAL_SINCE_BUILD} or {@link Basis#BASELINE_RED}); a stale or
+ * undecidable verdict names its {@link Reason}. {@link Reason#TREE_MODIFIED_SINCE_BUILD} always names the
+ * non-build-neutral paths that invalidated the latest succeeded build row, and {@link Reason#MISSING_MODULE_BUILD} names
+ * every job without a row.
  *
  * @param status         the closed freshness status
  * @param basis          how freshness was established when {@link Status#FRESH}, or {@code null} otherwise
@@ -31,8 +32,9 @@ import org.jspecify.annotations.Nullable;
  *                       {@link Status#UNDECIDABLE}, or {@code null} otherwise
  * @param modifyingPaths the non-build-neutral changed paths when {@link Reason#TREE_MODIFIED_SINCE_BUILD}; empty
  *                       otherwise
- * @param missingJob     the job of the build system and the modules without a row when
- *                       {@link Reason#MISSING_MODULE_BUILD}, or {@code null} otherwise
+ * @param missingJobs    when {@link Reason#MISSING_MODULE_BUILD}, every job without a row that covers it, sorted by
+ *                       gate and build system; empty for every other verdict, and where a whole tree is required and
+ *                       no build system is named, which leaves no job to name
  * @since 0.1
  */
 @Builder
@@ -41,14 +43,30 @@ Status status,
 @Nullable Basis basis,
 @Nullable Reason reason,
 List<String> modifyingPaths,
-GateJobs.@Nullable Job missingJob) {
+List<MissingJob> missingJobs) {
 
     /**
-     * Validates the verdict invariants and freezes the modifying path list.
+     * A job the gate found no row for.
      *
-     * @throws NullPointerException     if {@code status} or {@code modifyingPaths} is {@code null}
-     * @throws IllegalArgumentException if {@code basis}, {@code reason}, or {@code modifyingPaths} contradicts
-     *                                  {@code status}
+     * @param gate the gate, as the ledger names it
+     * @param job  the build system and the modules without a row, no module for the whole tree of the build system
+     * @since 0.1
+     */
+    public record MissingJob(String gate, GateJobs.Job job) {
+
+        /** @throws NullPointerException if a component is {@code null} */
+        public MissingJob {
+            Objects.requireNonNull(gate, "gate");
+            Objects.requireNonNull(job, "job");
+        }
+    }
+
+    /**
+     * Validates the verdict invariants and freezes the lists.
+     *
+     * @throws NullPointerException     if {@code status}, {@code modifyingPaths} or {@code missingJobs} is {@code null}
+     * @throws IllegalArgumentException if {@code basis}, {@code reason}, {@code modifyingPaths} or
+     *                                  {@code missingJobs} contradicts {@code status}
      */
     public FreshnessVerdict {
         Objects.requireNonNull(status, "status");
@@ -58,7 +76,8 @@ GateJobs.@Nullable Job missingJob) {
                 throw new IllegalArgumentException("a modifying path must not be blank");
             }
         }
-        if (missingJob != null && !(status == Status.STALE && reason == Reason.MISSING_MODULE_BUILD)) {
+        missingJobs = List.copyOf(Objects.requireNonNull(missingJobs, "missingJobs"));
+        if (!missingJobs.isEmpty() && !(status == Status.STALE && reason == Reason.MISSING_MODULE_BUILD)) {
             throw new IllegalArgumentException("only a missing_module_build stale verdict names a missing job");
         }
         validateState(status, basis, reason, modifyingPaths);
@@ -95,12 +114,12 @@ GateJobs.@Nullable Job missingJob) {
      * @return a fresh verdict
      */
     public static FreshnessVerdict fresh(Basis basis) {
-        return new FreshnessVerdict(Status.FRESH, Objects.requireNonNull(basis, "basis"), null, List.of(), null);
+        return new FreshnessVerdict(Status.FRESH, Objects.requireNonNull(basis, "basis"), null, List.of(), List.of());
     }
 
     /** @return an exempt verdict */
     public static FreshnessVerdict exempt() {
-        return new FreshnessVerdict(Status.EXEMPT, null, null, List.of(), null);
+        return new FreshnessVerdict(Status.EXEMPT, null, null, List.of(), List.of());
     }
 
     /**
@@ -109,16 +128,15 @@ GateJobs.@Nullable Job missingJob) {
      * @return a stale verdict
      */
     public static FreshnessVerdict stale(Reason reason) {
-        return new FreshnessVerdict(Status.STALE, null, Objects.requireNonNull(reason, "reason"), List.of(), null);
+        return new FreshnessVerdict(Status.STALE, null, Objects.requireNonNull(reason, "reason"), List.of(), List.of());
     }
 
     /**
-     * @param job the build system and modules without a row
-     * @return a stale verdict with {@link Reason#MISSING_MODULE_BUILD} naming the job
+     * @param jobs every job without a row; empty where no build system is named
+     * @return a stale verdict with {@link Reason#MISSING_MODULE_BUILD} naming the jobs
      */
-    public static FreshnessVerdict staleMissingModuleBuild(GateJobs.Job job) {
-        return new FreshnessVerdict(Status.STALE, null, Reason.MISSING_MODULE_BUILD, List.of(),
-                Objects.requireNonNull(job, "job"));
+    public static FreshnessVerdict staleMissingModuleBuild(List<MissingJob> jobs) {
+        return new FreshnessVerdict(Status.STALE, null, Reason.MISSING_MODULE_BUILD, List.of(), jobs);
     }
 
     /**
@@ -126,12 +144,12 @@ GateJobs.@Nullable Job missingJob) {
      * @return a stale verdict with {@link Reason#TREE_MODIFIED_SINCE_BUILD}
      */
     public static FreshnessVerdict treeModified(List<String> paths) {
-        return new FreshnessVerdict(Status.STALE, null, Reason.TREE_MODIFIED_SINCE_BUILD, paths, null);
+        return new FreshnessVerdict(Status.STALE, null, Reason.TREE_MODIFIED_SINCE_BUILD, paths, List.of());
     }
 
     /** @return an undecidable verdict with {@link Reason#WORKTREE_SHA_UNAVAILABLE} */
     public static FreshnessVerdict undecidable() {
-        return new FreshnessVerdict(Status.UNDECIDABLE, null, Reason.WORKTREE_SHA_UNAVAILABLE, List.of(), null);
+        return new FreshnessVerdict(Status.UNDECIDABLE, null, Reason.WORKTREE_SHA_UNAVAILABLE, List.of(), List.of());
     }
 
     /** The closed freshness status enumeration. */
