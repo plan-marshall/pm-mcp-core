@@ -527,6 +527,7 @@ class SupervisionPassUsageLimitTest {
     }
 
     private JobRecord running(WorkerGeneration worker) {
+        var connected = lifecycleOf(worker) != WorkerLifecycle.STARTING;
         var state = WorkerState.builder().role(worker.role()).configurationDigest(worker.configurationDigest())
                 .roleClass(WorkerState.RoleClass.fromWireName(roleClass.wireName()).orElseThrow())
                 .form(WorkerState.Form.WARM).harness(worker.harness())
@@ -535,7 +536,8 @@ class SupervisionPassUsageLimitTest {
                 .workdir(new WorkerState.Workdir(WorkerState.Workdir.Kind.PROJECT_CHECKOUT, null))
                 .promptDigest(fixture.sha)
                 // Contract: a zero_tool worker has no connection and holds no job token
-                .jobTokenSha256(roleClass == RoleClass.ZERO_TOOL ? null : fixture.sha).connectedAt(null)
+                .jobTokenSha256(roleClass == RoleClass.ZERO_TOOL ? null : fixture.sha)
+                .connectedAt(connected ? SupervisorTestFixture.NOW : null)
                 .state(WorkerState.State.WAITING).stateAt(SupervisorTestFixture.NOW).servedTasks(List.of())
                 .idleWakeups(0L).contextTokens(WorkerState.ContextTokens.NOT_MEASURED).deliveredSkills(List.of())
                 .startFailure(false).build();

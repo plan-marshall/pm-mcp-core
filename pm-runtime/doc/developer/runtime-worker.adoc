@@ -541,8 +541,8 @@ instance belongs to one supervisor and travels in `SupervisorEnvironment.usageLi
   pass that settles its end. Once `endedAtUsageLimit` ended the attempt, the protocol refuses a result.
 * *The job record* — the settlement knows nothing of the limit and keeps the end it writes for the exit: an exit before
   the first call reads `start_failure` there. The attempt's end and the audit log name the limit.
-* *Shown* — `inForce()` lists the holds with role, harness, configuration digest, reset time and the harness's own text, bounded and redacted
-  by `StartFailureReport`. Each hold begun or renewed is logged as `WORKER_STARTS_HELD` and recorded in the audit log as
+* *Shown* — `inForce()` lists the holds with role, harness, configuration digest, reset time and the harness's own text,
+  bounded and redacted by `StartFailureReport`. Each hold begun or renewed is logged as `WORKER_STARTS_HELD` and recorded in the audit log as
   `worker_starts_held`. No model sees any of it.
 
 Nothing is stored. After a restart of the daemon the next worker of the role finds the limit again.

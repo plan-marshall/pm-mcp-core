@@ -65,8 +65,8 @@ import de.planmarshall.core.store.JsonlStoreFile.Refused;
  * ({@link ReportIntentFile}) before it appends the journal and removes the intent only after the append. A stop leaves
  * the intent, and {@link #recoverOwed(LockTransaction, AuditSink)} — which append, markRead and markUnread run first —
  * writes the owed reports once. A stop between the committed transition and the sink call writes no intent and is not
- * covered here; the caller-side durable record and the start hook that calls {@code recoverOwed} and {@code recoverRewrite}
- * are owed outside to {@code plan-marshall-mcp}. {@code created_at} is the sink-call instant (the journal's clock at the append);
+ * covered here; the caller-side durable record and the start hook that calls {@code recoverOwed} and
+ * {@code recoverRewrite} are owed outside to {@code plan-marshall-mcp}. {@code created_at} is the sink-call instant (the journal's clock at the append);
  * {@code sent_at} is the instant the journal appended the report, so a report recovered after a stop carries the later
  * {@code sent_at}. A caller that retries after a failed append gets two reports: the retry first recovers the report
  * the intent still holds and then appends its own new report.

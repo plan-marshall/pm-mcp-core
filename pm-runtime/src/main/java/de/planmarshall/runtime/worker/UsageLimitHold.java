@@ -165,8 +165,8 @@ public final class UsageLimitHold {
      * <p>
      * Whether a result of the worker was accepted is asked with the hold begun and no monitor held, because it can be
      * accepted while the output is read: {@link #submitted} either finds the hold or came before that question. A
-     * worker whose result was accepted holds nothing. The hold it renewed goes with it, which costs one start that finds the
-     * limit again.
+     * worker whose result was accepted holds nothing. The hold it renewed goes with it, which costs one start that finds
+     * the limit again.
      *
      * @param generation     the ended worker
      * @param resetsAt       the reset time of the refusal the worker's output reported last; {@code null} when it

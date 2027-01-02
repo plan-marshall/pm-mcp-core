@@ -119,8 +119,8 @@ class UsageLimitHoldTest {
                 () -> assertTrue(hold.holds(role, harness, digest), "the role is held on the harness"),
                 () -> assertFalse(hold.holds(role + "-other", harness, digest), "another role learns it from its own"),
                 () -> assertFalse(hold.holds(role, harness + "-other", digest), "another harness is not held"),
-                () -> assertEquals(List.of(new UsageLimitHold.Hold(role, harness, digest, RESET, output)), hold.inForce(),
-                        "the clients read the reset and the text"),
+                () -> assertEquals(List.of(new UsageLimitHold.Hold(role, harness, digest, RESET, output)),
+                        hold.inForce(), "the clients read the reset and the text"),
                 () -> assertEquals(List.of(new AuditEvent("worker_starts_held", "job", "warning", Map.of("role", role,
                         "harness", harness, "resets_at", RESET.toString(), "harness_error", output))), audits,
                         "the audit log records the hold once"));
@@ -405,6 +405,7 @@ class UsageLimitHoldTest {
 
         assertAll(
                 () -> assertTrue(refusing.holds(role, harness, digest), "the role is held all the same"),
-                () -> assertTrue(refusing.ended(worker, RESET, output, () -> false), "the repeated end is the limit's"));
+                () -> assertTrue(refusing.ended(worker, RESET, output, () -> false),
+                        "the repeated end is the limit's"));
     }
 }
