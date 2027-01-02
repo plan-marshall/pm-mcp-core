@@ -87,6 +87,18 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (`pm-mcp-server`, `pm-e2e`)
 |none
 
+|The redaction registry at the load of the server templates
+|PLAN-KIT-22 (ADR `core-catalogue/011`)
+|The caller that loads the server-template catalogue hands the exact values of the redaction registry to `ServerTemplateCatalogue.load`, and the operator's act on that catalogue builds its descriptor with them (`ServerTemplateCatalogue.descriptor`), so that no fixed environment value holds one.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The program refusal port of the upstream launcher
+|PLAN-KIT-20 (ADR `runtime-kit/023`), PLAN-KIT-22 (ADR `runtime-upstream/010`)
+|`UpstreamServerLauncher` is built with `KitProgramRefusal` over the machine's `KitRegistryStore`, so that a program that does not verify marks its item `refused`.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
 |The kit's acts on the registry stores: endpoints
 |PLAN-KIT-09 (Standing Constraints; ADR `runtime-kit/002`)
 |The Local API endpoints of `kit add`, `remove`, `check`, `update`, the switch-off and replacement of a shipped item, the vocabulary's changes and the import; the wiring of `KitRegistryStore` and `KitVocabularyStore` with `ShippedItems` from the shipped descriptors and `KitItemUsers` from the enrolled projects' `kit` and the epics' selections; after a removal the deletion of the returned credential key `mcp-<server_id>`, which may name no stored secret, and of the skill's files. The stores, the report, the diff and the import are in `pm-runtime` package `runtime.kit`.

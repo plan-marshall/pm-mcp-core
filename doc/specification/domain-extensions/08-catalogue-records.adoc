@@ -160,8 +160,13 @@ after its idle timeout (link:../timeouts/02-runtime-leases-operator-web.adoc#run
 |`egress_hosts` |The `host:port` destinations the server is intended to reach.
 |`state` |`per_worker` or `shared`.
 |`tools_by_role_class` |The tools allowed per role class.
+|`licence` |The licence of the server, or `null` where it is not stated: an object of `name`, `notice` or `null`, `reserved_name` (a name the licence forbids to use) or `null` (names of at most 256 and a notice of at most 32768 characters), and `read_from` (`artefact` or `source_repository`, link:../kits/02-intake.adoc#kit-licence[Kits Specification, The Licence Is the Pinned Artefact's]).
 |`enabled` |The reserved switch.
 |===
+
+Every member but `enabled` is required. The record states the licence because the runtime has no text of a local server
+that names it. Whoever changes the `version` of a record states its `licence` anew: the runtime cannot see one that was
+forgotten.
 
 The levels are the release and the machine; every member is operator-only and the machine file carries the HMAC
 sidecar. A duplicate `template_id` inside one level's `records[]` is refused with `catalogue_record_invalid` at the
@@ -183,12 +188,40 @@ is configured only through its environment (a state directory, an offline switch
 off) can otherwise not be set up, and an update check that cannot be switched off is a refused connection at every
 start. A fixed value is part of the record, so it is operator-only, lies under the machine file's HMAC sidecar, and
 enters the digest of the effective record a kit item pins: a changed value makes the item `update_available` like
-another pin. A record is refused with `catalogue_record_invalid` at the pointer of the entry when a name of `env_values`
-is a variable the runtime composes itself or sets for the launch, whether or not `env` names it, so that the runtime's
-value always wins; when a name is repeated, appears in `env` as well, or is a credential variable of the job environment
-(link:../job-runtime/02-confinement-and-environment.adoc#_job_environment_pm_sec_5[Job Runtime Specification, Job Environment]);
-and when a value holds a token of the compiled credential pattern table or an exact value of the redaction registry
-(link:../phase-workflows/09-sanity-check.adoc#sanity-credential-shaped[Phase Workflows Specification, Credential-Shaped Values]).
+another pin. The member is a list of at most 128 entries, each an object of exactly `name` and `value`, so that a
+repeated name is refused at its entry; a longer list is refused at the member.
+
+A record is refused with `catalogue_record_invalid` at the pointer of the entry, and the record of the level below stays
+in force, when
+
+* an entry has another form, or its name is outside the grammar of `env`;
+* a name is a variable the runtime composes itself or sets for the launch, whether or not `env` names it, so that the
+  runtime's value always wins;
+* a name is a credential variable of the job environment
+  (link:../job-runtime/02-confinement-and-environment.adoc#_job_environment_pm_sec_5[Job Runtime Specification, Job Environment]);
+* a name is a variable that makes a program load code (below);
+* a name is repeated or appears in `env` as well;
+* a value, which may be empty, has more than 1024 characters or holds a control character, an unpaired surrogate, a
+  token of the compiled credential pattern table, or an exact value of the redaction registry as it stands when the
+  catalogue is loaded
+  (link:../phase-workflows/09-sanity-check.adoc#sanity-credential-shaped[Phase Workflows Specification, Credential-Shaped Values]).
+
+The comparisons with the runtime's variables, the credentials and the variables that load code ignore case, because many
+programs read `https_proxy` as they read `HTTPS_PROXY`. The refusal names the entry and the rule, never the value. A
+record that only the machine holds has no level below it: the loader answers `unknown_catalogue_record` for such a
+record when it is invalid, whatever the rule, and the template is not in the catalogue.
+
+The proxy variables the runtime sets are `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY`. Another one some programs read, such
+as `ALL_PROXY`, is not refused: the proxy is advisory, and keeping the server from every other route is the network
+confinement of `pm-exec`, never the environment.
+
+The variables that make a program load code are a closed list: every name that starts with `LD_`, `DYLD_` or `PYTHON`;
+`NODE_OPTIONS`, `NODE_PATH`; `JAVA_TOOL_OPTIONS`, `JDK_JAVA_OPTIONS`, `_JAVA_OPTIONS`, `CLASSPATH`; `RUBYOPT`, `RUBYLIB`,
+`GEM_HOME`, `GEM_PATH`; `PERL5OPT`, `PERL5LIB`, `PERLLIB`; `BASH_ENV`, `ZDOTDIR`. The pin covers the server's
+installation and not what such a variable names, so the check before a start would not see that code change. The name
+alone is refused, whatever the value; a harmless option, such as a memory limit, goes into `argv`. The list has a limit:
+a variable that is missing from it passes.
+
 A fixed value holds no secret: a server's credential is its registry entry's, never its template's. A value that names a
 path grants nothing; the server reads and writes only what its confinement lists.
 
@@ -205,8 +238,12 @@ system directory such as `/usr`, the home or a directory above it, and a shared 
 the closed list being the one of ADR `runtime-job/048`; the message says to install the server in a directory of its own
 or to pin the single executable. An element of `argv` after the first that names an existing regular file outside what
 the pin covers is refused with `program_unverified`, a relative element resolved against the working directory of the
-start: a directory is no such file, and a data file is refused too, because it cannot be told from a script; the message
-names the file and says to start the server by the start script of its installation.
+start: a directory is no such file, and a data file is refused too, because it cannot be told from a script. An
+element that only contains a path, as `--option=file` does, or that the program completes to a file name is not seen. An
+absolute element names the same file everywhere: the item becomes `refused`, and the message names the file and says to
+start the server by the start script of its installation. A relative element depends on what the project or the worktree
+holds: it refuses that start alone, the item keeps its status and starts in every project without that file, and the
+message names the file and says that the project holds it. The absolute elements are checked first.
 
 [#catalogue-providers]
 == Providers

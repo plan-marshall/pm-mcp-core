@@ -212,7 +212,8 @@ ends on drain and on stop; after a simulated runtime crash the server exits when
 ends when the server exits. A fixture `executable` whose file was changed after the pin, a fixture `package` with one
 file of a dependency below its prefix changed, one with a file added, one with a symbolic link retargeted, and a
 template whose first `argv` element is a bare name are each refused before spawn with `program_unverified`, and the
-item reads `refused` in the registry. Matched control: a template the catalogue does not hold is refused before spawn,
+item reads `refused` in the registry. A server whose `argv` holds `stdio` is refused in a project with a file `stdio`,
+and its item stays `active`. Matched control: a template the catalogue does not hold is refused before spawn,
 an unchanged `executable` and an unchanged `package` start, and a
 remote upstream server is called without a pool process.
 Remaining:: The engine side is built: the server-template record family, its validator, its

@@ -214,8 +214,9 @@ value equal to a value of the redaction registry. A launch from a valid record h
 runtime variables and the fixed values. Two records that differ only in one fixed value have different digests, and a
 kit item pinned to the first is `update_available` under the second. Matched control: a record with an empty
 `env_values` starts as before.
-Remaining:: Open: the member `env_values`, its validation, its place in the launch environment and in the schema
-`server-template-v1` are not built.
+Remaining:: Built in `pm-core` (`ServerTemplateCatalogue`, `RuntimeVariables`, `CredentialShapes`; ADRs
+`core-catalogue/010`, `011` and `013`) and `pm-runtime` (`JobEnvironmentComposer.forUpstreamServer`). Owed to
+`plan-marshall-mcp`: the caller that hands the values of the redaction registry to the load.
 Source:: design review.
 
 == Selection per Task
