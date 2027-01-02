@@ -170,7 +170,7 @@ Step). `MutationStep` is a pure step decision over recorded values:
   member set carries a `NOT_DERIVED` marker entry (`not_mutated: not_derived`) with its reason, never an empty list,
   and files no finding for that marker. `Result.reviewCodeFacts()` offers the mutants to `review-code`.
 * `fromReport(report, changedMembers)` is the one conversion of a parsed `core.build` `MutationReport`
-  (`pit-xml` or `mutation-report-json`, ADR `core-build/027`) into `MutationRun`. Survivors become `SurvivingMutant`
+  (`pit-xml` or `mutation-report-json`, ADR `core-build/028`) into `MutationRun`. Survivors become `SurvivingMutant`
   with `survived` or `no_coverage`, timed-out mutants `TimedOutMutant`, ignored mutants `Exclusion` with the report's
   reason as the comment (or the status alone). Non-viable mutants are counted as generated but not viable per
   `MethodRun` (class, method and signature) for a class-and-line report, or per `RangeRun` for a line-range report by

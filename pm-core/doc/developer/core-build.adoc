@@ -30,7 +30,7 @@ link:../adr/core-build/005-the-coverage-model-and-the-xml-hardening.adoc[ADR `co
 The package also carries the two native mutation report parsers — `pit-xml` (PIT's XML report) and
 `mutation-report-json` (the mutation-testing-report-schema JSON) — which read a mutation artifact into one model and
 refuse everything that cannot be read as a complete run. Their decisions are recorded in
-link:../adr/core-build/027-the-mutation-report-model-and-its-two-parsers.adoc[ADR `core-build/027`].
+link:../adr/core-build/028-the-mutation-report-model-and-its-two-parsers.adoc[ADR `core-build/028`].
 
 A parser is a pure function of the log text. It reads no file except through `BuildLogText.read`, holds no state, opens no
 process and consults no configuration. A coverage parser is a pure function of the report text in the same way: it reads
@@ -610,7 +610,7 @@ _Requirements:_ link:{spec}/job-runtime/03-parsers-and-gates.adoc#mutation-repor
 
 The two mutation report parsers read the report a mutation job writes — whatever the job's exit code was, because the
 exit tells only whether the tool ran, never whether the run was clean — into one result model. The decisions are
-link:../adr/core-build/027-the-mutation-report-model-and-its-two-parsers.adoc[ADR `core-build/027`]. Both return a
+link:../adr/core-build/028-the-mutation-report-model-and-its-two-parsers.adoc[ADR `core-build/028`]. Both return a
 `MutationParseResult`: a `Parsed` `MutationReport`, or a `Refused` value whose reason opens with the format's id and
 names what was wrong; a refusal is never an empty report and never an all-killed run. `MutationReportParsers` is the
 id-only registry over the two compiled ids, `pit-xml` and `mutation-report-json`.

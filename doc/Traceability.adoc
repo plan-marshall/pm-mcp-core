@@ -5676,7 +5676,7 @@ link:../pm-core/src/test/java/de/planmarshall/core/build/CoverageReportStreamTes
 Documentation (the mutation step): link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_mutation_step[Finalize Pipeline Developer Guide § The Mutation Step],
 link:../pm-workflow/doc/adr/workflow-finalize/006-the-mutation-step-is-non-blocking-and-files-through-the-seam.adoc[ADR workflow-finalize/006],
 link:../pm-core/doc/developer/core-build.adoc#_the_mutation_reports[Build Output Parsers Developer Guide § The Mutation Reports],
-link:../pm-core/doc/adr/core-build/027-the-mutation-report-model-and-its-two-parsers.adoc[ADR core-build/027],
+link:../pm-core/doc/adr/core-build/028-the-mutation-report-model-and-its-two-parsers.adoc[ADR core-build/028],
 link:../pm-core/doc/adr/core-buildsystem/005-the-mutation-template-and-its-parser.adoc[ADR core-buildsystem/005],
 link:../pm-core/doc/developer/core-findings.adoc[Findings Contract Developer Guide]
 
