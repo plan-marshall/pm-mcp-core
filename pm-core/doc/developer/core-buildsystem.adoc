@@ -70,18 +70,19 @@ the manager's name stands in `otherPackageManager`.
 
 |`OtherPackageManager` |The one package-manager check both the lookup and an npm job ask: `inspect(packageRoot)` and
 `inspect(packageDirectory, workspaceRoot)` answer an `Inspection` — `Npm`, `Other(manager)` or `Unchecked(reason)` —
-from `pnpm-lock.yaml`, `yarn.lock`, `bun.lock`, `bun.lockb`, or the tool named by the `packageManager` field of
-`package.json` when it is not npm. The field is read only in the form of a bounded npm package name with an optional
+from `pnpm-lock.yaml`, `yarn.lock`, `bun.lock`, `bun.lockb`, a `pnpm-workspace.yaml` that is not blank, or the tool named by the `packageManager` field of
+`package.json` when it is not npm. `npm` before the `@` is npm's whatever follows; any other name is read only in the form of a bounded npm package name with an optional
 version after a non-leading `@`, so `@pnpm/exe@9` is `@pnpm/exe`; any other text answers `another package manager`
 without repeating it. `inspectInWorkspace(workingDirectory, workspaceRoot)` walks up to the workspace root and resolves
 a declared member or a `pnpm-workspace.yaml` member to its owner; a root `pnpm-workspace.yaml` marks the package as
 pnpm's even without a lockfile, is read up to 1 MiB and its
 `packages` globs decide which subfolders are its members, with brace expansion and pattern length bounded (a pattern
-beyond the bound is `Unchecked`; an unknown form such as `[ab]` or `+(a|b)` in `package.json` is `Unchecked` where its
-owner belongs to another manager and changes nothing where the owner is npm's, while a `pnpm-workspace.yaml` pattern
-belongs to the pnpm workspace and an unknown form there is `Unchecked`). `packageName(packageDirectory, workspaceRoot)` answers the
-name the descriptor declares. An unreadable or invalid `package.json` is `Unchecked`, its reason keeping
-`not valid JSON` for text that is none and naming a duplicated member as occurring twice with bounded text. The
+beyond the bound and an unknown form such as `[ab]` or `+(a|b)` in `package.json` are `Unchecked` where its
+owner belongs to another manager and change nothing where the owner is npm's, while a `pnpm-workspace.yaml` pattern
+belongs to the pnpm workspace and is `Unchecked` there). A leading `/` or `./` of a pattern is dropped and an odd
+number of leading `!` excludes, as npm reads them. Whatever the YAML reader throws for a file is `Unchecked`, by one
+generic `catch` that link:../../../doc/adr/035-the-generic-catch-sweep-narrows-or-records-every-site.adoc[ADR 035] records. An unreadable or invalid `package.json` is `Unchecked`, its reason keeping
+`not valid JSON` for text that is none, saying of a number that it is too large to read, and naming a duplicated member as occurring twice with bounded text. The
 manager's name stands in `Other.manager`, in the refusal's log line and in the lookup's answer, while the npm job's
 record carries `verb_not_supported` alone. An npm job asks the check at the start of the job on the working tree,
 because a plan can change it, and is refused before template lookup; `TreeRequirements` asks it at each start and
@@ -170,9 +171,9 @@ that calls `CommandNameLookup`, proposes its templates and shows the package man
   name wins, a real pyproject descriptor gives its aliases' templates, no enrolled `pw` means no Python proposal,
   Maven and Gradle propose nothing, and the lookup names pnpm and proposes nothing for its package.
 * `OtherPackageManagerTest` — the four lockfiles, the `packageManager` field naming pnpm, yarn, bun, another tool or
-  `@pnpm/exe@9`, invalid and oversized field text answering `another package manager`, `npm@…` changing nothing, a plain
+  `@pnpm/exe@9`, invalid and oversized field text answering `another package manager`, `npm@…` changing nothing with any version, a plain
   package, malformed JSON, a duplicated member named in the reason (bounded and single-line), the bounded workspace
-  pattern, the YAML reader's throwing values reported as unchecked, unknown pattern forms under another manager and an
+  pattern, every standard YAML tag on a scalar, a list and a mapping throwing nothing, a number too large to read, patterns with a leading `/` or several `!`, unknown and costly pattern forms under another manager and an
   npm root, and a missing directory.
 * `PyprojectWrapperArgumentParserTest` — the real pyprojectx wrapper test resource asserts every proposed `pw`
   template parses and the old `-m pytest` form is refused.

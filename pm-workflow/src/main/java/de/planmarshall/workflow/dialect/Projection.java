@@ -78,9 +78,9 @@ import de.planmarshall.workflow.dsl.RefusalRule;
  * word the dialect reserves and the core admits is refused wherever the product refuses it.</li>
  * </ul>
  * Where the core keeps no place, or reads two texts alike, the text is read again: the name of a link parameter, the
- * lines of {@code start} and of a call, a reserved word within a line, parentheses around a route guard and an empty
- * pair of parentheses after an action, a guard atom or a result field, none of which takes an argument. The place of
- * an entry is its {@link de.cuioss.workflow.model.EntryDeclaration#location()}.
+ * lines of a call, a reserved word within a line, parentheses around a route guard and an empty pair of parentheses
+ * after an action, a guard atom or a result field, none of which takes an argument. The place of {@code start} is
+ * {@code Unit.startsAt()}, that of an entry its {@link de.cuioss.workflow.model.EntryDeclaration#location()}.
  */
 final class Projection {
 

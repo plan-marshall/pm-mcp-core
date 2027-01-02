@@ -77,24 +77,38 @@ array of tables or a multi-line string beside its aliases is readable again.
 
 * *Limits of the check.* `OtherPackageManager` reads `package.json` and `pnpm-workspace.yaml` up to 1 MiB and bounds
   workspace patterns by length, brace groups and expansions; a pattern beyond the bound is `Unchecked`. `pnpm-workspace.yaml`
-  is read and its `packages` globs decide which subfolders are its members. Whatever the YAML or JSON reader throws for
-  a file's content is `Unchecked`, never an exception out of a start. A pattern form the check does not know, such as
+  that is not blank makes the package of its directory pnpm's, and its `packages` globs decide which subfolders are its
+  members. Whatever the YAML or JSON reader throws for a file's content is `Unchecked`, never an exception out of a start
+  (for YAML this holds since the amendment of 2027-01-02). A pattern form the check does not know, such as
   `[ab]` or `+(a|b)`, is never read as no member: where the `package.json` owner belongs to another manager it is
   `Unchecked`, and where the owner is npm's nothing changes; a `pnpm-workspace.yaml` pattern belongs to the pnpm
   workspace, so an unknown form there is `Unchecked`. The `packageManager` field names the manager only in the form of a bounded npm
   package name with an optional version after a non-leading `@`, so `@pnpm/exe@9` is `@pnpm/exe`; any other text
   answers `another package manager` without repeating it. The reason a `package.json` is refused names why: `not valid
   JSON` is kept for text that is none, and a member that occurs twice is named as such with bounded text.
-* *The package at the root.* A job of npm scoped to the package at the root of the tree — named by its path `.` or by
-  the module id discovery assigns to that path, carried as the request's `rootModuleId` — leaves the module-argument
-  group out for every source of the template when it runs at the tree root, so npm runs the script of the package it
-  stands in; a job scoped to a member keeps the group, and naming the root package from another working directory is
-  refused `argument_rejected`. A collision-suffixed root id is never inferred from the module set alone. The job's
-  record, budget key and ledger row name the module as before.
+* *The package at the root.* A job of npm scoped to the package at the root of the tree leaves the module-argument
+  group out for every source of the template, so npm runs the script of the package it stands in; a job scoped to a
+  member keeps the group. How the root is told from a member is decided by ADR `runtime-job/049`.
+
+== Amendment of 2027-01-02 (PLAN-AR-43)
+
+* *What the check answers.* Snakeyaml ends in `ClassCastException` for `!!map x` and for `packages: !!str [a]`, and in
+  index and number errors for other tags; it documents no closed set. One generic `catch` around the reader turns each
+  into `Unchecked` (ADR `doc/adr/035` records it), because every start in a tree asks the check, the setup script and
+  the builds of other build systems included.
+* *npm's own forms.* `npm` before the `@` of `packageManager` is npm's whatever follows, a range or text of any length
+  included: no form of a version makes the package another manager's. A pattern's leading `/` and `./` are dropped and
+  an odd number of leading `!` excludes, as npm reads `workspaces`.
+* *Where npm owns, no pattern decides.* A pattern list beyond the bound is read like an unknown form: where the owner of
+  the `package.json` is npm's, membership changes nothing about the manager, so the walk goes on to the directories
+  above; where the owner is another manager's it is `Unchecked`.
+* *A number too large to read* is named as such and no longer called `not valid JSON`.
+* *The path of a module.* `{module}` of a template is the path of the module (ADR `runtime-job/049`).
 
 == Source
 
 * PLAN-AR-37 deliverables 1 to 4 of the epic `pm-mcp-core-architecture`
 * PLAN-AR-41 deliverables 1 to 3 of the epic `pm-mcp-core-architecture`
+* PLAN-AR-43 deliverables 2 and 3 of the epic `pm-mcp-core-architecture`
 * Specification: `doc/specification/domain-extensions/08-catalogue-records.adoc#project-command-names`
 * Watch: `doc/implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-51`

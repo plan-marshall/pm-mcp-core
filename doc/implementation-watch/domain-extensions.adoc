@@ -131,7 +131,7 @@ before anything starts; the tests `BuildSystemCommandNamesTest`, `CommandNameLoo
 `PackageManagerRefusalTest`, `PyprojectWrapperArgumentParserTest` (the real pyprojectx wrapper file as a test resource
 of `pm-core`), `TomlSubsetReaderTest` and `PyprojectParserTest`, and the parity test over the shipped templates.
 **Extended by PLAN-AR-41** (runbook lane of the same epic): the one `OtherPackageManager` check is bounded and reads
-`pnpm-workspace.yaml` (pattern length, brace groups and expansions bounded; reader failures and unknown pattern forms
+`pnpm-workspace.yaml` (pattern length, brace groups and expansions bounded; unknown pattern forms
 `Unchecked`, the `package.json` forms unchanged under an npm root and a `pnpm-workspace.yaml` form always `Unchecked`;
 manager names bounded to the npm package-name form, so
 `@pnpm/exe@9` is another manager and other text answers `another package manager` without repeating it; a duplicated
@@ -139,17 +139,23 @@ manager names bounded to the npm package-name form, so
 unbounded file text; the preparation of a tree leaves npm out where the package at the tree root is another manager's
 or cannot be checked, while the setup script, the other builds and the workers proceed and the npm job is refused
 `verb_not_supported`; an npm job scoped to the root package omits the module-argument group (`--workspace`) for every
-template source when it runs at the tree root, while a member keeps it, naming the root package from another working
-directory is refused `argument_rejected`, and the record still names the module; the guides name the existing methods
+template source, while a member keeps it; the guides name the existing methods
 with their parameters, `pnpm-workspace.yaml`, where the manager's name stands, and the bounds stage 3 holds the lock
 within. Tests: `OtherPackageManagerTest` (bounded pattern within a second, YAML reader failures, unknown pattern
 forms, bounded manager text, duplicate-member reason), `PackageManagerRefusalTest` (another manager and bounded
 detail, with a job through the runner), `TreePreparationTest.npmTemplate` (another template stays on `install`), and
 `TreeSetupJobTest` (in a new product worktree with a Yarn descriptor or an uncheckable `package.json` at its root,
 the script runs, a Maven build and a worker start and npm is refused, failing at the merge base), and
-`ArgumentCheckTest` (root-package `module-tests` renders `run test` without `--workspace` for one package and for
-workspaces, named by `.` and by its name at the tree root, refused from a member working directory, while a member keeps
-the group).
+`ArgumentCheckTest` (root-package `module-tests` renders `run test` without `--workspace`, while a member keeps the
+group).
+**Extended by PLAN-AR-43** (`/land-spec` run of the same epic): a build job hands over the path of its module from
+`JobRequest.modulePaths`, `.` at the root, and refuses a module without a path, a path read as an option or a selection
+and a module-scoped job away from the tree root (ADR `runtime-job/049`); whatever the YAML reader throws for a
+`pnpm-workspace.yaml` is `Unchecked`, where a class cast left the check and stopped every start in the tree; `npm@` with
+any version, a pattern with a leading `/` or several `!` and a long list of workspaces are read as npm reads them; a
+number too large to read is named (ADR `core-buildsystem/004`, amendment of 2027-01-02). Tests: `ArgumentCheckTest.ModulePaths`,
+`OtherPackageManagerTest` (every standard YAML tag on a scalar, a list and a mapping), `TreeSetupJobTest` (a Maven job
+with a setup script beside such a `pnpm-workspace.yaml`; a root package that becomes npm's and one that stops being it).
 The ruff full form is built by PLAN-AR-39; PLAN-AR-39 documented the limits of the chain rule and did not build it.
 Remaining:: **Not built here, each with its owner**: the standalone packages in a subfolder (`build.package_templates`
 with `--prefix` and their `prepare`) and the language-server wait for `prepare`, owned by PLAN-AR-40; the onboarding
@@ -157,7 +163,7 @@ that calls `CommandNameLookup.lookup`, proposes the templates and shows the pack
 `plan-marshall-mcp` (`doc/plans/owed-outside.adoc`); and the assembly end-to-end tests over fixture projects in a
 product worktree, owed to `plan-marshall-mcp`.
 Source:: plan-marshall `_npm_cmd_discover.py` and `_pyproject_cmd_discover.py` compared with `catalogues/build-systems.json`; the wrapper
-`pw` of plan-marshall, its argument parser run alone; PLAN-AR-41 deliverable 4.
+`pw` of plan-marshall, its argument parser run alone; PLAN-AR-41 deliverable 4; PLAN-AR-43.
 == A Recipe Is a Workflow
 
 [#PM-WATCH-EXT-41]

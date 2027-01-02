@@ -975,6 +975,23 @@ class TreeSetupJobTest {
         enrol(WorkerKind.TREE_SETUP);
     }
 
+    /** Starts the job {@code install}, whose template the shipped record has, so only the package manager refuses it. */
+    private JobRunner.StartResult npmInstall() {
+        return start(JobId.Kind.BUILD, "npm:install", tree, new JobRequest.HostToolBuild("install", null));
+    }
+
+    /** Makes the project one of npm with a lockfile, and notes the command of every call of npm in {@code runs}. */
+    private void withNotedNpm() throws IOException {
+        withNpm();
+        Files.writeString(fixture.tools.get(HostToolName.NPM), inFixture("""
+                #!/bin/sh
+                echo "npm $1" >> @BESIDE@/runs
+                echo "added 1 package, and audited 2 packages in 83ms"
+                """));
+        enrolment = fixture.enrolment();
+        enrol(WorkerKind.TREE_SETUP);
+    }
+
     private void assertNpmStopsAlone(String packageJson, @Nullable String file, String content) throws IOException {
         npmInstalled();
         for (var directory : List.of(fixture.root, tree)) {
@@ -987,8 +1004,7 @@ class TreeSetupJobTest {
 
         var build = settled(build(tree));
         var worker = settled(started(runner.startWorker(worker())));
-        var npm = start(JobId.Kind.BUILD, "npm:module-tests", tree,
-                new JobRequest.HostToolBuild("module-tests", null));
+        var npm = npmInstall();
 
         assertAll(
                 () -> assertEquals(Fate.SUCCEEDED, build.fate(), "the Maven build runs to its end"),
@@ -1020,10 +1036,56 @@ class TreeSetupJobTest {
         assertNpmStopsAlone("{\"name\":\"app\"}", "pnpm-workspace.yaml", yaml + "\n");
     }
 
+    // Contract: the yarn lockfile names another package manager, and with package-lock.json npm is prepared by "ci".
+    @Test
+    @DisplayName("a root package that becomes npm's is prepared before its next npm job, and not before")
+    void rootPackageBecomesNpms() throws Exception {
+        withNotedNpm();
+        for (var directory : List.of(fixture.root, tree)) {
+            Files.writeString(directory.resolve("yarn.lock"), "");
+        }
+        var refused = npmInstall();
+        var build = settled(build(tree));
+        var before = runs();
+
+        Files.delete(tree.resolve("yarn.lock"));
+        var npm = settled(started(npmInstall()));
+
+        assertAll(
+                () -> assertEquals(refused("verb_not_supported"), refused, "npm is refused beside the lockfile of Yarn"),
+                () -> assertEquals(Fate.SUCCEEDED, build.fate(), "the Maven build runs to its end"),
+                () -> assertEquals(List.of("run", "build"), before, "nothing is installed for Yarn's package"),
+                () -> assertEquals(Fate.SUCCEEDED, npm.fate(), "the npm job runs once the package is npm's"),
+                () -> assertEquals(List.of("run", "build", "npm ci", "npm install"), runs(),
+                        "the tree is prepared before the npm job"));
+    }
+
+    // Contract: as above; the changed package-lock.json would make another preparation due.
+    @Test
+    @DisplayName("a root package that stops being npm's is not prepared again: npm is refused, a Maven build runs")
+    void rootPackageStopsBeingNpms() throws Exception {
+        withNotedNpm();
+        var npm = settled(started(npmInstall()));
+        var before = runs();
+
+        Files.writeString(tree.resolve("package-lock.json"), "{\"lockfileVersion\":3,\"packages\":{}}");
+        Files.writeString(tree.resolve("yarn.lock"), "");
+        var refused = npmInstall();
+        var build = settled(build(tree));
+
+        assertAll(
+                () -> assertEquals(Fate.SUCCEEDED, npm.fate(), "the npm job runs while the package is npm's"),
+                () -> assertEquals(List.of("npm ci", "run", "npm install"), before, "the tree is prepared for npm"),
+                () -> assertEquals(refused("verb_not_supported"), refused, "npm is refused once the package is Yarn's"),
+                () -> assertEquals(Fate.SUCCEEDED, build.fate(), "the Maven build runs to its end"),
+                () -> assertEquals(List.of("npm ci", "run", "npm install", "build"), runs(),
+                        "npm is not started again in the tree"));
+    }
+
     // Contract: the canonical budget key grammar and the TAP lines of the npm parser.
     @Test
-    @DisplayName("an npm job scoped to the root package records the module and runs without --workspace")
-    void npmRootRecordNamesModule() throws Exception {
+    @DisplayName("an npm job of the root package runs without --workspace, one of a member with the path of its module")
+    void npmJobsOfRootAndMember() throws Exception {
         Files.writeString(fixture.tools.get(HostToolName.NPM), inFixture("""
                 #!/bin/sh
                 case "$1" in
@@ -1059,11 +1121,9 @@ class TreeSetupJobTest {
 
         assertAll(
                 () -> assertEquals(Fate.SUCCEEDED, root.fate(), "the root npm job runs to its end"),
-                () -> assertEquals("npm:module-tests@app", root.budgetKey(),
-                        "the root job record names the module"),
+                () -> assertEquals(JobRecord.TemplateSource.ENROLLED, root.templateSource(),
+                        "the root job runs the enrolled template"),
                 () -> assertEquals(Fate.SUCCEEDED, member.fate(), "the member npm job runs to its end"),
-                () -> assertEquals("npm:module-tests@child", member.budgetKey(),
-                        "the member job record names the module"),
                 () -> assertEquals(2, calls.size(), "the two npm jobs record their arguments"),
                 () -> assertTrue(calls.stream().anyMatch(line -> ("run test".equals(line)
                                 || line.startsWith("run test ")) && !line.contains("--workspace")),
