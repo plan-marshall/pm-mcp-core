@@ -262,14 +262,9 @@ final class TreeRequirements {
     private boolean isStillDue(Path tree, String identity, String script, TreeStatusPort git, Predicate<Path> busy)
             throws IOException {
         var before = setup.left(tree, identity);
-        if (!setup.isStillDue(tree, identity, script, git, busy)) {
-            return false;
-        }
-        var isSame = before.equals(setup.left(tree, identity));
-        if (!isSame) {
-            preparation.forgetInstallations(tree);
-        }
-        return isSame;
+        // forgotten before the new state is known: no other start may find it with what was installed for the old commit
+        return setup.isStillDue(tree, identity, script, git, busy, () -> preparation.forgetInstallations(tree))
+                && before.equals(setup.left(tree, identity));
     }
 
     /** Remembers what an installation left in a tree in which the script is due. */

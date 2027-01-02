@@ -14,6 +14,7 @@ import java.util.Optional;
 
 
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 import de.cuioss.tools.logging.CuiLogger;
 import de.planmarshall.core.build.PlanningWorktreePlan;
@@ -249,13 +250,14 @@ public class WorktreeInit {
                     yield new Failed(BRANCH_MISSING);
                 }
                 yield switch (input.start()) {
-                    case AtBase _ -> branched(store, transaction, input, worktrees, status.mainSha(), BASE_NOT_STAMPED);
+                    case AtBase _ -> branched(store, transaction, input, worktrees, status.mainSha().orElse(null),
+                            BASE_NOT_STAMPED);
                     case AtSnapshot(var commit) ->
-                        branched(store, transaction, input, worktrees, Optional.of(commit), BASE_NOT_STAMPED);
+                        branched(store, transaction, input, worktrees, commit, BASE_NOT_STAMPED);
                     case AtPreservedRef(var ref) -> switch (worktrees.commitOf(ref)) {
                         case PlanWorktrees.Outcome.Failed<?>(var reason) -> new Failed(reason);
                         case PlanWorktrees.Outcome.Done<Optional<String>>(var commit) ->
-                            branched(store, transaction, input, worktrees, commit, PRESERVED_REF_MISSING);
+                            branched(store, transaction, input, worktrees, commit.orElse(null), PRESERVED_REF_MISSING);
                     };
                 };
             }
@@ -263,10 +265,9 @@ public class WorktreeInit {
     }
 
     private static Outcome branched(WorkflowStatusStore store, ScopeTransaction transaction, Input input,
-            PlanWorktrees worktrees, Optional<String> start, String missing) {
-        return start.map(commit -> created(store, transaction,
-                worktrees.create(input.planId(), input.branch(), commit), Action.CREATED))
-                .orElseGet(() -> new Failed(missing));
+            PlanWorktrees worktrees, @Nullable String start, String missing) {
+        return start == null ? new Failed(missing) : created(store, transaction,
+                worktrees.create(input.planId(), input.branch(), start), Action.CREATED);
     }
 
     private static Outcome created(WorkflowStatusStore store, ScopeTransaction transaction,

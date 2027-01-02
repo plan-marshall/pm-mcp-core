@@ -122,7 +122,10 @@ it, and the jobs there are refused until the worktree is created again.
   `.marshall/local/renewals/<name>-<time>/` in one step. It is judged there, and copied only when it stays. The copy gets
   its name once it is whole, and the next renewal of the tree finishes one that was stopped. When the copy fails, the
   tree goes back to its path and the renewal fails. When only the deletion after the copy fails, the renewal goes on and
-  the next one deletes the rest.
+  the next one deletes the rest. It deletes only what the copy holds with the same content: both places were named to the
+  operator, who may have worked in the checkout since. What was changed or added there stays and is named again.
+* *A pipe, a socket or a device is not copied.* It holds no data, and a pipe that is opened waits for somebody who writes
+  into it, so the renewal would never end. It is deleted with the rest of the tree.
 * *On its way it is closed by name.* Git takes the moved tree for a worktree that is gone, also while it has its link, and
   names none of its files. `GitWithheldFiles` therefore lists every file below `.marshall/local/renewals/` whose name is
   a secret's, tracked or not, and they are withheld as far as every other listed file is
@@ -130,7 +133,8 @@ it, and the jobs there are refused until the worktree is created again.
   for the time of the copy, or until the next renewal after a stop.
 * *No kept tree keeps the link.* A copy loses the link file before it gets its name, a tree that is moved in one step right
   after the move, and the next renewal takes a link that a stop left. Two trees would name one entry of git otherwise. A
-  kept tree that somebody made a worktree or a repository of its own, or that cannot be read, is left as it is.
+  link is taken only when it names an entry of this repository that does not lead back to the tree. A kept tree that
+  somebody made a worktree or a repository of its own, or whose link or entry cannot be read, is left as it is.
 * *A rest in the checkout is named.* When the copied tree cannot be deleted there, WARN `PM_RUNTIME-195` names that place as
   well.
 

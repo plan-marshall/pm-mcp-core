@@ -148,6 +148,24 @@ class GitWithheldFilesTest extends JGitOperationsFixtures {
     }
 
     @Test
+    @DisplayName("a place of the waiting trees that cannot be looked at fails the listing")
+    void closedPlaceOfWaitingTrees() throws Exception {
+        write(".gitignore", "/.marshall/local/\n");
+        var local = Files.createDirectories(repo.resolve(".marshall/local/renewals/plan-1798884000000")).getParent()
+                .getParent();
+        Files.setPosixFilePermissions(local, Set.of());
+        assumeFalse(Files.isReadable(local), "the user of the test is bound by permissions");
+        try {
+            var roots = List.of(repo);
+
+            assertThrows(IOException.class, () -> withheld.withheldFiles(roots),
+                    "nobody knows whether a secret waits there");
+        } finally {
+            Files.setPosixFilePermissions(local, PosixFilePermissions.fromString("rwx------"));
+        }
+    }
+
+    @Test
     @DisplayName("a directory of a waiting tree that cannot be read fails the listing, and the failure says where")
     void unreadableOnItsWayAside() throws Exception {
         write(".gitignore", "/.marshall/local/\n");

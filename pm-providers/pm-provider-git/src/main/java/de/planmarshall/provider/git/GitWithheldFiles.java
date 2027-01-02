@@ -152,11 +152,7 @@ public final class GitWithheldFiles implements WithheldFilesPort {
      * holds none. A worker can write in its worktree, so a link there never leads the search out of the checkout.
      */
     private static void addWaiting(Path checkout, SortedSet<Path> secrets) throws IOException {
-        var renewals = checkout.resolve(RENEWALS);
-        if (!Files.isDirectory(renewals)) {
-            return;
-        }
-        var place = realPath(renewals).filter(path -> path.startsWith(checkout));
+        var place = waitingIn(checkout);
         if (place.isEmpty()) {
             return;
         }
@@ -185,6 +181,22 @@ public final class GitWithheldFiles implements WithheldFilesPort {
                 return FileVisitResult.CONTINUE;
             }
         });
+    }
+
+    /**
+     * The real directory in which trees wait in a checkout; empty when there is none, and for a link out of the checkout.
+     * One that cannot be looked at is a failure and never an absent one.
+     */
+    private static Optional<Path> waitingIn(Path checkout) throws IOException {
+        var place = checkout;
+        for (var name : RENEWALS) {
+            var next = realPath(place.resolve(name)).filter(path -> path.startsWith(checkout) && Files.isDirectory(path));
+            if (next.isEmpty()) {
+                return next;
+            }
+            place = next.get();
+        }
+        return Optional.of(place);
     }
 
     private static IOException unlisted(Path file, IOException failure) {

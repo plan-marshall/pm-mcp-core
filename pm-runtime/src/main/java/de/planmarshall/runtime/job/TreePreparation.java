@@ -61,9 +61,6 @@ final class TreePreparation {
     /** The verb that installs the dependencies of a tree. The runtime alone runs it. */
     static final String VERB = "prepare";
 
-    /** The files a lockfile install of npm reads its versions from. */
-    private static final List<String> NPM_LOCKFILES = List.of("package-lock.json", "npm-shrinkwrap.json");
-
     private static final Argv NPM_LOCKED = Argv.of("ci");
     private static final Argv NPM_UNLOCKED = Argv.of("install", "--no-package-lock");
 
@@ -219,7 +216,7 @@ final class TreePreparation {
             case MAVEN -> List.of("pom.xml");
             case GRADLE -> List.of("settings.gradle", "settings.gradle.kts", "build.gradle", "build.gradle.kts",
                     "gradle.lockfile");
-            case NPM -> Stream.concat(Stream.of("package.json"), NPM_LOCKFILES.stream()).toList();
+            case NPM -> Stream.concat(Stream.of("package.json"), InstalledPackages.LOCKFILES.stream()).toList();
             case PYPROJECT -> List.of("pyproject.toml", "pw.lock");
         };
     }
@@ -346,7 +343,8 @@ final class TreePreparation {
     }
 
     private static boolean hasLockfile(Path tree) {
-        return NPM_LOCKFILES.stream().anyMatch(name -> FileDigest.of(tree, name) instanceof FileDigest.Regular);
+        return InstalledPackages.LOCKFILES.stream()
+                .anyMatch(name -> FileDigest.of(tree, name) instanceof FileDigest.Regular);
     }
 
     /**

@@ -102,9 +102,10 @@ public final class PlanningTreeSweep implements SweepStep, ResidueLister {
         for (var candidate : candidates(projectId, trees)) {
             switch (worktrees.apply(projectId).discardDetached(candidate.id())) {
                 case PlanWorktrees.Outcome.Done<Boolean>(var done) when done -> {
+                    // first, because the tree is gone whether or not its record can be written
+                    removals.removed(root.get().resolve(candidate.id()));
                     auditSink.append(AuditEvent.technicalResidueRemoved(PLANNING_TREE, candidate.id(),
                             candidate.evidence(), at, TransactionId.generate(clock).value()));
-                    removals.removed(root.get().resolve(candidate.id()));
                     removed.add(candidate.id());
                 }
                 case PlanWorktrees.Outcome.Done<Boolean> _ -> refused.add(candidate.id() + " (no worktree of git)");

@@ -64,7 +64,7 @@ final class InstalledPackages {
     private static final String VERSION = "version";
 
     /** The lockfiles of npm in the order it reads them. */
-    private static final List<String> LOCKFILES = List.of("npm-shrinkwrap.json", "package-lock.json");
+    static final List<String> LOCKFILES = List.of("npm-shrinkwrap.json", "package-lock.json");
 
     private static final String MISSING = "%s is missing";
     private static final String UNCOMPARED = "%s cannot be compared: %s";
@@ -156,16 +156,16 @@ final class InstalledPackages {
             }
             var descriptor = folder.resolve("package.json");
             var expected = expectedAt(place);
-            if (!Files.isDirectory(folder) || expected == null && !Files.exists(descriptor, LinkOption.NOFOLLOW_LINKS)) {
+            if (!Files.isDirectory(folder) || expected.isEmpty() && !Files.exists(descriptor, LinkOption.NOFOLLOW_LINKS)) {
                 // what a tool keeps there is no package
                 return;
             }
-            if (expected == null) {
+            if (expected.isEmpty()) {
                 differences.add("%s is not in the lockfile".formatted(place));
                 return;
             }
             found.add(place);
-            compareDescriptor(place, descriptor, expected);
+            compareDescriptor(place, descriptor, expected.get());
             compareFolders(place);
         }
 
@@ -181,11 +181,14 @@ final class InstalledPackages {
             }
         }
 
-        /** @return the package of the lockfile at the place, for a link the one it leads to */
-        private @Nullable Named expectedAt(String place) {
+        /** @return the package of the lockfile at the place, for a link the one it leads to; empty when it names none */
+        private Optional<Named> expectedAt(String place) {
             var entry = named.get(place);
-            var target = entry == null ? null : entry.target();
-            return target == null ? entry : named.getOrDefault(target, entry);
+            if (entry == null) {
+                return Optional.empty();
+            }
+            var target = entry.target();
+            return Optional.of(target == null ? entry : named.getOrDefault(target, entry));
         }
 
         /** @return whether the place is below a {@code node_modules}; the others are the root and the workspace */
@@ -227,7 +230,9 @@ final class InstalledPackages {
         private static Named packageOf(Path descriptor) throws IOException {
             try (var parser = JSON.createParser(read(descriptor, MAX_DESCRIPTOR_BYTES))) {
                 requireObject(parser.nextToken(), descriptor);
-                return named(parser);
+                var found = named(parser);
+                requireEnd(parser, descriptor);
+                return found;
             }
         }
     }
@@ -247,6 +252,7 @@ final class InstalledPackages {
                     parser.skipChildren();
                 }
             }
+            requireEnd(parser, lockfile);
             return places.orElseThrow(
                     () -> new IOException("%s names no places".formatted(lockfile.getFileName())));
         }
@@ -290,6 +296,13 @@ final class InstalledPackages {
     private static void requireObject(@Nullable JsonToken token, Path file) throws IOException {
         if (token != JsonToken.START_OBJECT) {
             throw new IOException("%s is not what npm writes".formatted(file.getFileName()));
+        }
+    }
+
+    /** What stands behind the object may be the rest of another version of the file, so neither is trusted. */
+    private static void requireEnd(JsonParser parser, Path file) throws IOException {
+        if (parser.nextToken() != null) {
+            throw new IOException("%s holds more than one object".formatted(file.getFileName()));
         }
     }
 

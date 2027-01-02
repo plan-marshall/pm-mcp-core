@@ -305,18 +305,20 @@ class TreeSetupJobTest {
 
     private SubprocessJobRunner runner(@Nullable TreeStatusPort status, @Nullable TreeRenewalPort renewing)
             throws IOException {
-        return runnerBuilder(status, renewing).build();
+        return runner(status, renewing, Map.of(), new TerminationProtocol(ProcessGroupSignals.system()),
+                SubprocessJobRunner.Supervision.VIRTUAL_THREADS);
     }
 
-    private SubprocessJobRunner.SubprocessJobRunnerBuilder runnerBuilder(@Nullable TreeStatusPort status,
-            @Nullable TreeRenewalPort renewing) throws IOException {
+    private SubprocessJobRunner runner(@Nullable TreeStatusPort status, @Nullable TreeRenewalPort renewing,
+            Map<SettlementStep.Name, SettlementStep> steps, TerminationProtocol termination,
+            SubprocessJobRunner.Supervision supervision) throws IOException {
         return SubprocessJobRunner.builder().base(fixture.base).lockManager(fixture.locks)
                 .pipeline(fixture.pipeline(new RecordDefaultTemplates()))
                 .launcher(new PmExecLauncher(FakePmExec.install(fixture.base.resolve("home"), FakePmExec.Mode.REPORT)))
-                .termination(new TerminationProtocol(ProcessGroupSignals.system()))
+                .termination(termination).supervision(supervision).settlementSteps(steps)
                 .environment(environment()).probeEnvironment((candidate, jobId) -> ENVIRONMENT)
                 .parser(new BuildOutputParser()).primitives(request -> Optional.empty())
-                .treeStatus(status).treeRenewal(renewing).diskSpace(space());
+                .treeStatus(status).treeRenewal(renewing).diskSpace(space()).build();
     }
 
     private DiskSpace space() throws IOException {
@@ -560,7 +562,8 @@ class TreeSetupJobTest {
             return new SettlementStep.Outcome.Done("done");
         }).anyTimes();
         replay(step);
-        runner = runnerBuilder(git(), renewing()).settlementSteps(Map.of(SettlementStep.Name.METRICS_ROW, step)).build();
+        runner = runner(git(), renewing(), Map.of(SettlementStep.Name.METRICS_ROW, step),
+                new TerminationProtocol(ProcessGroupSignals.system()), SubprocessJobRunner.Supervision.VIRTUAL_THREADS);
         mode("broken");
         build(tree);
         await(() -> !TestLoggerFactory.getTestHandler().resolveLogMessagesContaining(TestLogLevel.ERROR,
@@ -723,8 +726,7 @@ class TreeSetupJobTest {
         var renewing = new CountDownLatch(1);
         var given = new CountDownLatch(1);
         var passed = new CountDownLatch(1);
-        runner = runnerBuilder(git(), renewing()).termination(outliving(survives))
-                .supervision(holding(renewing, given, passed)).build();
+        runner = runner(git(), renewing(), Map.of(), outliving(survives), holding(renewing, given, passed));
         Files.createFile(fixture.beside.resolve("hold-git"));
         var git = started(start(JobId.Kind.GIT, "git:status", tree,
                 new JobRequest.HostToolCall(HostToolName.GIT, List.of("status"))));
@@ -1191,6 +1193,41 @@ class TreeSetupJobTest {
     }
 
     @Test
+    @DisplayName("an entry git has not written yet holds no job and no baseline while the process creates its worktree")
+    void halfAnEntryInTheProcess() throws Exception {
+        var root = fixture.root.toRealPath();
+        var baseline = GitMetadataBaselineStore.of(new ProjectStore(fixture.base, fixture.project));
+        var entries = root.resolve(".git/worktrees");
+        var planning = root.resolve(".marshall/local/worktrees/planning-plan");
+        settled(build(tree));
+        // the first worker of the project: its start takes the baseline
+        var worker = worker();
+        var first = new AtomicReference<JobRunner.StartResult>();
+        var own = new AtomicReference<JobRunner.StartResult>();
+        var foreign = new AtomicReference<JobRunner.StartResult>();
+
+        runner.changingWorktree(enrolment, planning, () -> {
+            createdDirectory(entries.resolve("planning-plan"));
+            first.set(runner.startWorker(worker));
+            own.set(gitStatus());
+            createdDirectory(entries.resolve("foreign"));
+            foreign.set(gitStatus());
+            deletedDirectory(entries.resolve("foreign"));
+            createdTree(planning);
+            return new PlanWorktrees.Outcome.Done<>(true);
+        });
+        var afterwards = gitStatus();
+
+        assertAll(
+                () -> assertInstanceOf(JobRunner.StartResult.Started.class, first.get(), "the worker starts beside it"),
+                () -> assertInstanceOf(JobRunner.StartResult.Started.class, own.get(), "a git job starts beside it"),
+                () -> assertEquals(refused("git_metadata_changed"), foreign.get(), "another entry holds the project"),
+                () -> assertInstanceOf(JobRunner.StartResult.Started.class, afterwards, "a job starts after it as well"),
+                () -> assertInstanceOf(GitMetadataGuard.Unchanged.class, new GitMetadataGuard().verify(root, baseline),
+                        "the baseline has the files of the tree"));
+    }
+
+    @Test
     @DisplayName("a changed git metadata refuses the change of a worktree, and a failed change moves no baseline")
     void changeInTheProcessRefused() throws Exception {
         var root = fixture.root.toRealPath();
@@ -1222,6 +1259,22 @@ class TreeSetupJobTest {
     private void createdTree(Path directory) {
         try {
             createTree(directory);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static void createdDirectory(Path directory) {
+        try {
+            Files.createDirectories(directory);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static void deletedDirectory(Path directory) {
+        try {
+            delete(directory);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

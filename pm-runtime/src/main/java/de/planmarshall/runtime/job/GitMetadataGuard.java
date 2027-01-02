@@ -30,6 +30,7 @@ import java.util.SortedSet;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.GitMetadataBaseline;
@@ -121,6 +122,11 @@ public final class GitMetadataGuard {
      */
     private final Set<Path> lockNotTaken = ConcurrentHashMap.newKeySet();
 
+    /** The worktrees this process creates or removes at the moment. */
+    private final Set<Path> changing = ConcurrentHashMap.newKeySet();
+
+    private final AtomicLong endedChanges = new AtomicLong();
+
     /**
      * The monitors of this JVM, indexed by the canonical project path's hash: {@code record}, {@code rebaseline} and the
      * read-compute-write of {@code advance} run under one, so two of them cannot interleave — a stale advance would
@@ -165,7 +171,7 @@ public final class GitMetadataGuard {
             return;
         }
         lockNotTaken.remove(key);
-        var digest = GitMetadataDigest.of(key);
+        var digest = digest(key);
         if (digest.containsKey(GitMetadataDigest.UNREADABLE)) {
             if (acceptedUnreadable(key, store)) {
                 return;
@@ -205,7 +211,7 @@ public final class GitMetadataGuard {
             case Stored.Absent() -> new Unchanged();
             case Stored.Readable(var baseline) -> baseline.withheld()
                     ? unreadable()
-                    : differences(baseline.parts(), GitMetadataDigest.of(key));
+                    : differences(baseline.parts(), digest(key));
         };
     }
 
@@ -217,7 +223,7 @@ public final class GitMetadataGuard {
      * @return the current digest of every part the digest walk reads, by part name
      */
     public SortedMap<String, String> currentDigests(Path projectRoot) {
-        return GitMetadataDigest.of(key(projectRoot));
+        return digest(key(projectRoot));
     }
 
     /**
@@ -231,7 +237,7 @@ public final class GitMetadataGuard {
         var key = key(projectRoot);
         Objects.requireNonNull(store, STORE);
         synchronized (monitor(key)) {
-            locked(key, store, () -> write(key, store, GitMetadataBaseline.of(GitMetadataDigest.of(key))));
+            locked(key, store, () -> write(key, store, GitMetadataBaseline.of(digest(key))));
         }
     }
 
@@ -254,7 +260,7 @@ public final class GitMetadataGuard {
         var written = new boolean[1];
         synchronized (monitor(key)) {
             locked(key, store, () -> {
-                var current = GitMetadataDigest.of(key);
+                var current = digest(key);
                 if (!current.equals(shown)) {
                     return;
                 }
@@ -339,7 +345,7 @@ public final class GitMetadataGuard {
         if (!(stored instanceof Stored.Readable(var baseline))) {
             return;
         }
-        var current = GitMetadataDigest.of(key);
+        var current = digest(key);
         if (current.containsKey(GitMetadataDigest.UNREADABLE)) {
             if (baseline.parts().containsKey(GitMetadataDigest.UNREADABLE)) {
                 // an operator-accepted unreadable baseline stays accepted; an advance does not re-withhold it
@@ -653,6 +659,40 @@ public final class GitMetadataGuard {
         } catch (StoreRefusal | UncheckedIOException e) {
             LOGGER.warn(e, WARN.GIT_METADATA_STORAGE_FAULT, key, "read", e.getMessage());
             return new Stored.Unreadable();
+        }
+    }
+
+    /**
+     * This process begins to create or to remove a worktree. Until {@link #endChange} git writes or deletes its files one
+     * by one, and one that cannot be read does not make the metadata unreadable; every other one still does.
+     *
+     * @param worktree the canonical root of the worktree
+     */
+    void beginChange(Path worktree) {
+        changing.add(worktree);
+    }
+
+    /** @param worktree the canonical root of the worktree whose change has ended, however it did */
+    void endChange(Path worktree) {
+        // counted first: a reading that no longer finds the change reads the files again
+        endedChanges.incrementAndGet();
+        changing.remove(worktree);
+    }
+
+    /** @return how many changes of worktrees have ended, so that a comparison sees whether one did while it read */
+    long endedChanges() {
+        return endedChanges.get();
+    }
+
+    /** Reads the files again when they could not be read and a change ended meanwhile, which may have been the reason. */
+    private SortedMap<String, String> digest(Path key) {
+        while (true) {
+            var ended = endedChanges.get();
+            var digest = GitMetadataDigest.of(key,
+                    part -> changing.stream().anyMatch(tree -> GitMetadataDigest.isPartOf(key, tree, part)));
+            if (!digest.containsKey(GitMetadataDigest.UNREADABLE) || ended == endedChanges.get()) {
+                return digest;
+            }
         }
     }
 

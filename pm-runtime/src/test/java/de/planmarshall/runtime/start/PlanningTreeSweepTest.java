@@ -16,11 +16,13 @@ import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -165,6 +167,22 @@ class PlanningTreeSweepTest {
                 () -> assertEquals(new RecoveryStep.Outcome.Done("all_kept"), outcome, "every tree of the plans is kept"),
                 () -> assertTrue(events.isEmpty(), "nothing is recorded as removed"),
                 () -> assertTrue(reported.isEmpty(), "a listener is told no kept tree"));
+    }
+
+    @Test
+    @DisplayName("a listener is told a removed tree also when its audit record cannot be written")
+    void auditFails() throws Exception {
+        var gone = tree(planId);
+        expect(worktrees.discardDetached(gone)).andReturn(new Outcome.Done<>(true));
+        replay(worktrees);
+        var unwritable = new PlanningTreeSweep(base, _ -> worktrees, new WorktreeRemovals(List.of(reported::add)),
+                _ -> {
+                    throw new UncheckedIOException(new IOException(planId));
+                }, Clock.fixed(now, ZoneOffset.UTC));
+
+        assertThrows(UncheckedIOException.class, () -> unwritable.run(projectId, now), "the step says that it failed");
+
+        assertEquals(List.of(root.resolve(gone)), reported, "what served the tree ends with it");
     }
 
     @Test

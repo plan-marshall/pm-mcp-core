@@ -158,6 +158,8 @@ link:../pm-core/src/main/java/de/planmarshall/core/spi/BaseRefPort.java[BaseRefP
 link:../pm-core/src/main/java/de/planmarshall/core/store/ProjectResolver.java[ProjectResolver],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/BaseStamp.java[BaseStamp],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/execute/WorktreeInit.java[WorktreeInit],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/SubprocessJobRunner.java[SubprocessJobRunner]
+(`changingWorktree`),
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/PlanningTreeSweep.java[PlanningTreeSweep]
 
 Verified by (the planning tree): link:../pm-core/src/test/java/de/planmarshall/core/build/PlanningWorktreePlanTest.java[PlanningWorktreePlanTest],
@@ -167,10 +169,13 @@ link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/BaseStampTest.java[BaseStampTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/execute/WorktreeInitTest.java[WorktreeInitTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/execute/WorktreeInitRepositoryTest.java[WorktreeInitRepositoryTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/TreeSetupJobTest.java[TreeSetupJobTest]
+(`changeInTheProcess`, `halfAnEntryInTheProcess`, `changeInTheProcessRefused`),
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/PlanningTreeSweepTest.java[PlanningTreeSweepTest]
 
 Documentation (the planning tree): link:../pm-core/doc/developer/core-build.adoc#_the_planning_tree[Core Build Developer Guide § The Planning Tree],
 link:../pm-workflow/doc/developer/workflow-primitive.adoc#_the_base_stamp[Primitives Developer Guide § The Base Stamp],
+link:../pm-runtime/doc/developer/runtime-job.adoc#_a_process_that_outlives_sigkill[Job Runtime Developer Guide § A Process That Outlives SIGKILL],
 link:../pm-runtime/doc/developer/runtime-start.adoc#_the_planning_tree_sweep[Runtime Start Developer Guide § The Planning Tree Sweep],
 link:../pm-core/doc/adr/core-build/025-the-planning-tree-is-decided-without-reading-the-checkout.adoc[ADR core-build/025],
 link:../pm-core/doc/adr/core-store/181-main-sha-is-the-commit-of-the-base-ref-a-plan-is-made-on.adoc[ADR core-store/181],

@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -37,6 +38,7 @@ import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileTime;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -375,6 +377,70 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
     }
 
     @Test
+    @DisplayName("a pipe, which holds no data, is left out of the copy to another file system and holds nothing up")
+    void pipeOnTheWay() throws Exception {
+        asideIn = onAnotherDisk();
+        add(planned);
+        var content = text();
+        Files.writeString(tree.resolve("note.txt"), content);
+        var made = new ProcessBuilder("mkfifo", tree.resolve("pipe").toString()).start().waitFor();
+        assumeTrue(made == 0, "the machine can make a pipe with a name");
+
+        assertTimeoutPreemptively(Duration.ofSeconds(30),
+                () -> renewal.renew(repo, tree, asideIn, List.of(), aside::add), "nobody waits for a writer of the pipe");
+
+        assertNewTree();
+        var copy = aside.getFirst();
+        assertAll(
+                () -> assertEquals(content, Files.readString(copy.resolve("note.txt")), "the operator finds the file"),
+                () -> assertFalse(Files.exists(copy.resolve("pipe")), "the pipe is not in the copy"),
+                () -> assertEquals(1, aside.size(), "nothing is left in the checkout"));
+    }
+
+    @Test
+    @DisplayName("what was changed or added in the checkout after the copy stays there and is named")
+    void changedAfterTheCopy() throws Exception {
+        add(planned);
+        var content = text();
+        var changed = content + text();
+        // what a stop right after the copy leaves, and what the operator did there since
+        var name = tree.getFileName() + "-1798884000000";
+        var staged = Files.createDirectories(repo.resolve(".marshall/local/renewals").resolve(name));
+        var copy = Files.createDirectories(asideIn.resolve(name));
+        for (var place : List.of(staged, copy)) {
+            Files.writeString(place.resolve("same.txt"), content);
+            Files.writeString(place.resolve("changed.txt"), content);
+            Files.writeString(Files.createDirectories(place.resolve("closed")).resolve("same.txt"), content);
+            Files.createSymbolicLink(place.resolve("closed/link"), Path.of("nowhere"));
+            Files.createSymbolicLink(place.resolve("moved"), Path.of("nowhere"));
+        }
+        Files.writeString(staged.resolve("changed.txt"), changed);
+        Files.writeString(Files.createDirectories(staged.resolve("added")).resolve("note.txt"), content);
+        Files.writeString(staged.resolve("closed/added.txt"), content);
+        Files.delete(staged.resolve("moved"));
+        Files.createSymbolicLink(staged.resolve("moved"), Path.of("changed.txt"));
+        Files.copy(tree.resolve(".git"), staged.resolve(".git"));
+        for (var place : List.of(staged, copy)) {
+            protect(place.resolve("closed"), "r-x------");
+        }
+
+        renewal.renew(repo, tree, asideIn, writtenUntil(Instant.now()), aside::add);
+
+        assertAll(
+                () -> assertEquals(planned, listed().branch(), "the tree is on its branch again"),
+                () -> assertEquals(List.of(copy, staged), aside, "both places are named, the copy first"),
+                () -> assertEquals(Set.of("added", "changed.txt", "closed", "moved"),
+                        Set.of(staged.toFile().list()), "what the copy has as well is gone"),
+                () -> assertEquals(Set.of("added.txt"), Set.of(staged.resolve("closed").toFile().list()),
+                        "the same holds in a write-protected directory"),
+                () -> assertEquals("r-x------", rights(staged.resolve("closed")), "the directory has its rights"),
+                () -> assertEquals(changed, Files.readString(staged.resolve("changed.txt")), "the edit is where it was"),
+                () -> assertEquals(Path.of("changed.txt"), Files.readSymbolicLink(staged.resolve("moved")),
+                        "the other link stays as well"),
+                () -> assertEquals(content, Files.readString(copy.resolve("changed.txt")), "the copy is as it was"));
+    }
+
+    @Test
     @DisplayName("the next renewal finishes the way of a tree to another file system that a stop cut off")
     void stoppedOnTheWay() throws Exception {
         asideIn = onAnotherDisk();
@@ -443,6 +509,22 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
         } finally {
             Files.setPosixFilePermissions(closed, PosixFilePermissions.fromString("rwx------"));
         }
+    }
+
+    @Test
+    @DisplayName("a link to an entry of another repository stays")
+    void linkToAnotherRepository() throws Exception {
+        add(planned);
+        // git init --separate-git-dir takes any directory, also one named like an entry of another repository
+        var separate = Files.createDirectories(asideIn.resolve(tree.getFileName() + "-1798884000000"));
+        Files.writeString(separate.resolve(".git"),
+                "gitdir: " + temp.resolve("other/.git/worktrees/separate") + "\n");
+
+        renewal.renew(repo, tree, asideIn, writtenUntil(Instant.now()), aside::add);
+
+        assertAll(
+                () -> assertEquals(planned, listed().branch(), "the tree is on its branch again"),
+                () -> assertTrue(Files.exists(separate.resolve(".git")), "the other repository has its link"));
     }
 
     @Test

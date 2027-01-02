@@ -181,11 +181,12 @@ final class TreeSetup {
      * @param script   the enrolled path of the script, relative to the root of the tree
      * @param status   reads the tree
      * @param busy     whether an installation changes the tree at this moment, so that a difference says nothing
+     * @param moved    told that the tree is at another commit before anybody can read that from here
      * @return whether the script is still due
      * @throws IOException if git cannot report the tree
      */
-    boolean isStillDue(Path tree, String identity, String script, TreeStatusPort status, Predicate<Path> busy)
-            throws IOException {
+    boolean isStillDue(Path tree, String identity, String script, TreeStatusPort status, Predicate<Path> busy,
+            Runnable moved) throws IOException {
         var before = entry(tree, identity).filter(entry -> entry.state() == State.DUE);
         if (before.isEmpty()) {
             return false;
@@ -198,6 +199,10 @@ final class TreeSetup {
             return true;
         }
         var atAnotherCommit = left.atCommit() && hasScript(tree, script);
+        if (atAnotherCommit) {
+            // not under the lock, which others take while they hold their own
+            moved.run();
+        }
         synchronized (this) {
             if (trees.get(tree) == before.get()) {
                 if (atAnotherCommit) {

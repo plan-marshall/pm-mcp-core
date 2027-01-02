@@ -258,7 +258,8 @@ class InstalledPackagesTest {
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {
                 "", "<<<<<<< HEAD", "[]", "{\"lockfileVersion\":3}", "{\"packages\":[]}", "{\"packages\":{\"node_modules/a\":1}}",
-                "{\"packages\":{\"node_modules/a\":{\"version\":\"1", "{\"packages\":{}", "{\"lockfileVersion\":1,\"dependencies\":{\"a\":{}}}"
+                "{\"packages\":{\"node_modules/a\":{\"version\":\"1", "{\"packages\":{}", "{\"packages\":{}}x",
+                "{\"packages\":{}}{\"packages\":{}}", "{\"lockfileVersion\":1,\"dependencies\":{\"a\":{}}}"
         })
         @DisplayName("when the lockfile names no places or cannot be read")
         void unreadableLockfile(String content) throws Exception {
@@ -278,7 +279,7 @@ class InstalledPackagesTest {
         }
 
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {"", "[]", "{\"name\":\"a\",\"version\":"})
+        @ValueSource(strings = {"", "[]", "{\"name\":\"a\",\"version\":", "{\"name\":\"a\"}}", "{\"name\":\"a\"}{}"})
         @DisplayName("when the descriptor of a package cannot be read")
         void unreadableDescriptor(String content) throws Exception {
             lockfile(locked("node_modules/a", ""));

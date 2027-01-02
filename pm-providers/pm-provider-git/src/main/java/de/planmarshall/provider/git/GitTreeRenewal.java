@@ -17,6 +17,7 @@ import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
@@ -159,7 +160,7 @@ public final class GitTreeRenewal implements TreeRenewalPort {
             aside.moved().accept(target);
         } else {
             try {
-                copyAway(moved, target, aside);
+                copyAway(projectRoot, moved, target, aside);
             } catch (IOException e) {
                 // with its link file git still names its secret files, and the next attempt finds the tree
                 Files.move(moved, tree);
@@ -382,10 +383,12 @@ public final class GitTreeRenewal implements TreeRenewalPort {
      * Copies a tree that was moved away within the checkout to its place on another file system, and deletes it in the
      * checkout. The copy has its name only when it is whole, so after a stop it is known what is still to be done. Its
      * place is told before the deletion. A deletion that fails harms nothing, since the copy is whole: the next renewal
-     * of the tree does it again.
+     * of the tree does it again. By then somebody may have worked in the checkout, whose place was told as well, so that
+     * renewal deletes only what the copy holds too.
      */
-    private static void copyAway(Path staged, Path target, Aside aside) throws IOException {
-        if (!Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
+    private static void copyAway(Path projectRoot, Path staged, Path target, Aside aside) throws IOException {
+        var isCopied = Files.exists(target, LinkOption.NOFOLLOW_LINKS);
+        if (!isCopied) {
             var partial = target.resolveSibling(target.getFileName() + ".new");
             deleteAll(partial);
             try {
@@ -398,12 +401,25 @@ public final class GitTreeRenewal implements TreeRenewalPort {
             Files.move(partial, target);
         }
         aside.moved().accept(target);
-        try {
-            deleteAll(staged);
-        } catch (IOException e) {
-            LOGGER.debug(e, "What was copied to %s cannot be deleted in %s", target, staged);
+        if (!isDeleted(projectRoot, staged, target, isCopied)) {
             // no later renewal is certain, so somebody has to know of the rest
             aside.moved().accept(staged);
+        }
+    }
+
+    /** @return whether nothing of a tree that was copied is left in the checkout */
+    private static boolean isDeleted(Path projectRoot, Path staged, Path target, boolean copiedBefore) {
+        try {
+            if (copiedBefore) {
+                deleteLeftLink(projectRoot, staged);
+                Files.walkFileTree(staged, new CopiedDeletion(staged, target));
+            } else {
+                deleteAll(staged);
+            }
+            return !Files.exists(staged, LinkOption.NOFOLLOW_LINKS);
+        } catch (IOException e) {
+            LOGGER.debug(e, "What was copied to %s cannot be deleted in %s", target, staged);
+            return false;
         }
     }
 
@@ -414,32 +430,42 @@ public final class GitTreeRenewal implements TreeRenewalPort {
     private static void finishMoves(Path projectRoot, Path tree, Aside aside) throws IOException {
         for (var staged : copiesOf(tree, renewalOf(projectRoot, tree).getParent())) {
             createPrivate(aside.directory());
-            copyAway(staged, aside.directory().resolve(staged.getFileName()), aside);
+            copyAway(projectRoot, staged, aside.directory().resolve(staged.getFileName()), aside);
         }
         for (var arrived : copiesOf(tree, aside.directory())) {
-            try {
-                if (isLeftLink(arrived)) {
-                    deleteLink(arrived);
-                }
-            } catch (IOException | InvalidPathException e) {
-                LOGGER.debug(e, "The link to git of %s is left as it is", arrived);
+            deleteLeftLink(projectRoot, arrived);
+        }
+    }
+
+    private static void deleteLeftLink(Path projectRoot, Path moved) {
+        try {
+            if (isLeftLink(projectRoot, moved)) {
+                deleteLink(moved);
             }
+        } catch (IOException | InvalidPathException e) {
+            LOGGER.debug(e, "The link to git of %s is left as it is", moved);
         }
     }
 
     /**
-     * @return whether the link of a moved tree is the one it had at its path: it names an entry of git that does not lead
-     *         back to it. Every other link is of somebody who made the tree a worktree or a repository of its own
+     * @return whether the link of a moved tree is the one it had at its path: it names an entry of this repository that
+     *         does not lead back to it. Every other link is of somebody who made the tree a worktree or a repository of
+     *         its own
+     * @throws IOException if the entry cannot be looked at, so that a doubt costs nobody their link
      */
-    private static boolean isLeftLink(Path moved) throws IOException {
+    private static boolean isLeftLink(Path projectRoot, Path moved) throws IOException {
         var entry = administrationOf(moved).map(Path::normalize)
-                .filter(named -> named.getParent() != null && named.getParent().endsWith(ENTRIES));
+                .filter(named -> named.getParent() != null && samePath(named.getParent(), projectRoot.resolve(ENTRIES)));
         if (entry.isEmpty()) {
             return false;
         }
         var pointer = entry.get().resolve(POINTER);
-        return !Files.isRegularFile(pointer)
-                || !samePath(entry.get().resolve(Files.readString(pointer).strip()), moved.resolve(LINK));
+        try {
+            return Files.readAttributes(pointer, BasicFileAttributes.class).isRegularFile()
+                    && !samePath(entry.get().resolve(Files.readString(pointer).strip()), moved.resolve(LINK));
+        } catch (NoSuchFileException _) {
+            return true;
+        }
     }
 
     /** @return the trees in a directory that were moved there from the path of this one */
@@ -583,7 +609,10 @@ public final class GitTreeRenewal implements TreeRenewalPort {
         }
     }
 
-    /** Copies a directory with everything in it, a link as a link, with the rights and the times of each file. */
+    /**
+     * Copies a directory with everything in it, a link as a link, with the rights and the times of each file. A pipe, a
+     * socket or a device holds no data and is left out: opening a pipe would wait for somebody who writes into it.
+     */
     private static final class Copy extends SimpleFileVisitor<Path> {
 
         private final Path source;
@@ -602,7 +631,9 @@ public final class GitTreeRenewal implements TreeRenewalPort {
 
         @Override
         public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
-            Files.copy(file, copyOf(file), StandardCopyOption.COPY_ATTRIBUTES, LinkOption.NOFOLLOW_LINKS);
+            if (!attributes.isOther()) {
+                Files.copy(file, copyOf(file), StandardCopyOption.COPY_ATTRIBUTES, LinkOption.NOFOLLOW_LINKS);
+            }
             return FileVisitResult.CONTINUE;
         }
 
@@ -619,6 +650,70 @@ public final class GitTreeRenewal implements TreeRenewalPort {
 
         private Path copyOf(Path path) {
             return target.resolve(source.relativize(path));
+        }
+    }
+
+    /** Deletes of a directory what its copy holds as well. What somebody changed or added there since stays. */
+    private static final class CopiedDeletion extends SimpleFileVisitor<Path> {
+
+        private final Path source;
+        private final Path copy;
+
+        private CopiedDeletion(Path source, Path copy) {
+            this.source = source;
+            this.copy = copy;
+        }
+
+        @Override
+        public FileVisitResult preVisitDirectory(Path directory, BasicFileAttributes attributes) throws IOException {
+            if (!Files.isDirectory(copyOf(directory), LinkOption.NOFOLLOW_LINKS)) {
+                return FileVisitResult.SKIP_SUBTREE;
+            }
+            if (!Files.isWritable(directory)) {
+                Files.setPosixFilePermissions(directory, Deletion.OWNER);
+            }
+            return FileVisitResult.CONTINUE;
+        }
+
+        @Override
+        public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
+            if (attributes.isOther() || isCopied(file, attributes)) {
+                Files.delete(file);
+            }
+            return FileVisitResult.CONTINUE;
+        }
+
+        private boolean isCopied(Path file, BasicFileAttributes attributes) throws IOException {
+            var copied = copyOf(file);
+            if (attributes.isSymbolicLink()) {
+                return Files.isSymbolicLink(copied)
+                        && Files.readSymbolicLink(copied).equals(Files.readSymbolicLink(file));
+            }
+            return Files.isRegularFile(copied, LinkOption.NOFOLLOW_LINKS) && Files.mismatch(file, copied) == -1;
+        }
+
+        @Override
+        public FileVisitResult postVisitDirectory(Path directory, @Nullable IOException failure) throws IOException {
+            if (failure != null) {
+                throw failure;
+            }
+            if (isVoid(directory)) {
+                Files.delete(directory);
+            } else {
+                // it may have been opened for the deletion
+                Files.setPosixFilePermissions(directory, Files.getPosixFilePermissions(copyOf(directory)));
+            }
+            return FileVisitResult.CONTINUE;
+        }
+
+        private static boolean isVoid(Path directory) throws IOException {
+            try (var files = Files.list(directory)) {
+                return files.findAny().isEmpty();
+            }
+        }
+
+        private Path copyOf(Path path) {
+            return copy.resolve(source.relativize(path));
         }
     }
 

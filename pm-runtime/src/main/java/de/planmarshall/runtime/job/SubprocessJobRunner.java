@@ -399,9 +399,6 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     /** The worktrees this process creates or removes at the moment, each with the parts it had before. */
     private final Map<Path, SortedSet<String>> changingWorktrees = new ConcurrentHashMap<>();
 
-    /** How many of these changes have ended, so that a comparison sees whether one did while it read the files. */
-    private final AtomicLong endedChanges = new AtomicLong();
-
     /**
      * How many passes over the held jobs were asked for and not made yet. One thread makes them, so the jobs are admitted
      * in their order, and nobody waits for it: a pass reads disks, and one that does not answer must stop no other start.
@@ -2227,20 +2224,20 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             String projectId) {
         while (true) {
             var renewals = preparation.renewals();
-            var ended = endedChanges.get();
+            var ended = gitMetadataGuard.endedChanges();
             if (!(gitMetadataGuard.verify(projectRoot, baseline) instanceof GitMetadataGuard.Changed(var parts))) {
                 return new GitMetadataGuard.Unchanged();
             }
             var root = OccupiedTrees.canonical(projectRoot);
             var unfinished = requirements.unfinishedRenewals(root, JobRecordStore.ofProject(base, projectId));
             var changing = Map.copyOf(changingWorktrees);
-            var changed = parts.stream().filter(part -> unfinished.stream().noneMatch(tree -> isPartOf(root, tree, part)))
+            var changed = parts.stream().filter(part -> unfinished.stream().noneMatch(tree -> GitMetadataDigest.isPartOf(root, tree, part)))
                     .filter(part -> changing.entrySet().stream().noneMatch(change -> isPartOfChange(root, change, part)))
                     .collect(Collectors.toCollection(TreeSet::new));
             if (changed.isEmpty()) {
                 return new GitMetadataGuard.Unchanged();
             }
-            if (renewals == preparation.renewals() && ended == endedChanges.get()) {
+            if (renewals == preparation.renewals() && ended == gitMetadataGuard.endedChanges()) {
                 return new GitMetadataGuard.Changed(changed);
             }
             // a renewal or a change ended after the files had been read, so they are read again
@@ -2250,18 +2247,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     /** @return whether the part belongs to the changed worktree, as it is now or as it was before the change */
     private static boolean isPartOfChange(Path root, Map.Entry<Path, SortedSet<String>> change, String part) {
         var tree = change.getKey();
-        return tree.startsWith(root) && change.getValue().contains(part) || isPartOf(root, tree, part);
-    }
-
-    /** @return whether the part is the link file of a worktree or one of its administration files */
-    private static boolean isPartOf(Path root, Path tree, String part) {
-        if (part.equals(partName(root, tree.resolve(GitMetadataPaths.GIT)))) {
-            return true;
-        }
-        var entries = root.resolve(GitMetadataPaths.GIT).resolve("worktrees");
-        var path = root.resolve(part);
-        return !path.equals(entries) && path.startsWith(entries)
-                && TreePreparation.isEntryOf(entries.resolve(entries.relativize(path).getName(0)), tree);
+        return tree.startsWith(root) && change.getValue().contains(part)
+                || GitMetadataDigest.isPartOf(root, tree, part);
     }
 
     /** Changes what an admission decides by under its lock, so no job is queued for what has just ended. */
@@ -2556,6 +2543,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         }
         var parts = worktreeParts(root, List.of(worktree));
         changingWorktrees.put(worktree, parts);
+        gitMetadataGuard.beginChange(worktree);
         try {
             var outcome = change.get();
             if (outcome instanceof PlanWorktrees.Outcome.Done) {
@@ -2564,8 +2552,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             }
             return outcome;
         } finally {
-            // counted first: a comparison that no longer finds the change reads the files again
-            endedChanges.incrementAndGet();
+            // first, because it counts: a comparison that no longer finds the change reads the files again
+            gitMetadataGuard.endChange(worktree);
             changingWorktrees.remove(worktree);
         }
     }
