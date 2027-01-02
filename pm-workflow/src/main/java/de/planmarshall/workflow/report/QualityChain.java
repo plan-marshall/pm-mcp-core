@@ -450,6 +450,9 @@ class QualityChain {
         if (inputs.findings().partial()) {
             return withheld(counted, Objects.requireNonNull(inputs.findings().partialReason()));
         }
+        if (inputs.findings().content() == null) {
+            return List.of(new Share(WHOLE_PLAN, QualityInputs.UNSTATED, ReportCount.floor(0, 0)));
+        }
         var first = ledger(inputs).stream().filter(finding -> finding.reading() == Finding.Reading.FIRST).toList();
         return shares(byProducer, isCounted, finding -> finding.reading() == Finding.Reading.SECOND
                 && first.stream().noneMatch(other -> duplicates(finding, other)), ZeroReason.FIRED);

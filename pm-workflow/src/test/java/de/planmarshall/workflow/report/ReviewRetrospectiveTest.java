@@ -187,6 +187,26 @@ class ReviewRetrospectiveTest {
     }
 
     @Test
+    @DisplayName("calls the tree unestablished when a partial log holds only an older review")
+    void partialLogOlderReviewIsUnestablished() {
+        var older = sha();
+        var partial = QualityFixtures.withReviews(plan, StoreReading.read(ROSTER),
+                StoreReading.partial(List.of(review(1, BOT, State.PARTICIPATED, older)), "refused_line"),
+                StoreReading.read(List.of(new PullRequest(1, merged, true))), StoreReading.read(List.of()));
+        var current = QualityFixtures.withReviews(plan, StoreReading.read(ROSTER),
+                StoreReading.partial(List.of(review(1, BOT, State.PARTICIPATED, merged)), "refused_line"),
+                StoreReading.read(List.of(new PullRequest(1, merged, true))), StoreReading.read(List.of()));
+
+        assertAll(
+                () -> assertEquals(ReviewedTree.UNESTABLISHED,
+                        section(partial).pullRequests().getFirst().reviewedTree(),
+                        "A partial log cannot prove the older review is stale"),
+                () -> assertEquals(ReviewedTree.CURRENT,
+                        section(current).pullRequests().getFirst().reviewedTree(),
+                        "A readable review of the merged head stays current"));
+    }
+
+    @Test
     @DisplayName("leaves the deficit unassessable when a partial log would otherwise name it clean")
     void partialLogDeficit() {
         var records = List.of(review(1, BOT, State.PARTICIPATED, merged));

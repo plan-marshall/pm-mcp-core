@@ -706,6 +706,21 @@ class QualityChainTest {
     }
 
     @Test
+    @DisplayName("takes a missing findings ledger as a floor when two readings were recorded")
+    void missingLedgerWithTwoReadings() {
+        var secondReading = chain(plan.toBuilder()
+                .findings(StoreReading.missing("unreadable"))
+                .codeReadings(StoreReading.read(2)).build()).secondReadingYield();
+
+        assertAll(() -> assertEquals(State.FLOOR, secondReading.state(),
+                        "An unreached ledger yields a lower bound"),
+                () -> assertNull(secondReading.value(), "No lower bound value is made up"),
+                () -> assertEquals(0L, secondReading.population(), "The missing ledger counted no finding"),
+                () -> assertEquals(0, secondReading.storesReached(), "The ledger was not reached"),
+                () -> assertEquals(1, secondReading.storesExpected(), "The plan's one ledger is expected"));
+    }
+
+    @Test
     @DisplayName("makes the findings figures lower bounds when the ledger was read in part")
     void partialLedger() {
         var fixed = resolved(FindingSourceKind.SELF_REVIEW, Resolution.FIXED).build();

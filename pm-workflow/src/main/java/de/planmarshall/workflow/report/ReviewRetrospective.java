@@ -291,18 +291,22 @@ class ReviewRetrospective {
                 .sorted(Comparator.comparingInt(ReviewParticipationRecord::round)
                         .thenComparing(ReviewParticipationRecord::botKind)).toList();
         return PullRequestRow.builder().planId(inputs.planId()).prNumber(request.number())
-                .reviewedTree(reviewedTree(request.mergedHead(), reviews))
+                .reviewedTree(reviewedTree(request.mergedHead(), reviews, inputs.reviews().participation()))
                 .reviews(reviews.stream().map(each -> new Reviewed(each.round(), each.botKind(),
                         each.coveredCommitSha())).toList())
                 .mergedHead(request.mergedHead()).bypasses(bypasses(request, records, inputs)).build();
     }
 
-    private static ReviewedTree reviewedTree(@Nullable String merged, List<ReviewParticipationRecord> reviews) {
+    private static ReviewedTree reviewedTree(@Nullable String merged, List<ReviewParticipationRecord> reviews,
+            StoreReading<List<ReviewParticipationRecord>> participation) {
         if (merged == null) {
             return ReviewedTree.NOT_MERGED;
         }
         if (reviews.stream().anyMatch(review -> covers(review, merged))) {
             return ReviewedTree.CURRENT;
+        }
+        if (participation.partial()) {
+            return ReviewedTree.UNESTABLISHED;
         }
         var isOpen = reviews.stream().anyMatch(review -> mayCover(review, merged))
                 || reviews.stream().allMatch(review -> review.coveredCommitSha() == null);
