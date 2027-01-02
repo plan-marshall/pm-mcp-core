@@ -40,9 +40,9 @@ the review's own (D3, D4, D5, D6, D7, R4-5, Z1). The "Built today" claims of tho
 - What they built is latent for the most part: the callers are the assembly's and the clients', one row each in `doc/plans/owed-outside.adoc`.
 - Overlaps the cross-check reports for every KIT plan are the shared documents (`doc/Traceability.adoc`, `doc/plans/README.adoc`, `doc/plans/owed-outside.adoc`, `doc/implementation-watch/`), each an append on the KIT side. `history.md:278`.
 - PLAN-KIT-16 (WS-06, 5): the kit on the task record and in the plan instance, `adopt`, the delivery rules, the stored labels. Waits for PLAN-SE-10 and PLAN-CL-127; not beside PLAN-SE-06 to 08 and 12 to 20. `history.md:1018`.
-- PLAN-KIT-23 (WS-06, 5): screening of an intake, the kit's levels, F4 and F7 of PLAN-KIT-20. May run beside PLAN-KIT-22, never beside PLAN-KIT-24. Q1 is open; no emit before its answer. `history.md:1019`.
+- PLAN-KIT-23 (WS-06, 5): screening of an intake, the kit's levels, F4 and F7 of PLAN-KIT-20. May run beside PLAN-KIT-22, never beside PLAN-KIT-24. Q1 is answered (2027-01-02); no question is open. `history.md:1019`.
 - PLAN-KIT-24 (WS-08, 6): the unattended update itself and the leftovers of PLAN-KIT-21; after PLAN-KIT-22 and PLAN-CL-121. `history.md:1020`.
-- PLAN-KIT-22 (WS-08, 6): fixed environment values and the licence of a server template, four leftovers of PLAN-KIT-20. Ready. `history.md:1021`.
+- PLAN-KIT-22 (WS-08, 6): fixed environment values and the licence of a server template, four leftovers of PLAN-KIT-20. Runs since 2027-01-02. `history.md:1021`.
 - PLAN-KIT-18 (WS-07, 1): the two dropped gate rewrites; runs ALONE, with an empty running set of all epics. `history.md:818`.
 
 ## Decisions
@@ -168,6 +168,8 @@ the review's own (D3, D4, D5, D6, D7, R4-5, Z1). The "Built today" claims of tho
 - 2027-01-02 (orchestrator, confidence 91; the operator can reverse) — F1 of PLAN-KIT-21: the pin of a later release takes the place of the one an item waits with, as the specification says; and an item updated from a release's pin is compared with the instant that release was published, not with the moment of its confirmation, so that a release published in between is not hidden. Alternative not taken: only the first half, which leaves that release hidden until the next one.
 - 2027-01-02 (orchestrator, confidence 91; the operator can reverse) — F2 and F6 of PLAN-KIT-21: what a call to a remote server sends counts the fields inside a nested parameter as well, and a schema that did not change but for its descriptions is always unchanged. Alternatives not taken: the top level alone, which hides a new field inside an object; a closed schema as a condition, which shuts out servers that state none. No route makes a remote server `update_available` today, so the rule has no trigger yet.
 - 2027-01-02 (orchestrator, confidence 92; the operator can reverse) — In PLAN-KIT-22: a credential variable is compared without regard to case for a fixed value; the lists of `ProfileValidator`, `EnrolmentPolicy` and `SecretRedactor` stay; the values of the redaction registry go into the descriptor of the catalogue, so that an operator's change is refused like a load.
+- 2027-01-02 (operator, option 1 of 3, recommended at confidence 80) — An update of a skill whose description changed screens every file again and not the changed files alone (PLAN-KIT-23 deliverable 2). Accepted cost: more model calls for those updates. Alternatives not taken: keep the changed files alone and state the limit; leave it open.
+- 2027-01-02 (orchestrator, confidence 91; the operator can reverse) — How that is seen: the recorded description is read from the installed `SKILL.md` at its recorded digest, and where that fails every file is screened. Alternative not taken: a new member of the registry, which changes its schema beside PLAN-KIT-24.
 
 ## Open Defects
 
@@ -189,8 +191,8 @@ the review's own (D3, D4, D5, D6, D7, R4-5, Z1). The "Built today" claims of tho
   [keep: open_item — open until PLAN-KIT-22 has landed]
 - F6 of PLAN-KIT-13: the labels of a deliverable and the reasons of a task's kit are not stored: PLAN-KIT-16 deliverable 5. `history.md:951`.
   [keep: open_item — open until PLAN-KIT-16 has landed]
-- Two gaps of the intake's screening: PLAN-KIT-23 deliverables 1 and 2; Q1 of 2027-01-02, whether a changed purpose screens every file again, is the operator's. Latent. `history.md:1168`.
-  [keep: open_item — open until the operator has answered and PLAN-KIT-23 has landed]
+- Two gaps of the intake's screening: PLAN-KIT-23 deliverables 1 and 2; a changed description screens every file again (Q1, answered 2027-01-02). Latent. `history.md:1168`.
+  [keep: open_item — open until PLAN-KIT-23 has landed]
 - The closed entries and where each was closed: `history.md:955`.
   [keep: open_item — the pointer to the closed entries, no open work]
 

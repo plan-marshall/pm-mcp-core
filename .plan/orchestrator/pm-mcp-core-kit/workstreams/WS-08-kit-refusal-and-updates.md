@@ -26,5 +26,5 @@ fixed environment values of a server template, which are part of what an item pi
 |------|-------|
 | PLAN-KIT-20-a-registered-item-is-refused-when-it-changed | shipped 2027-01-01 (#1374); leftovers in PLAN-KIT-22, 23 and 24 |
 | PLAN-KIT-21-updates-under-a-remembered-consent | shipped 2027-01-02 (#1391); leftovers in PLAN-KIT-24: the consents, the pin of a release, what a licence was read from, what a remote call sends |
-| PLAN-KIT-22-fixed-environment-values-of-a-server-template | next; also the licence a template states, and the leftovers of PLAN-KIT-20 at the launcher |
+| PLAN-KIT-22-fixed-environment-values-of-a-server-template | runs since 2027-01-02; also the licence a template states, and the leftovers of PLAN-KIT-20 at the launcher |
 | PLAN-KIT-24-the-unattended-update-of-an-item | after PLAN-KIT-22 and PLAN-CL-121; also the leftovers of PLAN-KIT-21; cut out of PLAN-KIT-21 on 2026-12-30 |
