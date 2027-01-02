@@ -97,30 +97,64 @@ public class FakePmExec {
             exit @CODE@
             """;
 
+    /** The one result line the fixture launcher answers: every check enforced except the signal check. */
+    private static final String SELF_CHECK_LINE = selfCheckLine();
+
     /** The self-check mode of the test launcher: one result line with every check enforced. */
     private static final String SELF_CHECK = """
             #!/bin/sh
             # FakePmExec: the self-check mode of the test launcher
             if [ "$1" = "--self-check" ]; then
-              printf '%s\\n' '{"pm_exec":"self_check","checks":{"filesystem":"enforced","egress":"enforced","resolver":"enforced","seccomp":"enforced","signal":"not_applicable"}}'
+              printf '%s\\n' '@LINE@'
               exit 0
             fi
             echo "pm-exec: usage: pm-exec --self-check" >&2
             exit 64
-            """;
+            """.replace("@LINE@", SELF_CHECK_LINE);
 
     /** The self-check mode of the test launcher, answering the same result line twice. */
     private static final String SELF_CHECK_TWICE = """
             #!/bin/sh
             # FakePmExec: the self-check mode of the test launcher, two result lines
             if [ "$1" = "--self-check" ]; then
-              printf '%s\\n' '{"pm_exec":"self_check","checks":{"filesystem":"enforced","egress":"enforced","resolver":"enforced","seccomp":"enforced","signal":"not_applicable"}}'
-              printf '%s\\n' '{"pm_exec":"self_check","checks":{"filesystem":"enforced","egress":"enforced","resolver":"enforced","seccomp":"enforced","signal":"not_applicable"}}'
+              printf '%s\\n' '@LINE@'
+              printf '%s\\n' '@LINE@'
               exit 0
             fi
             echo "pm-exec: usage: pm-exec --self-check" >&2
             exit 64
-            """;
+            """.replace("@LINE@", SELF_CHECK_LINE);
+
+    /** The self-check mode of the test launcher that refuses to pass while the fixture tree is incomplete. */
+    private static final String SELF_CHECK_FIXTURES = """
+            #!/bin/sh
+            # FakePmExec: the self-check mode that needs the two fixtures
+            if [ "$1" = "--self-check" ]; then
+              if [ -d git-metadata/repository/.git ] && [ -f git-metadata/repository/work.txt ] \\
+                 && [ -f git-metadata/worktree/.git ] && [ -f withheld/secret.txt ] \\
+                 && [ -f withheld/beside.txt ]; then
+                printf '%s\\n' '@LINE@'
+                exit 0
+              fi
+              echo "fixtures missing" >&2
+              exit 1
+            fi
+            echo "pm-exec: usage: pm-exec --self-check" >&2
+            exit 64
+            """.replace("@LINE@", SELF_CHECK_LINE);
+
+    private static String selfCheckLine() {
+        var checks = new StringBuilder();
+        for (var check : SelfCheckResult.Check.values()) {
+            if (!checks.isEmpty()) {
+                checks.append(',');
+            }
+            var outcome = check == SelfCheckResult.Check.SIGNAL ? SelfCheckResult.Outcome.NOT_APPLICABLE
+                    : SelfCheckResult.Outcome.ENFORCED;
+            checks.append('"').append(check.wireName()).append("\":\"").append(outcome.wireName()).append('"');
+        }
+        return "{\"pm_exec\":\"self_check\",\"checks\":{" + checks + "}}";
+    }
 
     /**
      * How the fake launcher behaves.
@@ -190,6 +224,18 @@ public class FakePmExec {
      */
     public static Path installSelfCheckTwice(Path home) throws IOException {
         return write(home, SELF_CHECK_TWICE);
+    }
+
+    /**
+     * Writes a launcher whose {@code --self-check} mode answers the result line only while the fixture repository, its
+     * linked worktree link file and the withheld file beside its readable neighbour exist in the check directory.
+     *
+     * @param home the temporary {@code PM_MCP_HOME}
+     * @return the home, for a {@link ConfinementSelfCheck}
+     * @throws IOException if the launcher cannot be written
+     */
+    public static Path installSelfCheckWithFixtures(Path home) throws IOException {
+        return write(home, SELF_CHECK_FIXTURES);
     }
 
     /**

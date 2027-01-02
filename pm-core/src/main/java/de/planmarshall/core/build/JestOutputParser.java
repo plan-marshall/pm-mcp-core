@@ -158,9 +158,9 @@ public class JestOutputParser {
 
     /**
      * Reads the modules the log says Jest examined: each {@code PASS} suite header, and each {@code FAIL} suite header
-     * whose block did not fail to load/run before executing any test (never {@code Test suite failed to run},
-     * empty-suite errors, an output block ({@code ● Console}, the warnings) alone, or a {@code FAIL} header with zero
-     * executed test evidence); each suite's module label is its first non-empty path segment via
+     * that does not carry a {@code Test suite failed to run} block (also where its tests ran before an {@code afterAll}
+     * threw), an empty-suite error, an output block ({@code ● Console}, the warnings) alone, or a {@code FAIL} header
+     * with zero executed test evidence; each suite's module label is its first non-empty path segment via
      * {@link SkippedTest#moduleOf(String)} (ADR {@code core-build/018}). A log with no examined suite header names no
      * module, so the population is {@link ExaminedPopulation.Unknown}; a source-file inventory is not derivable from a
      * Jest log and is not faked (ADR {@code core-build/019}).
@@ -253,9 +253,7 @@ public class JestOutputParser {
                 return;
             }
             if (JestFailureEvidence.SUITE_FAILED_TO_RUN.equals(title)) {
-                if (!sawExecutedTest) {
-                    rejected = true;
-                }
+                rejected = true;
             } else if (!JestFailureEvidence.isOutput(title, startsALine, body)) {
                 sawExecutedTest = true;
             }

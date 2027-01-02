@@ -66,15 +66,16 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/runtime/kit/kit-epic-selection.schema.json",
                 Pin.of("85b25dacf0958a8a3dee062b514d2f3a9cb5b5f8c501c27708be8e4d58ecb386"));
         pins.put("de/planmarshall/runtime/kit/kit-registry.schema.json",
-                Pin.changed("pm-runtime/doc/adr/runtime-kit/001-the-registry-is-one-closed-file-under-a-shipped-overlay.adoc",
-                        "e97fb1596c9b13c19954b1bd24481f6932631d1361c1cadcd8609d3380333eaa"));
+                Pin.changed("pm-runtime/doc/adr/runtime-kit/027-a-server-id-has-two-to-sixteen-characters.adoc",
+                        "2c333f965ed58a5506c1c1387d700809f0a7d6271b0951fd44f551bb93e4f386"));
         pins.put("de/planmarshall/runtime/kit/kit-vocabulary.schema.json",
                 Pin.changed("pm-runtime/doc/adr/runtime-kit/003-a-compiled-label-stands-over-the-operators-vocabulary.adoc",
                         "ff6008ebac96ffff056a43df379ce842b17e37bbc1e497d3ddb4d2270840b5cb"));
         pins.put("de/planmarshall/runtime/launch/harnesses.schema.json",
                 Pin.of("f43edc36de1c3d807b466302a48646d878bcd8cdfc7617b1a1a766ec95426ed0"));
         pins.put("de/planmarshall/runtime/launch/host-tools.schema.json",
-                Pin.of("40e82fab2a09630e5b34c43ca1241872b2c00cc3f7e05cc64ae97e1445224b2d"));
+                Pin.changed("pm-runtime/doc/adr/runtime-launch/019-the-launch-refuses-a-helper-in-the-write-set.adoc",
+                        "aa78df52591d033f269207e8bb8ea447802fa2c4e1b34644f8ce603ae249bccf"));
         pins.put("de/planmarshall/runtime/launch/install-records.schema.json",
                 Pin.of("fe8937a27a9a083b3eb7269db7f016455980d713e4e050bb77f83c17c3d97b54"));
         pins.put("de/planmarshall/runtime/question/question-answer.schema.json",

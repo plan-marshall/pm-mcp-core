@@ -107,12 +107,18 @@ class ReleaseLookupTest {
     }
 
     private ReleaseLookup.Request request(String path, Instant recordedAt) {
-        return new ReleaseLookup.Request(root.resolve(path), recordedAt);
+        return new ReleaseLookup.Request(root.resolve(path), recordedAt, root);
     }
 
     /** The release document: the member names are the contract, the release and its instant are generated. */
     private static String document(String latest, Instant published) {
         return "{\"latest_release\":\"" + latest + "\",\"published\":\"" + published + "\"}";
+    }
+
+    /** A release document with the optional pin member, whose names are the wire contract. */
+    private static String documentWithPin(String latest, Instant published, String pinUrl, String sha256) {
+        return "{\"latest_release\":\"" + latest + "\",\"published\":\"" + published + "\",\"pin\":{\"url\":\""
+                + pinUrl + "\",\"sha256\":\"" + sha256 + "\"}}";
     }
 
     private static int freePort() throws IOException {
@@ -127,14 +133,15 @@ class ReleaseLookupTest {
         var url = root.resolve("/" + word());
         var lookup = new ReleaseLookup(SourceCredential.none());
 
-        var result = lookup.lookup(new ReleaseLookup.Request(URI.create("http://127.0.0.1/" + word()), now));
+        var result = lookup.lookup(new ReleaseLookup.Request(URI.create("http://127.0.0.1/" + word()), now,
+                URI.create("http://127.0.0.1/")));
 
         assertAll("the public constructor and request validate their inputs",
                 () -> assertEquals(ReleaseLookup.UNREACHABLE,
                         ((ReleaseLookup.Result.Failed) result).reasonCode(),
                         "the public constructor builds a working lookup"),
                 () -> assertThrows(NullPointerException.class,
-                        () -> new ReleaseLookup.Request(url, null),
+                        () -> new ReleaseLookup.Request(url, null, url),
                         "A request without its pin's time is refused"));
     }
 
@@ -194,7 +201,58 @@ class ReleaseLookupTest {
                         "the lookup carries no other header name"),
                 () -> assertNull(sent.getBody(), "the lookup carries no body"),
                 () -> assertTrue(header(sent, "Authorization").isEmpty(),
-                        "the lookup carries no credential"));
+                        "the lookup carries no credential"),
+                () -> assertTrue(newer.pinValue().isEmpty(), "a release without a pin carries none"));
+    }
+
+    @Test
+    @DisplayName("a newer release carries the pin whose address lies on the source's host")
+    void newerReleaseWithPinOnTheSourceHost() {
+        var path = "/" + word();
+        var age = Duration.ofDays(Generators.integers(1, 30).next());
+        var pinUrl = root.resolve("/" + word() + ".zip");
+        var sha = KitItemFixtures.digest();
+        routing.on("GET", path, Routing.json(200,
+                documentWithPin(word(), now.minus(age).plusSeconds(1), pinUrl.toString(), sha)));
+
+        var result = lookup().lookup(request(path, now.minus(age)));
+
+        var newer = assertInstanceOf(ReleaseLookup.Result.Newer.class, result, "a newer release is reported");
+        assertAll(
+                () -> assertEquals(new ReleaseLookup.Pin(pinUrl, sha), newer.pinValue().orElseThrow(),
+                        "the pin is reported as the release names it"),
+                () -> assertEquals(age, newer.recordedPinAge(), "the age is measured from the recorded pin"));
+    }
+
+    @Test
+    @DisplayName("a pin on another host, no HTTPS address or no SHA-256 is malformed_response")
+    void malformedPinIsMalformedResponse() {
+        var host = root.getHost();
+        var sha = KitItemFixtures.digest();
+        var otherPort = root.getPort() == -1 ? 8443 : root.getPort() + 1;
+        var cases = List.of(
+                documentWithPin(word(), now.plus(Duration.ofDays(1)),
+                        "https://" + word() + ".example/other.zip", sha),
+                documentWithPin(word(), now.plus(Duration.ofDays(1)), "http://" + host + "/other.zip", sha),
+                documentWithPin(word(), now.plus(Duration.ofDays(1)), root.resolve("/other.zip").toString(), "abc"),
+                documentWithPin(word(), now.plus(Duration.ofDays(1)),
+                        "https://" + host + ":" + otherPort + "/other.zip", sha),
+                documentWithPin(word(), now.minus(Duration.ofDays(1)),
+                        "https://" + word() + ".example/other.zip", sha),
+                "{\"latest_release\":\"" + word() + "\",\"published\":\"" + now.plus(Duration.ofDays(1))
+                        + "\",\"pin\":null}");
+
+        for (var document : cases) {
+            var path = "/" + word();
+            routing.on("GET", path, Routing.json(200, document));
+            var result = lookup().lookup(request(path, now));
+            assertAll("a malformed pin",
+                    () -> assertEquals(ReleaseLookup.MALFORMED_RESPONSE,
+                            assertInstanceOf(ReleaseLookup.Result.Failed.class, result,
+                                    "the lookup failed for the malformed pin")
+                                    .reasonCode(),
+                            "a malformed pin is malformed_response"));
+        }
     }
 
     @Test
@@ -412,7 +470,7 @@ class ReleaseLookupTest {
     @Test
     @DisplayName("an invalid source URL is a failed lookup without a request")
     void invalidSourceUrlIsFailed() {
-        var result = lookup().lookup(new ReleaseLookup.Request(URI.create("http://127.0.0.1/" + word()), now));
+        var result = lookup().lookup(new ReleaseLookup.Request(URI.create("http://127.0.0.1/" + word()), now, root));
 
         var failed = assertInstanceOf(ReleaseLookup.Result.Failed.class, result, "the lookup ends failed");
         assertAll("an invalid URL is a failure without any request",
@@ -428,7 +486,7 @@ class ReleaseLookupTest {
         var url = URI.create("https://127.0.0.1:" + port + "/" + word());
 
         var result = new ReleaseLookup(SourceCredential.none(), sslContext, clock,
-                Duration.ofSeconds(2)).lookup(new ReleaseLookup.Request(url, now));
+                Duration.ofSeconds(2)).lookup(new ReleaseLookup.Request(url, now, url));
 
         var failed = assertInstanceOf(ReleaseLookup.Result.Failed.class, result, "the lookup ends failed");
         assertEquals(ReleaseLookup.UNREACHABLE, failed.reasonCode(), "a connection failure is unreachable");

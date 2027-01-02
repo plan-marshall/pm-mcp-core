@@ -184,6 +184,24 @@ class EpicLedgerResolverTest {
     }
 
     @Test
+    @DisplayName("an archived entry that is a symbolic link is indeterminate, never absent")
+    void archivedDirectorySymlinkIsIndeterminate() throws Exception {
+        var archivedRoot = resolver.archivedRoot();
+        Files.createDirectories(archivedRoot);
+        var real = worktree.resolve("real-archived");
+        writeHeader(real, epicId, now);
+        Files.createSymbolicLink(archivedRoot.resolve("linked-2026-12-19"), real);
+
+        var lookup = resolver.lookupArchivedDirectory(epicId);
+
+        assertAll("the symbolic-link archive entry",
+                () -> assertInstanceOf(EpicLedgerResolver.ArchivedDirectory.Indeterminate.class, lookup,
+                        "a symbolic-link archive entry is indeterminate"),
+                () -> assertThrows(IllegalStateException.class, () -> resolver.existingArchivedDirectory(epicId),
+                        "the lookup never reads as no epic"));
+    }
+
+    @Test
     @DisplayName("the resolver refuses the primary checkout and takes only the shared epic worktree")
     void primaryCheckoutIsRefused() {
         var failure = assertThrows(IllegalArgumentException.class, () -> new EpicLedgerResolver(primary),

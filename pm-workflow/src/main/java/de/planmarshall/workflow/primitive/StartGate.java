@@ -391,7 +391,7 @@ public class StartGate {
         if (projectAndConfig instanceof Refused) {
             return projectAndConfig;
         }
-        var identifier = input.planId();
+        var identifier = identifier(input);
         var identifierRefusal = identifierRefusal(input, identifier);
         if (identifierRefusal != null) {
             return identifierRefusal;
@@ -408,16 +408,32 @@ public class StartGate {
     }
 
     @Nullable
+    private static String identifier(RecheckInput input) {
+        if (input.act() == Act.START_EPIC) {
+            return input.epicId() != null ? input.epicId() : input.planId();
+        }
+        return input.planId();
+    }
+
+    @Nullable
     private static Refused identifierRefusal(RecheckInput input, @Nullable String identifier) {
         if (identifier == null) {
             return null;
         }
+        var epicStart = input.act() == Act.START_EPIC;
+        var waiting = epicStart && !input.fromEpicRow() ? input.epicQueueRows().nonTerminalPlanIds() : Set.<String>of();
         var location = input.planLocation().locate(identifier);
+        if (epicStart && !input.fromEpicRow() && waiting.contains(identifier) && !location.unreadable()) {
+            var alternative = freeAlternative(identifier, input, waiting).orElse(null);
+            var detail = identifier + ": staged" + (alternative == null ? "" : "; free: " + alternative);
+            return Refused.builder().reason(PLAN_ID_TAKEN).detail(detail).alternative(alternative).build();
+        }
         if (location == PlanLocationPort.Location.FREE) {
             return null;
         }
-        var alternative = location == PlanLocationPort.Location.UNREADABLE ? null
-                : freeAlternative(identifier, input).orElse(null);
+        var waitingIds = epicStart ? waiting : input.epicQueueRows().nonTerminalPlanIds();
+        var alternative = location.unreadable() || !epicStart && location.epic() ? null
+                : freeAlternative(identifier, input, waitingIds).orElse(null);
         return Refused.builder().reason(PLAN_ID_TAKEN)
                 .detail(takenDetail(identifier, location, alternative)).alternative(alternative).build();
     }
@@ -427,7 +443,7 @@ public class StartGate {
         if (input.lifecycle() == LifecycleState.LIFECYCLE_CLOSED) {
             return Refused.builder().reason(LIFECYCLE_CLOSED).build();
         }
-        if (identifier != null && !input.fromEpicRow()
+        if (input.act() == Act.START_PLAN && identifier != null && !input.fromEpicRow()
                 && input.epicQueueRows().nonTerminalPlanIds().contains(identifier)) {
             return Refused.builder().reason(EPIC_POINTER_MISMATCH).detail(identifier).build();
         }
@@ -541,18 +557,18 @@ public class StartGate {
      * none. An identifier that cannot be changed (a recipe's, a pull request's, that of an epic's row; {@link
      * IdentifierMutability#FIXED}) or a place that cannot be read gets none.
      */
-    private static Optional<String> freeAlternative(String identifier, RecheckInput input) {
+    private static Optional<String> freeAlternative(String identifier, RecheckInput input,
+            Set<String> waiting) {
         if (input.mutability() == IdentifierMutability.FIXED || input.fromEpicRow()) {
             return Optional.empty();
         }
-        var waiting = input.epicQueueRows().nonTerminalPlanIds();
         for (var number = 1; number <= MAX_ALTERNATIVE_ATTEMPTS; number++) {
             var candidate = candidate(identifier, number);
             if (candidate.isEmpty()) {
                 return Optional.empty();
             }
             var location = input.planLocation().locate(candidate.get());
-            if (location == PlanLocationPort.Location.UNREADABLE) {
+            if (location.unreadable()) {
                 return Optional.empty();
             }
             if (location == PlanLocationPort.Location.FREE && !waiting.contains(candidate.get())) {
@@ -635,7 +651,9 @@ public class StartGate {
      * @param config            the team configuration state
      * @param fromLocalChanges  whether the plan starts from the local-changes source
      * @param planId            the candidate plan id; {@code null} for an epic
-     * @param planLocation      the plan-location port
+     * @param epicId            the candidate epic id; {@code null} for a plan, and optional for an epic where
+     *                          {@code planId} carries it as well
+     * @param planLocation      the port that answers for plans and epics alike
      * @param epicQueueRows     the non-terminal epic-row port
      * @param fromEpicRow       whether the plan starts from an epic row
      * @param mutability        whether the identifier can be changed; a fixed identifier gets no free alternative
@@ -651,7 +669,7 @@ public class StartGate {
      */
     @Builder
     public record RecheckInput(Act act, MachineOnboarding onboarding, ProjectFacts project, ConfigFacts config,
-    boolean fromLocalChanges, @Nullable String planId, PlanLocationPort planLocation,
+    boolean fromLocalChanges, @Nullable String planId, @Nullable String epicId, PlanLocationPort planLocation,
     EpicQueueRowPort epicQueueRows, boolean fromEpicRow, IdentifierMutability mutability,
     boolean epicRowLaunchable, LifecycleState lifecycle,
     SourceManifest manifest, Set<String> missingSourceIds, @Nullable String lessonRefusal,

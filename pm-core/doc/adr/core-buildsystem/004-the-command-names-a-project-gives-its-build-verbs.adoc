@@ -73,8 +73,28 @@ and shows the package manager it found (owed outside; see `doc/plans/owed-outsid
 than npm never has a `package-lock.json` written by an npm job of this runtime. A real `pyproject.toml` carrying an
 array of tables or a multi-line string beside its aliases is readable again.
 
+== Amendment of 2026-12-31 (PLAN-AR-41)
+
+* *Limits of the check.* `OtherPackageManager` reads `package.json` and `pnpm-workspace.yaml` up to 1 MiB and bounds
+  workspace patterns by length, brace groups and expansions; a pattern beyond the bound is `Unchecked`. `pnpm-workspace.yaml`
+  is read and its `packages` globs decide which subfolders are its members. Whatever the YAML or JSON reader throws for
+  a file's content is `Unchecked`, never an exception out of a start. A pattern form the check does not know, such as
+  `[ab]` or `+(a|b)`, is never read as no member: where the `package.json` owner belongs to another manager it is
+  `Unchecked`, and where the owner is npm's nothing changes; a `pnpm-workspace.yaml` pattern belongs to the pnpm
+  workspace, so an unknown form there is `Unchecked`. The `packageManager` field names the manager only in the form of a bounded npm
+  package name with an optional version after a non-leading `@`, so `@pnpm/exe@9` is `@pnpm/exe`; any other text
+  answers `another package manager` without repeating it. The reason a `package.json` is refused names why: `not valid
+  JSON` is kept for text that is none, and a member that occurs twice is named as such with bounded text.
+* *The package at the root.* A job of npm scoped to the package at the root of the tree — named by its path `.` or by
+  the module id discovery assigns to that path, carried as the request's `rootModuleId` — leaves the module-argument
+  group out for every source of the template when it runs at the tree root, so npm runs the script of the package it
+  stands in; a job scoped to a member keeps the group, and naming the root package from another working directory is
+  refused `argument_rejected`. A collision-suffixed root id is never inferred from the module set alone. The job's
+  record, budget key and ledger row name the module as before.
+
 == Source
 
 * PLAN-AR-37 deliverables 1 to 4 of the epic `pm-mcp-core-architecture`
+* PLAN-AR-41 deliverables 1 to 3 of the epic `pm-mcp-core-architecture`
 * Specification: `doc/specification/domain-extensions/08-catalogue-records.adoc#project-command-names`
 * Watch: `doc/implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-51`

@@ -59,11 +59,48 @@ public final class SettingsConflict extends RuntimeException {
      * @param currentValue     the current value of the setting; {@code null} when the document does not exist
      */
     public SettingsConflict(Path file, long expectedRevision, long currentRevision, @Nullable Object currentValue) {
-        super(message(file, expectedRevision, currentRevision));
+        this(file, expectedRevision, currentRevision, currentValue, message(file, expectedRevision, currentRevision));
+    }
+
+    private SettingsConflict(Path file, long expectedRevision, long currentRevision, @Nullable Object currentValue,
+            String message) {
+        super(message);
         this.file = file;
         this.expectedRevision = expectedRevision;
         this.currentRevision = currentRevision;
         this.currentValue = currentValue;
+    }
+
+    /**
+     * A write refused because no document is stored, whatever revision it named.
+     *
+     * @param file             the refused document
+     * @param expectedRevision the revision the write named
+     * @param lastRevision     the last revision a document of the store held, {@code 0} when none ever did
+     * @return the conflict carrying the last revision and no current value
+     */
+    public static SettingsConflict absent(Path file, long expectedRevision, long lastRevision) {
+        Objects.requireNonNull(file, "file");
+        return new SettingsConflict(file, expectedRevision, lastRevision, null,
+                "%s: %s: the write names revision %d, no document is stored (last revision %d)"
+                        .formatted(file, ERROR_CODE, expectedRevision, lastRevision));
+    }
+
+    /**
+     * A write refused because the document holds the same revision with another content, so the revision alone cannot
+     * name the change; the document of a change of a revision is checked by its content too.
+     *
+     * @param file         the refused document
+     * @param revision     the revision the write named and the document holds
+     * @param currentValue the content the document holds at that revision
+     * @return the conflict carrying the revision and that content
+     */
+    public static SettingsConflict sameRevision(Path file, long revision, Object currentValue) {
+        Objects.requireNonNull(file, "file");
+        Objects.requireNonNull(currentValue, "currentValue");
+        return new SettingsConflict(file, revision, revision, currentValue,
+                "%s: %s: the write names revision %d and another content than the stored document"
+                        .formatted(file, ERROR_CODE, revision));
     }
 
     /** Validates the revision pair and renders the refusal's message before the constructor's call to {@code super}. */

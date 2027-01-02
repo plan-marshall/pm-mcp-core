@@ -135,6 +135,16 @@ public final class ActivityRecorder {
     }
 
     /**
+     * Drops the pending report of a task, without touching the signals already reported for it. Called when a report
+     * fails at the attempt's end: the attempt ends anyway and the failed report is not made again.
+     *
+     * @param queueTaskId the task whose pending report is dropped
+     */
+    void forgetPending(String queueTaskId) {
+        pendingSignals.remove(queueTaskId);
+    }
+
+    /**
      * Delivers the signals of an entry whose journal commit was followed by a cleanup failure: the entry stands, and
      * the retry delivers its report instead of losing it. A report that throws keeps its signal and the signals behind
      * it pending, so a later call delivers the rest without repeating a signal already reported.

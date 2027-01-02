@@ -12,3 +12,4 @@ de.planmarshall.core.store.DecisionStructure$PartStructure=recommendation has no
 de.planmarshall.core.store.IntentAcceptance$Context=epic has no placeholder and null is accepted
 de.planmarshall.core.store.LessonFrontMatter$Retired=into has no placeholder and null is accepted
 de.planmarshall.core.store.WorkflowStatus$PolicyCounter=renewedFrom has no placeholder and null is accepted
+de.planmarshall.core.store.ReviewDraft=proposedChange has no placeholder and null is accepted

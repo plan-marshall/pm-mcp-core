@@ -120,6 +120,7 @@ class ExitBarrierTest {
                 .worktreeSha(sha).ledger(List.of()).scope(scope).build(), null);
         var gate = FreshnessGate.evaluate(FreshnessGate.Input.builder().ledgerReadable(true).ledgerRows(List.of())
                 .registeredNotations(Set.of()).requiredNotations(Set.of()).requiredModules(Map.of())
+                .buildSystems(Set.of())
                 .buildNotNecessary(scope.buildsNothing()).liveWorktreeSha(sha)
                 .routePrecedence(new RoutePrecedence(new BuildMap(Map.of()))).diffPathsSinceHead(head -> List.of())
                 .dirtyPathsNow(List.of()).build());

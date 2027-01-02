@@ -38,12 +38,14 @@ import de.planmarshall.core.store.EpicRegisterItem.Trigger;
  * without one, and its {@code promote} carries the drafted staged row with its section text. The rules bound of the
  * disposition's rewritten rules is {@link #RULES_MAX_LENGTH} (400), distinct from the register item's 512.
  * <p>
- * The draft is also the read-back guard: {@link #propose(String, Disposition)} holds a model's proposed change as a
- * value without changing the draft, {@link #accept(ProposedChange, String, ChatOrigin, Instant)} writes it as the
- * item's disposition, and {@link #discard(ProposedChange)} and {@link #instructAgain(ProposedChange)} leave the draft
- * unchanged. {@link #acceptRemaining(List, Map, Instant)} accepts the {@code keep} and {@code drop} proposals of the
- * remaining undecided items in one act that must list exactly the undecided items with the proposal shown to the
- * operator, and names the items a {@code promote} or {@code move_to_watches} proposal leaves open.
+ * The draft is also the read-back guard: it holds the one proposed change that waits for the operator's answer
+ * ({@link #proposedChange()}), with its item and the proposed disposition. {@link #propose(String, Disposition,
+ * Instant)} stores it and raises the revision; {@link #accept(ProposedChange, String, ChatOrigin, Instant)} writes it
+ * as the item's disposition, and {@link #discard(ProposedChange, Instant)} and {@link #instructAgain(ProposedChange,
+ * Instant)} leave the item unchanged, each removing the proposed change and raising the revision.
+ * {@link #acceptRemaining(List, Map, Instant)} accepts the {@code keep} and {@code drop} proposals of the remaining
+ * undecided items in one act that must list exactly the undecided items with the proposal shown to the operator, and
+ * names the items a {@code promote} or {@code move_to_watches} proposal leaves open.
  * <p>
  * Every decided item carries its own reviewed version, {@link Item#reviewedVersion()}: the version
  * ({@link EpicRegisterItemCodec#version(EpicRegisterItem)}) of the register record the disposition was taken against. A later disposition of another item never changes it, so the
@@ -53,12 +55,27 @@ import de.planmarshall.core.store.EpicRegisterItem.Trigger;
  * @param formatVersion the format version of the document; 1
  * @param revision      the draft's revision, raised by every write; 0 for a draft never written
  * @param register      the register under review
- * @param items         the reviewed items, in their order
- * @param updatedAt     the draft's last write
+ * @param items          the reviewed items, in their order
+ * @param proposedChange the one proposed change waiting for the operator's answer, or {@code null} when none waits
+ * @param updatedAt      the draft's last write
  * @since 0.1
  */
 @Builder(toBuilder = true)
-public record ReviewDraft(int formatVersion, long revision, Register register, List<Item> items, Instant updatedAt) {
+public record ReviewDraft(int formatVersion, long revision, Register register, List<Item> items,
+@Nullable ProposedChange proposedChange, Instant updatedAt) {
+
+    /**
+     * A draft without a proposed change waiting for the operator.
+     *
+     * @param formatVersion the format version of the document; 1
+     * @param revision      the draft's revision
+     * @param register      the register under review
+     * @param items         the reviewed items, in their order
+     * @param updatedAt     the draft's last write
+     */
+    public ReviewDraft(int formatVersion, long revision, Register register, List<Item> items, Instant updatedAt) {
+        this(formatVersion, revision, register, items, null, updatedAt);
+    }
 
     /** The one format version of the review draft document. */
     public static final int FORMAT_VERSION = 1;
@@ -137,6 +154,16 @@ public record ReviewDraft(int formatVersion, long revision, Register register, L
                         "A watches review cannot move an item to the watches: " + item.itemId());
             }
         }
+        if (proposedChange != null) {
+            var waiting = items.stream().filter(candidate -> candidate.itemId().equals(proposedChange.itemId()))
+                    .findFirst().orElseThrow(() -> new IllegalArgumentException(
+                    "The proposed change names an item the draft does not hold: "
+                            + proposedChange.itemId()));
+            if (!Objects.equals(waiting.disposition(), proposedChange.previous())) {
+                throw new IllegalArgumentException(
+                        "The proposed change's previous disposition is not the item's: " + proposedChange.itemId());
+            }
+        }
         Objects.requireNonNull(updatedAt, "updatedAt");
     }
 
@@ -185,64 +212,92 @@ public record ReviewDraft(int formatVersion, long revision, Register register, L
     }
 
     /**
-     * Holds a model's proposed change as a value waiting for the operator's read-back; the draft is not changed.
+     * Stores a model's proposed change waiting for the operator's answer and raises the revision. The proposed change
+     * carries the item's current disposition as the old side of the read-back; the items stay unchanged.
      *
      * @param itemId   the item the change applies to
      * @param proposed the model's proposed disposition
-     * @return the pending change, carrying the item's current disposition as the old side of the read-back
+     * @param at       the instant of the write
+     * @return the changed draft with the proposed change stored
      * @throws IllegalArgumentException if the draft holds no such item
      */
-    public ProposedChange propose(String itemId, Disposition proposed) {
+    public ReviewDraft propose(String itemId, Disposition proposed, Instant at) {
         Objects.requireNonNull(proposed, "proposed");
+        Objects.requireNonNull(at, "at");
         var current = requireItem(itemId);
-        return new ProposedChange(current.itemId(), current.disposition(), proposed);
+        return new ReviewDraft(formatVersion, nextRevision(), register, items,
+                new ProposedChange(current.itemId(), current.disposition(), proposed), at);
     }
 
     /**
-     * The operator's accept of a model's proposed change: the item's disposition becomes the proposed one.
+     * The operator's accept of a model's proposed change: the item's disposition becomes the proposed one, the
+     * proposed change is removed and the revision is raised.
      *
-     * @param change     the pending change
+     * @param change     the pending change, which must be the draft's stored one
      * @param reviewedVersion the version of the register record the change was read back against
      * @param origin     the chat and the turn of the proposal, or {@code null} for a change no chat led to
      * @param at         the instant of the write
-     * @return the changed draft
-     * @throws IllegalArgumentException if the item is unknown or its disposition changed since the proposal
+     * @return the changed draft without a waiting proposed change
+     * @throws IllegalArgumentException if no such change waits, or the item is unknown or its disposition changed
+     *                                  since the proposal
      */
     public ReviewDraft accept(ProposedChange change, String reviewedVersion, @Nullable ChatOrigin origin, Instant at) {
         Objects.requireNonNull(change, MEMBER_CHANGE);
         Objects.requireNonNull(reviewedVersion, MEMBER_REVIEWED_VERSION);
+        Objects.requireNonNull(at, "at");
+        requireWaiting(change);
         var current = requireItem(change.itemId());
         if (!Objects.equals(current.disposition(), change.previous())) {
             throw new IllegalArgumentException("The disposition changed since the proposal: " + change.itemId());
         }
-        return replace(change.itemId(), at,
-                item -> new Item(item.itemId(), item.proposal(), change.proposed(), reviewedVersion, origin));
+        var changed = new ArrayList<Item>();
+        for (var item : items) {
+            changed.add(item.itemId().equals(current.itemId())
+                    ? new Item(item.itemId(), item.proposal(), change.proposed(), reviewedVersion, origin)
+                    : item);
+        }
+        return new ReviewDraft(formatVersion, nextRevision(), register, changed, null, at);
     }
 
     /**
-     * The operator's discard of a model's proposed change: the item stays unchanged.
+     * The operator's discard of a model's proposed change: the item stays unchanged, the proposed change is removed
+     * and the revision is raised.
      *
-     * @param change the pending change
-     * @return this draft, unchanged
-     * @throws IllegalArgumentException if the item is unknown
+     * @param change the pending change, which must be the draft's stored one
+     * @param at     the instant of the write
+     * @return the changed draft without a waiting proposed change
+     * @throws IllegalArgumentException if no such change waits
      */
-    public ReviewDraft discard(ProposedChange change) {
+    public ReviewDraft discard(ProposedChange change, Instant at) {
         Objects.requireNonNull(change, MEMBER_CHANGE);
-        requireItem(change.itemId());
-        return this;
+        Objects.requireNonNull(at, "at");
+        requireWaiting(change);
+        return new ReviewDraft(formatVersion, nextRevision(), register, items, null, at);
     }
 
     /**
-     * The operator's instruct-again answer to a model's proposal: the change is dropped and the item stays unchanged.
+     * The operator's instruct-again answer to a model's proposal: the proposed change is removed, the item stays
+     * unchanged and the revision is raised.
      *
-     * @param change the pending change
-     * @return this draft, unchanged
-     * @throws IllegalArgumentException if the item is unknown
+     * @param change the pending change, which must be the draft's stored one
+     * @param at     the instant of the write
+     * @return the changed draft without a waiting proposed change
+     * @throws IllegalArgumentException if no such change waits
      */
-    public ReviewDraft instructAgain(ProposedChange change) {
+    public ReviewDraft instructAgain(ProposedChange change, Instant at) {
         Objects.requireNonNull(change, MEMBER_CHANGE);
-        requireItem(change.itemId());
-        return this;
+        Objects.requireNonNull(at, "at");
+        requireWaiting(change);
+        return new ReviewDraft(formatVersion, nextRevision(), register, items, null, at);
+    }
+
+    private void requireWaiting(ProposedChange change) {
+        if (proposedChange == null) {
+            throw new IllegalArgumentException("The draft holds no proposed change: " + change.itemId());
+        }
+        if (!proposedChange.equals(change)) {
+            throw new IllegalArgumentException("The proposed change is not the stored one: " + change.itemId());
+        }
     }
 
     /**
@@ -285,7 +340,8 @@ public record ReviewDraft(int formatVersion, long revision, Register register, L
         if (leftOpen.size() == remaining.size()) {
             return new Remaining(this, leftOpen);
         }
-        return new Remaining(new ReviewDraft(formatVersion, nextRevision(), register, changed, at), leftOpen);
+        return new Remaining(new ReviewDraft(formatVersion, nextRevision(), register, changed,
+                proposedChangeAfter(changed), at), leftOpen);
     }
 
     private static Item accepted(Item item, Disposition disposition, Map<String, String> reviewed) {
@@ -354,7 +410,21 @@ public record ReviewDraft(int formatVersion, long revision, Register register, L
         for (var item : items) {
             changed.add(item.itemId().equals(current.itemId()) ? change.apply(item) : item);
         }
-        return new ReviewDraft(formatVersion, nextRevision(), register, changed, at);
+        return new ReviewDraft(formatVersion, nextRevision(), register, changed,
+                proposedChangeAfter(changed), at);
+    }
+
+    /** The waiting change survives a change to another item, and is cleared when its own item's disposition moves. */
+    private @Nullable ProposedChange proposedChangeAfter(List<Item> changed) {
+        if (proposedChange == null) {
+            return null;
+        }
+        for (var item : changed) {
+            if (item.itemId().equals(proposedChange.itemId())) {
+                return Objects.equals(item.disposition(), proposedChange.previous()) ? proposedChange : null;
+            }
+        }
+        return null;
     }
 
     private long nextRevision() {

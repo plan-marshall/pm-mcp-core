@@ -12,6 +12,7 @@ package de.planmarshall.runtime.kit;
 import static de.planmarshall.runtime.kit.KitItemFixtures.id;
 import static de.planmarshall.runtime.kit.KitItemFixtures.tool;
 import static de.planmarshall.runtime.kit.KitItemFixtures.word;
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.easymock.EasyMock.eq;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.expectLastCall;
@@ -20,9 +21,12 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -37,6 +41,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.kit.ItemLabels;
 import de.planmarshall.core.kit.UpstreamToolName;
+import de.planmarshall.core.role.corpus.JsonValue;
 import de.planmarshall.runtime.credentials.CredentialAccount;
 import de.planmarshall.runtime.credentials.SecretStoreException;
 import de.planmarshall.runtime.kit.KitIntakePorts.Fetch;
@@ -104,11 +109,85 @@ class KitIntakeServerTest {
                 () -> assertEquals(Set.of("navigate"), waiting.intake().parts().keySet(),
                         "every tool is screened"),
                 () -> assertEquals(listDigest, item.source().pin(), "the tool list's digest is the pin"),
+                () -> assertEquals(listDigest, item.sendsConfirmed(),
+                        "the record holds the digest of the confirmed list"),
+                () -> assertNull(item.licence(), "an item without a stated licence records none"),
                 () -> assertEquals(List.of(navigate), item.server().tools(), "the fetched tools are recorded"),
                 () -> assertTrue(item.server().authenticated(), "the server is recorded as authenticated"),
                 () -> assertFalse(waiting.toString().contains(secret), "the wait never shows the credential"),
                 () -> assertFalse(Files.exists(fixture.skillDirectory(serverId)), "a server has no files"));
         fixture.verifyPorts();
+    }
+
+    @Test
+    @DisplayName("the confirmation shows the host and each parameter with its required mark")
+    void confirmationShowsHostAndParameters() {
+        var schema = "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{"
+                + "\"depth\":{\"type\":\"integer\"},\"url\":{\"type\":\"string\"}},\"required\":[\"url\"]}";
+        var navigate = KitTool.builder().name("navigate").description(word())
+                .inputSchema((JsonValue.JsonObject) JsonValue.parse(schema.getBytes(UTF_8))).build();
+        offers(navigate);
+        var intake = fixture.start();
+
+        var waiting = proposed(intake.add(request()));
+
+        var sends = waiting.intake().callSends().orElseThrow();
+        var tool = sends.tools().getFirst();
+        assertAll(
+                () -> assertEquals(URI.create(location).getHost(), sends.host(),
+                        "the confirmation names the host of the URL"),
+                () -> assertEquals("navigate", tool.tool(), "the tool is named by its fetched name"),
+                () -> assertEquals(List.of(new KitCallSends.Parameter("depth", false),
+                                new KitCallSends.Parameter("url", true)), tool.parameters(),
+                        "each parameter is named with its required mark"));
+        fixture.verifyPorts();
+    }
+
+    @Test
+    @DisplayName("adding the server again with another list shows it anew and records the new digest")
+    void anotherListShownAnewAndRecorded() {
+        var first = tool("navigate");
+        var second = KitTool.builder().name("search").description(word())
+                .inputSchema((JsonValue.JsonObject) JsonValue.parse(
+                        "{\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\"}}}".getBytes(UTF_8)))
+                .build();
+        fixture.secrets.put(account(), secret);
+        expectLastCall().times(2);
+        expect(fixture.users.usersOf(serverId)).andReturn(List.of());
+        expect(fixture.connector.tools(eq(KitSourceKind.REMOTE), eq(location), eq(secret)))
+                .andReturn(new Fetch.Done<>(List.of(first)))
+                .andReturn(new Fetch.Done<>(List.of(second)));
+        var intake = fixture.start();
+
+        var firstWaiting = proposed(intake.add(request()));
+        var firstItem = assertInstanceOf(KitIntakeStep.Recorded.class,
+                intake.confirm(firstWaiting, fixture.confirmation(LABELS, provides)), "the first server is recorded")
+                .item();
+        var againWaiting = proposed(intake.add(request()));
+        var secondItem = assertInstanceOf(KitIntakeStep.Recorded.class,
+                intake.confirm(againWaiting, fixture.confirmation(LABELS, provides)),
+                "the added again server is recorded").item();
+
+        assertAll(
+                () -> assertEquals(List.of(second), againWaiting.intake().tools(),
+                        "the confirmation shows the new list anew"),
+                () -> assertEquals(firstWaiting.intake().digests().get(KitDigests.TOOL_LIST),
+                        firstItem.sendsConfirmed(), "the first digest is recorded"),
+                () -> assertEquals(againWaiting.intake().digests().get(KitDigests.TOOL_LIST),
+                        secondItem.sendsConfirmed(), "the new digest is recorded"),
+                () -> assertNotEquals(firstItem.sendsConfirmed(), secondItem.sendsConfirmed(), "the two lists have different digests"));
+        fixture.verifyPorts();
+    }
+
+    @Test
+    @DisplayName("a server with an id of one character is refused at the intake")
+    void oneCharacterServerIdRefused() {
+        var intake = fixture.start();
+
+        var refused = assertInstanceOf(KitIntakeStep.Refused.class,
+                intake.add(request().toBuilder().itemId("a").build()), "the one-character id is refused");
+
+        assertEquals("item_invalid", refused.reason(), "the refusal names the id grammar");
     }
 
     @Test

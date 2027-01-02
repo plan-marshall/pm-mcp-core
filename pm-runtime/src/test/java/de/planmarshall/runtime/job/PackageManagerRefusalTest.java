@@ -13,21 +13,29 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import de.planmarshall.core.config.EffectiveConfigKeys;
+import de.planmarshall.core.service.JobRunner;
+import de.planmarshall.core.store.JobId;
+import de.planmarshall.core.store.JobRecord;
+import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ProjectEnrolment.Argv;
 import de.planmarshall.core.store.ProjectEnrolment.Build;
@@ -202,5 +210,63 @@ class PackageManagerRefusalTest {
                         "The unchecked package manager is verb_not_supported"),
                 () -> assertTrue(refusal.detail().contains("could not be checked"),
                         "The refusal says the package manager was unchecked"));
+    }
+
+    @Test
+    @DisplayName("a scoped packageManager field with a version refuses the npm job")
+    void scopedManagerFieldRefuses() throws Exception {
+        writePackageJson("{\"packageManager\":\"@pnpm/exe@9\"}");
+        var request = fixture.request(fixture.root.toString(), new HostToolBuild("verify", null));
+
+        assertPipelineRefused("@pnpm/exe", fixture.verify(fixture.pipeline(), request));
+    }
+
+    @Test
+    @DisplayName("arbitrary manager text leaves no line break and no repeated text in the refusal detail")
+    void arbitraryManagerTextIsNotInDetail() throws Exception {
+        writePackageJson("{\"packageManager\":\"x\\nWARN forged@1\"}");
+        var request = fixture.request(fixture.root.toString(), new HostToolBuild("verify", null));
+
+        var outcome = fixture.verify(fixture.pipeline(), request);
+
+        var refusal = assertInstanceOf(JobVerification.Refused.class, outcome,
+                "the arbitrary manager text refuses the npm job").refusal();
+        assertAll(
+                () -> assertEquals(Reason.VERB_NOT_SUPPORTED, refusal.reason(),
+                        "arbitrary manager text is verb_not_supported"),
+                () -> assertFalse(refusal.detail().contains("\n"), "the refusal detail has no line break"),
+                () -> assertFalse(refusal.detail().contains("forged"),
+                        "the refusal detail does not repeat the text"));
+    }
+
+    @Test
+    @EnabledOnOs(OS.LINUX)
+    @DisplayName("a refused npm job through the runner starts no process and records the code alone")
+    void refusedJobThroughRunnerStartsNothing() throws Exception {
+        writePackageJson("{\"packageManager\":\"pnpm@9.0.0\"}");
+        var home = FakePmExec.install(fixture.base.resolve("home"), FakePmExec.Mode.REPORT);
+        var runner = SubprocessJobRunner.builder().base(fixture.base).lockManager(fixture.locks)
+                .pipeline(fixture.pipeline()).launcher(new PmExecLauncher(home))
+                .termination(new TerminationProtocol(ProcessGroupSignals.system()))
+                .environment((job, jobId) -> Map.of("PATH", "/usr/bin:/bin"))
+                .probeEnvironment((candidate, jobId) -> Map.of("PATH", "/usr/bin:/bin"))
+                .parser(new BuildOutputParser()).primitives(request -> Optional.empty()).build();
+        var scope = new JobRecord.Scope(JobRecord.Scope.Type.WORKSPACE, null);
+        var request = fixture.request(fixture.root.toString(), new HostToolBuild("verify", null));
+
+        var result = runner.start(new JobRunner.StartRequest<>(JobId.Kind.BUILD, scope, "npm:verify", 60,
+                new JobRecord.BudgetDerivation(JobRecord.BudgetDerivation.Kind.FLOOR_DEFAULT, null), request, null));
+        var store = JobRecordStore.ofProject(fixture.base, fixture.project);
+        var jobRecord = store.records().getFirst();
+
+        assertAll(
+                () -> assertEquals(new JobRunner.StartResult.Refused("verb_not_supported"), result,
+                        "the runner refuses the npm job"),
+                () -> assertEquals(JobRecord.Fate.REFUSED, jobRecord.fate(),
+                        "the job record records the refusal"),
+                () -> assertNull(jobRecord.spawnedAt(), "nothing was started for the npm job"),
+                () -> assertEquals("verb_not_supported", jobRecord.refusalReason(),
+                        "the record carries the code alone"),
+                () -> assertFalse(Files.exists(store.logPath(jobRecord.jobId())), "no job log was created"));
     }
 }

@@ -42,6 +42,10 @@ import de.planmarshall.core.testing.assertions.SchemaPins.Pin;
  * deliverable 3; {@code de/planmarshall/core/store/fact-module-discovery.schema.json} replaces the closed
  * {@code build_systems} enumeration by the id grammar and {@code de/planmarshall/core/buildsystem/build-system-v1.schema.json}
  * is added at version 1 by PLAN-AR-15 deliverable 2.</li>
+ * <li>{@code de/planmarshall/core/store/review-draft.schema.json}: adds the member {@code proposed_change}
+ * (the one proposed change waiting for the operator's answer) under {@code format_version: 1} per standing rule R13 —
+ * decided by ADR {@code pm-core/doc/adr/core-store/187-the-review-draft-holds-the-proposed-change.adoc}, for
+ * PLAN-CL-129 deliverable 6.</li>
  * <li>{@code de/planmarshall/core/store/review-draft.schema.json}: adds the disposition's {@code trigger} and the drafted
  * row's shape under {@code format_version: 1} per standing rule R13 — decided by ADR
  * {@code pm-core/doc/adr/core-store/121-the-review-draft-carries-the-watch-trigger-and-the-drafted-row-with-its-section-text.adoc}.</li>
@@ -60,6 +64,9 @@ import de.planmarshall.core.testing.assertions.SchemaPins.Pin;
  * <li>{@code de/planmarshall/core/store/job-record.schema.json}: adds the worker endpoints, profile source and digest,
  * build egress and hosts, in place under {@code format_version: 1} per PLAN-CL-73 and R13; {@code lease-owner.schema.json}
  * names the recording build in the entry description.</li>
+ * <li>{@code de/planmarshall/core/store/change-ledger-record.schema.json}: adds the member {@code build_system} and its
+ * tie to a canonical gate row in place under {@code format_version: 1} per standing rule R13 — decided by ADR
+ * {@code pm-core/doc/adr/core-store/186-a-row-names-its-build-system.adoc}, for PLAN-AR-38 deliverable 1.</li>
  * <li>{@code de/planmarshall/core/store/change-ledger-record.schema.json}: adds {@code baseline_debt_only} to the closed
  * proof-source enumeration and makes the debt-only provenance one rule in place under {@code format_version: 1} per
  * standing rule R13 — decided by ADR {@code pm-core/doc/adr/core-build/024-the-fail-closed-verdict-reports-no-debt-and-the-red-needs-a-measured-cause.adoc}
@@ -201,6 +208,11 @@ import de.planmarshall.core.testing.assertions.SchemaPins.Pin;
  * list {@code continuation.fallback_reason} in place under {@code format_version: 1} per standing rule R13 — decided by
  * ADR {@code pm-core/doc/adr/core-queue/016-a-held-task-withdrawn-by-a-revision-falls-back-with-plan-revised.adoc},
  * for PLAN-CL-114 deliverable 2.</li>
+ * <li>{@code de/planmarshall/core/config/consents.schema.json}: adds the five consents to updates and the onboarding
+ * consent {@code scan_toolchains} in place under {@code format_version: 1} per standing rule R13 — decided by ADRs
+ * {@code pm-core/doc/adr/core-config/021-the-update-consents-are-standing-consents-of-their-own.adoc} and
+ * {@code pm-core/doc/adr/core-config/022-scan-toolchains-is-a-machine-onboarding-consent.adoc}, for PLAN-KIT-21
+ * deliverables 1 and 5(a), which the pin names since.</li>
  * <li>{@code de/planmarshall/core/architecture/enriched.schema.json}, {@code de/planmarshall/core/config/consents.schema.json},
  * {@code de/planmarshall/core/store/chat-turn.schema.json} and the status list of
  * {@code de/planmarshall/core/store/queue-row.schema.json}: the ADR their pins below name decided the change.</li>
@@ -246,8 +258,8 @@ class ConfigFileKindPinTest {
                         "33ff52bb47cf4685ee3725c36cf14c40e413e2b2c828de9d65f9efb10fe1da05"));
         pins.put("de/planmarshall/core/config/consents.schema.json",
                 Pin.changed(
-                        "pm-core/doc/adr/core-config/019-unenforced-egress-is-accepted-by-a-standing-consent-read-at-every-start.adoc",
-                        "65037e470995dbfe389649b2769a24a81161917742d4f64fc7e4373bbf24c71b"));
+                        "pm-core/doc/adr/core-config/022-scan-toolchains-is-a-machine-onboarding-consent.adoc",
+                        "11f2ec7ed531516c86be8147dd186d8f8505921e0cbb5882f09470cb8757d361"));
         pins.put("de/planmarshall/core/config/local-config.schema.json",
                 Pin.changed("pm-core/doc/adr/core-config/016-an-absent-kit-is-not-an-empty-kit.adoc",
                         "1ebc9309af6921c31d9c2251c1556ceeb444e28c1a3fe3cc60a6f9f9b7904ff6"));
@@ -271,8 +283,8 @@ class ConfigFileKindPinTest {
                         "8fcb517bd0b0ce190ebe7ade29abd3614b437c0a68b524f334c51f259a5e44bb"));
         pins.put("de/planmarshall/core/profile/harness-profile-v1.schema.json",
                 Pin.unversioned("a harness profile is a published contract pinned by schema_version, not format_version;"
-                        + " amended by ADR core-profile/030",
-                        "d57dac85464ff512df28f57acfe5335ccbf51aff51ecd491a2a52a6838e472c3"));
+                        + " amended by ADR core-profile/031",
+                        "71c447b5fd1b0072d8988b10591782fc0926b13f05e2a4bc7d005ab909b84de4"));
         pins.put("de/planmarshall/core/queue/activity-entry.schema.json",
                 Pin.changed("pm-core/doc/adr/core-queue/015-the-call-id-is-an-optional-member-left-out-when-absent.adoc",
                         "280cc03652a95bf17ebfa32d2bd84ef5e240477f6119c7a1403624a43a9c192a"));
@@ -316,8 +328,8 @@ class ConfigFileKindPinTest {
                 Pin.changed("pm-core/doc/adr/core-store/132-the-job-record-budget-key-accepts-the-build-system-id-grammar.adoc",
                         "c0e94cc54d6019fe929a66f5dba8297d7fd3fad3a454aaba392fa308f00a0356"));
         pins.put("de/planmarshall/core/store/change-ledger-record.schema.json",
-                Pin.changed("pm-core/doc/adr/core-store/162-the-fix-commit-is-an-origin-of-the-commit-row.adoc",
-                        "8b1c6cf9f7ab04e75e32d0580f169cacdf9b19d8a04b7626c293b9a7f4c20b2d"));
+                Pin.changed("pm-core/doc/adr/core-store/186-a-row-names-its-build-system.adoc",
+                        "110dd487b3f485d24f29e5d705c112a62236a59e7e3140851e5280f942bf5f25"));
         pins.put("de/planmarshall/core/store/chat-record.schema.json",
                 Pin.changed("pm-core/doc/adr/core-store/112-the-chat-record-is-one-file-per-subject-at-the-transcripts-location.adoc",
                         "aa445f4b50079d20934a49c7206e0afeb42b91570673866cb4568062eb6adea7"));
@@ -426,8 +438,8 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/store/merge-queue.schema.json",
                 Pin.of("459e215be12db62bf8c22da288b2866ed31601f9e0b90cf33e6bc91493eafc47"));
         pins.put("de/planmarshall/core/store/review-draft.schema.json",
-                Pin.changed("pm-core/doc/adr/core-store/185-the-epic-drafts-carry-a-revision-and-refuse-a-stale-write.adoc",
-                        "ede16150f833e08458b4acb138bee93cb1b358ebeb154d5bc24c48d050355903"));
+                Pin.changed("pm-core/doc/adr/core-store/187-the-review-draft-holds-the-proposed-change.adoc",
+                        "c283045a522f43acd375b9b259c208b5d5f837b06d815a97ef900bf91df9c22f"));
         pins.put("de/planmarshall/core/store/sanity-dependencies.schema.json",
                 Pin.of("196ff69b16b928fa58e780a8e172017e8fa4451af2c4bf1e40c1e1699739134e"));
         pins.put("de/planmarshall/core/store/sanity-markers.schema.json",

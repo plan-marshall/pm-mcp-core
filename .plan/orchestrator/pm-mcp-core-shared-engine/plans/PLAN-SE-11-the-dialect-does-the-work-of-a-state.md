@@ -3,8 +3,9 @@
 epic: pm-mcp-core-shared-engine
 workstream: WS-02-the-engine
 lane: runbook
+runner: land-spec
 
-> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
+> Staged plan spec, one shippable unit of work, ready for the `/land-spec` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
 
 ## First Instruction: Read The Standing Rules
 
@@ -47,7 +48,7 @@ One pull request. One commit per deliverable, unless one says otherwise. Each de
 
 ## Standing Constraints
 
-- **Runner (operator, 2026-12-30): the runbook lane** (`plan-marshall:runbook-lane`). "At outline" in this spec means before the code that builds on the point is written; "the progress note" is the lane's progress file. No deliverable is left out: where a "Done when" cannot be met as written, the lane asks the operator before the merge. The pages and the code of `cuioss/cui-workflow` are public and are read on the web at the commit this spec names, because the lane reads nothing outside this repository from the disk.
+- **Runner (operator, 2027-01-02): the project skill `land-spec`** (`.claude/skills/land-spec/SKILL.md`). "At outline" in this spec means before the code that builds on the point is written; "the progress note" is its progress file. No deliverable is left out: where a "Done when" cannot be met as written, the run asks the operator before the merge. The pages and the code of `cuioss/cui-workflow` are public and are read on the web at the commit this spec names.
 - **What must not change (WFP-1, -3, -4, -5):** every unit reads, verifies, prints and runs the same; `status.json` and the golden files are byte-identical; `pm-core`, `pm-runtime` and the providers do not see the core.
 - **A dead end is reported and not built around.** If the core would have to know what a job, a role or a phase is, the plan stops and the decision "one core" goes back to the operator (cui-workflow ADR-0001). A missing piece of the core is asked for in `cuioss/cui-workflow` and named in the landing.
 - **Settled (Orchestrator, 2026-12-27):** no effect type is needed (`Void`), because pm's primitives act themselves; the outline checks this once more, because `Step.Held` does not say whether a primitive raised a condition or the hold answered, nor which outcome was routed (PLAN-SE-03 needs both).
@@ -55,21 +56,21 @@ One pull request. One commit per deliverable, unless one says otherwise. Each de
 - Out of scope: the hold and the walk from state to state (PLAN-SE-03); the rules of pm for the arguments of a call (PLAN-SE-13); the way to `VerifiedUnits` and the outcomes of a step state (PLAN-SE-12); a change of the core itself, which is a pull request in `cui-workflow`.
 - Where this spec asks that a test fails without the change, the failing run is made at the merge base with `origin/main`; no old commit is built.
 - ADR rule: the next free number of each ADR directory at outline time (R11); look at the open pull requests for one that takes it.
-- **One pull request.** The 100 files a review covers are its limit: where the estimate passes them, the lane asks the operator before the first commit.
+- **One pull request.** The 100 files a review covers are its limit: where the estimate passes them, the plan is split as `land-spec` says (_Setup_ 1).
 - Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin beyond what a deliverable names. No `catch` of `Exception` or `RuntimeException` beyond the sites ADR 035 records.
-- Build: `verify -Ppre-commit` (its rewrites reviewed; a rewrite of a file that is not this plan's goes in its own commit), `verify -Pcoverage` green, the full `verify` at the head included. The builds of the gate run as the lane says (its section _Build gate_): a full `verify` outlasts the shell's bound on this host, so its split form is used where the bound expires. Targeted `-Dtest` and per-module runs serve the work before the gate and replace none of it.
-- **Sonar:** issues are fixed in a pushed commit. The open-finding read at the head (issues plus security hotspots to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator before the merge.
+- Build: `verify -Ppre-commit` (its rewrites reviewed; a rewrite of a file that is not this plan's goes in its own commit), `verify -Pcoverage` green, the full `verify` at the head included. The builds run as `land-spec` says; where this line and the skill differ on how a build is started, waited for or combined, the skill holds. Targeted `-Dtest` and per-module runs serve the work before the gate and replace none of it.
+- **Sonar:** issues are fixed in a pushed commit. The open-finding read at the head (issues plus security hotspots to review; `unknown` for a failed read and never `0`) is `0` and the quality gate is green before the merge; the run dismisses none without the operator's word.
 
 ## Claim Labels
 
 - OBSERVED: A step of the core returns the instance and the effects, and no list of the states it passed.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@60b736b Step.java:47-149
+  - verdict: corroborated | checked_at: d18a5bb92 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@60b736b Step.java:47-149
 - OBSERVED: `PrimitiveAction.run`, `PlanAtom.evaluate`, `PlanStepKind.enter` and `PlanStepKind.on` throw, because PLAN-SE-01 wrote them for reading (`landings/PLAN-SE-01.md`).
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: PlanAtom.java:122; PlanStepKind.java:159,164; PrimitiveAction.java:95
+  - verdict: corroborated | checked_at: d18a5bb92 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: PlanAtom.java:122; PlanStepKind.java:159,164; PrimitiveAction.java:95
 - OBSERVED: The core asks the input resolver, for each input it binds that the call leaves out or writes as a name, first whether it declines and then for the value, and holds the value against the type; a value of another type ends the step `Unsettled`.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@60b736b Passage.java:358-390; CallsCheck.java isOwed, fits, binds; CallBinding.java resolve, resolveSlot, validate
+  - verdict: corroborated | checked_at: d18a5bb92 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@60b736b Passage.java:358-390; CallsCheck.java isOwed, fits, binds; CallBinding.java resolve, resolveSlot, validate
 - OBSERVED: The core takes the grant of a `GuardClause` as one more term of an `and` with the expression, and a `NotHeld` without a declared reason key as a fault.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@60b736b GuardDecision.java of, clause, all; GuardEvaluator.java evaluate(GuardSpec, GuardFacts)
+  - verdict: corroborated | checked_at: d18a5bb92 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@60b736b GuardDecision.java of, clause, all; GuardEvaluator.java evaluate(GuardSpec, GuardFacts)
 
 ## Expected Surface
 
@@ -95,7 +96,7 @@ One pull request. One commit per deliverable, unless one says otherwise. Each de
 ## Hand-Off Command
 
 ```text
-/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-shared-engine/plans/PLAN-SE-11-the-dialect-does-the-work-of-a-state.md
+/land-spec .plan/orchestrator/pm-mcp-core-shared-engine/plans/PLAN-SE-11-the-dialect-does-the-work-of-a-state.md
 ```
 
 ## Write-Boundary

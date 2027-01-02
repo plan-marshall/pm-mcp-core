@@ -372,6 +372,22 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/upstream/UpstreamServer
 Documentation (the draining list): link:../pm-runtime/doc/developer/runtime-start.adoc#_the_operator_s_control_of_the_runtime[Runtime Start Developer Guide § The Operator's Control of the Runtime],
 link:../pm-runtime/doc/adr/runtime-start/039-the-draining-list-is-read-from-the-participants-and-announced-at-most-once-a-second.adoc[ADR runtime-start/039]
 
+Implementation (a drain that ends its participants whatever one does, PLAN-CL-129 deliverable 3: a participant whose
+`running()` throws is read like one that cannot be read — the list is incomplete, `PM_RUNTIME-197` names the
+participant, and every phase runs for it and the others at the first read, the watcher and the status; the listener is
+called without the drain's monitor, no announcement begins after the end or a withdrawal while one begun may finish,
+the participants are read outside the lock, and the announcement interval uses a monotonic clock):
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/RuntimeDrain.java[RuntimeDrain],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/DrainParticipant.java[DrainParticipant],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/log/RuntimeLogMessages.java[RuntimeLogMessages]
+
+Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/RuntimeDrainTest.java[RuntimeDrainTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/RuntimeControlTest.java[RuntimeControlTest]
+
+Documentation: link:../pm-runtime/doc/developer/runtime-start.adoc[Runtime Start Developer Guide],
+link:../pm-runtime/doc/adr/runtime-start/039-the-draining-list-is-read-from-the-participants-and-announced-at-most-once-a-second.adoc[ADR runtime-start/039],
+link:../doc/adr/035-the-generic-catch-sweep-narrows-or-records-every-site.adoc[ADR 035]
+
 [#PM-ARCH-8]
 === PM-ARCH-8: Server-Driven Continuation & Connection Independence
 
@@ -1712,6 +1728,20 @@ Documentation: link:../pm-runtime/doc/developer/runtime-question.adoc[The Questi
 link:../pm-runtime/doc/adr/runtime-question/009-the-answer-body-is-one-closed-schema-and-its-reader-derives-the-kind.adoc[ADR runtime-question/009],
 link:../pm-core/doc/developer/core-store.adoc#_question_log[Scope Stores Developer Guide § The Question Log]
 
+Implementation (the answer body's refusals and the whole-body path, PLAN-CL-129 deliverable 6: an unknown member is
+refused at its object's pointer and unreadable or repeated JSON at the body as a whole, so no refusal repeats the
+operator's words even in a member name; a whole body of each question type (`one`, `several`, `value`) is read through
+`AnswerBodyReader` and the test builds the `AnswerRequest` for `DecisionAnswerEndpoint`, whose stored record is read
+back; the endpoint takes the request and does not call the reader in production — this is the tested path, not a
+production wiring):
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/question/AnswerBodyReader.java[AnswerBodyReader],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/question/DecisionAnswerEndpoint.java[DecisionAnswerEndpoint]
+
+Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/question/AnswerBodyReaderTest.java[AnswerBodyReaderTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/question/DecisionAnswerEndpointTest.java[DecisionAnswerEndpointTest]
+
+Documentation: link:../pm-runtime/doc/developer/runtime-question.adoc[The Question Side of the Operator Decisions Developer Guide]
+
 [#PM-WF-13]
 === PM-WF-13: Finalize Step Ordering Bands, Verdict Currency & Pre-Merge Barrier
 
@@ -2652,6 +2682,42 @@ link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_decomposition_its_chec
 link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_review_commit[§ The Review Commit],
 link:../pm-workflow/doc/developer/workflow-primitive.adoc#_main_types[Primitive Package Developer Guide § Main Types],
 link:../pm-core/doc/adr/core-store/185-the-epic-drafts-carry-a-revision-and-refuse-a-stale-write.adoc[ADR core-store/185],
+link:../pm-workflow/doc/adr/workflow-epic/021-the-decomposition-commit-reads-the-stored-draft-at-the-agreed-revision.adoc[ADR workflow-epic/021],
+link:../pm-workflow/doc/adr/workflow-primitive/003-the-refused-start-names-a-free-alternative.adoc[ADR workflow-primitive/003]
+
+Implementation (the draft revision and commit mark, the epic identifier check and the stored proposed change of
+PM-WF-15, PLAN-CL-129 deliverables 4 to 6: a write of either epic draft names `0` while no draft is stored and any
+other revision is refused `conflict` with the last revision and no draft; `decomposition-committed` says that a commit
+made the deletion and a repeated commit of the same draft is done whatever changed in the ledger since, while a draft
+discarded without a commit is never done and every other agreement to an unstated draft is a conflict; the re-check
+takes the identifier of an epic, refuses a live, archived or deleted plan or epic and a waiting row with a free
+alternative, refuses a plan whose name an epic has without one and counts an unreadable epic place as taken without
+one; `review.json` stores the one `proposed_change` waiting for the operator's answer and each of the three answers
+removes it and raises the revision):
+link:../pm-core/src/main/java/de/planmarshall/core/store/DecompositionDraftStore.java[DecompositionDraftStore],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReviewDraft.java[ReviewDraft],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReviewDraftCodec.java[ReviewDraftCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReviewDraftStore.java[ReviewDraftStore],
+link:../pm-core/src/main/java/de/planmarshall/core/store/PlanLocation.java[PlanLocation],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ProjectLocation.java[ProjectLocation],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/PlanLocationPort.java[PlanLocationPort],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/DecompositionCommit.java[DecompositionCommit],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/ReviewCommit.java[ReviewCommit],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/StartGate.java[StartGate]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/DecompositionDraftStoreTest.java[DecompositionDraftStoreTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ReviewDraftStoreTest.java[ReviewDraftStoreTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ReviewDraftSchemaParityTest.java[ReviewDraftSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/PlanLocationTest.java[PlanLocationTest],
+link:../pm-core/src/test/java/de/planmarshall/core/spi/StartPortsTest.java[StartPortsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/DecompositionCommitTest.java[DecompositionCommitTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/ReviewCommitTest.java[ReviewCommitTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/StartGateTest.java[StartGateTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigFileKindPinTest.java[ConfigFileKindPinTest]
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_review_draft[Scope Stores Developer Guide § The Review Draft],
+link:../pm-core/doc/adr/core-store/185-the-epic-drafts-carry-a-revision-and-refuse-a-stale-write.adoc[ADR core-store/185],
+link:../pm-core/doc/adr/core-store/187-the-review-draft-holds-the-proposed-change.adoc[ADR core-store/187],
 link:../pm-workflow/doc/adr/workflow-epic/021-the-decomposition-commit-reads-the-stored-draft-at-the-agreed-revision.adoc[ADR workflow-epic/021],
 link:../pm-workflow/doc/adr/workflow-primitive/003-the-refused-start-names-a-free-alternative.adoc[ADR workflow-primitive/003]
 
@@ -5029,6 +5095,35 @@ link:../pm-core/doc/adr/core-kit/012-the-bound-counts-bytes-the-caller-measured-
 link:../pm-core/doc/adr/core-kit/013-every-label-carries-its-source-and-a-match-its-trace.adoc[ADR core-kit/013],
 link:../pm-core/doc/adr/core-kit/017-a-detected-technology-is-never-an-introduced-one.adoc[ADR core-kit/017]
 
+Implementation (the release pin of `kit check`, what a licence was read from, what a call to a remote server sends and
+the two-to-sixteen-character `server_id`: `ReleaseLookup` reads the optional `pin` on the recorded source's host and
+`KitIntake.check()` records `update_available` through `KitRegistryStore.changeStatus`; `LicenceReadFrom` and
+`KitLicence.readFrom` carry what the licence was read from with its confirmation sentence; `KitCallSends` derives the
+host and the parameter names with the required ones marked from the input schemas, `KitItemRecord.sendsConfirmed` holds
+the confirmed tool-list digest for a remote server alone and `KitCallSends.namesUnchanged` is the rule of an
+unattended update; `KitGrammar.SERVER_ID` and the schema of `kit-registry.json` admit two to sixteen characters):
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/ReleaseLookup.java[ReleaseLookup],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitIntake.java[KitIntake],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/LicenceReadFrom.java[LicenceReadFrom],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitLicence.java[KitLicence],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitCallSends.java[KitCallSends],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitItemRecord.java[KitItemRecord],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitGrammar.java[KitGrammar]
+
+Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/ReleaseLookupTest.java[ReleaseLookupTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitIntakeCheckTest.java[KitIntakeCheckTest],
+link:../pm-core/src/test/java/de/planmarshall/core/kit/LicenceReadFromTest.java[LicenceReadFromTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitLicenceTest.java[KitLicenceTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitCallSendsTest.java[KitCallSendsTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitItemRecordTest.java[KitItemRecordTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitRegistrySchemaParityTest.java[KitRegistrySchemaParityTest]
+
+Documentation: link:../pm-runtime/doc/developer/runtime-kit.adoc[The Kit's Stores and Fetches Developer Guide],
+link:../pm-runtime/doc/adr/runtime-kit/024-a-release-pin-is-read-and-the-check-records-update-available.adoc[ADR runtime-kit/024],
+link:../pm-runtime/doc/adr/runtime-kit/025-a-licence-states-what-it-was-read-from.adoc[ADR runtime-kit/025],
+link:../pm-runtime/doc/adr/runtime-kit/026-what-a-call-to-a-remote-server-sends-is-derived-and-recorded.adoc[ADR runtime-kit/026],
+link:../pm-runtime/doc/adr/runtime-kit/027-a-server-id-has-two-to-sixteen-characters.adoc[ADR runtime-kit/027]
+
 == link:../../plan-marshall-documentation/doc/requirements/04-tools.adoc[Tools]
 
 [#PM-TOOL-1]
@@ -6133,8 +6228,9 @@ times, and the red of ESLint, TypeScript and ruff under the quality gate with th
 module test with a `todo` test and a passing Python quality gate with their fresh row; an npm error no failing run
 stands for, a new finding beside an old one, a command scoped to another module, a scope the row does not state, the
 same log under `verify` and a footprint of two families as failed `build` rows; per tool the logs of a run that broke
-off, the blocks of both generations of npm and their controls; the recorded concise ruff log and its arguments;
-the clean lines of ruff and mypy under a verb without and with tests, and beside a count or ruff's warning; a file the
+off, the blocks of both generations of npm and their controls; the recorded concise ruff log and its arguments and the
+recorded syntax-error and preview ruff logs, the latter with the full ruff log beside the concise one; the clean lines
+of ruff and mypy under a verb without and with tests, and beside a count or ruff's warning; a file the
 read cut through `parse(Path)` of the six parsers that take the cut):
 link:../pm-core/src/test/java/de/planmarshall/core/build/PythonFailureEvidenceTest.java[PythonFailureEvidenceTest],
 link:../pm-core/src/test/java/de/planmarshall/core/build/JestFailureEvidenceTest.java[JestFailureEvidenceTest],
@@ -6996,6 +7092,42 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/EnrolmentCodecTest.java
 
 Documentation (the confinement and the environment): link:../pm-runtime/doc/developer/runtime-job.adoc#_confinement_and_environment[Developer Guide § Confinement and Job Environment (`runtime.job`)], link:../pm-runtime/doc/developer/runtime-job.adoc#worker-write-set[Developer Guide § The Write Set of a Worker (`runtime.job`)], link:../pm-runtime/doc/developer/runtime-job.adoc#worker-read-set[Developer Guide § The Read Set and the Socket List of a Worker (`runtime.job`)], link:../pm-core/doc/developer/core-profile.adoc#credential-locations[Harness Profiles Developer Guide § Readable Paths and the Credential-Location Rule (`core.profile`)], link:../pm-runtime/doc/adr/runtime-job/014-confinement-and-environment-composed-outside-the-launcher.adoc[ADR runtime-job/014], link:../pm-runtime/doc/adr/runtime-job/020-the-worker-write-set-follows-the-role-class.adoc[ADR runtime-job/020], link:../pm-runtime/doc/adr/runtime-job/021-the-worker-reads-only-its-listed-set.adoc[ADR runtime-job/021], link:../pm-runtime/doc/adr/runtime-job/022-the-socket-list-bounds-connect.adoc[ADR runtime-job/022], link:../pm-runtime/doc/adr/runtime-job/039-the-withheld-files-are-listed-and-logged-until-the-launcher-parses-them.adoc[ADR runtime-job/039], link:../pm-providers/pm-provider-git/doc/adr/provider-git/025-the-withheld-files-come-from-a-walk-of-names.adoc[ADR provider-git/025], link:../pm-runtime/doc/adr/runtime-job/031-the-build-egress-proxy-is-the-worker-proxy-over-the-enrolment-hosts.adoc[ADR runtime-job/031], link:../pm-runtime/doc/adr/runtime-job/032-egress-activity-entries-are-shaped-and-deduplicated.adoc[ADR runtime-job/032], link:../pm-core/doc/adr/core-profile/021-the-credential-locations-are-a-closed-list.adoc[ADR core-profile/021], link:../pm-runtime/doc/developer/runtime-job.adoc#build-egress[Developer Guide § Build Egress and the Build Read Set]
 
+Implementation (the helper executables and the two further self-check checks, PLAN-CL-123): the profile members
+`headless.helpers` and `headless.cache_home` and their validation (`ProfileValidator`), the start refusal
+`helper_writable` and the per-worker cache home (`WorkerSupervisor`, `LaunchComposer`, `JobConfinementComposer`), the
+helper host tool path (`MachineHostTools`, `HarnessListings`, `ProfileWorkerEligibility`), and the two checks
+`git_metadata` and `withheld` of the closed self-check line and its fixture directory (`SelfCheckResult`,
+`ConfinementSelfCheck`):
+link:../pm-core/src/main/java/de/planmarshall/core/profile/ProfileValidator.java[ProfileValidator],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/MachineHostTools.java[MachineHostTools],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/HarnessListings.java[HarnessListings],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/ProfileWorkerEligibility.java[ProfileWorkerEligibility],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/WorkerSupervisor.java[WorkerSupervisor],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/LaunchComposer.java[LaunchComposer],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/JobConfinementComposer.java[JobConfinementComposer],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/SelfCheckResult.java[SelfCheckResult],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/ConfinementSelfCheck.java[ConfinementSelfCheck]
+
+Verified by (the helper executables and the two further self-check checks, PLAN-CL-123):
+link:../pm-core/src/test/java/de/planmarshall/core/profile/ProfileValidatorTest.java[ProfileValidatorTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerSupervisorLaunchTest.java[WorkerSupervisorLaunchTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/launch/LaunchComposerTest.java[LaunchComposerTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/launch/HarnessListingsTest.java[HarnessListingsTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/ProfileWorkerEligibilityTest.java[ProfileWorkerEligibilityTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/PathsStageTest.java[PathsStageTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/IsolationStageTest.java[IsolationStageTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/SelfCheckResultTest.java[SelfCheckResultTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/ConfinementSelfCheckTest.java[ConfinementSelfCheckTest]
+
+Documentation (the helper executables and the two further self-check checks, PLAN-CL-123):
+link:../pm-core/doc/developer/core-profile.adoc[Harness Profiles Developer Guide § Helper Executables and the Cache Home],
+link:../pm-runtime/doc/developer/runtime-launch.adoc[Worker Launch Developer Guide § Helper Executables, the Cache Home and the Composed Write Set],
+link:../pm-runtime/doc/developer/runtime-worker.adoc[Runtime Worker Developer Guide § Helper Programs and Helper Tools],
+link:../pm-runtime/doc/developer/runtime-job.adoc[Job Runtime Developer Guide § The Confinement Self-Check's Two Further Checks],
+link:../pm-core/doc/adr/core-profile/031-the-profile-names-its-helper-executables-and-cache-home.adoc[ADR core-profile/031],
+link:../pm-runtime/doc/adr/runtime-launch/019-the-launch-refuses-a-helper-in-the-write-set.adoc[ADR runtime-launch/019],
+link:../pm-runtime/doc/adr/runtime-job/025-the-self-check-is-a-port-with-a-closed-result-line.adoc[ADR runtime-job/025]
+
 Implementation (the record of the worker egress: the job record's `egress` for a worker (`enforced` or `unenforced`) and for a `build` or `project_script` job (`enforced`, `open` or `unenforced`), `egress_hosts` for a build job, the worker block's `endpoints`, `profile_source` and `profile_digest`, and the `egress` activity entry of a refused destination produced by `WorkerEgressActivity` and masked like a link target; the worker's proxy in production with its stop when the generation ends; the operator's acceptance of unenforced egress as the consent `accept_unenforced_egress`, read from the consent store at each call by `UnenforcedEgressAcceptance`, which counts an unreadable store as not accepted and which `ProfileWorkerEligibility` and the refusal methods of `SelfCheckResult` ask, as a supplier their caller passes, before a worker, a `build` or a `project_script` job is refused `egress_unenforced`; the wiring of the reader into the start paths is the assembly's and owed (link:plans/owed-outside.adoc[Owed Outside]); the enforcement itself and the launch-report member remain `pm-exec`'s and outside this repository): link:../pm-core/src/main/java/de/planmarshall/core/store/JobRecord.java[JobRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/config/UnenforcedEgressAcceptance.java[UnenforcedEgressAcceptance],
 link:../pm-core/src/main/java/de/planmarshall/core/config/ConsentKind.java[ConsentKind],
@@ -7129,6 +7261,19 @@ link:../pm-core/src/test/java/de/planmarshall/core/config/ConsentSchemaParityTes
 
 Documentation: link:../pm-core/doc/developer/core-config.adoc#_speech_transcription_values_and_consents[Config Developer Guide § Speech Transcription Values and Consents],
 link:../pm-core/doc/adr/core-config/014-the-transcription-methods-consents-and-provider-binding.adoc[ADR core-config/014]
+
+Implementation (the five standing consents to updates and the onboarding consent `scan_toolchains`):
+link:../pm-core/src/main/java/de/planmarshall/core/config/ConsentKind.java[ConsentKind],
+link:../pm-core/src/main/resources/de/planmarshall/core/config/consents.schema.json[consents.schema.json]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/config/ConsentKindTest.java[ConsentKindTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConsentGateTest.java[ConsentGateTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConsentCodecTest.java[ConsentCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConsentSchemaParityTest.java[ConsentSchemaParityTest]
+
+Documentation: link:../pm-core/doc/developer/core-config.adoc#_consents_to_updates_and_the_toolchain_scan[Config Developer Guide § Consents to Updates and the Toolchain Scan],
+link:../pm-core/doc/adr/core-config/021-the-update-consents-are-standing-consents-of-their-own.adoc[ADR core-config/021],
+link:../pm-core/doc/adr/core-config/022-scan-toolchains-is-a-machine-onboarding-consent.adoc[ADR core-config/022]
 
 == link:../../plan-marshall-documentation/doc/requirements/09-technology.adoc[Technology]
 
@@ -7532,6 +7677,17 @@ link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/HarnessEnrolment
 Implementation (the load directive's one slot: `skill_loading.load_directive_template` carries the literal
 `{{uri}}` exactly once, so the directive rendered for `{{skill_load:<uri>}}` always names the skill it loads):
 link:../pm-core/src/main/java/de/planmarshall/core/profile/ProfileValidator.java[ProfileValidator]
+
+Implementation (the profile's helper executables `headless.helpers` and per-worker cache home `headless.cache_home`, the
+launch's cache home and helper variable rendering and the stage `paths` listing of executable files, PLAN-CL-123;
+details and the verified-by list sit under <<PM-SEC-5>>).
+
+Verified by (the helper executables and cache home): link:../pm-core/src/test/java/de/planmarshall/core/profile/ProfileValidatorTest.java[ProfileValidatorTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/launch/HeadlessBlockTest.java[HeadlessBlockTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/launch/LaunchComposerTest.java[LaunchComposerTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/verify/PathsStageTest.java[PathsStageTest]
+
+Documentation (the helper executables and cache home): link:../pm-core/doc/developer/core-profile.adoc[Harness Profiles Developer Guide § Helper Executables and the Cache Home], link:../pm-core/doc/adr/core-profile/031-the-profile-names-its-helper-executables-and-cache-home.adoc[ADR core-profile/031]
 
 Implementation (the placeholder rendering of a canonical template: the seven tool placeholders and
 `{{skill_load:<uri>}}` resolved from a validated profile, the `{{#technique:<id>}}` guarded section and its marker, the
@@ -10290,3 +10446,27 @@ link:../pm-core/doc/developer/core-profile.adoc[Harness Profile Developer Guide]
 link:../pm-runtime/doc/developer/runtime-worker.adoc[Worker Supervision Developer Guide],
 link:../pm-core/doc/adr/core-profile/030-the-events-mapping-names-blocks-and-may-carry-several-kinds.adoc[ADR core-profile/030],
 link:../pm-core/doc/adr/core-queue/007-the-events-mapping-is-projected.adoc[ADR core-queue/007]
+
+Implementation (the linear masking, joined text blocks and measured tool result of PM-WORK-7, PLAN-CL-129
+deliverables 1 and 2: `SecretRedactor.redactTextParts` gets the masked places from the masking passes themselves and
+maps them to the parts, so one part equals `redactText` on the escape-stripped text with the same open state (a part
+with an escape sequence is stripped first, and `open` changes the result), and a secret split over parts or lines stays
+masked while the text around it stays; `ActivityEventMapper` joins a line's blocks with a newline so a label is not glued to the
+previous block, and measures a tool result's content as the UTF-8 byte length of a text or the canonical JSON length
+of an array or object, the content entering neither an entry nor a mapper log (the raw job log still holds the output)):
+link:../pm-core/src/main/java/de/planmarshall/core/queue/SecretRedactor.java[SecretRedactor],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/ActivityEventMapper.java[ActivityEventMapper],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/WorkerActivityPump.java[WorkerActivityPump],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/ChatReplySink.java[ChatReplySink],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/chat/ChatReply.java[ChatReply]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/queue/SecretRedactorTest.java[SecretRedactorTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/ActivityEventMapperTest.java[ActivityEventMapperTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerActivityPumpTest.java[WorkerActivityPumpTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/launch/HarnessEventVerificationTest.java[HarnessEventVerificationTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/ChatReplyTest.java[ChatReplyTest]
+
+Documentation: link:../pm-core/doc/developer/core-queue.adoc[Task Queue Developer Guide],
+link:../pm-runtime/doc/developer/runtime-worker.adoc[Worker Supervision Developer Guide],
+link:../pm-core/doc/adr/core-build/027-the-masked-places-come-from-the-masking-passes.adoc[ADR core-build/027],
+link:../doc/specification/harness-profiles/01-profile-schema.adoc[Harness Profiles Specification § Events]

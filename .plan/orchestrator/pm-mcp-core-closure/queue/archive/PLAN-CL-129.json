@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-129",
+  "slug": "a-text-that-stalls-no-supervision",
+  "workstream": "WS-11",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-129-a-text-that-stalls-no-supervision",
+  "pr": "#1394",
+  "landing": "landings/PLAN-CL-129.md",
+  "seq": 129
+}

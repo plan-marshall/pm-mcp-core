@@ -3,8 +3,9 @@
 epic: pm-mcp-core-closure
 workstream: WS-11-worker-and-job-runtime
 lane: runbook
+runner: land-spec
 
-> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief. It was the epic's ONE shared leftover plan (R22 item 3) and is full with six deliverables: a later leftover that fits no other staged plan opens a new one.
+> Staged plan spec, one shippable unit of work, ready for the `/land-spec` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief. It was the epic's ONE shared leftover plan (R22 item 3) and is full with six deliverables: a later leftover that fits no other staged plan opens a new one.
 
 ## First Instruction: Read The Standing Rules
 
@@ -57,7 +58,7 @@ Four landings left points that are wrong or say something false, and none of the
 
 ## Standing Constraints
 
-- **Runner (operator, 2026-12-30): the runbook lane** (`plan-marshall:runbook-lane`). "At outline" or "at refine" in this spec means before the code that builds on the point is written; "the first progress note" is the lane's progress file. One pull request; if the change would pass the 100 files a review covers, the lane asks the operator before it splits it. No deliverable is left out: where a "Done when" cannot be met as written, the lane asks the operator before the merge; "reported as not built" applies only after the operator's answer.
+- **Runner (operator, 2027-01-02): the project skill `land-spec`** (`.claude/skills/land-spec/SKILL.md`), started by the operator; it replaces the runbook lane for this plan. "The lane" in this spec means that run, "the first progress note" its progress file, and "at outline" or "at refine" before the code that builds on the point is written. One pull request, unless the 100-file limit of `land-spec` (Setup 1) forces a split. No deliverable is left out: where a "Done when" cannot be met as written, the run asks the operator before the merge; "reported as not built" applies only after the operator's answer.
 - **The failing run (Orchestrator, 2026-12-23):** where this spec asks that a test fails at an older commit, the failing run is made at the merge base of the branch with `origin/main`. A behaviour that is already there is reported as held, with the test that shows it. No old commit is built.
 - **Settled for deliverable 1 (Orchestrator, 2026-12-30):** the preserved ref is a start of its own and not a use of `AtSnapshot`, whose planning tree stays by design (~85 %). The baseline of the git metadata is the assembly's to move, because the ports run no job of the runner; this plan only says it and offers the call (~75 %).
 - **Settled for deliverable 2 (Orchestrator, 2026-12-30):** a tree without the script is used, because the script is a convenience of the project and no protection, and a refusal would stop every plan made before the script (~75 %). How `set-aside/` is closed, by the read set or by a place outside the project root, is decided at the outline; the operator must still find the files where the log line says (~80 %).
@@ -68,51 +69,51 @@ Four landings left points that are wrong or say something false, and none of the
 - Out of scope: the start window of a CI run, the usage limit and the open waits (PLAN-CL-121); the mutation step (PLAN-CL-124). The row of the package `worktree-build-and-wait-gaps` stays `open` until its last task has landed; whichever of this plan and PLAN-CL-121 lands last closes it.
 - ADR rule: the next free number of each ADR directory at outline time (R11); never assume a number, and look at the open pull requests for one that takes it.
 - Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin. No `catch` of `Exception` or `RuntimeException` in production code beyond the sites ADR 035 records; a cited line that moves is derived again. No test writes below the real home of the machine it runs on, and no test opens a document R10 names.
-- Sonar issues are fixed in a pushed commit. The run dismisses none: a finding it holds to be wrong is put to the operator with its key and reason before the merge (for this plan this replaces the dismissal clause of R18).
-- Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit), `verify -Pcoverage` green. The builds of the gate run as the lane says (its section _Build gate_): a full `verify` outlasts the shell's bound on this host, so its split form is used where the bound expires. Targeted `-Dtest` and per-module runs serve the work before the gate and replace none of it.
+- Sonar issues are fixed in a pushed commit. The run dismisses none: a finding it holds to be wrong is put to the operator with its key and reason before the merge (`land-spec`, _Run on your own_; for this plan this replaces the dismissal clause of R18).
+- Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit), `verify -Pcoverage` green. The builds of the gates run as `land-spec` says (its _Builds_ and _Gates_ 1), which may make both one build. Targeted `-Dtest` and per-module runs serve the work between the gates and replace none.
 - **Sonar:** the open-finding read at the head (the pull request's open new-code findings, issues plus security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready.
 
 ## Claim Labels
 
 - OBSERVED: `WorktreeInit.Start` permits `AtBase` and `AtSnapshot`, and its Javadoc calls `AtBase` the start of every plan but one of the lane `land`; the schema of the queue row lets the plan of a split begin from its preserved ref.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: WorktreeInit.java:73-81; queue-row.schema.json:54; owed-outside.adoc:1852
+  - verdict: corroborated | checked_at: 2db5405a4 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: WorktreeInit.java:73-81; queue-row.schema.json:54; owed-outside.adoc:1858
 - OBSERVED: `PlanningTreeSweep` removes a tree and tells `WorktreeRemovals` nothing.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: PlanningTreeSweep.java:97; ADR runtime-workspace/002:48
+  - verdict: corroborated | checked_at: 2db5405a4 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: PlanningTreeSweep.java:97; ADR runtime-workspace/002:48
 - OBSERVED: `GitMetadataDigest` reads every record below `.git/worktrees`, and the runner alone advances the baseline.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: GitMetadataDigest.java:264; SubprocessJobRunner.java:2195
+  - verdict: corroborated | checked_at: 2db5405a4 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: GitMetadataDigest.java:264; SubprocessJobRunner.java:2195
 - OBSERVED: `BaseStamp.baseRef` has no production caller.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: BaseStamp.java:75, no other hit in pm-*/src/main
+  - verdict: corroborated | checked_at: 2db5405a4 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: BaseStamp.java:75, no other hit in pm-*/src/main
 - OBSERVED: `copyLog` gives a waiting build a log before its record is written, and `hasBegun` takes a log for proof of a process.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: SubprocessJobRunner.java:2047-2060; TreeRequirements.java:285-292
+  - verdict: corroborated | checked_at: 2db5405a4 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: SubprocessJobRunner.java:2047-2060; TreeRequirements.java:287-294
 - OBSERVED: A tree moved to `.marshall/local/set-aside/` loses its `.git` link, and nothing in the main sources names that directory for a worker's read set.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: GitTreeRenewal.java:335-343; no other hit in pm-*/src/main
+  - verdict: corroborated | checked_at: 2db5405a4 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: GitTreeRenewal.java:335-343; no other hit in pm-*/src/main
 - OBSERVED: The digest of a project script is read in the job's working directory.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: ExecutableCheck.java:94
+  - verdict: corroborated | checked_at: 2db5405a4 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: ExecutableCheck.java:94
 - OBSERVED: `isLeft` resolves the real path of the tree while it holds the admission lock.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: SubprocessJobRunner.java:2164-2176; OccupiedTrees.java:182
+  - verdict: corroborated | checked_at: 2db5405a4 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: SubprocessJobRunner.java:2164-2176; OccupiedTrees.java:182
 - OBSERVED: `needOf` makes no difference between a checkout and a worktree, and what was prepared is held in memory alone, so each start of the runtime prepares the checkout again.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: TreePreparation.java:185-190, class Javadoc; runtime-job.adoc:217-220
+  - verdict: corroborated | checked_at: 2db5405a4 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: TreePreparation.java:185-190, class Javadoc; runtime-job.adoc:217-220
 - HYPOTHESIS: `node_modules/.package-lock.json` names the installed versions and marks a package linked by hand, so that it can be compared with the lockfile.
   - verdict: unverifiable | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: npm's behaviour, not in this repository; read at the outline
 - OBSERVED: `EngineWalk.resume` lets a state with links or a question rest and enters no composition there.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: EngineWalk.java:109, EngineWalk.java:214, StatePassage.java:201
+  - verdict: corroborated | checked_at: 2db5405a4 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: EngineWalk.java:109, EngineWalk.java:214, StatePassage.java:201
 - OBSERVED: `StateTransitions.Edge.guard` gives the expression without the clause, and the text table and the Mermaid diagram print it.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: StateTransitions.java:315
+  - verdict: corroborated | checked_at: 2db5405a4 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: StateTransitions.java:315
 - OBSERVED: Workflow DSL 03 says that the engine records the begun steps `failed` at the entry of the hand-back.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: workflow-dsl/03:310
+  - verdict: corroborated | checked_at: 2db5405a4 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: workflow-dsl/03:310
 - HYPOTHESIS: no server event of the composition enters a state that waits for the operator; confirm over Workflow DSL 09 and the state catalogue.
   - verdict: unverifiable | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: needs a pass over the state catalogue; deliverable 5 (b) makes it
 
 - OBSERVED: a pause, a start and the preparation of an end throw for a plan whose directory was moved into the archive.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: PlanActivityActs.java:182, :249, :294; PlanEndActs.java:248; PlanArchive.java move
+  - verdict: corroborated | checked_at: 2db5405a4 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: PlanActivityActs.java:182, :249, :294; PlanEndActs.java:248; PlanArchive.java move
 - OBSERVED: the cancel of an epic through the port hands in no released fact.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: EpicCancel.java:226-235; EpicScopeEnd.java:70; HoldActs.java:436
+  - verdict: corroborated | checked_at: 2db5405a4 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: EpicCancel.java:226-235; EpicScopeEnd.java:70; HoldActs.java:436
 - OBSERVED: only a gate of `module-tests` is asked for measured tests.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: ChangeLedgerRowStep.java:463-465
+  - verdict: corroborated | checked_at: 2db5405a4 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: ChangeLedgerRowStep.java:470-472
 - OBSERVED: a level file beside an occupied sidecar path is refused before its sidecar is asked for, without a `security` record.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: CatalogueLoader.java:229-243
+  - verdict: corroborated | checked_at: 2db5405a4 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: CatalogueLoader.java:229-243
 - OBSERVED: `ScopeEventStream.close` numbers `stream.closed`, keeps it in the buffer and refuses every later publish.
-  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: ScopeEventStream.java, close, publish; ADR runtime-web/002
+  - verdict: corroborated | checked_at: 2db5405a4 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: ScopeEventStream.java, close, publish; ADR runtime-web/002
 
 ## Expected Surface
 
@@ -206,12 +207,12 @@ Four landings left points that are wrong or say something false, and none of the
 
 - Depends on: none
 - Waits outside this epic: none. PLAN-SE-02 of `pm-mcp-core-shared-engine` landed on 2026-12-30 (#1354 and #1361, `25aecabc7`), and this spec was read again at `614279637`: the entry into a state now stands in `StatePassage.entered`, a waiting state rests in `EngineWalk.resume`, and `WorkflowEngine` holds the public calls and their Javadoc. `EngineImportsTest` refuses an import of `workflow.plan` in the engine; `InstanceComposition` stays in `plan` behind the port `engine.VersionComposition`. The status and the history of every advance are pinned in golden files (`DefaultUnitsAdvanceGoldenTest`): a golden line changes only where a deliverable names the change.
-- Overlaps: the Identifier Registry, `workflow-epic.adoc`, `workflow-primitive.adoc` and `RuntimeLogMessages` with PLAN-CL-129, so one after the other. Landed since this spec was last read and to be read again at the start: PLAN-AR-39 (#1375), PLAN-KIT-20 (#1374), PLAN-CL-126 (#1377), PLAN-CL-128 (#1386) and PLAN-SE-09 (#1385), which changed Job Runtime 01, Model Work 08, State Catalogue 09, ADR 035, `RuntimeLogMessages`, `ChangeLedgerRowStepTest` and the developer guides this plan changes. Further: the engine and its guide with PLAN-SE-03, PLAN-SE-06 and PLAN-SE-14 to PLAN-SE-18 of `pm-mcp-core-shared-engine`, none of which may run beside this plan (the diagrams are PLAN-SE-17, the deletion of the moved code PLAN-SE-07); `TreePreparation` with PLAN-AR-40 of `pm-mcp-core-architecture`, the later one reads it again; `TreeRequirements`, `TreePreparationTest` and `TreeSetupJobTest` with PLAN-AR-41 there, which runs, so after it; `ChangeLedgerRowStep` with PLAN-AR-38 there, its test also with PLAN-AR-39; `ExecutableCheck` and `JobConfinementComposer` with PLAN-CL-125, so one after the other; Job Runtime 02 and `runtime-job.adoc` with PLAN-CL-123 and PLAN-CL-124; `RuntimeLogMessages`, `WorkflowStatusCodecTest`, Store Schemas 12 and the package document with PLAN-CL-121. PLAN-CL-122 has landed (#1379, #1380); `EpicCancel` was read again at `f2918a3c4`: `integrityAbort` still reads the status alone.
+- Overlaps: Landed since this spec was written and to be read again at the start: PLAN-CL-129 (#1394: the Identifier Registry, Model Work 08, State Catalogue 09, Store Schemas 13, `workflow-epic.adoc`, `workflow-primitive.adoc`, `RuntimeLogMessages`), PLAN-AR-41 (#1387: `TreeRequirements`, `TreePreparationTest`, `TreeSetupJobTest`, ADR `runtime-job/045`), PLAN-AR-38 (#1392: `ChangeLedgerRowStep` with its test, a gate of several jobs), PLAN-CL-123 (#1393: `JobConfinementComposer`, Job Runtime 02), PLAN-AR-39 (#1375), PLAN-KIT-20 (#1374), PLAN-CL-126 (#1377), PLAN-CL-128 (#1386) and PLAN-SE-09 (#1385), which changed Job Runtime 01, Model Work 08, State Catalogue 09, ADR 035, `RuntimeLogMessages`, `ChangeLedgerRowStepTest` and the developer guides this plan changes. Further: the engine and its guide with PLAN-SE-03, PLAN-SE-06 and PLAN-SE-14 to PLAN-SE-18 of `pm-mcp-core-shared-engine`, none of which may run beside this plan (the diagrams are PLAN-SE-17, the deletion of the moved code PLAN-SE-07); `TreePreparation` with PLAN-AR-40 of `pm-mcp-core-architecture`, the later one reads it again; `ExecutableCheck` and `JobConfinementComposer` with PLAN-CL-125, so one after the other; `SubprocessJobRunner`, `JobConfinementComposer` and `PlanLocation`, whose neighbours it changes, with PLAN-CL-130, which comes after this plan; Job Runtime 02 and `runtime-job.adoc` with PLAN-CL-124, which runs: bookkeeping; `RuntimeLogMessages`, `WorkflowStatusCodecTest`, Store Schemas 12 and the package document with PLAN-CL-121, in other sections: it may run beside this plan, and the later one merges `main`. PLAN-CL-122 has landed (#1379, #1380); `EpicCancel` was read again at `f2918a3c4`: `integrityAbort` still reads the status alone.
 
 ## Hand-Off Command
 
 ```text
-/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-127-what-earlier-landings-left.md
+/land-spec .plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-127-what-earlier-landings-left.md
 ```
 
 ## Write-Boundary

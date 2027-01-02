@@ -1,11 +1,11 @@
 {
-  "id": "PLAN-CL-123",
-  "slug": "no-worker-can-replace-a-program",
+  "id": "PLAN-CL-130",
+  "slug": "a-check-at-every-start-and-what-two-landings-left",
   "workstream": "WS-11",
   "status": "staged",
   "lane": "runbook",
   "plan_marshall_plan_id": "",
   "pr": "",
   "landing": "",
-  "seq": 123
+  "seq": 130
 }

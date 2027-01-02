@@ -1442,6 +1442,7 @@ class ChangeLedgerRowStepTest {
         var input = inputBuilder(passingBuild()).derived(derived()).build();
         appendRow(ChangeLedgerRecord.builder().kind(Kind.BUILD).worktreeSha(input.worktreeSha())
                 .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).gateKind(input.gateKind())
+                .buildSystem("maven")
                 .outcome(ChangeLedgerRecord.Outcome.SUCCEEDED).head(input.derived().head())
                 .dirtyPaths(List.of()).testFiles(List.of()).failedTests(List.of()).modules(List.of())
                 .recordedAt(clock.instant()).build());
@@ -2477,9 +2478,8 @@ class ChangeLedgerRowStepTest {
     }
 
     /**
-     * Contract: the log the landing analysis of PLAN-AR-35 names (L3-1), of a FAIL suite whose console output stands in
-     * front of a suite that failed to run. The probe with Jest 30.5.2 printed console output before the FAIL header
-     * instead, so this block shape is a unit fixture of the parser rather than a recording.
+     * Recorded: what Jest 30.5.2 printed when {@code afterAll} threw: it prints {@code ● Console} and then
+     * {@code ● Test suite failed to run} inside one {@code FAIL} suite although its tests ran.
      */
     private static final String CONSOLE_BEFORE_SUITE_FAILURE = """
             FAIL src/a.test.js
@@ -2492,16 +2492,16 @@ class ChangeLedgerRowStepTest {
 
               ● Test suite failed to run
 
-                Cannot find module './missing'
+                Error: afterAll failed
 
-                  at Object.<anonymous> (src/a.test.js:3:1)
+                  at Object.afterAll (src/a.test.js:5:13)
 
             Test Suites: 1 failed, 1 total
-            Tests:       0 total
+            Tests:       1 passed, 1 total
             """;
 
     @Test
-    @DisplayName("console output before a suite that failed to run gives a failed row, not a baseline_red one")
+    @DisplayName("a suite whose afterAll throws is not examined although its tests ran; it gives no baseline_red row")
     void consoleBeforeSuiteFailureIsNoBaselineRed() {
         var baseRun = JestOutputParser.parse(CONSOLE_BEFORE_SUITE_FAILURE);
         var plan = JestOutputParser.parse(CONSOLE_BEFORE_SUITE_FAILURE);
@@ -2510,8 +2510,10 @@ class ChangeLedgerRowStepTest {
         var outcome = settle(step(input), Fate.FAILED);
 
         assertAll("the suite that failed to run",
+                () -> assertEquals(new TestCounts.Measured(1, 0, 0, 1, null), plan.testCounts(),
+                        "the log states that one test ran"),
                 () -> assertEquals(ExaminedPopulation.Unknown.INSTANCE, plan.examinedPopulation(),
-                        "the console output is no executed test"),
+                        "a suite that failed to run is not examined"),
                 () -> assertFailedRowWithoutProof(outcome, "population UNKNOWN"));
     }
 
@@ -2750,16 +2752,51 @@ class ChangeLedgerRowStepTest {
                 Arguments.of("a scope the row does not state", List.of(web), "web", derivedOf(),
                         "do not state that scope"),
                 Arguments.of("a scope beside another module in the row", List.of(web), "web", derivedOf("web", "api"),
-                        "do not state that scope"),
-                Arguments.of("a footprint of an npm and a Maven module",
-                        List.of(web, ModuleInput.maven("mod/core", "Core Engine")), null, derivedOf(),
-                        "population UNKNOWN"),
-                Arguments.of("a footprint of an npm and a Python module",
-                        List.of(web, ModuleInput.pytest("lib", "tests/test_main.py")), null, derivedOf(),
-                        "population UNKNOWN"),
-                Arguments.of("a footprint of a Gradle module", List.of(ModuleInput.gradle("app")), null, derivedOf(),
-                        "population UNKNOWN"),
-                Arguments.of("no module in the footprint", List.of(), null, derivedOf(), "population UNKNOWN"));
+                        "do not state that scope"));
+    }
+
+    @Test
+    @DisplayName("an npm run is asked for the npm modules alone, not the Maven module of the footprint")
+    void npmRunIsNotAskedForTheMavenModules() {
+        budgetKey = "npm:quality-gate";
+        var input = inputBuilder(passingBuild())
+                .footprintModules(List.of(ModuleInput.maven("mod/core", "Core Engine"),
+                        ModuleInput.jest("web", "src/app.test.ts")))
+                .discoveredModules(List.of(discoveredModule("wire", "npm", "wire/package.json")))
+                .build();
+
+        settle(step(input), Fate.SUCCEEDED);
+
+        var rows = rows();
+        assertAll("the npm run's own part",
+                () -> assertEquals(1, rows.size(), "the npm run stamps its row"),
+                () -> assertEquals(ChangeLedgerRecord.Outcome.SUCCEEDED, rows.getFirst().outcome(),
+                        "the row is the fresh row of the npm run"),
+                () -> assertEquals("npm", rows.getFirst().buildSystem(), "the row names the npm build system"));
+    }
+
+    @Test
+    @DisplayName("two jobs of one gate at one tree each keep their row")
+    void twoJobsOfOneGateKeepTheirRows() {
+        var tree = digest();
+        var shared = derived();
+        var mavenInput = inputBuilder(passingBuild()).worktreeSha(tree).derived(shared)
+                .footprintModules(List.of(ModuleInput.maven("mod/core", "Core Engine"))).build();
+        var npmInput = inputBuilder(passingBuild()).worktreeSha(tree).derived(shared)
+                .footprintModules(List.of(ModuleInput.jest("web", "src/app.test.ts"))).build();
+        seedRunningJob();
+
+        budgetKey = "maven:quality-gate";
+        step(mavenInput).run(new SettlementStep.Settled(settled(Fate.SUCCEEDED), null));
+        budgetKey = "npm:quality-gate";
+        step(npmInput).run(new SettlementStep.Settled(settled(Fate.SUCCEEDED), null));
+
+        var rows = rows();
+        assertAll("one row per build system",
+                () -> assertEquals(2, rows.size(), "two jobs of one gate leave two rows"),
+                () -> assertEquals(List.of("maven", "npm"),
+                        rows.stream().map(ChangeLedgerRecord::buildSystem).toList(),
+                        "each row names its own build system"));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -2955,22 +2992,26 @@ class ChangeLedgerRowStepTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("passingGatesOfOtherBuildSystems")
-    @DisplayName("a passing quality gate of another build system is no fresh gate of a footprint of npm modules")
-    void passingGateOfAnotherBuildSystemIsNotFresh(String key, ParsedBuild parsed, String reason) {
+    @DisplayName("a passing quality gate of another build system gets its row from its own log or command scope")
+    void passingGateOfAnotherBuildSystemGetsItsRow(String key, ParsedBuild parsed, String ignoredReason) {
         budgetKey = key;
         var input = inputBuilder(parsed).footprintModules(List.of(ModuleInput.jest("web", "src/app.test.ts")))
                 .discoveredModules(List.of(discoveredModule("web", "npm", "web/package.json"))).build();
 
         var outcome = settle(step(input), Fate.SUCCEEDED);
 
-        assertAll("a gate whose tool looked at no module of the footprint",
-                () -> assertTrue(rows().isEmpty(), "no fresh row is stamped for modules nobody looked at"),
-                () -> assertTrue(report(outcome).contains(reason), "the report names the population"));
+        var rows = rows();
+        assertAll("a gate whose own build system has no module in the footprint",
+                () -> assertTrue(report(outcome).contains("fresh build row stamped"),
+                        "the step reports the fresh row"),
+                () -> assertEquals(1, rows.size(), "the run gets its row"),
+                () -> assertEquals(key.substring(0, key.indexOf(':')), rows.getFirst().buildSystem(),
+                        "the row names the run's own build system"));
     }
 
     @Test
-    @DisplayName("a red Maven quality gate that stands on the base is no baseline_red row of npm modules")
-    void redMavenGateOverNpmModulesIsNoBaselineRed() {
+    @DisplayName("a red Maven quality gate over a footprint without a Maven module gets its baseline_red row")
+    void redMavenGateOverNpmModulesIsBaselineRed() {
         budgetKey = "maven:quality-gate";
         var failure = diagnostic();
         var input = inputBuilder(failingBuild(List.of(failure))).baseDiagnostics(List.of(failure))
@@ -2979,12 +3020,16 @@ class ChangeLedgerRowStepTest {
 
         var outcome = settle(step(input), Fate.FAILED);
 
-        assertFailedRowWithoutProof(outcome, "population MISSING_MODULES");
+        assertAll("the maven red over an npm-only footprint",
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
+                () -> assertEquals(1, rows().size(), "the baseline_red row is stamped"),
+                () -> assertEquals(Kind.BASELINE_RED, rows().getFirst().kind(),
+                        "the row is a baseline_red row of the maven run"));
     }
 
     @Test
-    @DisplayName("a red npm quality gate that stands on the base is no baseline_red row of Python modules")
-    void redNpmGateOverPythonModulesIsNoBaselineRed() {
+    @DisplayName("a red npm quality gate over a footprint without an npm module gets its baseline_red row")
+    void redNpmGateOverPythonModulesIsBaselineRed() {
         budgetKey = "npm:quality-gate";
         var parsed = eslintRed();
         var input = inputBuilder(parsed).baseDiagnostics(parsed.diagnostics())
@@ -2993,7 +3038,11 @@ class ChangeLedgerRowStepTest {
 
         var outcome = settle(step(input), Fate.FAILED);
 
-        assertFailedRowWithoutProof(outcome, "population UNKNOWN");
+        assertAll("the npm red over a Python-only footprint",
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
+                () -> assertEquals(1, rows().size(), "the baseline_red row is stamped"),
+                () -> assertEquals(Kind.BASELINE_RED, rows().getFirst().kind(),
+                        "the row is a baseline_red row of the npm run"));
     }
 
     // Contract: a suite header of Jest, whose first path segment is the label of the footprint module.

@@ -42,8 +42,10 @@ import de.planmarshall.core.store.UsagePointers;
  * whole or not at all, so a half-mapped entry never reaches the journal.
  * <p>
  * The mapper reads only the pointers the profile declares: the tool's name and its target, never the whole argument
- * list, and the size and failure flag of a tool result, never its content. The journal masks what it writes; the mapper
- * never copies an undeclared value. The mapper is given the line as the worker wrote it: it masks a text, a
+ * list, and the size and failure flag of a tool result, never its content. Where the profile's {@code size} pointer
+ * names the content instead of a whole number, the mapper measures the content — the UTF-8 length of a text, the UTF-8
+ * length of the JSON form of an array or an object — and keeps only the number, so the content goes neither into the
+ * entry nor into a log. The journal masks what it writes; the mapper never copies an undeclared value. The mapper is given the line as the worker wrote it: it masks a text, a
  * target and a path whole before it cuts them to their bound, each for itself, so a credential in one line never costs
  * another line its entry, and a cut never takes from a credential what makes it recognisable.
  *
@@ -128,10 +130,15 @@ public final class ActivityEventMapper {
 
     /**
      * Maps one line as {@link #map(String)}, for a line that follows a text which left a key block open
-     * ({@code SecretRedactor.leavesKeyBlockOpen}): a text is masked up to the end of that block before anything else
-     * is masked in it or cut from it, so what follows the block in the same text stays. The text blocks of one line
-     * are redacted together, in their order, so a marker, a credential shape or an escape sequence split across two
-     * blocks still masks its value or is removed.
+     * ({@code SecretRedactor.leavesKeyBlockOpen}): a text is masked up to the end of that block, and what follows the
+     * block in the same text stays, as it does in the text of the block's own line. The text blocks of one line are
+     * redacted together, in their order, with their escape sequences stripped, so a marker, a credential shape or an
+     * escape sequence split across two blocks still masks its value or is removed; the masked places are mapped back
+     * to each block, so what stands before and behind a masked value stays in every block. {@link #wholeText(String)}
+     * keeps the blocks apart by a line end for display, while the key-block state is read from the separator-free text
+     * ({@link #keyBlockText(String)}) and the reply is handed the raw block boundaries ({@link #replyBlocks(String)})
+     * to mask both views over its accumulated text, so a label at the start of a block is not glued to the block before
+     * it and a credential split over two blocks is still masked.
      *
      * @param line         one line of the output stream; {@code null} or blank maps to nothing
      * @param keyBlockOpen whether an earlier text of the same attempt left a key block open
@@ -314,7 +321,8 @@ public final class ActivityEventMapper {
     /**
      * Reads the whole text of a line of the kind {@code text}, for the reply of a chat: a reply is not cut to the
      * activity's bound (State Catalogue, The Reply as It Is Written), while {@link #map(String)} cuts it. When the line
-     * holds several text blocks, their texts are joined in the order of the line. The answer is whole only for a line
+     * holds several text blocks, their texts are joined in the order of the line with a line end between them, so a
+     * label at the start of one block is not glued to the end of the one before. The answer is whole only for a line
      * as the worker wrote it, which the activity pump alone holds ({@code WorkerActivityPump.ReplyFeed}): a line that
      * was masked before may no longer be a document.
      *
@@ -331,21 +339,71 @@ public final class ActivityEventMapper {
     }
 
     private Optional<String> wholeBlockText(JsonNode elements) {
-        var joined = new StringBuilder();
-        var found = false;
+        var texts = rawBlockParts(elements);
+        return texts.isEmpty() ? Optional.empty() : Optional.of(String.join("\n", texts));
+    }
+
+    /**
+     * The raw text of a line's text blocks joined without a separator, as the masking passes see it: a marker or
+     * credential split over two blocks must stay recognizable, so the open key block behind the line is derived from
+     * this text and never from the line-end-joined text of the reply.
+     *
+     * @param line the line of the output stream, unmasked
+     * @return the separator-free text of the line's text blocks, empty for a line without text
+     */
+    Optional<String> keyBlockText(@Nullable String line) {
+        var root = parseObject(line);
+        if (root == null) {
+            return Optional.empty();
+        }
+        var elements = blockElements(root);
+        if (elements == null) {
+            return wholeLineText(root);
+        }
+        var texts = rawBlockParts(elements);
+        return texts.isEmpty() ? Optional.empty() : Optional.of(String.join("", texts));
+    }
+
+    /**
+     * The raw text pieces a reply of a chat is fed for one line, as the harness reported them: the text blocks of a
+     * line in their order, or the whole line text as one piece for a line without blocks. A line with several text
+     * blocks keeps its pieces apart so {@code ChatReplySink.textBlocks} can keep their boundaries and mask the
+     * separator-free and line-end views over its accumulated reply.
+     *
+     * @param line the line of the output stream, unmasked
+     * @return the raw pieces of the line, empty for a line without text
+     */
+    Optional<List<String>> replyBlocks(@Nullable String line) {
+        var root = parseObject(line);
+        if (root == null) {
+            return Optional.empty();
+        }
+        var elements = blockElements(root);
+        if (elements == null) {
+            return wholeLineText(root).map(List::of);
+        }
+        var parts = rawBlockParts(elements);
+        return parts.isEmpty() ? Optional.empty() : Optional.of(List.copyOf(parts));
+    }
+
+    private List<String> rawBlockParts(JsonNode elements) {
+        var texts = new ArrayList<String>();
         for (var element : elements.elements()) {
-            var kindValue = resolve(element, mapping.blocks().kindPointer()).flatMap(JsonNode::text).orElse(null);
-            for (var kind : mapping.kindsOf(kindValue)) {
-                if (kind == ActivityEntry.Kind.TEXT) {
-                    var text = resolve(element, mapping.kinds().get(kind).textPointer()).flatMap(JsonNode::text);
-                    if (text.isPresent()) {
-                        joined.append(text.get());
-                        found = true;
-                    }
-                }
+            texts.addAll(blockTexts(element));
+        }
+        return texts;
+    }
+
+    private List<String> blockTexts(JsonNode element) {
+        var kindValue = resolve(element, mapping.blocks().kindPointer()).flatMap(JsonNode::text).orElse(null);
+        var texts = new ArrayList<String>();
+        for (var kind : mapping.kindsOf(kindValue)) {
+            if (kind == ActivityEntry.Kind.TEXT) {
+                resolve(element, mapping.kinds().get(kind).textPointer()).flatMap(JsonNode::text)
+                        .ifPresent(texts::add);
             }
         }
-        return found ? Optional.of(joined.toString()) : Optional.empty();
+        return texts;
     }
 
     private Optional<String> wholeLineText(JsonNode root) {
@@ -433,13 +491,15 @@ public final class ActivityEventMapper {
                 .build());
     }
 
+    /**
+     * Reads the size and the failure flag of a tool result, never its content. The pointer {@code size} names the size
+     * as a whole number, or the content the harness reported without a size: the length of the UTF-8 form of a text,
+     * or the length of the JSON form of an array or an object. The content itself goes nowhere, neither into the entry
+     * nor into a log. Any other value names no size and gives no entry.
+     */
     private Optional<Mapped> toolResult(JsonNode root, KindMapping declaration) {
-        var sizeNode = resolve(root, declaration.sizePointer()).orElse(null);
-        if (sizeNode == null || !sizeNode.isInteger()) {
-            return Optional.empty();
-        }
-        var size = sizeNode.integerValue().orElse(-1);
-        if (size < 0 || size > Integer.MAX_VALUE) {
+        var size = resultSize(resolve(root, declaration.sizePointer()).orElse(null));
+        if (size < 0) {
             return Optional.empty();
         }
         var failed = false;
@@ -451,12 +511,34 @@ public final class ActivityEventMapper {
                 .text(null)
                 .truncated(false)
                 .tool(null)
-                .result(new ActivityEntry.Result((int) size, failed))
+                .result(new ActivityEntry.Result(size, failed))
                 .callId(callId(root, declaration).orElse(null))
                 .path(null)
                 .stopReason(null)
                 .usage(null)
                 .build());
+    }
+
+    /**
+     * @param sizeNode the value the {@code size} pointer names; {@code null} when it names nothing
+     * @return the whole-number size, the UTF-8 length of a text, or the UTF-8 length of the JSON form of an array or
+     *         an object; {@code -1} for any other value
+     */
+    private static int resultSize(@Nullable JsonNode sizeNode) {
+        if (sizeNode == null) {
+            return -1;
+        }
+        if (sizeNode.isInteger()) {
+            var size = sizeNode.integerValue().orElse(-1);
+            return size < 0 || size > Integer.MAX_VALUE ? -1 : (int) size;
+        }
+        if (sizeNode.isString()) {
+            return sizeNode.text().orElseThrow().getBytes(StandardCharsets.UTF_8).length;
+        }
+        if (sizeNode.isArray() || sizeNode.isObject()) {
+            return CanonicalJson.write(sizeNode).getBytes(StandardCharsets.UTF_8).length;
+        }
+        return -1;
     }
 
     /**

@@ -24,12 +24,19 @@ deleted plan, no waiting row of an epic), and never replace a taken name silentl
 changeable identifier `StartGate.recheck` derives the first free alternative: a short number behind the name
 (`<name>-<n>`, n from 1 through 999, shortening the trailing parts and then the text so the result stays inside the
 identifier grammar; after 999 taken candidates the refusal offers none, its detail unchanged), and probing
-`PlanLocationPort` and `EpicQueueRowPort.nonTerminalPlanIds` until one is free. The refusal carries it in `Refused.alternative` and names it beside the identifier and the cause in `detail`. A
+`PlanLocationPort` (which answers for plans and epics alike, in the one project-wide namespace) and
+`EpicQueueRowPort.nonTerminalPlanIds` until one is free. The re-check takes the identifier of an epic as well
+(`RecheckInput.epicId` beside `planId`): a live, archived or deleted plan or epic, or a waiting row, is refused
+`plan_id_taken` with a free alternative, while a plan whose name an epic has is refused and offered none, and an epic
+place that cannot be read counts as taken without an alternative. The refusal carries the alternative in
+`Refused.alternative` and names it beside the identifier and the cause in `detail`. A
 fixed identifier (a recipe's or a pull request's, marked `FIXED`), an epic-row start (`fromEpicRow`, the server's own
-start) and an unreadable place get none; an ordinary changeable identifier is eligible even when it begins `recipe-`.
-`RecipeStart.CreationRefused` carries the same `alternative` component beside its cause and detail. `CreateScopeSequence` passes the
-refusal through unchanged; the assembly writes the alternative as the proposal of the entry (`options`) and keeps the
-refusal in `commit_refused` until the next `create`, so a `create` without `plan_slug` takes what is shown.
+start), an epic place that cannot be read and an unreadable place get none; an ordinary changeable identifier is
+eligible even when it begins `recipe-`. `RecipeStart.CreationRefused` carries the same `alternative` component beside
+its cause and detail. `CreateScopeSequence` passes the refusal through unchanged; the assembly writes the alternative as
+the proposal of the entry (`options`) and keeps the refusal in `commit_refused` until the next `create`, so a `create`
+without `plan_slug` takes what is shown. The port's Javadoc says that it answers for plans and epics; what this
+repository can answer is built in `core.store.PlanLocation` and `core.store.ProjectLocation`.
 
 == Alternatives Considered
 
@@ -51,5 +58,9 @@ refusal in `commit_refused` until the next `create`, so a `create` without `plan
 
 * Staged spec `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-128-an-act-names-the-revision-it-was-made-on.md`,
   deliverable 4
+* Staged spec `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-129-a-text-that-stalls-no-supervision.md`,
+  deliverable 5
+* `pm-core/src/main/java/de/planmarshall/core/store/PlanLocation.java`, `ProjectLocation.java`,
+  `pm-core/src/main/java/de/planmarshall/core/spi/PlanLocationPort.java`
 * link:../../../../doc/specification/state-catalogue/09-bootstrap-and-lessons.adoc#state-start.ready[State Catalogue § `start.ready`]
 * `pm-workflow/src/main/java/de/planmarshall/workflow/primitive/StartGate.java`

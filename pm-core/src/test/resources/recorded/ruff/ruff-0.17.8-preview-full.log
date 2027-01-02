@@ -1,0 +1,23 @@
+unused-import: [*] `os` imported but unused
+ --> src/main.py:1:8
+  |
+1 | import os
+  |        ^^
+  |
+
+unused-import: [*] `Any` imported but unused
+ --> src/types.pyi:1:20
+  |
+1 | from typing import Any
+  |                    ^^^
+  |
+
+unused-import: [*] `tool.ruff` referenced but unused
+ --> pyproject.toml:8:1
+  |
+8 | [tool.ruff]
+  | ^^^^^^^^^^^
+  |
+
+Found 3 errors.
+[*] 3 fixable with `--fix`.
