@@ -32,7 +32,7 @@ class ParsedBuildBuilderContractTest {
                 .successMarker(canonical.successMarker()).testCounts(canonical.testCounts())
                 .noTestsRan(canonical.noTestsRan()).skippedTests(canonical.skippedTests())
                 .examinedPopulation(canonical.examinedPopulation()).everyFailureFiled(canonical.everyFailureFiled())
-                .build();
+                .mayHaveStoppedEarly(canonical.mayHaveStoppedEarly()).build();
 
         assertAll(
                 () -> assertEquals(canonical, built, "the builder builds the constructor's value"),

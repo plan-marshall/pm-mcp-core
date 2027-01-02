@@ -12,14 +12,12 @@ package de.planmarshall.workflow.execute;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 
 
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
-import de.planmarshall.core.build.GateJobs;
 import de.planmarshall.core.store.ChangeLedger;
 import de.planmarshall.core.store.ChangeLedgerRecord;
 import de.planmarshall.core.store.ChangeLedgerRecord.Kind;
@@ -199,9 +197,10 @@ public class DeliverableBuildFate {
     }
 
     /**
-     * Whether the ledger lacks the row of the job: the job did not succeed, the gate has a name, and for no required
-     * module is the latest row of the gate and build system for the tree the job's own row (the same end, covering
-     * that module); a proof that a failed row would hide keeps a failed job from owing one.
+     * Whether the ledger lacks the row of the job: the job did not succeed, the gate has a name, and for any module of
+     * the job, or for its whole tree, the latest covering row of the gate and build system is not the job's own row (a
+     * build row of the same tree with the same end). A proof that a failed row would hide keeps a failed job from owing
+     * one.
      */
     private static boolean owesRow(Outcome jobOutcome, boolean proven, List<ChangeLedgerRecord> rows, Input input) {
         if (jobOutcome == Outcome.SUCCEEDED || input.gateKind() == null) {
@@ -210,12 +209,7 @@ public class DeliverableBuildFate {
         if (proven) {
             return jobOutcome != Outcome.FAILED;
         }
-        var required = input.modules().stream()
-                .map(module -> new GateJobs.RequiredModule(module,
-                        Objects.requireNonNull(input.buildSystem(), "buildSystem")))
-                .toList();
-        var latest = GateRows.latestRows(rows, input.gateKind(), input.worktreeSha(), required,
-                Set.of(Objects.requireNonNull(input.buildSystem(), "buildSystem")));
-        return latest.map(found -> found.stream().anyMatch(row -> row.outcome() != jobOutcome)).orElse(true);
+        return !GateRows.holdsRowOf(rows, input.gateKind(), input.worktreeSha(), input.modules(),
+                Objects.requireNonNull(input.buildSystem(), "buildSystem"), jobOutcome);
     }
 }
