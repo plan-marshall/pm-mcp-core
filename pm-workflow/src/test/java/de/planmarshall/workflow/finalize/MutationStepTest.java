@@ -32,6 +32,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -88,7 +89,8 @@ class MutationStepTest {
         return "src/main/java/" + className.replace('.', '/') + ".java";
     }
 
-    private static SurvivingMutant surviving(String filePath, int line, String mutator, String className) {
+    private static SurvivingMutant surviving(String filePath, int line, String mutator,
+            @Nullable String className) {
         return new SurvivingMutant(filePath, line, mutator, className, SurvivingMutant.Reason.SURVIVED);
     }
 

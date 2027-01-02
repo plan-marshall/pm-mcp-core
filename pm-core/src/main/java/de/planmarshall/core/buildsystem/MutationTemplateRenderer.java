@@ -197,12 +197,20 @@ public final class MutationTemplateRenderer {
         roots.sort(Comparator.comparingInt(String::length).reversed());
         var classes = new TreeSet<String>();
         for (var change : changes) {
+            if (isInfoFile(change.path())) {
+                continue;
+            }
             classes.add(classNameOf(change.path(), roots));
         }
         if (classes.isEmpty()) {
             throw new IllegalArgumentException("no changed class can be rendered");
         }
         return String.join(",", classes);
+    }
+
+    private static boolean isInfoFile(String path) {
+        var name = path.substring(path.lastIndexOf('/') + 1);
+        return "package-info.java".equals(name) || "module-info.java".equals(name);
     }
 
     private static String classNameOf(String path, List<String> roots) {

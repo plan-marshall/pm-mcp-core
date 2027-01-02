@@ -111,6 +111,31 @@ class MutationTemplateRendererTest {
     }
 
     @Test
+    @DisplayName("skips package-info.java and module-info.java while rendering changed classes")
+    void skipsInfoFilesWhenRenderingChangedClasses() {
+        var input = new MutationRenderInput(
+                "com/acme/package-info.java:1-1,module-info.java:2-2,com/acme/A.java:3-3",
+                List.of("."), JOB_DIR, 1);
+
+        var rendered = rendered(MutationTemplateRenderer.render(changedClassesTemplate(), null, input));
+
+        assertEquals(List.of("mutation", "-Dtarget=com.acme.A"), rendered.arguments(),
+                "Only the ordinary class remains in the rendered vector");
+    }
+
+    @Test
+    @DisplayName("refuses a change list that consists only of package-info.java or module-info.java")
+    void refusesInfoFilesOnly() {
+        var input = new MutationRenderInput("com/acme/package-info.java:1-1,module-info.java:2-2",
+                List.of("."), JOB_DIR, 1);
+
+        var refusal = refused(MutationTemplateRenderer.render(changedClassesTemplate(), null, input));
+
+        assertEquals("no changed class can be rendered", refusal.reason(),
+                "No ordinary class remains to render");
+    }
+
+    @Test
     @DisplayName("refuses a template that breaks the shared argument template rules")
     void refusesATemplateBreakingTheRules() {
         var refusal = refused(MutationTemplateRenderer.render(Argv.of("mutation"), null, input("a/A.java:1-1")));

@@ -365,6 +365,14 @@ class PitReportParserTest {
                         + "</mutation></mutations>", "no status"),
                 Arguments.of("Unknown status", XML_HEADER + "<mutation status=\"EXPLODED\">" + fields
                         + "</mutation></mutations>", "unknown mutant status"),
+                Arguments.of("Unknown status attribute beside a valid child", XML_HEADER
+                        + "<mutation status=\"EXPLODED\">" + fields
+                        + "<status>KILLED</status></mutation></mutations>", "unknown mutant status"),
+                Arguments.of("Unknown status child", XML_HEADER + "<mutation status=\"KILLED\">" + fields
+                        + "<status>EXPLODED</status></mutation></mutations>", "unknown mutant status"),
+                Arguments.of("Conflicting status attribute and child", XML_HEADER
+                        + "<mutation status=\"KILLED\">" + fields
+                        + "<status>SURVIVED</status></mutation></mutations>", "conflicting status"),
                 Arguments.of("Missing source file", XML_HEADER + "<mutation status=\"KILLED\">"
                         + "<lineNumber>3</lineNumber><mutator>M</mutator></mutation></mutations>",
                         "no sourceFile"),

@@ -796,7 +796,7 @@ public final class MutationStep {
             }
         }
         var methodRuns = report.format().locatesBy() == MutationFormat.LocatesBy.CLASS_AND_LINE
-                ? methodRuns(report.mutants()) : List.<MethodRun>of();
+                ? methodRuns(report.mutants(), changedMembers) : List.<MethodRun>of();
         var rangeRuns = List.<RangeRun>of();
         if (report.format().locatesBy() == MutationFormat.LocatesBy.LINE_RANGE
                 && changedMembers instanceof RangeMembers(var ranges)) {
@@ -824,7 +824,19 @@ public final class MutationStep {
                 paths.add(member.filePath());
             }
         }
-        return paths.size() == 1 ? paths.iterator().next() : mutant.filePath();
+        if (paths.size() == 1) {
+            return paths.iterator().next();
+        }
+        if (!paths.isEmpty()) {
+            return mutant.filePath();
+        }
+        var classPaths = new LinkedHashSet<String>();
+        for (var member : members) {
+            if (member.className().equals(mutant.className())) {
+                classPaths.add(member.filePath());
+            }
+        }
+        return classPaths.size() == 1 ? classPaths.iterator().next() : mutant.filePath();
     }
 
     private static boolean matchesMutantMember(ChangedMember member, MutationReport.Mutant mutant) {
@@ -837,14 +849,17 @@ public final class MutationStep {
         return signatureMatches(member.signature(), mutant.signature());
     }
 
-    private static List<MethodRun> methodRuns(List<MutationReport.Mutant> mutants) {
+    private static List<MethodRun> methodRuns(List<MutationReport.Mutant> mutants, ChangedMembers changedMembers) {
+        var members = changedMembers instanceof DerivedMembers(var derived) ? derived : List.<ChangedMember>of();
         var counts = new LinkedHashMap<MethodKey, int[]>();
         for (var mutant : mutants) {
-            if (mutant.className() == null || mutant.methodName() == null) {
+            var className = mutant.className();
+            var methodName = mutant.methodName();
+            if (className == null || methodName == null) {
                 continue;
             }
-            var tally = counts.computeIfAbsent(new MethodKey(mutant.className(), mutant.methodName(),
-                    mutant.signature()), _ -> new int[2]);
+            var key = methodKey(className, methodName, mutant, members);
+            var tally = counts.computeIfAbsent(key, _ -> new int[2]);
             tally[0]++;
             if (viable(mutant.status())) {
                 tally[1]++;
@@ -863,6 +878,30 @@ public final class MutationStep {
                     .build());
         }
         return runs;
+    }
+
+    private static MethodKey methodKey(String className, String methodName, MutationReport.Mutant mutant,
+            List<ChangedMember> members) {
+        var owner = lambdaOwner(methodName);
+        if (owner != null) {
+            for (var member : members) {
+                if (member.className().equals(className)
+                        && member.methodName().equals(owner)
+                        && mutant.line() >= member.startLine()
+                        && mutant.line() <= member.endLine()) {
+                    return new MethodKey(member.className(), member.methodName(), member.signature());
+                }
+            }
+        }
+        return new MethodKey(className, methodName, mutant.signature());
+    }
+
+    private static @Nullable String lambdaOwner(String methodName) {
+        if (!methodName.startsWith("lambda$")) {
+            return null;
+        }
+        var end = methodName.indexOf('$', "lambda$".length());
+        return end <= "lambda$".length() ? null : methodName.substring("lambda$".length(), end);
     }
 
     private static List<RangeRun> rangeRuns(List<MutationReport.Mutant> mutants, List<ChangedRange> ranges) {
@@ -1076,8 +1115,9 @@ public final class MutationStep {
         @Nullable Integer lineSuffix = null;
         var colon = methodPart.indexOf(':');
         if (colon > 0) {
-            lineSuffix = positiveIntOrNull(methodPart.substring(colon + 1));
-            if (lineSuffix != null) {
+            var parsed = positiveIntOrNull(methodPart.substring(colon + 1));
+            if (parsed.isPresent()) {
+                lineSuffix = parsed.get();
                 methodPart = methodPart.substring(0, colon);
             }
         }
@@ -1102,40 +1142,41 @@ public final class MutationStep {
                 .comment(exclusion.comment());
         var filePath = exclusion.filePath();
         var range = parseRangeTarget(target);
-        if (range != null) {
-            builder.filePath(filePath == null ? range.path() : filePath);
-            builder.line(range.startLine());
-            builder.endLine(range.endLine());
+        if (range.isPresent()) {
+            var parsedRange = range.get();
+            builder.filePath(filePath == null ? parsedRange.path() : filePath);
+            builder.line(parsedRange.startLine());
+            builder.endLine(parsedRange.endLine());
         } else if (filePath == null || !normalizePath(filePath).equals(normalizePath(target))) {
             builder.className(target);
         }
         return builder.build();
     }
 
-    private static @Nullable RangeTarget parseRangeTarget(String target) {
+    private static Optional<RangeTarget> parseRangeTarget(String target) {
         var colon = target.lastIndexOf(':');
         if (colon <= 0 || colon == target.length() - 1) {
-            return null;
+            return Optional.empty();
         }
         var range = target.substring(colon + 1);
         var dash = range.indexOf('-');
         if (dash <= 0 || range.indexOf('-', dash + 1) >= 0) {
-            return null;
+            return Optional.empty();
         }
-        @Nullable Integer start = positiveIntOrNull(range.substring(0, dash));
-        @Nullable Integer end = positiveIntOrNull(range.substring(dash + 1));
-        if (start == null || end == null || end < start) {
-            return null;
+        var start = positiveIntOrNull(range.substring(0, dash));
+        var end = positiveIntOrNull(range.substring(dash + 1));
+        if (start.isEmpty() || end.isEmpty() || end.get() < start.get()) {
+            return Optional.empty();
         }
-        return new RangeTarget(target.substring(0, colon), start, end);
+        return Optional.of(new RangeTarget(target.substring(0, colon), start.get(), end.get()));
     }
 
-    private static @Nullable Integer positiveIntOrNull(String value) {
+    private static Optional<Integer> positiveIntOrNull(String value) {
         try {
             int parsed = Integer.parseInt(value);
-            return parsed >= 1 ? parsed : null;
+            return parsed >= 1 ? Optional.of(parsed) : Optional.empty();
         } catch (NumberFormatException _) {
-            return null;
+            return Optional.empty();
         }
     }
 
@@ -1160,9 +1201,11 @@ public final class MutationStep {
     }
 
     private static void classifyMethod(List<MethodRun> runs, ChangedMember member, List<NotMutated> notMutated) {
-        var methodRun = methodRunFor(runs, member);
-        var generated = methodRun.map(MethodRun::generatedMutants).orElse(0);
-        var viable = methodRun.map(MethodRun::viableMutants).orElse(0);
+        var compatible = runs.stream().filter(run -> run.className().equals(member.className())
+                && run.methodName().equals(member.methodName())
+                && signatureMatches(member.signature(), run.signature())).toList();
+        var generated = compatible.stream().mapToInt(MethodRun::generatedMutants).sum();
+        var viable = compatible.stream().mapToInt(MethodRun::viableMutants).sum();
         if (generated == 0) {
             notMutated.add(methodEntry(NotMutatedKind.NO_MUTANT, member));
         } else if (viable == 0) {
@@ -1271,7 +1314,7 @@ public final class MutationStep {
         }
         if (target.startsWith(methodTarget + ":")) {
             var line = positiveIntOrNull(target.substring(methodTarget.length() + 1));
-            if (line != null && line >= member.startLine() && line <= member.endLine()) {
+            if (line.isPresent() && line.get() >= member.startLine() && line.get() <= member.endLine()) {
                 return true;
             }
         }
@@ -1294,12 +1337,6 @@ public final class MutationStep {
             }
         }
         return Optional.empty();
-    }
-
-    private static Optional<MethodRun> methodRunFor(List<MethodRun> runs, ChangedMember member) {
-        return runs.stream().filter(run -> run.className().equals(member.className())
-                && run.methodName().equals(member.methodName())
-                && signatureMatches(member.signature(), run.signature())).findFirst();
     }
 
     private static Optional<RangeRun> rangeRunFor(List<RangeRun> runs, ChangedRange range) {

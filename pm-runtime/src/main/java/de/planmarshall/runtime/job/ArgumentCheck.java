@@ -312,7 +312,7 @@ class ArgumentCheck {
             }
         }
         if (ArgumentTemplateRules.MUTATION_VERB.equals(verb)) {
-            return switch (MutationTemplateRenderer.render(template, module, request.mutation())) {
+            return switch (MutationTemplateRenderer.render(template, omitGroup ? null : module, request.mutation())) {
                 case MutationTemplateRenderer.Rendered(var arguments) ->
                     VerifyNotResolvePipeline.Stage.passed(new Arguments(arguments, source));
                 case MutationTemplateRenderer.Refused(var reason) ->

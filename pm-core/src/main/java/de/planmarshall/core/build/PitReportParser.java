@@ -18,6 +18,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import javax.xml.stream.XMLResolver;
 import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamException;
@@ -80,13 +81,13 @@ public class PitReportParser {
             return elementName;
         }
 
-        private static @Nullable CapturedField of(String elementName) {
+        private static Optional<CapturedField> of(String elementName) {
             for (var field : values()) {
                 if (field.elementName.equals(elementName)) {
-                    return field;
+                    return Optional.of(field);
                 }
             }
-            return null;
+            return Optional.empty();
         }
     }
 
@@ -216,14 +217,14 @@ public class PitReportParser {
             }
             inMutation = true;
             fields.reset();
-            fields.status = attribute(reader, CapturedField.STATUS.elementName());
-            fields.statusReason = attribute(reader, CapturedField.STATUS_REASON.elementName());
+            fields.assign(CapturedField.STATUS, attribute(reader, CapturedField.STATUS.elementName()).orElse(""));
+            fields.statusReason = attribute(reader, CapturedField.STATUS_REASON.elementName()).orElse(null);
         }
 
         private void startCapturedField(String local) {
             var field = CapturedField.of(local);
-            if (field != null) {
-                capturing = field;
+            if (field.isPresent()) {
+                capturing = field.get();
                 capturingDepth = path.size() + 1;
                 text.setLength(0);
             }
@@ -267,9 +268,8 @@ public class PitReportParser {
             fields.reset();
         }
 
-        private static @Nullable String attribute(XMLStreamReader reader, String name) {
-            String value = reader.getAttributeValue(null, name);
-            return value == null ? null : value.strip();
+        private static Optional<String> attribute(XMLStreamReader reader, String name) {
+            return Optional.ofNullable(reader.getAttributeValue(null, name)).map(String::strip);
         }
     }
 
@@ -307,9 +307,20 @@ public class PitReportParser {
                 case METHOD_DESCRIPTION -> methodDescription = value;
                 case LINE_NUMBER -> lineNumber = value;
                 case MUTATOR -> mutator = value;
-                case STATUS -> status = value.isBlank() ? status : value;
+                case STATUS -> assignStatus(value);
                 case STATUS_REASON -> statusReason = value.isBlank() ? statusReason : value;
             }
+        }
+
+        private void assignStatus(String value) {
+            if (value.isBlank()) {
+                return;
+            }
+            status(value);
+            if (status != null && !status.equals(value)) {
+                throw new IllegalArgumentException("a mutant carries conflicting status values");
+            }
+            status = value;
         }
 
         private MutationReport.Mutant mutant() {
@@ -328,16 +339,16 @@ public class PitReportParser {
                 throw new IllegalArgumentException("a mutant carries no mutator");
             }
             @Nullable String reason = mapped == MutationStatus.IGNORED
-                    ? blankToNull(statusReason) : null;
+                    ? blankToNull(statusReason).orElse(null) : null;
             return MutationReport.Mutant.builder()
                     .status(mapped)
                     .filePath(sourceFile)
                     .line(line)
                     .endLine(null)
                     .mutator(mutator)
-                    .className(blankToNull(mutatedClass))
-                    .methodName(blankToNull(mutatedMethod))
-                    .signature(blankToNull(methodDescription))
+                    .className(blankToNull(mutatedClass).orElse(null))
+                    .methodName(blankToNull(mutatedMethod).orElse(null))
+                    .signature(blankToNull(methodDescription).orElse(null))
                     .exclusionReason(reason)
                     .build();
         }
@@ -366,8 +377,8 @@ public class PitReportParser {
             }
         }
 
-        private static @Nullable String blankToNull(@Nullable String value) {
-            return value == null || value.isBlank() ? null : value;
+        private static Optional<String> blankToNull(@Nullable String value) {
+            return Optional.ofNullable(value).filter(text -> !text.isBlank());
         }
     }
 }

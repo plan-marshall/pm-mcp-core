@@ -481,7 +481,9 @@ class BuildSystemRecordValidatorTest {
         @ValueSource(strings = {
                 "[\"mutation\"]",
                 "[\"mutation\", [\"{changed_classes}\"], [\"{changed_files}\"]]",
-                "[\"mutation\", [\"{changed_classes}\", \"{changed_ranges}\"]]"
+                "[\"mutation\", [\"{changed_classes}\", \"{changed_ranges}\"]]",
+                "[\"mutation\", [\"--files={{changed_files}}\"]]",
+                "[\"mutation\", [\"--files={changed_files}}\"]]"
         })
         @DisplayName("a mutation template that does not carry exactly one change group is refused")
         void malformedMutationTemplateRefused(String template) {
@@ -738,7 +740,9 @@ class BuildSystemRecordValidatorTest {
                     withMutationParser(withMutation(
                             "[\"mutation\", [\"{changed_classes}\"], [\"{changed_files}\"]]"), "\"pit-xml\""),
                     withMutationParser(withMutation(
-                            "[\"mutation\", [\"{changed_classes}\", \"{changed_ranges}\"]]"), "\"pit-xml\""));
+                            "[\"mutation\", [\"{changed_classes}\", \"{changed_ranges}\"]]"), "\"pit-xml\""),
+                    withMutationParser(withMutation(
+                            "[\"mutation\", [\"--files={{changed_files}}\"]]"), "\"pit-xml\""));
 
             assertAll(
                     () -> assertFalse(SchemaValidation.validate(compiled, invalid.get(0)).isEmpty(),
@@ -746,7 +750,9 @@ class BuildSystemRecordValidatorTest {
                     () -> assertFalse(SchemaValidation.validate(compiled, invalid.get(1)).isEmpty(),
                             "The schema refuses two change groups"),
                     () -> assertFalse(SchemaValidation.validate(compiled, invalid.get(2)).isEmpty(),
-                            "The schema refuses two change placeholders"));
+                            "The schema refuses two change placeholders"),
+                    () -> assertFalse(SchemaValidation.validate(compiled, invalid.get(3)).isEmpty(),
+                            "The schema refuses braces around a change placeholder"));
         }
 
         @Test

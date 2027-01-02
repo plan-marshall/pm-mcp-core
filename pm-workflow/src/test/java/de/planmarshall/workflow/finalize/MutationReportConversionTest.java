@@ -55,6 +55,11 @@ import de.planmarshall.workflow.finalize.MutationStep.RunStatus;
 @DisplayName("Mutation report conversion")
 class MutationReportConversionTest {
 
+    private static final String XML_HEADER = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <mutations>
+            """;
+
     private static Instant instant() {
         return Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
     }
@@ -715,6 +720,112 @@ class MutationReportConversionTest {
                                 .anyMatch(entry -> entry.kind() == NotMutatedKind.NO_VIABLE_MUTANT
                                         && "(I)V".equals(entry.signature())),
                         "The other overload is no_viable_mutant, not excluded"));
+    }
+
+    @Test
+    @DisplayName("an absent member signature aggregates compatible overloads regardless of report order")
+    void absentSignatureAggregatesCompatibleOverloads() {
+        String firstMutant = """
+                <mutation status="NON_VIABLE">
+                  <sourceFile>src/main/java/com/example/A.java</sourceFile>
+                  <mutatedClass>com.example.A</mutatedClass>
+                  <mutatedMethod>run</mutatedMethod>
+                  <methodDescription>()V</methodDescription>
+                  <lineNumber>5</lineNumber>
+                  <mutator>MathMutator</mutator>
+                </mutation>
+                """;
+        String secondMutant = """
+                <mutation status="KILLED">
+                  <sourceFile>src/main/java/com/example/A.java</sourceFile>
+                  <mutatedClass>com.example.A</mutatedClass>
+                  <mutatedMethod>run</mutatedMethod>
+                  <methodDescription>(I)V</methodDescription>
+                  <lineNumber>15</lineNumber>
+                  <mutator>CallMutator</mutator>
+                </mutation>
+                """;
+        String filePath = "src/main/java/com/example/A.java";
+        var members = new DerivedMembers(List.of(
+                new ChangedMember(filePath, "com.example.A", "run", 1, 10, null),
+                new ChangedMember(filePath, "com.example.A", "run", 11, 20, null)));
+        var forward = MutationStep.fromReport(parsed(PitReportParser.parse(XML_HEADER + firstMutant
+                + secondMutant + "</mutations>")), members);
+        var reversed = MutationStep.fromReport(parsed(PitReportParser.parse(XML_HEADER + secondMutant
+                + firstMutant + "</mutations>")), members);
+        var forwardResult = complete(forward, new ArrayList<>());
+        var reversedResult = complete(reversed, new ArrayList<>());
+
+        assertAll(
+                () -> assertTrue(forwardResult.notMutated().isEmpty(),
+                        "Compatible overload counts aggregate in report order"),
+                () -> assertTrue(reversedResult.notMutated().isEmpty(),
+                        "Compatible overload counts aggregate in reverse order"));
+    }
+
+    @Test
+    @DisplayName("a survivor in a sibling method resolves its file through the changed class")
+    void siblingMethodSurvivorResolvesThroughClass() {
+        String xml = XML_HEADER + """
+                <mutation status="SURVIVED">
+                  <sourceFile>Calculator.java</sourceFile>
+                  <mutatedClass>com.example.Calculator</mutatedClass>
+                  <mutatedMethod>subtract</mutatedMethod>
+                  <methodDescription>(II)I</methodDescription>
+                  <lineNumber>30</lineNumber>
+                  <mutator>MathMutator</mutator>
+                </mutation>
+                </mutations>
+                """;
+        String filePath = "src/main/java/com/example/Calculator.java";
+        MutationReport report = parsed(PitReportParser.parse(xml));
+        MutationRun run = MutationStep.fromReport(report, new DerivedMembers(List.of(
+                new ChangedMember(filePath, "com.example.Calculator", "add", 1, 20, "(II)I"))));
+        var filed = new ArrayList<Finding>();
+
+        complete(run, filed);
+
+        assertAll(
+                () -> assertEquals(filePath, run.survivingMutants().getFirst().filePath(),
+                        "The survivor resolves through the changed class"),
+                () -> assertEquals(filePath, filed.getFirst().filePath(),
+                        "The survivor finding carries the repository path"));
+    }
+
+    @Test
+    @DisplayName("a PIT lambda mutant is attributed to the changed overload enclosing its line")
+    void pitLambdaMutantMapsToEnclosingOverload() {
+        String xml = XML_HEADER + """
+                <mutation status="KILLED">
+                  <sourceFile>src/main/java/com/example/A.java</sourceFile>
+                  <mutatedClass>com.example.A</mutatedClass>
+                  <mutatedMethod>lambda$run$0</mutatedMethod>
+                  <methodDescription>()V</methodDescription>
+                  <lineNumber>5</lineNumber>
+                  <mutator>MathMutator</mutator>
+                </mutation>
+                </mutations>
+                """;
+        String filePath = "src/main/java/com/example/A.java";
+        MutationReport report = parsed(PitReportParser.parse(xml));
+        MutationRun run = MutationStep.fromReport(report, new DerivedMembers(List.of(
+                new ChangedMember(filePath, "com.example.A", "run", 1, 10, "()V"),
+                new ChangedMember(filePath, "com.example.A", "run", 11, 20, "(I)V"))));
+        var filed = new ArrayList<Finding>();
+
+        Result result = complete(run, filed);
+
+        assertAll(
+                () -> assertEquals("run", run.methodRuns().getFirst().methodName(),
+                        "The lambda mutant maps to its enclosing method"),
+                () -> assertEquals("()V", run.methodRuns().getFirst().signature(),
+                        "The lambda mutant maps to the enclosing overload signature"),
+                () -> assertTrue(result.notMutated().stream().noneMatch(entry ->
+                                "()V".equals(entry.signature())),
+                        "The overload holding the lambda mutant is judged"),
+                () -> assertTrue(result.notMutated().stream().anyMatch(entry ->
+                                entry.kind() == NotMutatedKind.NO_MUTANT && "(I)V".equals(entry.signature())),
+                        "Only the overload without mutants is reported as no_mutant"));
     }
 
     @Test

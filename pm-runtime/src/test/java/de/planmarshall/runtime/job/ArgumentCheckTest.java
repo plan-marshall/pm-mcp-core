@@ -733,6 +733,34 @@ class ArgumentCheckTest {
         }
 
         @Test
+        @DisplayName("an npm mutation job omits the module group at the root and keeps it for a member")
+        void npmRootPackageOmitsModuleGroup() throws Exception {
+            Files.writeString(fixture.root.resolve("package.json"),
+                    "{\"name\":\"app\",\"workspaces\":[\"packages/*\"]}");
+            var template = new Argv(List.of(new Argv.Literal("mutation"),
+                    new Argv.ChangeGroup(List.of("-Dtarget={changed_classes}")),
+                    new Argv.ModuleGroup(List.of("--workspace", "{module}"))));
+            var checked = JobEnrolmentFixture.withBuild(enrolment,
+                    new Build(Map.of(BuildSystem.NPM, new TreeMap<>(Map.of("mutation", template))), Map.of()));
+            var input = new MutationRenderInput("src/main/java/com/acme/A.java:1-1",
+                    List.of("src/main/java"), "/tmp/job-7", 1);
+            var root = passedOwn(checked, npmMutationRequest(input, "."));
+            var member = passedOwn(checked, npmMutationRequest(input, "member"));
+
+            assertAll(
+                    () -> assertEquals(List.of("mutation", "-Dtarget=com.acme.A"), root.arguments(),
+                            "The npm root package omits the module group"),
+                    () -> assertEquals(List.of("mutation", "-Dtarget=com.acme.A", "--workspace", "member"),
+                            member.arguments(), "The npm member keeps its module group"));
+        }
+
+        private JobRequest npmMutationRequest(MutationRenderInput input, String module) {
+            return JobRequest.builder().projectId(fixture.project).workingDirectory(fixture.root.toString())
+                    .liveWorktrees(Set.of(fixture.worktree)).modules(Set.of("app", "member"))
+                    .target(new HostToolBuild("mutation", module)).mutation(input).build();
+        }
+
+        @Test
         @DisplayName("the shipped Maven mutation template renders a two-class change element by element")
         void shippedMavenMutationVector() {
             var input = new MutationRenderInput(

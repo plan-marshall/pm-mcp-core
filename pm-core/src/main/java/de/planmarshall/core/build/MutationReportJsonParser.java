@@ -20,6 +20,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
@@ -216,7 +217,8 @@ public class MutationReportJsonParser {
                 case STATUS -> statusText =
                         stringField(parser, token, "the status of a mutant is not a string");
                 case STATUS_REASON -> statusReason =
-                        nullableStringField(parser, token, "the statusReason of a mutant is not a string");
+                        nullableStringField(parser, token, "the statusReason of a mutant is not a string")
+                                .orElse(null);
                 case LOCATION -> location = readLocationField(parser, token);
                 default -> skip(parser);
             }
@@ -242,11 +244,11 @@ public class MutationReportJsonParser {
         return parser.getText();
     }
 
-    private static @Nullable String nullableStringField(JsonParser parser, @Nullable JsonToken token,
+    private static Optional<String> nullableStringField(JsonParser parser, @Nullable JsonToken token,
             String message) throws IOException {
         return switch (token) {
-            case VALUE_STRING -> parser.getText();
-            case VALUE_NULL -> null;
+            case VALUE_STRING -> Optional.of(parser.getText());
+            case VALUE_NULL -> Optional.empty();
             case null, default -> throw new IOException(message);
         };
     }
@@ -276,15 +278,16 @@ public class MutationReportJsonParser {
                 .className(null)
                 .methodName(null)
                 .signature(null)
-                .exclusionReason(exclusionReason(status, statusReason))
+                .exclusionReason(exclusionReason(status, statusReason).orElse(null))
                 .build();
     }
 
-    private static @Nullable String exclusionReason(MutationStatus status, @Nullable String statusReason) {
+    private static Optional<String> exclusionReason(MutationStatus status,
+            @Nullable String statusReason) {
         if (status != MutationStatus.IGNORED || statusReason == null || statusReason.isBlank()) {
-            return null;
+            return Optional.empty();
         }
-        return statusReason;
+        return Optional.of(statusReason);
     }
 
     private static Location readLocation(JsonParser parser) throws IOException {

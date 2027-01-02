@@ -151,12 +151,24 @@ public final class ArgumentTemplateRules {
 
     private static void validateChangeGroup(List<String> arguments, int index, List<Violation> violations) {
         var tokens = new ArrayList<String>();
-        for (var argument : arguments) {
+        for (var argumentIndex = 0; argumentIndex < arguments.size(); argumentIndex++) {
+            var argument = arguments.get(argumentIndex);
+            if (hasResidualBrace(argument)) {
+                violations.add(new Violation(index, argumentIndex,
+                        "a change-group argument carries a brace outside its change placeholder"));
+                return;
+            }
             tokens.addAll(tokens(argument));
         }
         if (tokens.size() != 1 || !CHANGE_PLACEHOLDERS.contains(tokens.getFirst())) {
             violations.add(new Violation(index, null, changeGroupMessage(tokens)));
         }
+    }
+
+    private static boolean hasResidualBrace(String argument) {
+        var matcher = PLACEHOLDER.matcher(argument);
+        var remainder = matcher.replaceAll("");
+        return remainder.indexOf('{') >= 0 || remainder.indexOf('}') >= 0;
     }
 
     private static void validateCounts(boolean mutation, ElementCounts counts, List<Violation> violations) {
