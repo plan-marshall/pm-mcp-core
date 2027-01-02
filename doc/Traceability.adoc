@@ -6133,8 +6133,9 @@ times, and the red of ESLint, TypeScript and ruff under the quality gate with th
 module test with a `todo` test and a passing Python quality gate with their fresh row; an npm error no failing run
 stands for, a new finding beside an old one, a command scoped to another module, a scope the row does not state, the
 same log under `verify` and a footprint of two families as failed `build` rows; per tool the logs of a run that broke
-off, the blocks of both generations of npm and their controls; the recorded concise ruff log and its arguments;
-the clean lines of ruff and mypy under a verb without and with tests, and beside a count or ruff's warning; a file the
+off, the blocks of both generations of npm and their controls; the recorded concise ruff log and its arguments and the
+recorded syntax-error and preview ruff logs, the latter with the full ruff log beside the concise one; the clean lines
+of ruff and mypy under a verb without and with tests, and beside a count or ruff's warning; a file the
 read cut through `parse(Path)` of the six parsers that take the cut):
 link:../pm-core/src/test/java/de/planmarshall/core/build/PythonFailureEvidenceTest.java[PythonFailureEvidenceTest],
 link:../pm-core/src/test/java/de/planmarshall/core/build/JestFailureEvidenceTest.java[JestFailureEvidenceTest],

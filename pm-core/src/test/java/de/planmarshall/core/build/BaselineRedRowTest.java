@@ -75,7 +75,8 @@ class BaselineRedRowTest {
     private static BaselineRedRow.RowSpec spec(String gateKind, String worktreeSha, List<String> modules,
             String mergeBase, String baseCommit, ProofSource proofSource, Instant recordedAt) {
         return BaselineRedRow.RowSpec.builder().gateKind(gateKind).worktreeSha(worktreeSha).modules(modules)
-                .mergeBase(mergeBase).baseCommit(baseCommit).proofSource(proofSource).recordedAt(recordedAt).build();
+                .buildSystem("maven").mergeBase(mergeBase).baseCommit(baseCommit).proofSource(proofSource)
+                .recordedAt(recordedAt).build();
     }
 
     /** Contract fixture path: the diagnostic's source file is a fixed literal, not test data. */
@@ -119,7 +120,7 @@ class BaselineRedRowTest {
     private static FreshnessVerdict evaluate(ChangeLedgerRecord row, String liveSha) {
         var input = FreshnessGate.Input.builder().ledgerReadable(true).ledgerRows(List.of(row))
                 .registeredNotations(Set.of("verify")).requiredNotations(Set.of("verify")).requiredModules(Map.of())
-                .buildNotNecessary(false).liveWorktreeSha(liveSha)
+                .buildSystems(Set.of("maven")).buildNotNecessary(false).liveWorktreeSha(liveSha)
                 .routePrecedence(new RoutePrecedence(new BuildMap(Map.of())))
                 .diffPathsSinceHead(_ -> List.of()).dirtyPathsNow(List.of()).build();
         return FreshnessGate.evaluate(input);

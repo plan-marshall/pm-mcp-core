@@ -78,7 +78,7 @@ class ChangeLedgerSchemaParityTest {
     private static byte[] writtenBuildRow() {
         return ChangeLedgerCodec.write(ChangeLedgerRecord.builder().kind(Kind.BUILD).worktreeSha(digest())
                 .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).gateKind("quality-gate")
-                .outcome(Outcome.SUCCEEDED).head(commit()).dirtyPaths(List.of(path()))
+                .buildSystem("maven").outcome(Outcome.SUCCEEDED).head(commit()).dirtyPaths(List.of(path()))
                 .testFiles(List.of(new ChangeLedgerRecord.TestFile(path(), digest())))
                 .failedTests(List.of(Generators.letterStrings(3, 12).next())).recordedAt(recordedAt()).build());
     }

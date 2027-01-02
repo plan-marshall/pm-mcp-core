@@ -38,13 +38,15 @@ class ChangeLedgerRecordBuilderContractTest {
         var testPath = Generators.letterStrings(3, 10).next() + ".java";
         var failedTest = Generators.letterStrings(3, 12).next();
         var canonical = new ChangeLedgerRecord(ChangeLedgerRecord.Kind.BUILD, "a".repeat(64),
-                ChangeLedgerRecord.WORKTREE_SHA_VERSION, null, "compile", ChangeLedgerRecord.Outcome.SUCCEEDED, 1_500L,
+                ChangeLedgerRecord.WORKTREE_SHA_VERSION, null, "compile", "maven",
+                ChangeLedgerRecord.Outcome.SUCCEEDED, 1_500L,
                 "b-0123456789abcdef", null, List.of("pom.xml"), null, null, null, null, "e".repeat(40), List.of("pom.xml"),
                 List.of(new ChangeLedgerRecord.TestFile(testPath, "f".repeat(64))), List.of(failedTest), List.of(),
                 null, null, null, RECORDED_AT);
         var built = ChangeLedgerRecord.builder().kind(canonical.kind()).worktreeSha(canonical.worktreeSha())
                 .worktreeShaVersion(canonical.worktreeShaVersion())
                 .worktreeShaFailure(canonical.worktreeShaFailure()).gateKind(canonical.gateKind())
+                .buildSystem(canonical.buildSystem())
                 .outcome(canonical.outcome()).durationMs(canonical.durationMs()).jobId(canonical.jobId())
                 .commitSha(canonical.commitSha()).changedPaths(canonical.changedPaths())
                 .changeOrigin(canonical.changeOrigin()).remediation(canonical.remediation())
@@ -63,7 +65,7 @@ class ChangeLedgerRecordBuilderContractTest {
                     var testFile = new ChangeLedgerRecord.TestFile(testPath, "f".repeat(64));
                     var fromConstructor = assertThrows(NullPointerException.class,
                             () -> new ChangeLedgerRecord(null, worktreeSha,
-                                    ChangeLedgerRecord.WORKTREE_SHA_VERSION, null, "compile",
+                                    ChangeLedgerRecord.WORKTREE_SHA_VERSION, null, "compile", "maven",
                                     ChangeLedgerRecord.Outcome.SUCCEEDED, 1_500L, null, null, changedPaths, null,
                                     null, null, null, null, List.of(),
                                     List.of(testFile), List.of(failedTest), List.of(),

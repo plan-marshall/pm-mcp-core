@@ -33,6 +33,20 @@
       "else": { "properties": { "remediation": { "type": "null" } } }
     },
     {
+      "if": {
+        "properties": {
+          "kind": { "enum": ["build", "baseline_red"] },
+          "gate_kind": { "type": "string", "pattern": "^(?!ci_check:)" }
+        },
+        "required": ["kind", "gate_kind"]
+      },
+      "then": {
+        "required": ["build_system"],
+        "properties": { "build_system": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,31}$" } }
+      },
+      "else": { "properties": { "build_system": { "type": "null" } } }
+    },
+    {
       "if": { "properties": { "kind": { "const": "build" } }, "required": ["kind"] },
       "then": {
         "properties": {
@@ -119,6 +133,11 @@
       }
     },
     "gate_kind": { "type": ["string", "null"], "pattern": "^(compile|test-compile|module-tests|integration-tests|e2e|coverage|quality-gate|arch-gate|verify|ci_check:[\\x20-\\x7E]{1,128})$", "description": "The gate the row proves, one closed set with baseline.gate_kind: the canonical build verb of a local gate (job-runtime.adoc, Canonical Build Verb Set; never clean, install, clean-install, package, or benchmark) or ci_check:<name> for a CI check; null for a row that proves no gate. Read by the freshness gate (job-runtime.adoc, Gate Honesty Verification)." },
+    "build_system": {
+      "type": ["string", "null"],
+      "pattern": "^[a-z][a-z0-9_-]{0,31}$",
+      "description": "For kind == 'build' or 'baseline_red' with a canonical build verb as gate_kind: the build system that ran, the first part of the job's budget key (maven, gradle, npm, pyproject and every other build-system id); required there. Null for a ci_check:<name> row and every other kind; a row naming a build system where it belongs nowhere, or a canonical gate without one, is refused. An empty modules then means the whole tree of this build system and says nothing about another."
+    },
     "outcome": {
       "type": ["string", "null"],
       "enum": ["succeeded", "failed", "failed_unparsed", "refused", "cancelled", "timed_out", "killed", "indeterminate", null]
@@ -187,7 +206,7 @@
       "type": "array",
       "uniqueItems": true,
       "items": { "type": "string", "pattern": "\\S" },
-      "description": "For kind == 'build' or 'baseline_red': the module scope of the run; empty for a whole-tree run and every other kind. The freshness gate accepts a module-scoped row only for a required footprint it covers (modules empty or containing every required module)."
+      "description": "For kind == 'build' or 'baseline_red': the module scope of the run; empty for the whole tree of the row's build system and every other kind, and an empty list says nothing about another build system. The freshness gate accepts a module-scoped row only for a required footprint of its build system it covers (modules empty or containing every required module)."
     },
     "baseline": {
       "type": ["object", "null"],

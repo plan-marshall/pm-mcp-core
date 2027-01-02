@@ -150,7 +150,7 @@ the script runs, a Maven build and a worker start and npm is refused, failing at
 `ArgumentCheckTest` (root-package `module-tests` renders `run test` without `--workspace` for one package and for
 workspaces, named by `.` and by its name at the tree root, refused from a member working directory, while a member keeps
 the group).
-The chain rule and the ruff full form are built by PLAN-AR-39.
+The ruff full form is built by PLAN-AR-39; PLAN-AR-39 documented the limits of the chain rule and did not build it.
 Remaining:: **Not built here, each with its owner**: the standalone packages in a subfolder (`build.package_templates`
 with `--prefix` and their `prepare`) and the language-server wait for `prepare`, owned by PLAN-AR-40; the onboarding
 that calls `CommandNameLookup.lookup`, proposes the templates and shows the package manager, owed to
