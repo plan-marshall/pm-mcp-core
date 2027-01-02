@@ -621,13 +621,13 @@ class PreparedBuildTest {
         /** What makes the installation of a tree due. */
         enum Lack {
             FOLDER {
-                @Override
-                void leave(Path tree) throws IOException {
-                    for (var file : List.of("dep/package.json", "dep", "linked", "")) {
-                        Files.delete(tree.resolve("node_modules").resolve(file));
-                    }
+            @Override
+            void leave(Path tree) throws IOException {
+                for (var file : List.of("dep/package.json", "dep", "linked", "")) {
+                    Files.delete(tree.resolve("node_modules").resolve(file));
                 }
-            },
+            }
+        },
             VERSION {
                 @Override
                 void leave(Path tree) throws IOException {
