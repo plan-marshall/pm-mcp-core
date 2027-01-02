@@ -79,7 +79,7 @@ class CorpusFoldTest {
     @BeforeEach
     void createPlans() {
         var merged = sha();
-        first = withFindings(reviewed(plan(), new Roster(Set.of(BOT), Set.of()),
+        first = withFindings(reviewed(plan(), new Roster(true, Set.of(BOT), Set.of()),
                 List.of(new PullRequest(1, merged, true)), review(1, BOT, State.PARTICIPATED, merged)),
                 resolved(FindingSourceKind.SELF_REVIEW, Resolution.FIXED).build(),
                 resolved(FindingSourceKind.REVIEW, Resolution.FIXED).build());
@@ -112,13 +112,13 @@ class CorpusFoldTest {
                 HarnessUsage.fromEndpoint(10L, 1L)).toBuilder().recordedAt(START.plusSeconds(8_000)).build();
         var later = used.toBuilder().queueTaskId(audit.queueTaskIds().getFirst()).recordedAt(audit.firedAt()).build();
         var live = withStep(first, REPORT, open).toBuilder().usage(new QualityInputs.Usage(
-                StoreReading.read(List.of(used)), Set.of())).build();
+                StoreReading.read(List.of(used)), StoreReading.read(Set.of()))).build();
         var found = new ArrayList<>(live.findings().orElse(List.of()));
         found.add(finding(FindingSourceKind.SECURITY_AUDIT).queueTaskId(audit.queueTaskIds().getFirst())
                 .createdAt(audit.firedAt()).build());
         var archived = withStep(withStep(live, REPORT, closed), QualityFixtures.LATE, audit).toBuilder()
                 .findings(StoreReading.read(found)).usage(new QualityInputs.Usage(
-                StoreReading.read(List.of(used, later)), Set.of()))
+                StoreReading.read(List.of(used, later)), StoreReading.read(Set.of())))
                 .measuredUntil(READ.plusSeconds(500)).build();
 
         assertEquals(engine().report(live),
@@ -211,7 +211,7 @@ class CorpusFoldTest {
     @Test
     @DisplayName("counts the landed plans another one repairs, as a lower bound")
     void repairedLandings() {
-        var repair = second.toBuilder().landing(new Landing(false, first.planId())).build();
+        var repair = second.toBuilder().landing(new Landing(StoreReading.read(false), first.planId())).build();
 
         assertEquals(ReportCount.floor(1, 1), corpus(first, repair).repairedLandings(),
                 "a repair nobody linked is not counted");
@@ -220,15 +220,35 @@ class CorpusFoldTest {
     @Test
     @DisplayName("counts no plan as repaired that names itself")
     void repairsItself() {
-        var itself = first.toBuilder().landing(new Landing(true, first.planId())).build();
+        var itself = first.toBuilder().landing(new Landing(StoreReading.read(true), first.planId())).build();
 
         assertEquals(ReportCount.floor(0, 2), corpus(itself, second).repairedLandings(), "no other plan names it");
     }
 
     @Test
+    @DisplayName("leaves the repaired landings unmeasured when whether a plan landed cannot be read")
+    void unreadLanding() {
+        var unread = second.toBuilder().landing(new Landing(StoreReading.missing("no_landing"), null)).build();
+
+        assertEquals(ReportCount.unmeasured(2), corpus(first, unread).repairedLandings(),
+                "no zero is made up from an unread landing");
+    }
+
+    @Test
+    @DisplayName("leaves the repaired landings unmeasured when a landing was read in part")
+    void partialLanding() {
+        var partial = second.toBuilder().landing(new Landing(StoreReading.partial(true, "refused_line"), null))
+                .build();
+
+        assertEquals(ReportCount.unmeasured(2), corpus(first, partial).repairedLandings(),
+                "no zero is made up from a partial landing");
+    }
+
+    @Test
     @DisplayName("makes the figures of the reviews lower bounds when the pull requests of a plan cannot be read")
     void unreadPullRequests() {
-        var unread = second.toBuilder().reviews(new QualityInputs.Reviews(null, StoreReading.read(List.of()),
+        var unread = second.toBuilder().reviews(new QualityInputs.Reviews(
+                StoreReading.read(Roster.neverAsked()), StoreReading.read(List.of()),
                 StoreReading.missing("unreadable"), StoreReading.read(List.of()))).build();
 
         var complete = corpus(first, second).reviewRetrospective();
@@ -248,7 +268,8 @@ class CorpusFoldTest {
     @DisplayName("counts the plan without a roster among those whose reviews were read")
     void storesOfTheCoverage() {
         var withoutRoster = QualityFixtures.reviewed(first, null, List.of(new PullRequest(1, sha(), true)));
-        var unread = second.toBuilder().reviews(new QualityInputs.Reviews(null, StoreReading.read(List.of()),
+        var unread = second.toBuilder().reviews(new QualityInputs.Reviews(
+                StoreReading.read(Roster.neverAsked()), StoreReading.read(List.of()),
                 StoreReading.missing("unreadable"), StoreReading.read(List.of()))).build();
 
         assertEquals(ReportCount.withheld(0, "unestablished").over(1, 2),

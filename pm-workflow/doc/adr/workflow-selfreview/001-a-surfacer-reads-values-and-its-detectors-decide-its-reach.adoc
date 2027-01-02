@@ -24,8 +24,11 @@ no library that parses Java or AsciiDoc is a dependency of this repository.
   hands the contents.
 * `detect` answers what the change brought: a place that was the same at the base is none, and each place of the base
   stands for one of the head (`BaseOccurrences`), so a second one is a candidate. `seed` answers every place of
-  the defect class at the head, for a plan that exists to remove that class. The name of a detector is the name of its
-  defect class.
+  the defect class at the head for the classes a plan can find there, for a plan that exists to remove that class; a
+  detector whose class only a change can bring (`removed_guard`, `description_vs_body`) answers what `detect` does. The
+  name of a detector is the name of its defect class.
+* A surfacer answers the symbols a change declares, changes or removes, a changed body included, for the reference
+  closure of a delta round.
 * `SurfacerReach` is derived from the detectors and never declared: per content class the files, the files with
   candidates and the detectors, with the state `gap` for a class that has files and no detector; per detector whether a
   file matched it (`unapplicable`); per path `not_scanned` or `examined_zero`. A round whose detectors examined no file

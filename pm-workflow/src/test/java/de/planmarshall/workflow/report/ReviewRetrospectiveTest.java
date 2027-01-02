@@ -27,6 +27,7 @@ import static de.planmarshall.workflow.report.QualityFixtures.withFindings;
 import static de.planmarshall.workflow.report.QualityFixtures.withStep;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -75,7 +76,7 @@ import de.planmarshall.workflow.report.QualityInputs.Roster;
 @DisplayName("The review section")
 class ReviewRetrospectiveTest {
 
-    private static final Roster ROSTER = new Roster(Set.of(BOT), Set.of(OTHER_BOT));
+    private static final Roster ROSTER = new Roster(true, Set.of(BOT), Set.of(OTHER_BOT));
 
     private QualityInputs plan;
     private String merged;
@@ -101,10 +102,18 @@ class ReviewRetrospectiveTest {
     @Test
     @DisplayName("tells an empty roster from one nobody asked for, and a missing required review from a missing record")
     void deficits() {
-        var unread = plan.toBuilder().reviews(new QualityInputs.Reviews(ROSTER, StoreReading.missing("unreadable"),
-                StoreReading.read(List.of(new PullRequest(1, merged, true))), StoreReading.read(List.of()))).build();
+        var unread = plan.toBuilder().reviews(new QualityInputs.Reviews(StoreReading.read(ROSTER),
+                StoreReading.missing("unreadable"), StoreReading.read(List.of(new PullRequest(1, merged, true))),
+                StoreReading.read(List.of()))).build();
+        var absentLog = QualityFixtures.withReviews(plan, StoreReading.read(ROSTER), StoreReading.missing("absent"),
+                StoreReading.read(List.of(new PullRequest(1, merged, true))), StoreReading.read(List.of()));
+        var emptyLog = QualityFixtures.withReviews(plan, StoreReading.read(ROSTER), StoreReading.read(List.of()),
+                StoreReading.read(List.of(new PullRequest(1, merged, true))), StoreReading.read(List.of()));
+        var unreadRoster = QualityFixtures.withReviews(plan, StoreReading.missing("no_roster"),
+                StoreReading.read(List.of()), StoreReading.read(List.of(new PullRequest(1, merged, true))),
+                StoreReading.read(List.of()));
 
-        assertAll(() -> assertEquals(Deficit.VACUOUS, deficit(section(new Roster(Set.of(), Set.of()))),
+        assertAll(() -> assertEquals(Deficit.VACUOUS, deficit(section(new Roster(true, Set.of(), Set.of()))),
                         "the team requires no reviewer"),
                 () -> assertEquals(Deficit.UNESTABLISHED, deficit(section((Roster) null)),
                         "nobody was asked for a review"),
@@ -114,7 +123,208 @@ class ReviewRetrospectiveTest {
                 () -> assertEquals(Deficit.CLEAN,
                         deficit(section(ROSTER, review(1, BOT, State.PARTICIPATED_BUT_EMPTY, merged))),
                         "an empty review is one"),
-                () -> assertEquals(Deficit.UNASSESSABLE, deficit(section(unread)), "nobody could read the record"));
+                () -> assertEquals(Deficit.UNASSESSABLE, deficit(section(unread)), "nobody could read the record"),
+                () -> assertEquals(Deficit.UNASSESSABLE, deficit(section(absentLog)), "an absent log is unassessable"),
+                () -> assertTrue(section(absentLog).pullRequests().getFirst().bypasses().isEmpty(),
+                        "no merge is called a bypass from an absent log"),
+                () -> assertEquals(Participation.UNMEASURABLE,
+                        section(absentLog).reviewers().getFirst().participation(),
+                        "no reviewer reads as absent from an absent log"),
+                () -> assertEquals(Deficit.REQUIRED_ABSENT, deficit(section(emptyLog)),
+                        "an empty log leaves the required reviewer absent"),
+                () -> assertEquals(Deficit.UNASSESSABLE, deficit(section(unreadRoster)),
+                        "an unread roster is not one nobody asked"));
+    }
+
+    @Test
+    @DisplayName("keeps the findings of a stale review, which counts for no deficit and no coverage")
+    void staleReview() {
+        var stale = review(1, BOT, State.PARTICIPATED_STALE, sha());
+        var inputs = withFindings(reviewed(plan, ROSTER, List.of(new PullRequest(1, merged, true)), stale),
+                resolved(FindingSourceKind.REVIEW, Resolution.FIXED).build());
+
+        var section = section(inputs);
+        var reviewer = section.reviewers().getFirst();
+
+        assertAll(() -> assertEquals(Deficit.REQUIRED_ABSENT, deficit(section),
+                        "a stale review is no clean review"),
+                () -> assertEquals(ReportCount.measured(0, 2, ZeroReason.STARVED).over(1, 1),
+                        section.plans().getFirst().coverage(), "it counts for no coverage"),
+                () -> assertEquals(ReportCount.measured(1, 1, ZeroReason.FIRED), reviewer.findings(),
+                        "its findings stay with the reviewer"),
+                () -> assertEquals(List.of(1), reviewer.pullRequests(), "and its pull request stays named"));
+    }
+
+    @Test
+    @DisplayName("makes the figures of a participation log read in part lower bounds")
+    void partialLog() {
+        var partial = QualityFixtures.withReviews(plan, StoreReading.read(ROSTER),
+                StoreReading.partial(List.of(review(1, OTHER_BOT, State.PARTICIPATED, merged)), "refused_line"),
+                StoreReading.read(List.of(new PullRequest(1, merged, true))), StoreReading.read(List.of()));
+        var section = section(withFindings(partial,
+                resolved(FindingSourceKind.REVIEW, Resolution.FIXED).botKind(OTHER_BOT).build()));
+        var readable = section.reviewers().stream().filter(row -> OTHER_BOT.equals(row.botKind()))
+                .findFirst().orElseThrow();
+        var silent = section.reviewers().stream().filter(row -> BOT.equals(row.botKind()))
+                .findFirst().orElseThrow();
+
+        assertAll(() -> assertEquals(ReportCount.withheld(0, "refused_line").over(0, 1), section.coverage(),
+                        "coverage is withheld with the partial reason"),
+                () -> assertEquals(ReportCount.floor(1, 1), section.plans().getFirst().actionable(),
+                        "the actionable findings are a floor"),
+                () -> assertEquals(ReportCount.floor(1, 1), readable.findings(),
+                        "the readable reviewer's findings are a floor"),
+                () -> assertEquals(ReportCount.floor(0, 0), silent.findings(),
+                        "the reviewer without a record has a floor too"),
+                () -> assertEquals(ReportCount.floor(1, 1).over(1, 1), section.gateEscapes(),
+                        "the escapes are a floor as well"),
+                () -> assertEquals(ReportCount.floor(0, 1).over(1, 1), section.notEscapes(),
+                        "and so is a zero over a partial log"),
+                () -> assertEquals(Deficit.UNASSESSABLE, deficit(section),
+                        "a partial log cannot assess the deficit"),
+                () -> assertTrue(section.pullRequests().getFirst().bypasses().isEmpty(),
+                        "a part read calls no merge a bypass"));
+    }
+
+    @Test
+    @DisplayName("calls the tree unestablished when a partial log holds only an older review")
+    void partialLogOlderReviewIsUnestablished() {
+        var older = sha();
+        var partial = QualityFixtures.withReviews(plan, StoreReading.read(ROSTER),
+                StoreReading.partial(List.of(review(1, BOT, State.PARTICIPATED, older)), "refused_line"),
+                StoreReading.read(List.of(new PullRequest(1, merged, true))), StoreReading.read(List.of()));
+        var current = QualityFixtures.withReviews(plan, StoreReading.read(ROSTER),
+                StoreReading.partial(List.of(review(1, BOT, State.PARTICIPATED, merged)), "refused_line"),
+                StoreReading.read(List.of(new PullRequest(1, merged, true))), StoreReading.read(List.of()));
+
+        assertAll(
+                () -> assertEquals(ReviewedTree.UNESTABLISHED,
+                        section(partial).pullRequests().getFirst().reviewedTree(),
+                        "A partial log cannot prove the older review is stale"),
+                () -> assertEquals(ReviewedTree.CURRENT,
+                        section(current).pullRequests().getFirst().reviewedTree(),
+                        "A readable review of the merged head stays current"));
+    }
+
+    @Test
+    @DisplayName("leaves the deficit unassessable when a partial log would otherwise name it clean")
+    void partialLogDeficit() {
+        var records = List.of(review(1, BOT, State.PARTICIPATED, merged));
+        var partial = QualityFixtures.withReviews(plan, StoreReading.read(ROSTER),
+                StoreReading.partial(records, "refused_line"),
+                StoreReading.read(List.of(new PullRequest(1, merged, true))), StoreReading.read(List.of()));
+        var complete = QualityFixtures.withReviews(plan, StoreReading.read(ROSTER), StoreReading.read(records),
+                StoreReading.read(List.of(new PullRequest(1, merged, true))), StoreReading.read(List.of()));
+
+        assertAll(() -> assertEquals(Deficit.CLEAN, deficit(section(complete)),
+                        "the readable log names the plan clean"),
+                () -> assertEquals(Deficit.UNASSESSABLE, deficit(section(partial)),
+                        "the partial log does not assess the deficit"));
+    }
+
+    @Test
+    @DisplayName("withholds reviewer coverage for a partial participation log with its reason")
+    void coverageOfPartialLog() {
+        var records = List.of(review(1, BOT, State.PARTICIPATED, merged));
+        var requests = List.of(new PullRequest(1, merged, true));
+        var complete = section(QualityFixtures.withReviews(plan, StoreReading.read(ROSTER),
+                StoreReading.read(records), StoreReading.read(requests), StoreReading.read(List.of())));
+        var partial = section(QualityFixtures.withReviews(plan, StoreReading.read(ROSTER),
+                StoreReading.partial(records, "refused_line"), StoreReading.read(requests),
+                StoreReading.read(List.of())));
+
+        assertAll(() -> assertEquals(ReportCount.measured(1, 2, ZeroReason.STARVED).over(1, 1),
+                        complete.coverage(), "the complete log measures reviewer coverage"),
+                () -> assertEquals(ReportCount.withheld(0, "refused_line").over(0, 1), partial.coverage(),
+                        "a partial log withholds coverage with its reason"),
+                () -> assertEquals(Deficit.UNASSESSABLE, deficit(partial),
+                        "a partial log leaves the deficit unassessable"));
+    }
+
+    @Test
+    @DisplayName("counts a review of a superseded pull request for coverage but not for the deficit")
+    void coverageOfSupersededPullRequest() {
+        var superseded = sha();
+        var mergedHead = sha();
+        var roster = new Roster(true, Set.of(BOT, OTHER_BOT), Set.of());
+        var inputs = reviewed(plan, roster, List.of(new PullRequest(1, null, true),
+                        new PullRequest(2, mergedHead, true)),
+                review(1, BOT, State.PARTICIPATED, superseded),
+                review(2, OTHER_BOT, State.PARTICIPATED, mergedHead));
+        var section = section(inputs);
+
+        assertAll(() -> assertEquals(Deficit.CLEAN, deficit(section), "the merged pull request was reviewed"),
+                () -> assertEquals(ReportCount.measured(2, 2, ZeroReason.STARVED).over(1, 1),
+                        section.plans().getFirst().coverage(), "both reviewers count for coverage"));
+    }
+
+    @Test
+    @DisplayName("counts only reviews of the merged pull request for the deficit when one is merged")
+    void deficitOfMergedPullRequest() {
+        var supersededHead = sha();
+        var mergedHead = sha();
+        var onlySuperseded = reviewed(plan, ROSTER, List.of(new PullRequest(1, null, true),
+                        new PullRequest(2, mergedHead, true)),
+                review(1, BOT, State.PARTICIPATED, supersededHead));
+        var noMerged = reviewed(plan, ROSTER, List.of(new PullRequest(1, null, true)),
+                review(1, BOT, State.PARTICIPATED, supersededHead));
+
+        assertAll(() -> assertEquals(Deficit.REQUIRED_ABSENT, deficit(section(onlySuperseded)),
+                        "a superseded pull request is no review of the merged one"),
+                () -> assertEquals(Deficit.CLEAN, deficit(section(noMerged)),
+                        "without a merged pull request every pull request counts"));
+    }
+
+    @Test
+    @DisplayName("makes the findings figures lower bounds when the ledger was read in part")
+    void partialFindings() {
+        var inputs = reviewed(plan, ROSTER, List.of(new PullRequest(1, merged, true)),
+                review(1, BOT, State.PARTICIPATED, merged)).toBuilder()
+                .findings(StoreReading.partial(List.of(
+                        resolved(FindingSourceKind.REVIEW, Resolution.FIXED).build()), "refused_line")).build();
+        var section = section(inputs);
+
+        assertAll(() -> assertEquals(ReportCount.floor(1, 1), section.plans().getFirst().actionable(),
+                        "the actionable findings are a lower bound"),
+                () -> assertEquals(ReportCount.floor(1, 1), section.reviewers().getFirst().findings(),
+                        "the reviewer findings are one too"),
+                () -> assertEquals(ReportCount.floor(1, 1).over(0, 1), section.gateEscapes(),
+                        "the escapes reach no store in full"),
+                () -> assertEquals(ReportCount.floor(0, 1).over(0, 1), section.notEscapes(),
+                        "and a zero is none any more"));
+    }
+
+    @Test
+    @DisplayName("treats a roster read in part as unread, with its reason")
+    void partialRoster() {
+        var inputs = QualityFixtures.withReviews(plan, StoreReading.partial(ROSTER, "refused_line"),
+                StoreReading.read(List.of(review(1, BOT, State.PARTICIPATED, merged))),
+                StoreReading.read(List.of(new PullRequest(1, merged, true))), StoreReading.read(List.of()));
+        var section = section(inputs);
+
+        assertAll(() -> assertEquals(Deficit.UNASSESSABLE, deficit(section), "a partial roster is no known roster"),
+                () -> assertEquals(ReportCount.withheld(0, "refused_line").over(1, 1), section.coverage(),
+                        "coverage is withheld with the partial reason"),
+                () -> assertTrue(section.pullRequests().getFirst().bypasses().isEmpty(),
+                        "a partial roster calls no bypass"),
+                () -> assertTrue(section.reviewers().isEmpty(), "no reviewer row is made up from a part"));
+    }
+
+    @Test
+    @DisplayName("treats a pull request reading in part as unread, with its reason")
+    void partialPullRequests() {
+        var inputs = QualityFixtures.withReviews(plan, StoreReading.read(ROSTER),
+                StoreReading.read(List.of(review(1, BOT, State.PARTICIPATED, merged))),
+                StoreReading.partial(List.of(new PullRequest(1, merged, true)), "refused_line"),
+                StoreReading.read(List.of()));
+        var report = engine().report(inputs);
+
+        assertAll(
+                () -> assertNull(report.reviewRetrospective(),
+                        "a partial pull request list yields no review section"),
+                () -> assertEquals(List.of(new Missing(plan.planId(), "refused_line")),
+                        report.reviewMissing(),
+                        "the partial reading is named in the missing review list"));
     }
 
     @Test
@@ -325,7 +535,7 @@ class ReviewRetrospectiveTest {
         var late = finding(FindingSourceKind.REVIEW).createdAt(START.plusSeconds(9_000)).build();
         var inputs = withFindings(plan, early, late).toBuilder().versions(Map.of(BOT,
                 List.of(new ProducerVersion(START, "1"), new ProducerVersion(START.plusSeconds(8_000), "2"))))
-                .reviews(new QualityInputs.Reviews(ROSTER, StoreReading.missing("unreadable"),
+                .reviews(new QualityInputs.Reviews(StoreReading.read(ROSTER), StoreReading.missing("unreadable"),
                         StoreReading.read(List.of(new PullRequest(1, merged, true))), StoreReading.read(List.of())))
                 .build();
 
@@ -337,7 +547,7 @@ class ReviewRetrospectiveTest {
     @Test
     @DisplayName("has a lower bound and no empty population when nobody can read whether a reviewer came")
     void nothingFoundWithoutParticipation() {
-        var section = section(plan.toBuilder().reviews(new QualityInputs.Reviews(ROSTER,
+        var section = section(plan.toBuilder().reviews(new QualityInputs.Reviews(StoreReading.read(ROSTER),
                 StoreReading.missing("unreadable"), StoreReading.read(List.of(new PullRequest(1, merged, true))),
                 StoreReading.read(List.of()))).build());
 
@@ -452,8 +662,8 @@ class ReviewRetrospectiveTest {
     @Test
     @DisplayName("names why there is no section when the pull requests cannot be read")
     void unreadPullRequests() {
-        var reviews = new QualityInputs.Reviews(ROSTER, StoreReading.read(List.of()), StoreReading.missing("no_prs"),
-                StoreReading.read(List.of()));
+        var reviews = new QualityInputs.Reviews(StoreReading.read(ROSTER), StoreReading.read(List.of()),
+                StoreReading.missing("no_prs"), StoreReading.read(List.of()));
 
         assertEquals(List.of(new Missing(plan.planId(), "no_prs")),
                 engine().report(plan.toBuilder().reviews(reviews).build()).reviewMissing(),
@@ -543,7 +753,7 @@ class ReviewRetrospectiveTest {
 
         private List<Bypass> bypasses(PullRequest request, List<WaiverConsumptionRecord> waivers,
                 ReviewParticipationRecord... records) {
-            return section(plan.toBuilder().reviews(new QualityInputs.Reviews(ROSTER,
+            return section(plan.toBuilder().reviews(new QualityInputs.Reviews(StoreReading.read(ROSTER),
                     StoreReading.read(List.of(records)), StoreReading.read(List.of(request)),
                     StoreReading.read(waivers))).build()).pullRequests().getFirst().bypasses();
         }
@@ -579,6 +789,18 @@ class ReviewRetrospectiveTest {
                     () -> assertEquals(of(BypassKind.BARRIER_SKIPPED),
                             bypasses(new PullRequest(1, merged, true), List.of(ofOtherBot)),
                             "the waiver covers another reviewer"));
+        }
+
+        @Test
+        @DisplayName("calls no merge a bypass when the waivers were read in part")
+        void partialWaivers() {
+            var inputs = plan.toBuilder().reviews(new QualityInputs.Reviews(StoreReading.read(ROSTER),
+                    StoreReading.read(List.of(review(1, OTHER_BOT, State.PARTICIPATED, merged))),
+                    StoreReading.read(List.of(new PullRequest(1, merged, true))),
+                    StoreReading.partial(List.of(), "refused_line"))).build();
+
+            assertTrue(section(inputs).pullRequests().getFirst().bypasses().isEmpty(),
+                    "a partial waiver store calls no bypass");
         }
 
         @Test

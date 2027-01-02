@@ -23,6 +23,9 @@ no room for these facts, and a later firing of the step must not lose those of a
   transaction of the plan, so the digest sidecar covers it.
 * The record refuses a round that contradicts itself: a verdict without `reviewed`, a `reviewed` round with a reason,
   `may_close` on a delta or beside the verdict `findings`, an anchor on a full round.
+* The closing refuses a verdict map key outside the expected tasks. A missing verdict of an expected task closes the
+  round `not_run` and closes nothing, also where no detector covered the change, unless a blocking or submitted finding
+  decides the round as `reviewed` with verdict `findings`.
 * `may_close` is stored, and the constructor holds it to the scope and the verdict, so a reader does not derive it
   again.
 * `Lines.selfReview()` answers the member `self_review` of the landing facts from the last line. No round, a
@@ -39,7 +42,7 @@ no room for these facts, and a later firing of the step must not lose those of a
 
 == Consequences
 
-* The quality report and the landing read the rounds of a live and of an archived plan the same way.
+* The landing reads the rounds of a live and of an archived plan the same way.
 * A line of a round is never corrected; a round that has to be repeated is a further line.
 
 == Source

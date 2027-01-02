@@ -141,7 +141,7 @@ class QualityChain {
                 attribution.bySteps().getOrDefault(step.name(), List.of()))).toList();
         return Part.builder().rows(rows).declared(window.filing().stream().collect(Collectors.toMap(
                 FinalizeStepDescriptor::name, FinalizeStepDescriptor::filesFindings)))
-                .isLedgerRead(inputs.findings().content() != null)
+                .isLedgerRead(inputs.findings().complete())
                 .unattributed(unattributed(inputs, attribution))
                 .secondReading(secondReading(inputs, attribution.byProducer()))
                 .distance(tally(Stage.class, List.of(Stage.values()), stage -> shares(attribution.byProducer(),
@@ -194,7 +194,7 @@ class QualityChain {
             if (last.isPresent()) {
                 return new Origin(step, last.get().firedAt(), last.filter(QualityChain::didRun).orElse(null));
             }
-            if (inputs.steps().content() == null) {
+            if (!inputs.steps().complete()) {
                 return new Origin(step, finding.createdAt(), null);
             }
         }
@@ -226,12 +226,12 @@ class QualityChain {
     }
 
     private static Optional<StepRecord> recordOf(String step, QualityInputs inputs) {
-        return Optional.ofNullable(inputs.steps().orElse(Map.of()).get(step));
+        return inputs.steps().complete() ? Optional.ofNullable(inputs.steps().content().get(step)) : Optional.empty();
     }
 
     /**
-     * The firings in which a step ran, or claimed an outcome that was refused. A skipped firing did not run, and one
-     * that is still open has not yet.
+     * The firings in which a step ran, or claimed an outcome that was refused. A skipped or waived firing did not run,
+     * and one that is still open has not yet; a failed one did run.
      */
     private static List<Firing> ran(String step, QualityInputs inputs) {
         return recordOf(step, inputs).map(StepRecord::firings).orElse(List.of()).stream()
@@ -240,7 +240,7 @@ class QualityChain {
 
     private static boolean didRun(Firing firing) {
         return firing.refused() != null || firing.outcome() != Firing.Outcome.RUNNING
-                && firing.outcome() != Firing.Outcome.SKIPPED;
+                && firing.outcome() != Firing.Outcome.SKIPPED && firing.outcome() != Firing.Outcome.WAIVED;
     }
 
     /** The last firing in which a step ran. */
@@ -251,8 +251,14 @@ class QualityChain {
 
     /** A figure over the one ledger of the plan; a lower bound without a value when it cannot be read. */
     private static ReportCount counted(QualityInputs inputs, long value, long population, ZeroReason zeroReason) {
-        return inputs.findings().content() == null ? ReportCount.floor(0, population).over(0, 1)
-                : ReportCount.measured(value, population, zeroReason).over(1, 1);
+        var ledger = inputs.findings();
+        if (ledger.content() == null) {
+            return ReportCount.floor(0, population).over(0, 1);
+        }
+        if (ledger.partial()) {
+            return ReportCount.floor(value, population).over(0, 1);
+        }
+        return ReportCount.measured(value, population, zeroReason).over(1, 1);
     }
 
     private static Presence presence(ReportWindow window, FinalizeStepDescriptor step, QualityInputs inputs) {
@@ -434,8 +440,18 @@ class QualityChain {
 
     private static List<Share> secondReading(QualityInputs inputs, Map<Producer, List<Finding>> byProducer) {
         Predicate<Finding> isCounted = finding -> finding.reading() != null && isCommitted(finding);
-        if (inputs.codeReadings() < 2) {
-            return withheld((int) ledger(inputs).stream().filter(isCounted).count(), ONE_READING);
+        var counted = (int) ledger(inputs).stream().filter(isCounted).count();
+        if (!inputs.codeReadings().complete()) {
+            return List.of(new Share(WHOLE_PLAN, QualityInputs.UNSTATED, ReportCount.unmeasured(counted)));
+        }
+        if (inputs.codeReadings().content() < 2) {
+            return withheld(counted, ONE_READING);
+        }
+        if (inputs.findings().partial()) {
+            return withheld(counted, Objects.requireNonNull(inputs.findings().partialReason()));
+        }
+        if (inputs.findings().content() == null) {
+            return List.of(new Share(WHOLE_PLAN, QualityInputs.UNSTATED, ReportCount.floor(0, 0)));
         }
         var first = ledger(inputs).stream().filter(finding -> finding.reading() == Finding.Reading.FIRST).toList();
         return shares(byProducer, isCounted, finding -> finding.reading() == Finding.Reading.SECOND
@@ -501,13 +517,28 @@ class QualityChain {
     }
 
     static ReportCount secondReadingYield(List<Part> parts) {
-        return figure(parts, Part::secondReading);
+        return figure(parts, Part::secondReading, true);
     }
 
-    /** A figure over the findings of all plans, each plan with its one ledger. */
+    /**
+     * A figure over the findings of all plans, each plan with its one ledger. An explicit unmeasured state, such as the
+     * second reading with unread code readings, stays unmeasured over a partial ledger rather than becoming a floor. The
+     * second-reading yield also keeps an unmeasurable state: an empty ledger beside unread code readings must not turn
+     * that unread figure into a floor.
+     */
     private static ReportCount figure(List<Part> parts, Function<Part, List<Share>> shares) {
-        return ReportCount.sumByProducer(parts.stream().flatMap(part -> shares.apply(part).stream()).toList())
-                .over((int) parts.stream().filter(Part::isLedgerRead).count(), parts.size());
+        return figure(parts, shares, false);
+    }
+
+    private static ReportCount figure(List<Part> parts, Function<Part, List<Share>> shares,
+            boolean keepUnmeasurable) {
+        var figure = ReportCount.sumByProducer(parts.stream().flatMap(part -> shares.apply(part).stream()).toList());
+        var reached = (int) parts.stream().filter(Part::isLedgerRead).count();
+        if (figure.state() == ReportCount.State.UNMEASURED
+                || keepUnmeasurable && figure.state() == ReportCount.State.UNMEASURABLE) {
+            return figure.toBuilder().storesReached(reached).storesExpected(parts.size()).build();
+        }
+        return figure.over(reached, parts.size());
     }
 
     private static YieldFigures pooled(List<Row> fired, Map<String, List<String>> declared) {

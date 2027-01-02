@@ -45,6 +45,7 @@ import de.planmarshall.core.store.ReportCount;
 import de.planmarshall.core.store.ReportCount.State;
 import de.planmarshall.core.store.ReportFootprint;
 import de.planmarshall.core.store.ReportQualityChain.Presence;
+import de.planmarshall.workflow.finalize.FootprintReconciliation.DeliverableScope;
 import de.planmarshall.workflow.report.QualityInputs.PullRequest;
 
 /**
@@ -74,9 +75,9 @@ class QualityReportEngineTest {
     @DisplayName("is written in the shape of its schema, whatever could be measured")
     void written() {
         var unread = plan.toBuilder().findings(StoreReading.missing("unreadable"))
-                .usage(new QualityInputs.Usage(StoreReading.missing("unreadable"), Set.of()))
+                .usage(new QualityInputs.Usage(StoreReading.missing("unreadable"), StoreReading.read(Set.of())))
                 .footprint(new QualityInputs.Footprint(StoreReading.missing("unreadable"),
-                        StoreReading.missing("unreadable"), List.of()))
+                        StoreReading.missing("unreadable"), StoreReading.read(List.of())))
                 .instances(StoreReading.missing("unreadable")).steps(StoreReading.missing("unreadable"))
                 .build();
 
@@ -120,11 +121,11 @@ class QualityReportEngineTest {
         var measured = engine().report(plan.toBuilder().footprint(
                 QualityFixtures.footprint(references("b/B.java"))).build()).footprint().getFirst();
         var unread = engine().report(plan.toBuilder().footprint(new QualityInputs.Footprint(
-                StoreReading.missing("unreadable"), StoreReading.read(List.of()), List.of())).build()).footprint()
-                .getFirst();
-        var noChanges = engine().report(plan.toBuilder().footprint(new QualityInputs.Footprint(
-                StoreReading.read(references("b/B.java")), StoreReading.missing("no_changes"), List.of())).build())
+                StoreReading.missing("unreadable"), StoreReading.read(List.of()), StoreReading.read(List.of()))).build())
                 .footprint().getFirst();
+        var noChanges = engine().report(plan.toBuilder().footprint(new QualityInputs.Footprint(
+                StoreReading.read(references("b/B.java")), StoreReading.missing("no_changes"),
+                StoreReading.read(List.of()))).build()).footprint().getFirst();
 
         assertAll(() -> assertEquals(ReportFootprint.MEASURED, measured.state(), "the capture is there"),
                 () -> assertEquals(List.of("a/A.java"), measured.modifyShortfall(), "the declared file is unchanged"),
@@ -165,7 +166,7 @@ class QualityReportEngineTest {
                 unmeasured(RealizedState.unresolvedPending()))).build()).footprint().getFirst();
         var withoutLedger = engine().report(plan.toBuilder().footprint(new QualityInputs.Footprint(
                 StoreReading.read(unmeasured(RealizedState.unresolvedPending())), StoreReading.missing("no_changes"),
-                List.of())).build()).footprint().getFirst();
+                StoreReading.read(List.of()))).build()).footprint().getFirst();
 
         assertAll(() -> assertEquals("unresolved", pending.state(), "the state of the capture"),
                 () -> assertEquals("pending", pending.cause(), "the reason it was not taken"),
@@ -173,6 +174,55 @@ class QualityReportEngineTest {
                 () -> assertNull(pending.declaredRealized(), "nothing was compared"),
                 () -> assertEquals(ReportCount.withheld(0, "indeterminate"), pending.coverage(),
                         "and there is no coverage figure"));
+    }
+
+    @Test
+    @DisplayName("names the deliverables that could not be read, without inventing any")
+    void deliverablesUnread() {
+        var report = engine().report(plan.toBuilder().footprint(new QualityInputs.Footprint(
+                StoreReading.read(references("b/B.java")), StoreReading.read(List.of()),
+                StoreReading.missing("no_deliverables"))).build());
+        var footprint = report.footprint().getFirst();
+
+        assertAll(() -> assertEquals("no_deliverables", footprint.deliverablesUnread(),
+                        "the unread deliverables are named"),
+                () -> assertEquals(ReportFootprint.MEASURED, footprint.state(), "the capture itself stays measured"),
+                () -> assertEquals(List.of(), footprint.deliverables(), "no deliverable is invented"));
+        assertWritten(report);
+    }
+
+    @Test
+    @DisplayName("names deliverables read in part as unread, never beside reconciled rows")
+    void partialDeliverables() {
+        var scope = new DeliverableScope(1, List.of("a/A.java"));
+        var report = engine().report(plan.toBuilder().footprint(new QualityInputs.Footprint(
+                StoreReading.read(references("b/B.java")), StoreReading.read(List.of()),
+                StoreReading.partial(List.of(scope), "refused_line"))).build());
+        var footprint = report.footprint().getFirst();
+
+        assertAll(() -> assertEquals("refused_line", footprint.deliverablesUnread(),
+                        "the partial deliverables are named unread"),
+                () -> assertEquals(List.of(), footprint.deliverables(), "no deliverable row is reconciled from a part"),
+                () -> assertEquals(ReportFootprint.MEASURED, footprint.state(),
+                        "the capture itself stays measured"));
+        assertWritten(report);
+    }
+
+    @Test
+    @DisplayName("treats a plan instance read in part as an indeterminate presence population")
+    void partialInstances() {
+        var partial = plan.toBuilder().instances(StoreReading.partial(plan.instances().content(), "refused_line"))
+                .build();
+        var report = engine().report(partial);
+
+        assertAll(() -> assertEquals(new Populations(List.of(), List.of(plan.planId())), report.populations(),
+                        "the plan is in the indeterminate population"),
+                () -> assertTrue(report.qualityChain().steps().stream()
+                                .allMatch(step -> step.presence() == Presence.INDETERMINATE),
+                        "no presence can be told from a part"),
+                () -> assertEquals(State.UNMEASURABLE, report.qualityChain().coverage().state(),
+                        "and nothing is said about its coverage"));
+        assertWritten(report);
     }
 
     @Test

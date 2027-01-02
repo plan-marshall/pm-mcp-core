@@ -16,6 +16,7 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -62,66 +63,88 @@ class UsageSection {
 
     /** @return the usage of the plan; empty when its rows cannot be read */
     static Optional<Part> examine(ReportWindow window, QualityInputs inputs) {
-        var rows = inputs.usage().rows().content();
+        var rowsReading = inputs.usage().rows();
+        var rows = rowsReading.content();
         if (rows == null) {
             return Optional.empty();
         }
+        var partialRows = rowsReading.partial();
         var perPhase = new ArrayList<PhaseRow>();
         var perSpendClass = new ArrayList<SpendClassRow>();
         for (var population : Population.values()) {
             var own = rows.stream().filter(row -> row.population() == population).toList();
             for (var phase : Phase.values()) {
                 perPhase.add(phase(population, phase, own.stream().filter(row -> row.phase() == phase).toList(),
-                        inputs.usage().reEntered()));
+                        inputs.usage().reEntered(), partialRows));
             }
             for (var spendClass : SpendClass.values()) {
                 for (var outcome : Outcome.values()) {
                     perSpendClass.add(new SpendClassRow(population, spendClass, outcome, total(own.stream()
-                            .filter(row -> row.spendClass() == spendClass && row.outcome() == outcome).toList())));
+                                    .filter(row -> row.spendClass() == spendClass && row.outcome() == outcome).toList(),
+                            partialRows)));
                 }
             }
         }
         var perStep = window.filing().stream().filter(step -> !window.isOutside(step))
-                .map(step -> new StepRow(step.name(), null, causes(step, rows, inputs))).toList();
+                .map(step -> new StepRow(step.name(), null, causes(step, rows, inputs, partialRows))).toList();
         return Optional.of(Part.builder().measuredUntil(inputs.measuredUntil())
-                .isStepKnown(inputs.steps().content() != null).excluded(window.outside(inputs))
+                .isStepKnown(inputs.steps().complete()).excluded(window.outside(inputs))
                 .perPhase(perPhase).perSpendClass(perSpendClass).perStep(perStep).build());
     }
 
-    private static PhaseRow phase(Population population, Phase phase, List<MetricsRow> rows, Set<Phase> reEntered) {
+    private static PhaseRow phase(Population population, Phase phase, List<MetricsRow> rows,
+            StoreReading<Set<Phase>> reEntered, boolean partialRows) {
         var usage = aggregate(rows);
-        return PhaseRow.builder().population(population).phase(phase).totalTokens(total(rows))
-                .tokensIn(split(usage.map(UsageAggregate::tokensIn), rows.size()))
-                .tokensOut(split(usage.map(UsageAggregate::tokensOut), rows.size()))
+        return PhaseRow.builder().population(population).phase(phase).totalTokens(total(rows, partialRows))
+                .tokensIn(split(usage.map(UsageAggregate::tokensIn), rows.size(), partialRows))
+                .tokensOut(split(usage.map(UsageAggregate::tokensOut), rows.size(), partialRows))
                 .boundary(boundary(phase, reEntered)).build();
     }
 
-    private static Boundary boundary(Phase phase, Set<Phase> reEntered) {
+    private static Boundary boundary(Phase phase, StoreReading<Set<Phase>> reEntered) {
         if (phase == Phase.PHASE_6_FINALIZE) {
             return Boundary.PROVISIONAL;
         }
-        return reEntered.contains(phase) ? Boundary.RE_ENTERED : Boundary.CLOSED;
+        if (reEntered.content() == null) {
+            return Boundary.NOT_KNOWN;
+        }
+        if (reEntered.content().contains(phase)) {
+            return Boundary.RE_ENTERED;
+        }
+        return reEntered.partial() ? Boundary.NOT_KNOWN : Boundary.CLOSED;
     }
 
     private static Optional<UsageAggregate> aggregate(List<MetricsRow> rows) {
         return rows.isEmpty() ? Optional.empty() : Optional.of(UsageAggregate.of(rows));
     }
 
-    /** The tokens of rows of one population; a lower bound when a row was not measured. */
-    private static ReportCount total(List<MetricsRow> rows) {
+    /** The tokens of rows of one population; a lower bound when a row was not measured or the rows were read in part. */
+    private static ReportCount total(List<MetricsRow> rows, boolean partialRows) {
         var isFloor = aggregate(rows).filter(UsageAggregate::totalIsFloor).isPresent();
-        return aggregate(rows).map(UsageAggregate::totalTokens)
+        var count = aggregate(rows).map(UsageAggregate::totalTokens)
                 .map(tokens -> isFloor ? ReportCount.floor(tokens, rows.size())
                         : ReportCount.measured(tokens, rows.size(), ZeroReason.FIRED))
                 .orElseGet(() -> ReportCount.unmeasured(rows.size()));
+        return lowerBound(count, partialRows);
     }
 
-    private static ReportCount split(Optional<Long> tokens, int rows) {
-        return tokens.map(value -> ReportCount.measured(value, rows, ZeroReason.FIRED))
+    private static ReportCount split(Optional<Long> tokens, int rows, boolean partialRows) {
+        var count = tokens.map(value -> ReportCount.measured(value, rows, ZeroReason.FIRED))
                 .orElseGet(() -> ReportCount.unmeasured(rows));
+        return lowerBound(count, partialRows);
     }
 
-    private static List<CauseRow> causes(FinalizeStepDescriptor step, List<MetricsRow> rows, QualityInputs inputs) {
+    /** A figure over a store read in part is a lower bound. */
+    private static ReportCount lowerBound(ReportCount count, boolean partial) {
+        if (!partial || count.state() == ReportCount.State.WITHHELD || count.state() == ReportCount.State.FLOOR) {
+            return count;
+        }
+        return ReportCount.floor(Objects.requireNonNullElse(count.value(), 0L), count.population()).toBuilder()
+                .storesReached(count.storesReached()).storesExpected(count.storesExpected()).build();
+    }
+
+    private static List<CauseRow> causes(FinalizeStepDescriptor step, List<MetricsRow> rows, QualityInputs inputs,
+            boolean partialRows) {
         var fired = inputs.steps().orElse(Map.of()).get(step.name());
         if (fired == null) {
             return List.of();
@@ -134,7 +157,7 @@ class UsageSection {
                 if (!firings.isEmpty()) {
                     causes.add(new CauseRow(population, cause, total(rows.stream()
                             .filter(row -> row.population() == population && row.queueTaskId() != null
-                                    && tasks.contains(row.queueTaskId())).toList())));
+                                    && tasks.contains(row.queueTaskId())).toList(), partialRows)));
                 }
             }
         }

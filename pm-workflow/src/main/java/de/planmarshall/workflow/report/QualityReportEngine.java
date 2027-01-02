@@ -79,8 +79,15 @@ public final class QualityReportEngine {
                 .noReviews(ReviewRetrospective.missing(inputs).orElse(null))
                 .footprint(FootprintSection.of(inputs)).usage(UsageSection.examine(window, inputs).orElse(null))
                 .usageMissing(inputs.usage().rows().missing()).landing(inputs.landing()).instruments(List.of()).build();
-        var detected = aspects.stream().filter(aspect -> inputs.detectedDomains().contains(aspect.domainId()))
-                .map(aspect -> InstrumentCensus.examine(aspect, inputs));
+        var domains = inputs.detectedDomains();
+        var domainsUnread = domains.content() == null ? domains.missing() : domains.partialReason();
+        var detected = aspects.stream().flatMap(aspect -> {
+            if (domainsUnread != null) {
+                return Stream.of(InstrumentCensus.unread(aspect, inputs, domainsUnread));
+            }
+            return domains.content().contains(aspect.domainId())
+                    ? Stream.of(InstrumentCensus.examine(aspect, inputs)) : Stream.empty();
+        });
         return plan.toBuilder().instruments(Stream.concat(
                 InstrumentCensus.examine(plan, inputs, version).stream(), detected).toList()).build();
     }

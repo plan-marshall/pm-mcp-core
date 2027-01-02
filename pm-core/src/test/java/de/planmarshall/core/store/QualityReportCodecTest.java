@@ -294,8 +294,10 @@ class QualityReportCodecTest {
         var unplanned = unread.toBuilder().unplanned(List.of("b/B.java"));
         var autofix = unread.toBuilder().autofixPaths(List.of("b/B.java"));
         var uncompared = unread.toBuilder().declaredRealized(null);
+        var noDeliverables = unread.toBuilder().deliverablesUnread("no_deliverables").build();
 
         assertRoundTrip(report.toBuilder().footprint(List.of(unread)).build());
+        assertRoundTrip(report.toBuilder().footprint(List.of(noDeliverables)).build());
         assertThrows(IllegalArgumentException.class, unplanned::build, "nobody knows that it was unplanned");
         assertThrows(IllegalArgumentException.class, autofix::build, "nor that a quality gate made it");
         assertThrows(IllegalArgumentException.class, uncompared::build, "the capture itself was compared");

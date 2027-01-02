@@ -205,14 +205,38 @@ class GuardConstructs {
         /** The expression a comparison with {@code null} checks; empty when the condition is another one. */
         private static List<Token> nullChecked(List<Token> part) {
             var size = part.size();
-            if (size > 3 && part.get(size - 1).is("null") && part.get(size - 2).is("=") && part.get(size - 3).is("=")) {
-                var checked = part.subList(0, size - 3);
-                return checked.stream().anyMatch(token -> token.is("&") || token.is("!")) ? List.of() : checked;
+            if (size <= 3) {
+                return List.of();
             }
-            if (size > 3 && part.get(0).is("null") && part.get(1).is("=") && part.get(2).is("=")) {
-                return part.subList(3, size);
+            if (part.get(size - 1).is("null") && part.get(size - 2).is("=") && part.get(size - 3).is("=")) {
+                return checked(part.subList(0, size - 3));
+            }
+            if (part.get(0).is("null") && part.get(1).is("=") && part.get(2).is("=")) {
+                return checked(part.subList(3, size));
             }
             return List.of();
+        }
+
+        /**
+         * What is compared with {@code null}, unless a connective or a negation at the level of the comparison makes
+         * the condition more. Operators inside brackets, such as an array index or the arguments of a call, belong to
+         * the expression and not to the condition.
+         */
+        private static List<Token> checked(List<Token> expression) {
+            var depth = 0;
+            for (var token : expression) {
+                if (token.kind() == Kind.SYMBOL) {
+                    depth += switch (token.text()) {
+                        case "(", "[", "{" -> 1;
+                        case ")", "]", "}" -> -1;
+                        default -> 0;
+                    };
+                }
+                if (depth == 0 && (token.is("&") || token.is("!"))) {
+                    return List.of();
+                }
+            }
+            return expression;
         }
 
         private void readCatch(int index, int close) {

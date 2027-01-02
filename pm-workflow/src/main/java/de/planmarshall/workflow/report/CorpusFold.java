@@ -75,7 +75,11 @@ class CorpusFold {
      * link is not counted, so the figure is a lower bound, and one without a value when no plan names any.
      */
     private static ReportCount repairedLandings(List<PlanExamination> plans) {
-        var landed = plans.stream().filter(plan -> plan.landing().landed()).map(PlanExamination::planId).toList();
+        if (plans.stream().anyMatch(plan -> !plan.landing().landed().complete())) {
+            return ReportCount.unmeasured(plans.size());
+        }
+        var landed = plans.stream().filter(plan -> Boolean.TRUE.equals(plan.landing().landed().content()))
+                .map(PlanExamination::planId).toList();
         var repaired = plans.stream().filter(plan -> !plan.planId().equals(plan.landing().repairs()))
                 .map(plan -> plan.landing().repairs()).filter(Objects::nonNull)
                 .collect(Collectors.toSet());

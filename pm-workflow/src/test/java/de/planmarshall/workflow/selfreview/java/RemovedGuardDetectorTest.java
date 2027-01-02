@@ -1572,6 +1572,170 @@ class RemovedGuardDetectorTest {
     }
 
     @Test
+    @DisplayName("a deleted member beside an unrelated new member of its name is a candidate")
+    void unrelatedNewMemberOfTheSameName() {
+        var base = "class Foo {\nvoid parse(String name) {\nObjects.requireNonNull(name);\nuse(name);\n}\n}\n";
+        var other = """
+                class Bar {
+                void parse(String name, int size) {
+                Objects.requireNonNull(name);
+                store(name);
+                }
+                }
+                """;
+        var surface = new ReviewSurface(List.of(new ChangedContent(PATH, null, base, "class Foo {\n}\n"),
+                new ChangedContent(OTHER, null, null, other)), List.of());
+
+        assertEquals(1, detector.detect(surface).size(), "nothing connects the two methods");
+    }
+
+    @Test
+    @DisplayName("a member of the same name moved to another type with its body is none")
+    void movedWithBodyOfTheSameName() {
+        var body = "void parse(String name) {\nObjects.requireNonNull(name);\nuse(name);\n}";
+        var surface = new ReviewSurface(List.of(
+                new ChangedContent(PATH, null, "class Foo {\n" + body + "\n}\n", "class Foo {\n}\n"),
+                new ChangedContent(OTHER, null, null, "class Bar {\n" + body + "\n}\n")), List.of());
+
+        assertTrue(detector.detect(surface).isEmpty(), "the body connects the two methods");
+    }
+
+    @Test
+    @DisplayName("a member of the same name with the same parameter types and another body is none")
+    void movedWithSameParameterTypes() {
+        var base = "class Foo {\nvoid parse(String name) {\nObjects.requireNonNull(name);\nuse(name);\n}\n}\n";
+        var other = "class Bar {\nvoid parse(String name) {\nObjects.requireNonNull(name);\nstore(name);\n}\n}\n";
+        var surface = new ReviewSurface(List.of(new ChangedContent(PATH, null, base, "class Foo {\n}\n"),
+                new ChangedContent(OTHER, null, null, other)), List.of());
+
+        assertTrue(detector.detect(surface).isEmpty(), "the parameter types connect the two methods");
+    }
+
+    @Test
+    @DisplayName("a member of the same name that a caller of the old one calls is none")
+    void movedWithCallerOfTheSameName() {
+        var baseFoo = """
+                class Foo {
+                void run(String name) {
+                parse(name);
+                }
+                private void parse(String name) {
+                Objects.requireNonNull(name);
+                use(name);
+                }
+                }
+                """;
+        var headFoo = """
+                class Foo {
+                private Bar bar;
+                void run(String name) {
+                bar.parse(name, 0);
+                }
+                }
+                """;
+        var headBar = """
+                class Bar {
+                void parse(String name, int size) {
+                Objects.requireNonNull(name);
+                store(name);
+                }
+                }
+                """;
+        var surface = new ReviewSurface(List.of(new ChangedContent(PATH, null, baseFoo, headFoo),
+                new ChangedContent(OTHER, null, "class Bar {\n}\n", headBar)), List.of());
+
+        assertTrue(detector.detect(surface).isEmpty(), "the caller connects the two methods");
+    }
+
+    @Test
+    @DisplayName("a test of another class with the same name counts as moved only with its body")
+    void movedTestOfAnotherClass() {
+        var base = "class FooTest {\n@Test\nvoid checks() {\nrun();\nverify();\n}\n}\n";
+        var sameBody = "class BarTest {\n@Test\nvoid checks() {\nrun();\nverify();\n}\n}\n";
+        var otherBody = "class BarTest {\n@Test\nvoid checks() {\nrun();\n}\n}\n";
+        var moved = new ReviewSurface(List.of(new ChangedContent(PATH, null, base, "class FooTest {\n}\n"),
+                new ChangedContent(OTHER, null, null, sameBody)), List.of());
+        var changed = new ReviewSurface(List.of(new ChangedContent(PATH, null, base, "class FooTest {\n}\n"),
+                new ChangedContent(OTHER, null, null, otherBody)), List.of());
+
+        assertAll(() -> assertTrue(detector.detect(moved).isEmpty(), "the body connects the two tests"),
+                () -> assertEquals(1, detector.detect(changed).size(), "another body hides no removed test"));
+    }
+
+    @Test
+    @DisplayName("a moved test whose body names a marker-like field is no body-preserving rename")
+    void movedTestWithMarkerShapedField() {
+        // $0 is a valid Java identifier and the collision the parameter encoding must escape.
+        var base = "class FooTest {\n@ParameterizedTest\nvoid checks(String value) {\nassertEquals(\"x\", value);\n}\n}\n";
+        var same = "class BarTest {\n@ParameterizedTest\nvoid checks(String ignored) {\nassertEquals(\"x\", ignored);\n}\n}\n";
+        var changedBody = "class BarTest {\nString $0 = \"x\";\n@ParameterizedTest\nvoid checks(String ignored) {\nassertEquals(\"x\", $0);\n}\n}\n";
+        var moved = new ReviewSurface(List.of(new ChangedContent(PATH, null, base, "class FooTest {\n}\n"),
+                new ChangedContent(OTHER, null, null, same)), List.of());
+        var different = new ReviewSurface(List.of(new ChangedContent(PATH, null, base, "class FooTest {\n}\n"),
+                new ChangedContent(OTHER, null, null, changedBody)), List.of());
+
+        assertAll(() -> assertTrue(detector.detect(moved).isEmpty(), "the renamed parameter keeps the body"),
+                () -> assertEquals(1, detector.detect(different).size(),
+                        "a field named like a marker changes the body"));
+    }
+
+    @Test
+    @DisplayName("the search for renamed tests compares once per test and reads each body once")
+    void renamedTestsCompareLinearly() {
+        var count = 100;
+        var base = new StringBuilder("class Store {\n");
+        var head = new StringBuilder("class Store {\n");
+        for (var index = 0; index < count; index++) {
+            base.append("@Test\nvoid old").append(index).append("() {\nrun();\n}\n");
+            head.append("@Test\nvoid fresh").append(index).append("() {\nrun();\n}\n");
+        }
+        base.append("}\n");
+        head.append("}\n");
+        var surface = ReviewSurface.of(List.of(new ChangedContent(PATH, null, base.toString(), head.toString())));
+
+        var matching = new GuardMatching(surface);
+
+        assertAll(
+                () -> assertTrue(matching.gone().isEmpty(), "every renamed test kept its body"),
+                () -> assertEquals(count, matching.bodyComparisons(), "one body comparison per renamed test"),
+                () -> assertEquals(2 * count, matching.computedBodies(), "each member's body is read once"));
+    }
+
+    @Test
+    @DisplayName("null == name && strict is read like its mirror image")
+    void mirroredNullEquality() {
+        var plain = GuardConstructs.of(JavaSource.of(method("if (name == null && strict) throw x;")));
+        var mirrored = GuardConstructs.of(JavaSource.of(method("if (null == name && strict) throw x;")));
+
+        assertAll(
+                () -> assertTrue(plain.stream().noneMatch(guard -> guard.kind() == GuardConstructs.GuardKind.NULL_CHECK),
+                        "a condition joined with and is no plain null check"),
+                () -> assertTrue(mirrored.stream().noneMatch(guard -> guard.kind() == GuardConstructs.GuardKind.NULL_CHECK),
+                        "its mirror image is read the same way"),
+                () -> assertTrue(GuardConstructs.of(JavaSource.of(method("if (null == name) throw x;")))
+                                .stream().anyMatch(guard -> guard.kind() == GuardConstructs.GuardKind.NULL_CHECK),
+                        "a bare mirrored null check is still one"));
+    }
+
+    @Test
+    @DisplayName("operators inside an array index or a call argument are no part of the null condition")
+    void nullCheckWithOperatorInsideBrackets() {
+        var indexed = method("if (null == slots[index & mask]) throw refused();");
+        var indexedCall = method("Objects.requireNonNull(slots[index & mask]);");
+        var called = method("if (null == check(!ready)) throw refused();");
+        var calledCall = method("Objects.requireNonNull(check(!ready));");
+
+        assertAll(
+                () -> assertTrue(GuardConstructs.of(JavaSource.of(indexed)).stream()
+                                .anyMatch(guard -> guard.kind() == GuardConstructs.GuardKind.NULL_CHECK),
+                        "an operator in the index leaves the null check"),
+                () -> assertTrue(changed(indexed, indexedCall).isEmpty(),
+                        "the required call is the same null check"),
+                () -> assertTrue(changed(called, calledCall).isEmpty(),
+                        "an operator in the argument leaves the null check too"));
+    }
+
+    @Test
     @DisplayName("a field of the name of a deleted method does not stand for it")
     void fieldOfTheSameName() {
         var base = type("String value;\nvoid value() {\nObjects.requireNonNull(value);\n}");

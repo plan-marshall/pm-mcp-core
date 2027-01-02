@@ -21,6 +21,7 @@ import de.planmarshall.core.findings.ReviewParticipationCodec;
 import de.planmarshall.core.findings.ReviewParticipationRecord;
 import de.planmarshall.core.store.JsonlStoreFile.Accepted;
 import de.planmarshall.core.store.JsonlStoreFile.Entry;
+import de.planmarshall.core.store.JsonlStoreFile.Refused;
 
 /**
  * What the review bots did, {@code plans/<plan_id>/review-participation.jsonl} of one plan (PM-WF-13, PM-IMPL-2). The
@@ -43,18 +44,57 @@ public final class ReviewParticipationLog {
     private record Key(int prNumber, int round, String botKind) {
     }
 
+    /** What a read of the log found. */
+    public enum ReadState {
+        /** There is no log file to read. */
+        ABSENT("absent"),
+        /** The log file exists and holds no line. */
+        EMPTY("empty"),
+        /** Every line of the log was read. */
+        PRESENT_COMPLETE("present_complete"),
+        /** A line was refused or a torn tail begins the last line, so a later record of a key can be missing. */
+        PRESENT_PARTIAL("present_partial");
+
+        private final String wireName;
+
+        ReadState(String wireName) {
+            this.wireName = wireName;
+        }
+
+        /** @return the name of the state */
+        public String wireName() {
+            return wireName;
+        }
+    }
+
     /**
      * What a read of the log found.
      *
      * @param entries        one entry per complete line, in the order of the log
      * @param tornTailOffset the byte offset where a last line without a newline begins; {@code null} if there is none
+     * @param state          whether the log was absent, empty, read whole or read in part
      * @since 0.1
      */
-    public record Lines(List<Entry<ReviewParticipationRecord>> entries, @Nullable Long tornTailOffset) {
+    public record Lines(List<Entry<ReviewParticipationRecord>> entries, @Nullable Long tornTailOffset, ReadState state) {
 
-        /** @throws NullPointerException if the entries are {@code null} */
+        /**
+         * @throws NullPointerException     if the entries or the state are {@code null}
+         * @throws IllegalArgumentException if the state contradicts the entries and the torn tail
+         */
         public Lines {
             entries = List.copyOf(entries);
+            Objects.requireNonNull(state, "state");
+            var hasRefused = entries.stream().anyMatch(entry -> entry instanceof Refused<ReviewParticipationRecord>);
+            if ((state == ReadState.ABSENT || state == ReadState.EMPTY)
+                    && (!entries.isEmpty() || tornTailOffset != null)) {
+                throw new IllegalArgumentException("an absent or empty log holds no line and no tail");
+            }
+            if (state == ReadState.PRESENT_COMPLETE && (tornTailOffset != null || hasRefused)) {
+                throw new IllegalArgumentException("a complete log holds no refused line and no tail");
+            }
+            if (state == ReadState.PRESENT_PARTIAL && tornTailOffset == null && !hasRefused) {
+                throw new IllegalArgumentException("a log read in part holds a refused line or a tail");
+            }
         }
 
         /** @return the current record of each key, in the order the keys were first written */
@@ -68,10 +108,11 @@ public final class ReviewParticipationLog {
             return List.copyOf(records.values());
         }
 
-        /** @return whether every line was read; otherwise a later record of a key can be missing */
+        /**
+         * @return whether every line of an existing log was read; an absent or a part-read log is not complete
+         */
         public boolean complete() {
-            return tornTailOffset == null
-                    && entries.stream().allMatch(entry -> entry instanceof Accepted<ReviewParticipationRecord>);
+            return state == ReadState.EMPTY || state == ReadState.PRESENT_COMPLETE;
         }
     }
 
@@ -95,20 +136,33 @@ public final class ReviewParticipationLog {
     /**
      * Reads the log without a lock; nothing is repaired.
      *
-     * @return what the log holds; no entry if it does not exist
+     * @return what the log holds; an absent log is told apart from an empty one
      * @throws UncheckedIOException if the log exists and cannot be read
      */
     public Lines read() {
         var file = store();
-        var content = new JsonlStoreFile(file, scope.lockKey()).snapshot();
-        return new Lines(content.decode(ReviewParticipationRecord.FORMAT_VERSION, line -> {
+        var bytes = StoreSnapshot.read(file).content();
+        if (bytes.isEmpty()) {
+            return new Lines(List.of(), null, ReadState.ABSENT);
+        }
+        var content = new JsonlStoreFile(file, scope.lockKey()).parse(bytes.get());
+        var entries = content.decode(ReviewParticipationRecord.FORMAT_VERSION, line -> {
             try {
                 return ReviewParticipationCodec.read(line);
             } catch (IllegalArgumentException e) {
                 throw StoreRefusal.unreadable(file, ReviewParticipationRecord.FORMAT_VERSION,
                         Objects.requireNonNullElse(e.getMessage(), "the line breaks a rule"), e);
             }
-        }), content.tornTailOffset());
+        });
+        var isComplete = content.tornTailOffset() == null
+                && entries.stream().allMatch(entry -> entry instanceof Accepted<ReviewParticipationRecord>);
+        ReadState state;
+        if (entries.isEmpty() && content.tornTailOffset() == null) {
+            state = ReadState.EMPTY;
+        } else {
+            state = isComplete ? ReadState.PRESENT_COMPLETE : ReadState.PRESENT_PARTIAL;
+        }
+        return new Lines(entries, content.tornTailOffset(), state);
     }
 
     /**

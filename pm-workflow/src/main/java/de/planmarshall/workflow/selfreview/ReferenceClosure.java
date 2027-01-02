@@ -119,11 +119,11 @@ class ReferenceClosure {
         return token.substring(0, end);
     }
 
-    /** Whether a path written in a text, relative or not, can name the target. */
+    /** Whether a path written in a text, relative or not, behind an attribute or absolute, can name the target. */
     private static boolean names(String written, String target) {
         var name = written;
-        while (name.startsWith("./") || name.startsWith("../")) {
-            name = name.substring(name.indexOf('/') + 1);
+        while (name.startsWith("./") || name.startsWith("../") || name.startsWith("/")) {
+            name = name.startsWith("/") ? name.substring(1) : name.substring(name.indexOf('/') + 1);
         }
         return target.equals(name) || target.endsWith("/" + name);
     }

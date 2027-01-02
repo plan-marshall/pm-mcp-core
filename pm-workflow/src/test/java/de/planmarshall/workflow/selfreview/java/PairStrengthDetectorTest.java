@@ -30,7 +30,7 @@ class PairStrengthDetectorTest {
     private final PairStrengthDetector detector = new PairStrengthDetector();
 
     private static String type(String first, String second) {
-        return "class A {\nvoid read(String name) {\n" + first + "\n}\nvoid write(String title) {\n" + second
+        return "class A {\nvoid read(String name) {\n" + first + "\n}\nvoid write(String name) {\n" + second
                 + "\n}\n}\n";
     }
 
@@ -40,10 +40,10 @@ class PairStrengthDetectorTest {
 
     @ParameterizedTest(name = "{0} beside {1}")
     @CsvSource(delimiter = '|', textBlock = """
-            if (name.isBlank()) throw x; | if (title.isEmpty()) throw x;
-            if (name.strip().isEmpty()) throw x; | if (title.isEmpty()) throw x;
-            if (!name.matches(P)) throw x; | if (!title.contains(P)) throw x;
-            if (name.contains(P)) throw x; | if (title.startsWith(P)) throw x;
+            if (name.isBlank()) throw x; | if (name.isEmpty()) throw x;
+            if (name.strip().isEmpty()) throw x; | if (name.isEmpty()) throw x;
+            if (!name.matches(P)) throw x; | if (!name.contains(P)) throw x;
+            if (name.contains(P)) throw x; | if (name.startsWith(P)) throw x;
             """)
     @DisplayName("the weaker of the two is the candidate")
     void weakerIsCandidate(String stronger, String weaker) {
@@ -58,15 +58,33 @@ class PairStrengthDetectorTest {
     @DisplayName("two guards of the same strength are none")
     void sameStrength() {
         assertTrue(detector.detect(surface(type("", ""),
-                        type("if (name.isBlank()) throw x;", "if (title.isBlank()) throw x;"))).isEmpty(),
+                        type("if (name.isBlank()) throw x;", "if (name.isBlank()) throw x;"))).isEmpty(),
                 "both guards are strong");
+    }
+
+    @Test
+    @DisplayName("two guards of another subject are no pair")
+    void anotherSubject() {
+        var head = """
+                class A {
+                void read(String name) {
+                if (name.isBlank()) throw x;
+                }
+                void write(String title) {
+                if (title.isEmpty()) throw x;
+                }
+                }
+                """;
+
+        assertTrue(detector.detect(surface("class A {\n}\n", head)).isEmpty(),
+                "the two guards have different subjects");
     }
 
     @Test
     @DisplayName("a guard that moved from a block to the constructor was not written in the edit")
     void movedGuard() {
         var check = "{\nif (name.isEmpty()) throw x;\n}\n";
-        var added = "void write(String title) {\nif (title.isBlank()) throw x;\n}\n";
+        var added = "void write(String name) {\nif (name.isBlank()) throw x;\n}\n";
 
         assertTrue(detector.detect(surface("class A {\n" + check + "}\n", "class A {\nA() " + check + added + "}\n"))
                 .isEmpty(), "only one of the two is new");
@@ -76,7 +94,7 @@ class PairStrengthDetectorTest {
     @DisplayName("a pair of which one stood at the base is none, and seeding the class finds it")
     void oldPair() {
         var strong = "if (name.isBlank()) throw x;";
-        var surface = surface(type(strong, ""), type(strong, "if (title.isEmpty()) throw x;"));
+        var surface = surface(type(strong, ""), type(strong, "if (name.isEmpty()) throw x;"));
 
         assertTrue(detector.detect(surface).isEmpty(), "the two were not written in one edit");
         assertEquals(1, detector.seed(surface).size(), "the class has its place at the head");
