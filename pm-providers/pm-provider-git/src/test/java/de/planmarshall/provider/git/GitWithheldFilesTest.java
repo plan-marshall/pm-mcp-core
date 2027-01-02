@@ -161,7 +161,7 @@ class GitWithheldFilesTest extends JGitOperationsFixtures {
                     "an incomplete list starts no worker");
 
             assertTrue(failure.getMessage().startsWith("The files of '%s' cannot be listed".formatted(closed)),
-                    failure::getMessage);
+                    "the failure names the directory it is about");
         } finally {
             Files.setPosixFilePermissions(closed, PosixFilePermissions.fromString("rwx------"));
         }
