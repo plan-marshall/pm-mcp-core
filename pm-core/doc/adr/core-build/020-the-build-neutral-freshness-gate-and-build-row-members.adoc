@@ -26,12 +26,12 @@ provides path routing, yet no pure type in `core.build` evaluated freshness or d
 * `FreshnessGate` and `FreshnessVerdict` evaluate freshness purely from `FreshnessGate.Input` (`ledgerReadable`,
   `ledgerRows`, `registeredNotations`, `requiredNotations`, `buildNotNecessary`, `liveWorktreeSha`, `routePrecedence`,
   `diffPathsSinceHead`, `dirtyPathsNow`). When `buildNotNecessary` is true the verdict is `EXEMPT`; when `live` or a
-  recorded `worktree_sha` is unavailable the verdict is `UNDECIDABLE` (`worktree_sha_unavailable`); when a notation's
-  latest row succeeded and its `worktree_sha` + `worktree_sha_version` match live, the verdict is `FRESH`
-  (`worktree_sha_match`); on mismatch it is `FRESH` (`build_neutral_since_build`) only when every path in the union is
-  routed `BuildClass.NONE` by `RoutePrecedence`, and otherwise `STALE` (`tree_modified_since_build`) naming the
-  non-build-neutral paths. `LAST_BUILD_FAILED` and the other non-delta stale reasons keep their own causes and take
-  precedence over `tree_modified_since_build`.
+  recorded `worktree_sha` is unavailable the verdict is `UNDECIDABLE` (`worktree_sha_unavailable`); when the row that
+  decides a part of the gate (ADR `core-build/026`) succeeded and its `worktree_sha` + `worktree_sha_version` match
+  live, the verdict is `FRESH` (`worktree_sha_match`); on mismatch it is `FRESH` (`build_neutral_since_build`) only when
+  every path in the union is routed `BuildClass.NONE` by `RoutePrecedence`, and otherwise `STALE`
+  (`tree_modified_since_build`) naming the non-build-neutral paths. `LAST_BUILD_FAILED` and the other non-delta stale
+  reasons keep their own causes and take precedence over `tree_modified_since_build`.
 * `BuildRowMembers` derives the build row's `head`, `dirty_paths`, `test_files`, and `failed_tests` purely from typed
   parsed-build inputs in build-tool-neutral form, bounded and normalized before serialization; the row also carries the
   build-only member `modules`, the module scope of the run, which the settlement step stamps from its gate inputs

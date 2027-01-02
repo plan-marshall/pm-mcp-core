@@ -198,6 +198,31 @@ class VerifySweepVerdictTest {
     }
 
     @Test
+    @DisplayName("a failed row of another or an unmeasured tree, and a red module, end the proof before them")
+    void laterFailedRowOfAnyTreeEndsTheProof() {
+        var sha = ExecuteTestData.worktreeSha();
+        var proof = baselineRow(TESTS, sha);
+        var failed = ChangeLedgerRecord.builder().kind(Kind.BUILD).worktreeSha(ExecuteTestData.worktreeSha())
+                .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).gateKind(TESTS).buildSystem("maven")
+                .outcome(Outcome.FAILED).recordedAt(AT).build();
+        var module = failed.toBuilder().worktreeSha(sha).modules(List.of(ExecuteTestData.text())).build();
+        var given = sweep(step(TESTS, Outcome.FAILED, false)).worktreeSha(sha).ledger(List.of(proof)).build();
+
+        assertAll("The failed row after the proof",
+                () -> assertEquals(List.of(), chargedAfter(given, proof), "The proof alone charges nobody"),
+                () -> assertEquals(List.of(TESTS), chargedAfter(given, proof, failed),
+                        "A failed row of another tree ends the proof"),
+                () -> assertEquals(List.of(TESTS), chargedAfter(given, proof, ExecuteTestData.unmeasured(failed)),
+                        "A failed row of an unmeasured tree ends it"),
+                () -> assertEquals(List.of(TESTS), chargedAfter(given, proof, module),
+                        "A failed row of one module ends the proof"));
+    }
+
+    private static List<String> chargedAfter(Input given, ChangeLedgerRecord... rows) {
+        return VerifySweepVerdict.of(given.toBuilder().ledger(List.of(rows)).build(), null).charged();
+    }
+
+    @Test
     @DisplayName("without a handed-in proof the recorded baseline_red row of the same tree is the fallback")
     void recordedRowIsTheFallback() {
         var sha = ExecuteTestData.worktreeSha();
