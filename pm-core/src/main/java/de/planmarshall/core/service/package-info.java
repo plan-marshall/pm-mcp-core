@@ -33,6 +33,9 @@
  * workflow engine writes it when it writes a progress and the runtime's stalled-scope detection reads it, so the stall
  * clock counts awake time from the progress without persisting a process-local monotonic reading.
  * <p>
+ * {@link de.planmarshall.core.service.RuntimeVariables} holds the rules over the names of environment variables that
+ * more than one module applies.
+ * <p>
  * Specification:
  * <ul>
  * <li>{@code plan-marshall-documentation/doc/specification/module-structure.adoc} (Modules, {@code pm-core})</li>

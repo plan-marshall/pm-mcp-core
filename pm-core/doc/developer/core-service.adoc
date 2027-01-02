@@ -194,6 +194,22 @@ persisted wall instant. The stamp is process-local; a runtime without a wired st
 `ProgressAwakeClock.NONE` is the seam of a runtime that keeps none: it records nothing and answers `OptionalLong.empty()`,
 which is the engine's default when it is given no `progress` port.
 
+== The Names of Environment Variables
+
+`RuntimeVariables` is no service but the one home of the rules over variable names that more than one module applies:
+
+* `isComposed(name)`: the runtime composes the variable itself or sets it for a launch; every `LC_` name is one. The
+  comparison ignores case.
+* `isCredential(name)`: the variable names a credential. The comparison is exact.
+* `loadsCode(name)`: the variable makes a program load code; a closed list, compared without regard to case.
+* `fixedValueRefusal(name)`: why a server template may not fix a value for the variable, by the three rules above, all
+  without regard to case.
+
+`JobEnvironmentComposer.composedForUpstreamServer` is the one place a variable of an upstream server is composed. One
+added there is added here too; `JobEnvironmentComposerTest.composedNamesOfAnUpstreamServerAreListed` fails otherwise, and
+fails as well when `forUpstreamServer` hands over a variable that method does not compose. `RuntimeVariablesTest` lists the
+names from the specification.
+
 == Specification Tracing
 
 * Module structure: link:{docs}/specification/module-structure.adoc[Module Structure Specification] (`pm-core`, the
@@ -230,3 +246,6 @@ which is the engine's default when it is given no `progress` port.
   (`kit_refused`) appears at the machine and project scopes, contributed by `KitNeedsOperator` of `runtime.kit` for
   refused items of origin `machine` or one project's skills. The summary's closed list is now 16 kinds (ADR 002's
   fourteen was extended by `disk_short` and `kit_refused`).
+* link:../adr/core-service/005-the-rules-over-variable-names-and-credential-shapes-live-in-pm-core.adoc[ADR 005]: the
+  names of the environment variables and the credential pattern table (`CredentialShapes` of `core.text`) each have one
+  home in `pm-core`.

@@ -38,7 +38,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.SanityTeamFiles;
-import de.planmarshall.workflow.sanity.AddedLinesStep.ProviderPrefix;
+import de.planmarshall.core.text.CredentialShapes;
+import de.planmarshall.core.text.CredentialShapes.ProviderPrefix;
 import de.planmarshall.workflow.sanity.SanityRun.AddedLine;
 import de.planmarshall.workflow.sanity.SanityRun.CommitAdditions;
 import de.planmarshall.workflow.sanity.SanityRun.FileAdditions;
@@ -504,7 +505,7 @@ class AddedLinesStepTest {
     }
 
     static Stream<Arguments> providerPrefixes() {
-        return AddedLinesStep.PROVIDER_PREFIXES.stream().map(Arguments::of);
+        return CredentialShapes.PROVIDER_PREFIXES.stream().map(Arguments::of);
     }
 
     @Test
