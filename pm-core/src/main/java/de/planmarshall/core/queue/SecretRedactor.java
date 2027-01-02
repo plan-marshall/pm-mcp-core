@@ -783,7 +783,7 @@ public class SecretRedactor {
             var from = Math.max(0, range.start());
             var to = Math.min(text.length(), range.end());
             if (from < to) {
-                filledKeepingLineEnds(filled, text, from, to);
+                fillKeepingLineEnds(filled, text, from, to);
             }
         }
         return filled.toString();
