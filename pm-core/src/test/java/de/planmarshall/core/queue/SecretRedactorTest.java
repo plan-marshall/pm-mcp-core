@@ -873,6 +873,21 @@ class SecretRedactorTest {
     }
 
     @Test
+    @DisplayName("a split end marker keeps the text behind it in every part")
+    void splitEndMarkerKeepsTextBehindIt() {
+        var splitEnd = SecretRedactor.redactTextParts(List.of("body -----END PRIVATE ", "KEY----- after"), true);
+        var splitBeginEnd = SecretRedactor.redactTextParts(List.of("x -----BEGIN PRIVATE ",
+                "KEY----- body -----END PRIVATE ", "KEY----- after"), false);
+
+        assertAll("an end marker split across parts",
+                () -> assertEquals(List.of(SecretRedactor.REDACTED, SecretRedactor.REDACTED + " after"),
+                        splitEnd, "the text behind the split end marker stays"),
+                () -> assertEquals(List.of("x " + SecretRedactor.REDACTED, SecretRedactor.REDACTED,
+                                SecretRedactor.REDACTED + " after"), splitBeginEnd,
+                        "the block is masked up to its split end marker only"));
+    }
+
+    @Test
     @DisplayName("the key-block and credential spans of several parts are read joined (the secrets: contract)")
     void redactTextPartsMaskAcrossParts() {
         var secret = Generators.letterStrings(12, 20).next();

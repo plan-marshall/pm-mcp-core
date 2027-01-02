@@ -34,18 +34,19 @@ rendered from the places the passes reported; `redactionSpans` and `alignRedacte
   over one normalized text. The key-block and multi-line quoted passes keep the line ends of their ranges; every other
   pass replaces its range with the marker alone.
 * `SecretRedactor.redactTextParts` strips the escape sequences, removes the invisible characters per part, joins the
-  normalized parts and runs the same passes over that joined text and over the parts joined with a line end, mapping
-  both sets of masked places back to the parts and applying their union. The separator-free view finds a credential,
-  marker or escape split across two parts; the line-end view finds a label at the start of a part although the part
-  before ends in a letter. A text in one part is therefore answered as `redactText` answers the escape-stripped text
+  normalized parts and runs the same passes over that joined text; the key-block spans are always the joined view's,
+  projected onto the parts joined with a line end before the credential passes run there, and both sets of masked
+  places are mapped back to the parts and united. The separator-free view finds a credential, marker or escape split
+  across two parts; the line-end view finds a label at the start of a part although the part before ends in a letter. A text in one part is therefore answered as `redactText` answers the escape-stripped text
   when `open` is false, and with `open` true it masks up to the end of the key block left open before it. A multi-line secret masks only its own span, and a text holding the literal
   marker beside a secret masks the secret alone, keeping what stands before and behind it in every part.
 * `SecretRedactor.redactKeyBlockParts` and `redactKeyBlockContinuation` have no production caller and are removed.
 * `ActivityEventMapper.wholeText` joins the text blocks of a line with a line end for display;
   `ActivityEventMapper.keyBlockText` joins them without a separator for the open-block state behind the line, so a
-  marker split over two blocks still opens or closes the block; and `ActivityEventMapper.replyText` masks a line's
-  several text blocks together before joining them with a line end, so a credential or marker split over two blocks
-  stays masked in the reply while a label at the start of a block stays recognizable.
+  marker split over two blocks still opens or closes the block; and `ActivityEventMapper.replyBlocks` hands the raw
+  pieces to `ChatReplySink.textBlocks`, so the sink keeps the boundaries until it has masked both the separator-free
+  view (a credential or marker split over two blocks) and the line-end view (a label at the start of a block) over its
+  accumulated text before announcing or storing a stable piece, and counts the raw bytes for the reply's bound.
 
 == Alternatives Considered
 
@@ -56,6 +57,9 @@ rendered from the places the passes reported; `redactionSpans` and `alignRedacte
   blocks would stay readable or be counted as one entry in two pieces.
 * *Join the whole text of a line without a separator.* _Not taken_: the reply masks the whole text itself, and a label
   at the start of the second block (`done` and `password=…`) was glued to the word before it and stayed unmasked.
+* *Mask the blocks of a multi-block line before handing them to the reply.* _Not taken_: the reply masks its
+  accumulated text, so a masked prefix could no longer recognize the rest of a credential that arrives in a later
+  event; the raw blocks and their boundaries must reach the sink.
 
 == Consequences
 

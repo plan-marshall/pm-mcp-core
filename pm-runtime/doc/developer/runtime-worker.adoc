@@ -1252,14 +1252,14 @@ read as a whole through the line's own kind pointer, and so is a profile without
 link:../../../pm-core/doc/adr/core-queue/007-the-events-mapping-is-projected.adoc[ADR `core-queue/007`]). `map` answers
 the entries in the order of the line, at most `ActivityEventMapper.MAX_ENTRIES_PER_LINE` (256) of them;
 `changedPaths(line)` answers the paths of the line's `file_changed` entries from the same admitted entry sequence (a
-path whose entry the bound drops is not registered), and `wholeText(line)` joins the texts of its text blocks uncut, with a line end between the blocks, so a label at the start of one block is not glued to the end of the block before it. `keyBlockText(line)` joins the same raw blocks without a separator, so a key-block marker split over two blocks still opens or closes the block behind the line; `replyText(line, open)` masks a multi-block line's texts together before it joins them with a line end, so a credential or marker split over two blocks stays masked in the reply while the line end keeps a label at the start of a block recognizable, and a one-block line is handed over as written while no key block is open (a line that continues an open block is masked up to its end). The mapper reads only the declared pointers: the tool's name and its target, never its arguments,
+path whose entry the bound drops is not registered), and `wholeText(line)` joins the texts of its text blocks uncut, with a line end between the blocks, so a label at the start of one block is not glued to the end of the block before it. `keyBlockText(line)` joins the same raw blocks without a separator, so a key-block marker split over two blocks still opens or closes the block behind the line, and `replyBlocks(line)` hands the raw text pieces to the reply (one piece for a line without blocks, each text block in order for a line with blocks), so the reply sink keeps the block boundaries until it has masked both the separator-free and line-end views over its accumulated text. The mapper reads only the declared pointers: the tool's name and its target, never its arguments,
 and the size and failure of a tool result, never its content. Where the profile's `size` pointer names the content
 instead of a whole number, the mapper measures the UTF-8 length of a text or the length of the JSON form of an array or
 an object and keeps only the number; the content enters neither the activity entry nor a log of the mapper (the worker's
 raw job log still holds the harness output as it was written). A line that
 matches no mapping is counted, never shown.
 The text of an entry is cut to `ActivityEntry.TEXT_BOUND`; `wholeText(line)` gives the text a line reports uncut, while
-the reply of a chat is fed the line's text through `replyText` and masks and bounds it itself. The mapper is given a line as the worker wrote it. It masks the
+the reply of a chat is fed the line's raw pieces through `replyBlocks` and masks and bounds its accumulated text itself. The mapper is given a line as the worker wrote it. It masks the
 text, the target and the path it maps, whole and before it cuts them to their bound: a cut can take from a credential
 what makes it recognisable, as the `@` behind the password of a URL. The journal masks each value again where it is
 written.
@@ -1298,11 +1298,12 @@ later texts of that attempt
 (link:../../../pm-core/doc/adr/core-build/009-the-redactor-shapes-the-diagnostic-redaction-and-the-input-bounds.adoc[ADR core-build/009]); a path for the file-change observation, which
 compares it and writes nothing of it; a model identifier for the watch, which the pump masks before it hands it on; and the whole text of a line for the reply of a chat. A line that matches no mapping is counted, and its content
 is never logged. The feed of a reply is the pump's as well: the composition gives the pump a `ReplyFeed`, which names the
-`core.spi.ChatReplySink` of the reply a `chat-reply` task writes, and the pump calls `text` once with the line's
-`replyText`: the text blocks kept apart by a line end and a multi-block line's blocks masked together before the line
-ends are added, so a credential or key marker split over two blocks cannot leak through the added separator, while a
-one-block line while no key block is open is handed over as written and the reply masks its own growing text; the text
-is never cut, also when the entry bound drops every text entry. The pump calls `step`
+`core.spi.ChatReplySink` of the reply a `chat-reply` task writes, and the pump calls `textBlocks` once with the line's
+raw text blocks when the line has several blocks (or `text` with its one raw piece, also when the entry bound drops
+every text entry): the sink keeps the boundaries, displays them with a line end and masks the separator-free and
+line-end views over its accumulated text before announcing or storing a piece, so a credential or key marker split
+over two blocks cannot leak through the added separator and a later event cannot complete a credential after part of
+it was masked; the text is never cut, and the raw bytes are counted for the reply bound. The pump calls `step`
 with the kind of every other entry of the line, in the order of the lines and entries and after the journal's entries
 of the line. A line is fed once: it counts as appended before the sink is
 called, so a pass repeated after a sink threw goes on behind it. The offset belongs to the

@@ -653,8 +653,7 @@ public final class WorkerActivityPump {
         }
         // A text that follows one which left a key block open is masked up to the block's end: a worker's stream gives
         // the lines of one block as events of their own, and the mask of each value alone finds no marker in them.
-        var wasOpen = keyBlockOpen;
-        var mapped = mapper.map(line, wasOpen);
+        var mapped = mapper.map(line, keyBlockOpen);
         if (mapped.isEmpty()) {
             unmapped++;
             batchSkipped = index;
@@ -684,7 +683,7 @@ public final class WorkerActivityPump {
         if (observed) {
             batchObserved = index;
         }
-        feedReply(queueTaskId, line, mapped, wasOpen);
+        feedReply(queueTaskId, line, mapped);
         if (observed) {
             appended += observe(queueTaskId, generationId);
             batchObserved = 0;
@@ -711,18 +710,17 @@ public final class WorkerActivityPump {
      * the journal's entries of the line and is made once: the line counts as appended before the sink is called, so a
      * pass that is repeated after a sink threw goes on behind the line, and no piece is fed twice.
      */
-    private void feedReply(String queueTaskId, String line, List<ActivityEventMapper.Mapped> mapped,
-            boolean keyBlockOpenBefore) {
+    private void feedReply(String queueTaskId, String line, List<ActivityEventMapper.Mapped> mapped) {
         var reply = replies.replyOf(queueTaskId).orElse(null);
         if (reply == null) {
             return;
         }
-        var text = mapper.replyText(line, keyBlockOpenBefore);
+        var blocks = mapper.replyBlocks(line);
         var textFed = false;
         for (var entry : mapped) {
             if (entry.kind() == ActivityEntry.Kind.TEXT) {
                 if (!textFed) {
-                    text.ifPresent(reply::text);
+                    blocks.ifPresent(found -> feedText(reply, found));
                     textFed = true;
                 }
             } else {
@@ -731,7 +729,15 @@ public final class WorkerActivityPump {
         }
         // The per-line entry bound can drop every text entry; the reply still gets the whole text of the line.
         if (!textFed) {
-            text.ifPresent(reply::text);
+            blocks.ifPresent(found -> feedText(reply, found));
+        }
+    }
+
+    private static void feedText(ChatReplySink reply, List<String> blocks) {
+        if (blocks.size() > 1) {
+            reply.textBlocks(blocks);
+        } else {
+            reply.text(blocks.getFirst());
         }
     }
 

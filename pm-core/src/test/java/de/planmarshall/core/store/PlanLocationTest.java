@@ -251,6 +251,37 @@ class PlanLocationTest {
     }
 
     @Test
+    @DisplayName("an archived root that links outside the worktree is unreadable, never an exception")
+    void archivedRootSymlinkOutsideIsUnreadable() throws Exception {
+        var liveEpic = epicId();
+        var bareEpic = epicId();
+        var liveRoot = base.resolve("checkout-live");
+        var bareRoot = base.resolve("checkout-bare");
+        var outside = base.resolve("outside-archive");
+        Files.createDirectories(outside);
+        writeIdentity(liveRoot);
+        var liveShared = liveRoot.resolve(".marshall/local/worktrees/_epics");
+        writeEpicLedgerHeader(liveShared.resolve(".marshall/epics").resolve(liveEpic),
+                header(liveEpic, EpicHeader.Lifecycle.DECOMPOSING, null));
+        Files.createDirectories(liveShared.resolve(".marshall"));
+        Files.createSymbolicLink(liveShared.resolve(".marshall/archived-epics"), outside);
+
+        var liveAnswer = location.locate(liveEpic);
+
+        writeIdentity(bareRoot);
+        var bareShared = bareRoot.resolve(".marshall/local/worktrees/_epics");
+        Files.createDirectories(bareShared.resolve(".marshall"));
+        Files.createSymbolicLink(bareShared.resolve(".marshall/archived-epics"), outside);
+        var bareAnswer = location.locate(bareEpic);
+
+        assertAll("an archive root leaving the worktree",
+                () -> assertInstanceOf(PlanLocation.EpicUnreadable.class, liveAnswer,
+                        "a live epic with an escaping archive root is unreadable"),
+                () -> assertInstanceOf(PlanLocation.EpicUnreadable.class, bareAnswer,
+                        "an absent active epic with an escaping root is unreadable"));
+    }
+
+    @Test
     @DisplayName("an epic with a machine status and no ledger header is answered by its terminal reason")
     void machineStatusAnswersEpic() throws Exception {
         var epicId = epicId();

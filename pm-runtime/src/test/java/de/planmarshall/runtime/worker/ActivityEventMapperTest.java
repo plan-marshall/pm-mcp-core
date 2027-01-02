@@ -650,41 +650,40 @@ class ActivityEventMapperTest {
     }
 
     @Test
-    @DisplayName("the blocks kept apart are masked in the entries and in the text fed to the reply")
-    void blocksApartAreMaskedInEntriesAndReply() {
+    @DisplayName("the blocks kept apart are masked in the entries and passed raw to the reply")
+    void blocksApartAreMaskedInEntriesAndKeptAsReplyBlocks() {
         var secret = Generators.letterStrings(12, 20).next();
         var line = "{\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"done\"},"
                 + "{\"type\":\"text\",\"text\":\"password=" + secret + "\"}]}}";
         var mapper = blockMapper();
 
         var mapped = mapper.map(line);
-        var reply = mapper.replyText(line, false);
+        var blocks = mapper.replyBlocks(line);
 
         assertAll("the blocks kept apart",
                 () -> assertEquals("password=" + SecretRedactor.REDACTED, mapped.get(1).text(),
                         "the second block masks its value at the start"),
-                () -> assertEquals(Optional.of("done\npassword=" + SecretRedactor.REDACTED), reply,
-                        "the reply text keeps the line end and masks the value"));
+                () -> assertEquals(Optional.of(List.of("done", "password=" + secret)), blocks,
+                        "the reply blocks keep the raw pieces apart"));
     }
 
     @Test
-    @DisplayName("a credential split across two blocks is masked before the reply line end is added")
-    void splitCredentialInBlocksIsMaskedInTheReply() {
+    @DisplayName("a credential split across two blocks is masked in the entries and kept raw for the reply")
+    void splitCredentialInBlocksIsMaskedInTheEntries() {
         var secret = Generators.letterStrings(12, 20).next();
         var line = "{\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"pass\"},"
                 + "{\"type\":\"text\",\"text\":\"word=" + secret + "\"}]}}";
         var mapper = blockMapper();
 
         var mapped = mapper.map(line);
-        var reply = mapper.replyText(line, false);
+        var blocks = mapper.replyBlocks(line);
 
         assertAll("a credential split across the blocks of a line",
                 () -> assertEquals("pass", mapped.get(0).text(), "the first block keeps its text"),
                 () -> assertEquals("word=" + SecretRedactor.REDACTED, mapped.get(1).text(),
                         "the split value is masked in its block"),
-                () -> assertEquals(Optional.of("pass\nword=" + SecretRedactor.REDACTED), reply,
-                        "the reply masks the split value before the line end"),
-                () -> assertFalse(reply.orElseThrow().contains(secret), "the reply text carries no secret"));
+                () -> assertEquals(Optional.of(List.of("pass", "word=" + secret)), blocks,
+                        "the reply blocks keep the raw pieces apart"));
     }
 
     @Test

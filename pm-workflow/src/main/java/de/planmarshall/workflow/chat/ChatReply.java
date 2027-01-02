@@ -34,13 +34,14 @@ import de.planmarshall.core.store.ChatTurn;
  * The role's reply written into its turn while the {@code chat.reply} job runs (State Catalogue § The Reply as It Is
  * Written; Store Schemas § Chat Records, Chat Turn).
  * <p>
- * Each text entry of the worker's activity is a piece of the reply. The pieces are joined in memory; only complete
- * tokens (up to and including a whitespace delimiter) are masked like the activity over the joined text and released
- * to the turn and the {@code delta} announcement. The trailing token is held back until a delimiter closes it, and an
- * open credential (a label or a flag before its value, a quoted value, an authorization header, a private-key block)
- * until it ends
- * ({@link SecretRedactor#redactGrowing(String)}), so no part of a secret is announced or stored, however the pieces cut
- * it. What is still held when the reply is stopped, fails or passes its bound is left out of the turn, since it may be
+ * Each text entry of the worker's activity is a piece of the reply; a line with several text blocks keeps each block
+ * as its own raw segment, so the reply remembers where a block line end belongs. The pieces are joined in memory; only
+ * complete tokens (up to and including a whitespace delimiter) are masked like the activity over both the
+ * separator-free view of the segments and their line-end view and released to the turn and the {@code delta}
+ * announcement. The trailing token is held back until a delimiter closes it, and an open credential (a label or a flag
+ * before its value, a quoted value, an authorization header, a private-key block) until it ends
+ * ({@link SecretRedactor#redactGrowingParts(java.util.List)}), so no part of a secret is announced or stored, however
+ * the pieces cut it. What is still held when the reply is stopped, fails or passes its bound is left out of the turn, since it may be
  * the start of a secret. Each step the reply derives from the activity (a
  * tool call, a tool result, a changed file) is a message key of the turn and never the model's words, announced as a
  * progress. A reference the role names is collected and, once the submit has checked every act against the acts its
@@ -124,7 +125,7 @@ public final class ChatReply implements ChatReplySink {
     private final boolean untrusted;
     private final ChatActReference.OfferedActs offered;
     private final List<ChatTurn.Ref> named = new ArrayList<>();
-    private final StringBuilder raw = new StringBuilder();
+    private final List<String> segments = new ArrayList<>();
     private String emitted = "";
     private @Nullable ChatTurn turn;
     private boolean finished;
@@ -161,7 +162,7 @@ public final class ChatReply implements ChatReplySink {
                 turn.turnId()) : store.startReply(chat.chatId(), chat.subject(), chat.scope(), untrusted);
         turn = streaming;
         named.clear();
-        raw.setLength(0);
+        segments.clear();
         emitted = "";
         finished = false;
         overflowed = false;
@@ -181,7 +182,49 @@ public final class ChatReply implements ChatReplySink {
             return;
         }
         ensureStarted();
-        appendText(piece);
+        if (piece.isEmpty()) {
+            return;
+        }
+        var candidate = new ArrayList<>(segments);
+        if (candidate.isEmpty()) {
+            candidate.add(piece);
+        } else {
+            candidate.set(candidate.size() - 1, candidate.getLast() + piece);
+        }
+        appendSegments(candidate);
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * The first block continues the current segment, so two lines still join without a separator, and every further
+     * block starts a new segment whose line end is added only to the display; the separator-free and line-end masking
+     * views both run over the accumulated segments before the reply decides what is stable.
+     */
+    @Override
+    public synchronized void textBlocks(List<String> blocks) {
+        Objects.requireNonNull(blocks, "blocks");
+        if (finished) {
+            return;
+        }
+        ensureStarted();
+        if (blocks.isEmpty()) {
+            return;
+        }
+        var candidate = new ArrayList<>(segments);
+        for (var index = 0; index < blocks.size(); index++) {
+            var block = Objects.requireNonNull(blocks.get(index), "blocks[]");
+            if (index == 0) {
+                if (candidate.isEmpty()) {
+                    candidate.add(block);
+                } else if (!block.isEmpty()) {
+                    candidate.set(candidate.size() - 1, candidate.getLast() + block);
+                }
+            } else {
+                candidate.add(block);
+            }
+        }
+        appendSegments(candidate);
     }
 
     @Override
@@ -306,18 +349,16 @@ public final class ChatReply implements ChatReplySink {
         }
     }
 
-    private void appendText(String piece) {
-        if (piece.isEmpty()) {
-            return;
-        }
-        var prospective = raw + piece;
+    private void appendSegments(List<String> candidate) {
+        var prospective = String.join("\n", candidate);
         overflowed = overflowed || prospective.getBytes(StandardCharsets.UTF_8).length > REPLY_BOUND_BYTES
-                || mask(prospective).getBytes(StandardCharsets.UTF_8).length > REPLY_BOUND_BYTES;
+                || maskSegments(candidate).getBytes(StandardCharsets.UTF_8).length > REPLY_BOUND_BYTES;
         if (overflowed) {
             failTooLong();
             return;
         }
-        raw.append(piece);
+        segments.clear();
+        segments.addAll(candidate);
         emitStable();
     }
 
@@ -336,9 +377,7 @@ public final class ChatReply implements ChatReplySink {
      * nothing is announced that does not go on from what was, until the end of the reply gives the whole text.
      */
     private void emitStable() {
-        var text = raw.toString();
-        var stable = SecretRedactor.redactGrowing(
-                BuildLogText.stripAnsi(text.substring(0, BuildLogText.incompleteEscapeStart(text))));
+        var stable = SecretRedactor.redactGrowingParts(segments);
         if (stable.equals(turn.text())) {
             return;
         }
@@ -349,6 +388,10 @@ public final class ChatReply implements ChatReplySink {
             emitted = stable;
             events.delta(chat.chatId(), turn.turnId(), piece, offset);
         }
+    }
+
+    private static String maskSegments(List<String> segments) {
+        return String.join("\n", SecretRedactor.redactTextParts(segments, false));
     }
 
     private void failTooLong() {

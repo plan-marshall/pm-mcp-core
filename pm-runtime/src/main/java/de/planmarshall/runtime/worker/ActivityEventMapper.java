@@ -136,9 +136,9 @@ public final class ActivityEventMapper {
      * escape sequence split across two blocks still masks its value or is removed; the masked places are mapped back
      * to each block, so what stands before and behind a masked value stays in every block. {@link #wholeText(String)}
      * keeps the blocks apart by a line end for display, while the key-block state is read from the separator-free text
-     * ({@link #keyBlockText(String)}) and the reply of a multi-block line masks the blocks together before the line ends
-     * are added ({@link #replyText(String, boolean)}), so a label at the start of a block is not glued to the block
-     * before it and a credential split over two blocks is still masked.
+     * ({@link #keyBlockText(String)}) and the reply is handed the raw block boundaries ({@link #replyBlocks(String)})
+     * to mask both views over its accumulated text, so a label at the start of a block is not glued to the block before
+     * it and a credential split over two blocks is still masked.
      *
      * @param line         one line of the output stream; {@code null} or blank maps to nothing
      * @param keyBlockOpen whether an earlier text of the same attempt left a key block open
@@ -365,33 +365,25 @@ public final class ActivityEventMapper {
     }
 
     /**
-     * The text a reply of a chat is fed for one line: the text blocks joined with a line end, so a label at the start
-     * of one block stays recognizable, while the blocks of a multi-block line are masked together before the separators
-     * are added, so a credential or key-block marker split over two blocks is masked in the reply. A line with one
-     * text block is handed over as written while no key block is open, so the reply's growing mask sees the raw piece.
+     * The raw text pieces a reply of a chat is fed for one line, as the harness reported them: the text blocks of a
+     * line in their order, or the whole line text as one piece for a line without blocks. A line with several text
+     * blocks keeps its pieces apart so {@code ChatReplySink.textBlocks} can keep their boundaries and mask the
+     * separator-free and line-end views over its accumulated reply.
      *
      * @param line the line of the output stream, unmasked
-     * @param open whether a key block was open before the line
-     * @return the text fed to the reply sink, empty for a line without text
+     * @return the raw pieces of the line, empty for a line without text
      */
-    Optional<String> replyText(@Nullable String line, boolean open) {
+    Optional<List<String>> replyBlocks(@Nullable String line) {
         var root = parseObject(line);
         if (root == null) {
             return Optional.empty();
         }
         var elements = blockElements(root);
         if (elements == null) {
-            var whole = wholeLineText(root);
-            return open ? whole.map(text -> SecretRedactor.redactTextParts(List.of(text), true).getFirst()) : whole;
+            return wholeLineText(root).map(List::of);
         }
         var parts = rawBlockParts(elements);
-        if (parts.isEmpty()) {
-            return Optional.empty();
-        }
-        if (parts.size() == 1 && !open) {
-            return Optional.of(parts.getFirst());
-        }
-        return Optional.of(String.join("\n", SecretRedactor.redactTextParts(parts, open)));
+        return parts.isEmpty() ? Optional.empty() : Optional.of(List.copyOf(parts));
     }
 
     private List<String> rawBlockParts(JsonNode elements) {

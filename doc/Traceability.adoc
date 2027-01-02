@@ -10331,12 +10331,15 @@ previous block, and measures a tool result's content as the UTF-8 byte length of
 of an array or object, the content entering neither an entry nor a mapper log (the raw job log still holds the output)):
 link:../pm-core/src/main/java/de/planmarshall/core/queue/SecretRedactor.java[SecretRedactor],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/ActivityEventMapper.java[ActivityEventMapper],
-link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/WorkerActivityPump.java[WorkerActivityPump]
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/WorkerActivityPump.java[WorkerActivityPump],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/ChatReplySink.java[ChatReplySink],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/chat/ChatReply.java[ChatReply]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/queue/SecretRedactorTest.java[SecretRedactorTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/ActivityEventMapperTest.java[ActivityEventMapperTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerActivityPumpTest.java[WorkerActivityPumpTest],
-link:../pm-runtime/src/test/java/de/planmarshall/runtime/launch/HarnessEventVerificationTest.java[HarnessEventVerificationTest]
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/launch/HarnessEventVerificationTest.java[HarnessEventVerificationTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/ChatReplyTest.java[ChatReplyTest]
 
 Documentation: link:../pm-core/doc/developer/core-queue.adoc[Task Queue Developer Guide],
 link:../pm-runtime/doc/developer/runtime-worker.adoc[Worker Supervision Developer Guide],

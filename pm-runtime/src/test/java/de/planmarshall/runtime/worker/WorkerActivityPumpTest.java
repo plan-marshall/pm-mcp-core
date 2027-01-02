@@ -1587,9 +1587,9 @@ class WorkerActivityPumpTest {
         append(log, "{\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"" + text
                 + "\"},{\"type\":\"tool_use\",\"name\":\"read_file\",\"input\":{}},{\"type\":\"text\",\"text\":\""
                 + second + "\"}]}}");
-        var pieces = EasyMock.<String>newCapture(CaptureType.ALL);
+        var pieces = EasyMock.<List<String>>newCapture(CaptureType.ALL);
         ChatReplySink reply = createMock(ChatReplySink.class);
-        reply.text(EasyMock.capture(pieces));
+        reply.textBlocks(EasyMock.capture(pieces));
         expectLastCall().once();
         reply.step(ActivityEntry.Kind.TOOL_CALL);
         expectLastCall().once();
@@ -1599,58 +1599,55 @@ class WorkerActivityPumpTest {
         pump.pump(task, generation, 1, new JobLog(log));
 
         assertAll("the reply of a line of blocks",
-                () -> assertEquals(List.of(text + "\n" + second), pieces.getValues(),
-                        "the texts of the blocks are joined and fed once, kept apart"),
+                () -> assertEquals(List.of(List.of(text, second)), pieces.getValues(),
+                        "the raw blocks are fed once with their boundary"),
                 () -> EasyMock.verify(reply));
     }
 
     @Test
-    @DisplayName("a label at the start of the second text block reaches the reply masked (blocks: contract)")
-    void replyMaskOfBlocksApartMasksTheLabel(@TempDir Path base) {
+    @DisplayName("the text blocks of a line reach the reply raw and kept apart")
+    void replyGetsBlocksApartRaw(@TempDir Path base) {
         var journal = blockJournal(base, plainLocks());
         var log = base.resolve("worker.log");
         var secret = Generators.letterStrings(12, 20).next();
         append(log, "{\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"done\"},"
                 + "{\"type\":\"text\",\"text\":\"password=" + secret + "\"}]}}");
-        var pieces = EasyMock.<String>newCapture(CaptureType.ALL);
+        var pieces = EasyMock.<List<String>>newCapture(CaptureType.ALL);
         ChatReplySink reply = createMock(ChatReplySink.class);
-        reply.text(EasyMock.capture(pieces));
+        reply.textBlocks(EasyMock.capture(pieces));
         expectLastCall().once();
         replay(reply);
         var pump = blockPump(journal, _ -> Optional.of(reply), null);
 
         pump.pump(task, generation, 1, new JobLog(log));
 
-        var piece = pieces.getValues().getFirst();
-        assertAll("the reply text with blocks kept apart",
-                () -> assertEquals("done\npassword=" + SecretRedactor.REDACTED, piece,
-                        "the reply keeps the blocks apart and masks the label"),
+        assertAll("the reply blocks kept apart",
+                () -> assertEquals(List.of(List.of("done", "password=" + secret)), pieces.getValues(),
+                        "the reply keeps the raw blocks apart"),
                 () -> EasyMock.verify(reply));
     }
 
     @Test
-    @DisplayName("a credential split across two text blocks reaches the reply and journal masked")
+    @DisplayName("a credential split across two text blocks is journal-masked and kept raw for the reply")
     void replyAndJournalMaskASplitCredential(@TempDir Path base) {
         var journal = blockJournal(base, plainLocks());
         var log = base.resolve("worker.log");
         var secret = Generators.letterStrings(12, 20).next();
         append(log, "{\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"pass\"},"
                 + "{\"type\":\"text\",\"text\":\"word=" + secret + "\"}]}}");
-        var pieces = EasyMock.<String>newCapture(CaptureType.ALL);
+        var pieces = EasyMock.<List<String>>newCapture(CaptureType.ALL);
         ChatReplySink reply = createMock(ChatReplySink.class);
-        reply.text(EasyMock.capture(pieces));
+        reply.textBlocks(EasyMock.capture(pieces));
         expectLastCall().once();
         replay(reply);
         var pump = blockPump(journal, _ -> Optional.of(reply), null);
 
         pump.pump(task, generation, 1, new JobLog(log));
 
-        var piece = pieces.getValues().getFirst();
         var entries = journal.entries(task);
         assertAll("a split credential over two blocks",
-                () -> assertEquals("pass\nword=" + SecretRedactor.REDACTED, piece,
-                        "the reply text masks the value before the block line end"),
-                () -> assertFalse(piece.contains(secret), "the reply text carries no secret"),
+                () -> assertEquals(List.of(List.of("pass", "word=" + secret)), pieces.getValues(),
+                        "the reply gets the raw split blocks apart"),
                 () -> assertFalse(String.valueOf(entries).contains(secret), "the journal holds no secret"),
                 () -> EasyMock.verify(reply));
     }

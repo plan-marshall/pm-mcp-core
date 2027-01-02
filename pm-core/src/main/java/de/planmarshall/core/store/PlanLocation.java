@@ -245,39 +245,43 @@ public final class PlanLocation {
 
     private static Answer checkArchivedContradiction(EpicLedgerResolver resolver, String epicId,
             Answer activeAnswer) {
+        var archivedRoot = archivedLedgerPath(resolver);
         try {
             return switch (resolver.lookupArchivedDirectory(epicId)) {
                 case EpicLedgerResolver.ArchivedDirectory.Found(var directory) ->
                     epicUnreadable(directory, "the epic is readable in both the active and archived ledger roots");
                 case EpicLedgerResolver.ArchivedDirectory.Indeterminate(var directory, var reason) ->
-                    epicUnreadable(resolver.archivedRoot().resolve(directory),
+                    epicUnreadable(archivedRoot.resolve(directory),
                             "the archived epic ledger is unreadable: " + reason);
                 case EpicLedgerResolver.ArchivedDirectory.Absent _ -> activeAnswer;
             };
         } catch (IllegalArgumentException e) {
-            return epicUnreadable(resolver.archivedRoot(), "the archived epic ledger is unreadable: "
-                    + e.getMessage(), e);
+            return epicUnreadable(archivedRoot, "the archived epic ledger is unreadable: " + e.getMessage(), e);
         } catch (UncheckedIOException e) {
-            return epicUnreadable(resolver.archivedRoot(), "the archived epic ledger cannot be listed", e);
+            return epicUnreadable(archivedRoot, "the archived epic ledger cannot be listed", e);
         }
     }
 
     private static Answer locateArchivedEpic(EpicLedgerResolver resolver, String epicId, Path machineDirectory,
             EpicMachineState machine) {
+        var archivedRoot = archivedLedgerPath(resolver);
         try {
             return switch (resolver.lookupArchivedDirectory(epicId)) {
                 case EpicLedgerResolver.ArchivedDirectory.Found(var directory) -> new EpicArchived(directory);
                 case EpicLedgerResolver.ArchivedDirectory.Absent _ -> fallbackEpic(machineDirectory, machine);
                 case EpicLedgerResolver.ArchivedDirectory.Indeterminate(var directory, var reason) ->
-                    epicUnreadable(resolver.archivedRoot().resolve(directory),
+                    epicUnreadable(archivedRoot.resolve(directory),
                             "the archived epic ledger is unreadable: " + reason);
             };
         } catch (IllegalArgumentException e) {
-            return epicUnreadable(resolver.archivedRoot(), "the archived epic ledger is unreadable: "
-                    + e.getMessage(), e);
+            return epicUnreadable(archivedRoot, "the archived epic ledger is unreadable: " + e.getMessage(), e);
         } catch (UncheckedIOException e) {
-            return epicUnreadable(resolver.archivedRoot(), "the archived epic ledger cannot be listed", e);
+            return epicUnreadable(archivedRoot, "the archived epic ledger cannot be listed", e);
         }
+    }
+
+    private static Path archivedLedgerPath(EpicLedgerResolver resolver) {
+        return resolver.worktreeRoot().resolve(LedgerPaths.ARCHIVED_DIRECTORY);
     }
 
     private static EpicUnreadable epicUnreadable(Path path, String detail) {

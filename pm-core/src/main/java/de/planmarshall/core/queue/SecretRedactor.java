@@ -635,8 +635,11 @@ public class SecretRedactor {
      * label pass, and the body and END line would stay readable.
      */
     private static Redaction redact(String normalized, boolean open) {
+        return redact(normalized, keyBlockRanges(normalized, open));
+    }
+
+    private static Redaction redact(String normalized, List<Span> keyBlocks) {
         var redaction = new Redaction(normalized);
-        var keyBlocks = keyBlockRanges(normalized, open);
         if (!keyBlocks.isEmpty()) {
             redaction.applyEdits(keyBlocks.stream().map(range -> new Edit(range.start(), range.end())).toList(), true);
         }
@@ -735,6 +738,42 @@ public class SecretRedactor {
      */
     public static String redactGrowing(String text) {
         var normalized = INVISIBLE.matcher(text).replaceAll("");
+        return redactText(normalized.substring(0, stablePrefixLength(normalized))).orElseThrow();
+    }
+
+    /**
+     * The stable display text of accumulated reply segments: segments are the raw pieces of one reply with a
+     * boundary where a line had several text blocks (the display puts a line end there) and no boundary between lines.
+     * The stable prefix is the shorter one of the separator-free view (which sees a credential or marker split over two
+     * blocks) and the line-end view (which sees a label at the start of a block); the prefix is masked with both views
+     * before the line-end separators are added. Incomplete ANSI escape sequences at the end are held back.
+     *
+     * @param segments the accumulated raw reply segments
+     * @return the masked stable display text
+     */
+    public static String redactGrowingParts(List<String> segments) {
+        if (segments.isEmpty()) {
+            return "";
+        }
+        var joinedRaw = String.join("", segments);
+        var truncated = truncateTo(segments, BuildLogText.incompleteEscapeStart(joinedRaw));
+        var stripped = BuildLogText.stripAnsiParts(truncated);
+        var normalized = stripped.stream().map(part -> INVISIBLE.matcher(part).replaceAll("")).toList();
+        if (normalized.size() == 1) {
+            return redactGrowing(normalized.getFirst());
+        }
+        var joined = String.join("", normalized);
+        var display = String.join("\n", normalized);
+        var cut = Math.min(stablePrefixLength(display),
+                joinedToDisplay(normalized, stablePrefixLength(joined)));
+        var prefix = displayPrefixParts(normalized, cut);
+        if (prefix.isEmpty()) {
+            return "";
+        }
+        return String.join("\n", redactTextParts(prefix, false));
+    }
+
+    private static int stablePrefixLength(String normalized) {
         var end = normalized.length();
         while (end > 0 && !isWhiteSpace(normalized.charAt(end - 1))) {
             end--;
@@ -746,7 +785,62 @@ public class SecretRedactor {
                 end = wordStart(certain, span.start());
             }
         }
-        return redactText(certain.substring(0, end)).orElseThrow();
+        return end;
+    }
+
+    private static List<String> truncateTo(List<String> segments, int length) {
+        var truncated = new ArrayList<String>();
+        var remaining = length;
+        for (var segment : segments) {
+            if (remaining <= 0) {
+                break;
+            }
+            var take = Math.min(segment.length(), remaining);
+            truncated.add(segment.substring(0, take));
+            remaining -= take;
+        }
+        return truncated;
+    }
+
+    private static int joinedToDisplay(List<String> parts, int index) {
+        var joined = 0;
+        var display = 0;
+        for (var partIndex = 0; partIndex < parts.size(); partIndex++) {
+            var length = parts.get(partIndex).length();
+            if (index <= joined + length) {
+                return display + (index - joined);
+            }
+            joined += length;
+            display += length;
+            if (partIndex < parts.size() - 1) {
+                display++;
+            }
+        }
+        return display;
+    }
+
+    private static List<String> displayPrefixParts(List<String> parts, int cut) {
+        var prefix = new ArrayList<String>();
+        var display = 0;
+        for (var partIndex = 0; partIndex < parts.size(); partIndex++) {
+            if (partIndex > 0) {
+                if (display >= cut) {
+                    break;
+                }
+                display++;
+            }
+            if (display > cut) {
+                break;
+            }
+            var part = parts.get(partIndex);
+            var take = Math.min(part.length(), cut - display);
+            prefix.add(part.substring(0, take));
+            display += part.length();
+            if (take < part.length()) {
+                break;
+            }
+        }
+        return prefix;
     }
 
     /** The start of the word the index lies in: a secret can be glued to what follows it. */
@@ -1047,10 +1141,12 @@ public class SecretRedactor {
     /**
      * Redacts ordered parts of one text together, so a credential shape split across two parts is masked and an ANSI
      * escape sequence split across two parts is removed, while every part keeps its own characters besides its masked
-     * spans. The key-block spans are taken from the joined text starting in the given open state; the remaining
-     * credential shapes are found in the same joined text, and the places each pass masked are carried along the passes
-     * and mapped back to the parts. The same passes run over the parts joined with a line end, so a label at the start
-     * of a part is recognized while a shape split across two parts is still recognized in the separator-free view. A
+     * spans. The key-block spans are taken from the joined text starting in the given open state and projected onto
+     * the parts joined with a line end; the credential shapes are found in the joined text and in that line-end view,
+     * and the places each pass masked are carried along the passes and mapped back to the parts. The line-end view
+     * recognizes a label at the start of a part while a shape split across two parts is still recognized in the
+     * separator-free view, and a split marker keeps the text behind it because the key-block boundaries stay the
+     * joined view's. A
      * text in one part is answered exactly as {@link #redactText(String)} answers the escape-stripped text when
      * {@code open} is false, and with {@code open} true it masks from the start up to the end of the key block left
      * open before it; a secret over several lines masks only its own span, and a text that holds the marker literally
@@ -1075,8 +1171,37 @@ public class SecretRedactor {
             return redaction.renderParts(normalized);
         }
         var separated = String.join("\n", normalized);
-        var extra = mapOperations(redact(separated, open).operations(), normalized);
+        var keyBlocks = projectKeyBlockRanges(keyBlockRanges(joined, open), normalized);
+        var extra = mapOperations(redact(separated, keyBlocks).operations(), normalized);
         return redaction.renderParts(normalized, extra);
+    }
+
+    /**
+     * Projects the key-block spans of the joined view onto the newline-separated view, part by part, so the
+     * newline view never decides a key-block boundary: a marker split over two parts is read by the joined view alone
+     * and the newline view only contributes credential labels at the start of a part and credentials split over lines.
+     */
+    private static List<Span> projectKeyBlockRanges(List<Span> keyBlocks, List<String> parts) {
+        var projected = new ArrayList<Span>();
+        var joined = 0;
+        var separated = 0;
+        for (var partIndex = 0; partIndex < parts.size(); partIndex++) {
+            var length = parts.get(partIndex).length();
+            var partEnd = joined + length;
+            for (var range : keyBlocks) {
+                var from = Math.max(range.start(), joined);
+                var to = Math.min(range.end(), partEnd);
+                if (from < to) {
+                    projected.add(new Span(separated + from - joined, separated + to - joined));
+                }
+            }
+            joined = partEnd;
+            separated += length;
+            if (partIndex < parts.size() - 1) {
+                separated++;
+            }
+        }
+        return projected;
     }
 
     /**
